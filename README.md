@@ -181,6 +181,7 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/fetch`, `/stow`, `/store` | the chests about a place as a store: what the agents saw in them is remembered by all |
 | `/mend {what?, with?}` | worn Tinkers tools mended at a Tool Station near |
 | `/queue {orders:[…]}` | orders one after another as one task (`"anyway": true` to go on past one that fails) |
+| `/time {rate, ticks, idle?}`, `{auto}`, `{hold}` | the game's time run faster through a wait, or held while a planner thinks (off unless the config has `time.enabled`); with nothing, how it runs and the tick it is |
 | `/next {after, wait}` | wait for any agent's task to end: for a planner with several agents at long tasks |
 
 A kind is written `minecraft:log` (any sort), `minecraft:log@1`, `ore:logWood`, `~copper ore` (what is called so),

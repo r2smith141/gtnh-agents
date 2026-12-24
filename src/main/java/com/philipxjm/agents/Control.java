@@ -215,6 +215,10 @@ final class Control {
             m.put("ask", Inbox.add(q.has("from") ? str(q, "from") : "console", to, str(q, "text"), q.has("at") ? doubles(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, looking));
             return m;
         }));
+        route("/time", q -> {
+            if (BUILDING.get() != null) throw new IllegalArgumentException("not an order for a queue: time");
+            return now(() -> Time.ask(whole(q, "rate"), whole(q, "ticks"), whole(q, "auto"), q.has("hold") ? num(q, "hold", 0).doubleValue() : null, flag(q, "idle")));
+        });
         route("/say", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
             m.put("heardBy", Inbox.note(q.has("player") ? str(q, "player") : null, str(q, "text")));
@@ -719,7 +723,14 @@ final class Control {
     Object call(String name, JsonObject q) throws Exception {
         Route r = routes.get(name);
         if (r == null) throw new IllegalArgumentException("no such order: " + name);
+        Time.ordered(name, looks(name, q));
         return r.run(q);
+    }
+
+    /** Whether an order that may do something only looks, asked so. */
+    private static boolean looks(String name, JsonObject q) {
+        return "store".equals(name) && !q.has("look") || "party".equals(name) && !q.has("accept") || "base".equals(name) && !q.has("claim") && !q.has("unclaim")
+            || "lab_test".equals(name) && !q.has("expect") && !q.has("steps");
     }
 
     boolean has(String name) {
@@ -812,6 +823,7 @@ final class Control {
      * is still running and the task goes on: for a planner that would rather look in on a long walk than hang on it.
      */
     private static Object await(JsonObject q, Task task, int ticks) throws Exception {
+        Time.begun();
         Number wait = num(q, "wait", null);
         if (wait != null && wait.doubleValue() < 30 + ticks / 4) {
             try {
@@ -830,9 +842,15 @@ final class Control {
                 });
             }
         }
+        long held = Time.held();
         try {
-            // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
-            return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
+            try {
+                // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
+                return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                // (And as long again as time was held meanwhile.)
+                return task.done.get(Time.held() - held, TimeUnit.NANOSECONDS);
+            }
         } catch (TimeoutException e) {
             now(() -> {
                 Agent a = agent(q);
@@ -850,7 +868,9 @@ final class Control {
             Object out;
             int code = 200;
             try {
-                out = route.run(request(ex));
+                JsonObject q = request(ex);
+                Time.ordered(path.substring(1), looks(path.substring(1), q));
+                out = route.run(q);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 out = Agent.no(e.getMessage());
             } catch (Throwable e) {
@@ -998,6 +1018,11 @@ final class Control {
         } catch (RuntimeException e) {
             throw new IllegalArgumentException(key + " must be a number");
         }
+    }
+
+    private static Integer whole(JsonObject q, String key) {
+        Number n = num(q, key, null);
+        return n == null ? null : n.intValue();
     }
 
     private static boolean flag(JsonObject q, String key) {

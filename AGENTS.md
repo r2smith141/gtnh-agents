@@ -135,6 +135,9 @@ way for an agent to look at what it has not seen.
 | `lab.dimension` | `125` | its number, one no other mod has |
 | `lab.plots` | `64` | how many plots there may be |
 | `lab.refused` | empty | more that is not let into the lab because it reaches out of its plot, beside what never is (README) |
+| `time.enabled` | `false` | planners may warp and hold the game's time (below) |
+| `time.most` | `20` | the most times the usual pace that may be asked for |
+| `time.withPlayers` | `false` | warp also while a person is in the world |
 
 ### Quests shared with a player
 
@@ -149,6 +152,28 @@ not be online.
   themselves (the pack's `syncQuestRewards` is off). Agents claim none, but for the quests that pay out by themselves.
 - An agent put out of the party stays out, over restarts too, until it is invited from the quest book again.
 - `party {name}` tells an agent's party and invitations. With `agents.party` empty, `party {name, accept}` accepts one.
+
+### The game's time
+
+With `time.enabled` on (a dedicated server only), the order `time` runs the server's ticks faster through a long wait,
+or holds them while a planner thinks. A warped tick is a whole tick, so what takes 200 ticks still takes 200: count a
+run in ticks (`time` tells the world's `tick`), not in minutes.
+
+- `time {rate, ticks}` warps for so many ticks at the most. It ends early when any agent's task ends, one is hurt,
+  something is asked in chat or a person joins. It is refused while an agent has nothing to do, unless `idle: true`.
+- `time {auto: 10}` warps whenever every agent is at a task, till `auto: 1` or a restart.
+- `time {hold: 30}` stops the ticks for up to 60 seconds. Orders that only look are answered; the first other order,
+  from any planner, lets time go on.
+- While a person is in the world time keeps its usual pace. `time.withPlayers` lifts that for the warp, not for the
+  hold. That setting has not been tried with a real client.
+- The server runs what it can: with ticks of 25 ms no more than 40 a second, whatever was asked.
+- By their code, GregTech's and AE2's machines count ticks (a vanilla furnace was measured, theirs not yet). A few
+  things go by the clock on the wall and so come round less often per tick in a warp: repeatable quests,
+  ServerUtilities' timers and backups, cooldowns of the vending machine's trades. Chunks come from the disk by the
+  clock too, so an agent on the move may wait more ticks for them.
+- The world is saved every 900 ticks, warped or not: at 20 times the pace every 2 to 3 seconds.
+
+The hook is a mixin on the server's loop, so the mod needs UniMixins (the pack has it).
 
 ## Keeping it safe
 
@@ -216,6 +241,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `Built` | what players have built, read off the world, and kept from the agents |
 | `Portal` | obsidian cast in place, the portal built, the way through |
 | `Board`, `Wire`, `GameSide`, `client/` | the pins and the job board, the line to a player's game that has the mod, and what it does there: `PlayerGame`, `MapPins` (JourneyMap), `BoardScreen` |
+| `Time`, `mixin/ServerLoop` | the game's time warped and held (`tests/time_warp.py`), and the place in the server's loop where that is done |
 | `Inbox`, `Quests`, `Party`, `AgentLog` | chat asks kept for the planner, the quest book read, its party shared with a player, `logs/gtnhagents.log` |
 
 The mod writes its own log, `logs/gtnhagents.log`: look there first when an order did something odd.

@@ -79,6 +79,9 @@ public class AgentsMod {
         LabLinks.also(cfg.getStringList("refused", "lab", new String[0], "What else is not let into the lab because it reaches out of its plot, beside the ender chests, wireless hatches, teleporters and the like that never are: "
             + "one id (\"mod:name\", \"mod:name@damage\"), label or class name a line, * for anything."));
         labPlots = cfg.getInt("plots", "lab", 64, 1, 1024, "How many plots there may be.");
+        Time.enabled = cfg.getBoolean("enabled", "time", false, "Let planners run the game's time faster through long waits, and hold it while they think (the order 'time'). Only on a dedicated server.");
+        Time.most = cfg.getInt("most", "time", 20, 1, 100, "How many times the usual pace may be asked for (the server runs what it can of it).");
+        Time.withPlayers = cfg.getBoolean("withPlayers", "time", false, "Run it faster also while a person is in the world: their own game keeps its pace, so all they see speeds up about them. Off: the usual pace returns as they join.");
         if (cfg.hasChanged()) cfg.save();
         // (Chunks held for a test that a stop cut short are not asked for again.)
         net.minecraftforge.common.ForgeChunkManager.setForcedChunkLoadingCallback(this, (tickets, world) -> {
