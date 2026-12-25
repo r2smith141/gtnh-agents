@@ -23,11 +23,11 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 25 | 14 h 46 | 17 h 43 | 18 h 12 |
-| 12 | 8 h 06 | 10 h 30 | 13 h 05 | 13 h 34 |
-| 16 | 7 h 07 | 9 h 11 | 11 h 32 | 12 h 01 |
-| 24 | 6 h 42 | 8 h 26 | 10 h 47 | 11 h 16 |
-| 32 | 6 h 34 | 8 h 12 | 10 h 33 | 11 h 02 |
+| 8 | 11 h 48 | 15 h 09 | 18 h 06 | 18 h 35 |
+| 12 | 8 h 18 | 10 h 42 | 13 h 16 | 13 h 46 |
+| 16 | 7 h 12 | 9 h 17 | 11 h 38 | 12 h 07 |
+| 24 | 6 h 43 | 8 h 28 | 10 h 49 | 11 h 18 |
+| 32 | 6 h 31 | 8 h 10 | 10 h 30 | 11 h 00 |
 
 So HV comes four and a half to five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
@@ -48,7 +48,8 @@ steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU
 
 ### More furnaces and boilers
 
-Minutes until all is done, with 16, 24 and 32 agents:
+Minutes until all is done, with 16, 24 and 32 agents, counted before a third pair of blast furnaces went into the LV route
+(with it the plan takes 727, 678 and 660):
 
 | | 16 | 24 | 32 |
 |---|---|---|---|

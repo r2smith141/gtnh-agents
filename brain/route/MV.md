@@ -20,11 +20,11 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All | All, with three set apart |
 |---|---|---|---|---|
-| 8 | 5 h 48 | 9 h 36 | 10 h 24 | 13 h 32 |
-| 12 | 4 h 48 | 7 h 16 | 7 h 53 | 8 h 44 |
-| 16 | 4 h 28 | 6 h 36 | 7 h 12 | 7 h 34 |
-| 24 | 4 h 13 | 6 h 12 | 6 h 48 | 6 h 52 |
-| 32 or 48 | 4 h 04 | 5 h 58 | 6 h 34 | 6 h 36 |
+| 8 | 6 h 02 | 9 h 54 | 10 h 42 | 13 h 52 |
+| 12 | 5 h 01 | 7 h 34 | 8 h 10 | 9 h 06 |
+| 16 | 4 h 38 | 6 h 50 | 7 h 27 | 7 h 50 |
+| 24 | 4 h 14 | 6 h 10 | 6 h 46 | 6 h 52 |
+| 32 or 48 | 4 h 01 | 5 h 54 | 6 h 31 | 6 h 34 |
 
 The three are two who go round the blast furnaces and one who stays in the middle, from the first pair on (see Smoke).
 
@@ -33,11 +33,15 @@ steel > assembler > more steel > the other LV machines > still more steel > hatc
 Differences of ten minutes are within the guesses. No carrying between machines and no tending of boilers is counted,
 so 24 to 32 agents have more to do than this shows.
 
+**The scheduler's own simulation takes about twice as long:** 12 to 13 hours to the first MV machines with 32 agents, 14 with
+24, 17 with 16, several sets of guessed times each. It counts trips. Also, hands stand idle in the hour before the turbine, and
+once the whole of `mv.json` is up they dig coal for the coke of its last goals before the clay of the next blast furnaces.
+
 1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 967 steel at
    four minutes each, and the first 100 minutes are a narrow chain (smeltery, bronze pick, diamonds, stone dust) that
-   three or four agents walk. The others dig the clay, sand, gypsum and calcite of ten more pairs meanwhile, which
+   three or four agents walk. The others dig the clay, sand, gypsum and calcite of eleven more pairs meanwhile, which
    takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
-   costs half an hour with 32 agents.
+   costs 50 minutes with 32 agents.
 2. **Build twenty-four blast furnaces and no more.** See the table below.
 3. **Add steam machines first.** Three compressors, three extractors, two alloy smelters and ten boilers cost bronze, no steel, and
    save two hours. In one extractor the rubber of the first assembler alone takes an hour. The compressors do not wait
@@ -59,25 +63,25 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 | Bricked blast furnaces | 16 agents | 24 | 32 |
 |---|---|---|---|
 | 4 | 1130 | 1130 | 1130 |
-| 8 | 652 | 652 | 652 |
-| 12 | 506 | 500 | 500 |
-| 16 | 446 | 430 | 428 |
-| 20 | 432 | 408 | 402 |
-| **24** | 431 | 408 | 394 |
-| 28 | 440 | 409 | 398 |
-| 32 | 442 | 416 | 400 |
-| 48 | 560 | 450 | 400 |
+| 8 | 654 | 652 | 652 |
+| 12 | 511 | 502 | 498 |
+| 16 | 455 | 431 | 424 |
+| 20 | 441 | 406 | 398 |
+| **24** | 447 | 406 | 391 |
+| 28 | 449 | 410 | 396 |
+| 32 | 466 | 413 | 397 |
+| 48 | 572 | 452 | 402 |
 
 **Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
 for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 or 24 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 12: 394 | 3: 1194; 6: 548; 9: 411 | 15: 394 |
-| Steam compressors, extractors, alloy smelters | 6, 4, 3: 394 | 3, 1, 1: 531; 6, 3, 3: 401 | 9, 6, 5: 384 |
-| Small boilers | 16: 394 | 6: 480; 10: 400; 12: 396 | 20: 395 |
-| Furnaces | 48: 394 | 32: 394 | 64: 394 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 394 | | one more: 394; 392; 388; 392 |
+| Coke ovens | 12: 391 | 3: 1194; 6: 548; 9: 411 | 15: 391 |
+| Steam compressors, extractors, alloy smelters | 6, 4, 3: 391 | 3, 1, 1: 526; 6, 3, 3: 398 | 9, 6, 5: 383 |
+| Small boilers | 16: 391 | 6: 474; 10: 396; 12: 392 | 20: 392 |
+| Furnaces | 48: 391 | 32: 393 | 64: 391 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 391 | | one more: 390; 389; 384; 390 |
 
 This second table is for 32 agents. A further LV machine saves six minutes at most, for its steel. One EBF is
 enough: it works 16 minutes on this route.
@@ -108,10 +112,10 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
   X Z. Nobody has seen the ground: within its own chunk a pair may stand anywhere.
 - **One body stays in the middle chunk from the first pair on.** A machine stands still when its chunk is not loaded, and at
   view-distance 6 a body keeps five chunks each way going, which is the whole plan. It can craft and serve the
-  workshop there, but not go away until another has come. If it did nothing else, it would cost 5 minutes with 16 agents and
-  none with 24 or more.
+  workshop there, but not go away until another has come. If it did nothing else, it would cost 4 minutes with 16 agents and
+  2 with 24.
 - **At view-distance 3 it takes four,** as a body then keeps only two chunks each way: one in each of the chunks -3 -3, 2 -3,
-  -3 2 and 2 2 from the middle. With the two of the round that makes 6 h 40 with 32 agents and 8 h 04 with 16.
+  -3 2 and 2 2 from the middle. With the two of the round that makes 6 h 38 with 32 agents and 8 h 18 with 16.
 - **Whoever builds a first base anew can do it at the world's spawn,** and needs nobody in the middle. In 1.7.10 the chunks up to 128 blocks
   from the overworld's spawn are kept loaded with nobody near, at any view-distance, and the pack leaves that on (`archaicfix.cfg`,
   `disableSpawnChunks=false`). Seven chunks each way are sure, so the middle may be two chunks off it. Not tried on our server.
@@ -123,7 +127,7 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
   and only while its owner is on the server.
 - **Two agents do nothing but the round of the furnaces,** from the second pair on: iron and coke out, steel home. The
   round is about 600 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for
-  them, some five minutes. The two cost 2 minutes with 32 agents, 3 with 24, and 17 with 16.
+  them, some five minutes. The two cost 2 minutes with 32 agents, 4 with 24, and 13 with 16.
 - **The first base must be split too.** Its first 16 furnaces, `boiler_steam` and `brickworks` stay together. The second 16
   furnaces with the coke ovens, and the steam works with the last 16 furnaces, have chunks of their own. All in one chunk
   gives smog before the second hour is over.
@@ -138,14 +142,14 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 
 | When | What | Agents | Can go on beside it |
 |---|---|---|---|
-| Iron pick has gypsum | Stock for the third to sixth pair of blast furnaces, then for the seventh to twelfth | up to 32 | everything of the LV route |
+| Iron pick has gypsum | Stock for the fourth to sixth pair of blast furnaces, beside that for the third, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Nine more coke ovens (`coke_ovens`, three times) | 8 | the rest of the LV route |
 | Iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
 | Bronze picks levelled | Gold | 2 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
 | First extractor stands | Three more extractors | 3 | |
-| Then, five times | Fire the bricks of two pairs and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
+| Then, five times | Fire the bricks of two pairs, the first time of one, and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
@@ -163,19 +167,19 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,968 | 23,548 |
-| Raw Brown Limonite Ore | 919 | 3,642 |
+| Clay | 5,648 | 23,548 |
+| Raw Brown Limonite Ore | 1,031 | 3,642 |
 | Raw Chalcopyrite Ore | 833 | 2,801 |
-| Sand | 644 | 2,720 |
-| Cobblestone | 574 | 2,104 |
+| Sand | 704 | 2,720 |
+| Cobblestone | 682 | 2,104 |
 | Raw Coal Ore | 212 | 2,070 |
-| Raw Gypsum Ore | 240 | 1,440 |
-| Raw Calcite Ore | 240 | 1,440 |
+| Raw Gypsum Ore | 360 | 1,440 |
+| Raw Calcite Ore | 360 | 1,440 |
 | Sticky Resin | 130 | 984 |
-| Gravel | 330 | 1,034 |
+| Gravel | 357 | 1,034 |
 | Raw Cassiterite Sand Ore | 123 | 413 |
 | Raw Sulfur Ore | 98 | 478 |
-| Logs | 257 | 778 |
+| Logs | 275 | 778 |
 | Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |

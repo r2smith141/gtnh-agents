@@ -26,7 +26,7 @@ STEAM = 6                   # litres a tick from one boiler
 # Minutes till the first of a thing is found (the route's `overhead` of the milestones that lay it by); 5 for the others.
 FIND = {"clay_ball": 10, "sand": 10, "raw_gypsum": 20, "raw_calcite": 20, "resin": 15, "cobblestone": 0, "ore:logWood": 0, "gravel": 2, "blank_pattern": 0, "raw_diamond": 10}
 # Whose the milestones are; all others are the building team's.
-TEAMS = {"production": ("earthworks", "coke_stock", "stone_dust", "gypsum_calcite", "firebricks", "cast_iron", "second_pair_stock", "lv_steel", "turbine_steel"),
+TEAMS = {"production": ("earthworks", "coke_stock", "stone_dust", "gypsum_calcite", "firebricks", "cast_iron", "second_pair_stock", "third_pair_stock", "lv_steel", "turbine_steel"),
          "scouting": ("zinc", "diamonds", "rubber_trees", "nether_sulfur"),
          "engineering": ("turbine_rubber", "turbine_cables", "turbine_circuit", "more_rubber", "block_mold", "ball_mold", "flint_and_steel"),
          "director": ("steam_turbine", "wiremill", "bender")}
