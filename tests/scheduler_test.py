@@ -837,23 +837,26 @@ class Playing(unittest.TestCase):
 
     def test_of_plentiful_things_not_all_places_are_told(self):
         """The mod lists the nearest two hundred, all in one spot: the others dig round about it, not in it, and not none."""
-        fake = Fake(16)
-        fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
-        fake.sights = {"ore:logWood": [[x, 64, z] for x in range(-60, 60) for z in range(-60, 60)]}
-        self.goal(fake, {"ore:logWood": 900})
-        s = self.sched(fake, self.world(levels={}))
-        for _ in range(4):
-            s.tick()
-        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
-        self.assertGreaterEqual(len(at), 14)
-        self.assertNotIn(None, at)
-        self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
+        for old in True, False:
+            fake = Fake(16)
+            fake.old = old
+            fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
+            fake.sights = {"ore:logWood": [[x, 64, z] for x in range(-60, 60) for z in range(-60, 60)]}
+            self.goal(fake, {"ore:logWood": 900})
+            s = self.sched(fake, self.world(levels={}))
+            for _ in range(4):
+                s.tick()
+            at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+            self.assertGreaterEqual(len(at), 14)
+            self.assertNotIn(None, at)
+            self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
 
     def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
         """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
         fake = Fake(12)
         fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
         fake.sights = {"ore:logWood": [[x, 64, z] for x in range(20, 36) for z in range(-8, 8)]}
+        fake.old = True
         self.goal(fake, {"ore:logWood": 600})
         gather = fake.at_gather
 
@@ -902,6 +905,18 @@ class Playing(unittest.TestCase):
         self.goal(fake, {"ore:logWood": 500})
         s = self.sched(fake, self.world(levels={}, machines={"tool station": {"at": [[1, 64, 1]]}}, gather=[*GATHER, {"item": "minecraft:flint@0", "what": "minecraft:gravel", "seconds": 15, "batch": 8}]))
         self.play(fake, s, lambda: any("a worn tool" in j["goal"] for j in fake.all.values()), hours=0.2)
+
+    def test_a_steam_machine_gets_what_its_tank_sees_through(self):
+        """A glass draws 12000 litres, and one boiler makes 2000 of them meanwhile: three go in at once, once 30000 are there."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        fake, world = Fake(4), self.world(levels={}, machines={"alloysmelter": {"at": [[9, 64, 9]]}}, routes=[os.path.join(ROOT, "brain", "route", "lv.json")])
+        kind = Book().load_route(d)
+        fake.chest.update({kind("glass_dust"): 10, kind("block_mold"): 1})
+        self.goal(fake, {kind("glass"): 10})
+        self.sched(fake, world).tick()
+        a, = [j["args"] for j in fake.all.values() if j.get("routine") == "machine"]
+        self.assertEqual((3, 30000), (next(p["count"] for p in a["put"] if p["what"] == kind("glass_dust")), a["steam"]))
 
     def test_no_worn_pickaxe_is_taken_along(self):
         """No more is asked of a wooden pickaxe than it still breaks, and one all but worn out is none."""

@@ -157,14 +157,14 @@ abstract class Skill extends Routine {
     /**
      * Whether a body is caught when a block is taken from under it: something firm, or water, within so many blocks
      * below, and nothing that burns on the way down. (An ore in the roof of a cavern has thirty blocks of air and a
-     * lake of lava under it: broken by one standing on it, it was that one's end.)
+     * lake of lava under it: broken by one standing on it, it was that one's end.) What nobody has seen is no
+     * ground to land on: under the last block of the rock there may be an old shaft, or a cave.
      */
     static boolean caught(World w, int x, int y, int z, int within) {
         for (int k = 1; k <= within; k++) {
             if (y - k < 0) return false;
-            // (What is not seen is taken for rock, as whoever digs down takes it.)
             Block b = Sight.block(w, x, y - k, z);
-            if (b == null) return true;
+            if (b == null) return false;
             net.minecraft.block.material.Material m = b.getMaterial();
             if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire || Mire.drags(w, b)) return false;
             if (m == net.minecraft.block.material.Material.water || firm(w, x, y - k, z)) return true;
@@ -178,8 +178,12 @@ abstract class Skill extends Routine {
      * sixteenth of itself), and no other block under any part of it.
      */
     protected final boolean on(int x, int y, int z) {
-        World w = w();
-        AxisAlignedBB b = p().boundingBox;
+        return on(p(), x, y, z);
+    }
+
+    private static boolean on(net.minecraft.entity.player.EntityPlayer q, int x, int y, int z) {
+        World w = q.worldObj;
+        AxisAlignedBB b = q.boundingBox;
         boolean held = false;
         for (int cx = Terrain.floor(b.minX + 1e-3D); cx <= Terrain.floor(b.maxX - 1e-3D); cx++) for (int cz = Terrain.floor(b.minZ + 1e-3D); cz <= Terrain.floor(b.maxZ - 1e-3D); cz++)
             for (int cy = Terrain.floor(b.minY - 0.5D); cy <= Terrain.floor(b.minY + 0.01D); cy++) {
@@ -189,6 +193,52 @@ abstract class Skill extends Routine {
                 else return false;
             }
         return held;
+    }
+
+    /**
+     * Whose fall it would be to break a block: the agent's own, or another's who stands on it, with no ground seen
+     * under it to land on; null if nobody's. Who stands on sand or gravel stands on what that lies on, too: it comes
+     * down when that is taken away, and what hangs over open air comes down at a touch beside it.
+     */
+    static String felled(EntityPlayerMP me, int x, int y, int z, boolean others) {
+        World w = me.worldObj;
+        for (Object o : w.playerEntities) {
+            net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+            if (q.isDead || q.capabilities.isFlying || others && q == me || Math.abs(q.posX - x - 0.5D) > 2.5D || Math.abs(q.posZ - z - 0.5D) > 2.5D || q.boundingBox.minY < y - 1 || q.boundingBox.minY > y + 16) continue;
+            String who = q == me ? "the agent stands" : q.getCommandSenderName() + " stands";
+            // (Its own fall as deep as it can bear, as in a way that is dug; another's no deeper than does not hurt.)
+            int within = q == me ? Math.max(3, Math.min(9, 3 + (int) (me.getHealth() - 8F))) : 3;
+            if (on(q, x, y, z) || q != me && over(q, x, y, z)) {
+                if (!caught(w, x, y, z, within)) return who;
+                continue;
+            }
+            int sx = Terrain.floor(q.posX), sy = Terrain.floor(q.boundingBox.minY - 0.05D), sz = Terrain.floor(q.posZ);
+            if (!(Sight.block(w, sx, sy, sz) instanceof BlockFalling) || !on(q, sx, sy, sz)) continue;
+            boolean beside = false;
+            int low = sy;
+            while (true) {
+                beside |= Math.abs(sx - x) + Math.abs(low - y) + Math.abs(sz - z) == 1;
+                if (!(Sight.block(w, sx, low - 1, sz) instanceof BlockFalling)) break;
+                low--;
+            }
+            Block base = Sight.block(w, sx, low - 1, sz);
+            boolean under = sx == x && sz == z && y < sy && y >= low - 1, hangs = beside && base != null && lets(base);
+            if ((under || hangs) && !caught(w, sx, under ? y : low, sz, within)) return who;
+        }
+        return null;
+    }
+
+    /** Whether a body in the middle of a jump comes down on a block. */
+    private static boolean over(net.minecraft.entity.player.EntityPlayer q, int x, int y, int z) {
+        AxisAlignedBB b = q.boundingBox;
+        if (q.onGround || q.isInWater() || b.minY < y + 0.5D || b.minY > y + 3.5D || b.maxX <= x || b.minX >= x + 1 || b.maxZ <= z || b.minZ >= z + 1) return false;
+        for (int k = y + 1; k <= Terrain.floor(b.minY - 0.01D); k++) if (firm(q.worldObj, x, k, z)) return false;
+        return true;
+    }
+
+    /** Whether nothing rests on what was last seen in a cell. */
+    private static boolean lets(Block b) {
+        return b.getMaterial() == net.minecraft.block.material.Material.air || b.getMaterial().isLiquid() || b.getMaterial() == net.minecraft.block.material.Material.fire;
     }
 
     /** Come to where a block can be touched, if it cannot be from here. */
@@ -236,6 +286,13 @@ abstract class Skill extends Routine {
         land();
     }
 
+    /** To the middle of the cell the body stands in: of the one that holds it, if it leans out over another. */
+    private void centre() {
+        foot();
+        int[] c = cell();
+        if (firm(w(), c[0], c[1] - 1, c[2]) || firm(w(), c[0], c[1], c[2])) sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.12D, false, 40));
+    }
+
     static boolean firm(World w, int x, int y, int z) {
         Block b = w.getBlock(x, y, z);
         return !b.isAir(w, x, y, z) && b.getCollisionBoundingBoxFromPool(w, x, y, z) != null;
@@ -262,8 +319,9 @@ abstract class Skill extends Routine {
             if (b.isAir(w, x, y, z) || b.getMaterial()
                 .isLiquid()) break;
             if (i > 0 && !(b instanceof BlockFalling)) break;
-            // (Nor the block stood on, with nothing under it to land on.)
-            if (on(x, y, z) && !caught(w, x, y, z, 9)) return r != null ? r : Agent.no("the agent stands on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " over a drop with no bottom near (or lava): it is not broken from on top of it");
+            // (Nor the block somebody stands on, with no ground seen under it to land on.)
+            String felled = felled(p(), x, y, z, false);
+            if (felled != null) return r != null ? r : Agent.no(felled + " on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ", and no ground near has been seen under it: it is left standing (from beside it, with nobody on it, it can be broken)");
             if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
             if (!wading && Mire.by(w, x, y, z)) return r != null ? r : Agent.no("oil, or the like of it, lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let it out, and nobody swims in that)");
             Inv.Tool tool = Inv.best(p(), x, y, z);
@@ -791,8 +849,7 @@ abstract class Skill extends Routine {
             // (Two in one shaft stand in each other's way: back to the middle of the cell, and a wait of a length of
             // its own, so that one of them goes first.)
             if (beside(2.5D)) {
-                c = cell();
-                sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.12D, false, 40));
+                centre();
                 for (int i = 20 + (p().getEntityId() & 3) * 40; i > 0 && age < end; i--) pause();
             }
         }
@@ -837,8 +894,7 @@ abstract class Skill extends Routine {
                 if (!Burrow.breakable(p(), d[0], d[1], d[2])) return "the " + Agent.blockName(b) + " at " + d[0] + " " + d[1] + " " + d[2] + " is not broken to get by";
                 if (Burrow.lavaBy(w, d[0], d[1], d[2])) return "lava by the block at " + d[0] + " " + d[1] + " " + d[2];
                 if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null) {
-                    int[] c = cell();
-                    sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.12D, false, 40));
+                    centre();
                     if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null && !ok(reach(d[0], d[1], d[2], 100, 1500))) return "the block at " + d[0] + " " + d[1] + " " + d[2] + " is in the way and out of sight";
                 }
                 Map<String, Object> r = dig(d[0], d[1], d[2], false, 8);
@@ -865,16 +921,25 @@ abstract class Skill extends Routine {
 
     /** Up by one: a jump, and a block put under the feet at the top of it. */
     protected final boolean pillar() {
-        int[] c = cell();
         if (!Inv.hold(a, fill())) return false;
-        sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.15D, false, 40));
+        int[] c = cell();
+        centre();
         land();
         pause();
+        // (From the middle of a block that is there: a jump at the edge of a shaft, or pushed at, ends in it.)
+        int[] now = cell();
+        if (now[0] != c[0] || now[1] != c[1] || now[2] != c[2] || !p().onGround || !firm(w(), c[0], c[1] - 1, c[2]) && !firm(w(), c[0], c[1], c[2])) return false;
+        if (Math.abs(p().posX - c[0] - 0.5D) > 0.25D || Math.abs(p().posZ - c[2] - 0.5D) > 0.25D) return false;
         a.look(c[0] + 0.5D, c[1], c[2] + 0.5D);
         a.jump = true;
         try {
             for (int i = 0; i < 14; i++) {
                 pause();
+                // (Pushed in the air, back over the block it jumped from.)
+                double ox = c[0] + 0.5D - p().posX, oz = c[2] + 0.5D - p().posZ;
+                boolean off = ox * ox + oz * oz > 0.01D;
+                if (off) p().rotationYaw = (float) (Math.atan2(-ox, oz) * 180D / Math.PI);
+                a.forward = off ? 1F : 0F;
                 if (p().posY >= c[1] + 1.02D) {
                     Packets.place(a.handler, c[0], c[1] - 1, c[2], 1, p().inventory.getCurrentItem(), 0.5F, 1F, 0.5F);
                     Packets.swing(a.handler);
@@ -883,6 +948,7 @@ abstract class Skill extends Routine {
             }
         } finally {
             a.jump = false;
+            a.forward = 0F;
         }
         pause(2);
         land();

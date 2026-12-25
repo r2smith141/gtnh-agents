@@ -348,6 +348,12 @@ class World:
             if at == [6, 64, 0]:
                 n = self.table["metal"]
                 return {"seen": True, "id": "TConstruct:SearedBlock", "meta": 0, "air": False, "tanks": [{"fluid": "iron.molten" if n else None, "amount": n or 0, "capacity": 288}]}
+            if at == [9, 64, 9]:
+                # (A steam machine, its boilers at work. The mod gives GregTech's count, of two litres each.)
+                self.steam = min(16000, self.steam + self.boils)
+                if max(abs(a["pos"][0] - at[0]), abs(a["pos"][2] - at[2])) > 5:
+                    return {"seen": True, "id": "gregtech:gt.blockmachines", "meta": 118, "air": False, "inSight": False}
+                return {"seen": True, "id": "gregtech:gt.blockmachines", "meta": 118, "air": False, "gregtech": {"isActive": False, "getStoredSteam": self.steam, "getSteamCapacity": 16000}}
             if at == [2, 64, 0]:
                 return {"seen": True, "id": "minecraft:lit_furnace", "meta": 2, "air": False}
             return {"seen": True, "id": k.split("@")[0] if k else "minecraft:air", "meta": int(k.split("@")[1]) if k else 0, "air": not k}
