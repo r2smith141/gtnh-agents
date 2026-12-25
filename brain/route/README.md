@@ -138,12 +138,17 @@ at once it would be 139.
 
 `route FILE --post` leaves alone what is on the board or reached, so a goal keeps the needs that it was posted with. To change over:
 
-1. Stop the scheduler's `run`, so that nothing is handed out while goals are missing. Let jobs under way end first.
+1. Stop the scheduler's `run` first, so that nothing new is handed out, and then let the jobs under way end: the runner goes on without it.
+   A goal that somebody is just building is left till that is over.
 2. Post what is being held for a goal as a hold of its own (`want KIND N --keep`), if it must not be used till the change is made.
 3. `drop` every goal that came from the file and is not over. Never `release` one that was not built: that says it is done, frees its things, and lets
    what comes after it begin. Leave alone the goals that are done, and the jobs.
 4. Say of every machine built by hand that it stands: `machine NAME --at X Y Z`. A goal with `unless` is then not put up.
-5. `route FILE --post`. Things in the chests count for the new goals at once.
+5. `route FILE --post`. Things in the chests count for the new goals at once, those of a hold too if the goal only lays them by.
+   `after` keeps nobody from making the things of a later goal ahead, where hands are free: with all of lv.json posted, 40 mortars were
+   ground away for blast furnaces 3 and 4 before the first stood (simulated). So leave `blast_furnace_2`, `second_pair_stock` and
+   `blast_furnaces_3_4` out with `--only` and the others' names, and post the file again without `--only` once `blast_furnace_1` is
+   released. In two simulated runs that brought the first furnace 18 and 49 minutes sooner; posted any earlier, it was gone again.
 6. `release` what is there in another form than the goal asks for, such as the first pickaxe head when it is on a pickaxe already.
 7. Drop the holds of step 2, and start `run`.
 
