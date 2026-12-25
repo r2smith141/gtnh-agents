@@ -26,19 +26,25 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
         for k, n in got.items():
             back[k] = back.get(k, 0) + n
 
-    async def tanks(place):
+    async def shown(place):
+        """What the block there shows. From where the table can be touched it may be hidden: then he goes to it."""
         a = await body.block(place, machine=True)
         if a.get("inSight") is False:
-            raise Failed(f"the block at {place} is not in sight from the {into}", "unreachable")
+            await body.reach(place)
+            a = await body.block(place, machine=True)
+            if a.get("inSight") is False:
+                raise Failed(f"the block at {place} is not in sight, not even from beside it", "unreachable")
+        return a
+
+    async def tanks(place):
+        a = await shown(place)
         return [t for t in a.get("tanks", []) if t["fluid"] and t["amount"] > 0]
 
     async def drain():
         for x, z in SIDES:
             place = [faucet[0] + x, faucet[1], faucet[2] + z]
-            a = await body.block(place, machine=True)
-            if a.get("tile", "").endswith("SmelteryDrainLogic"):
-                if a.get("inSight") is False:
-                    raise Failed(f"the drain at {place} is not in sight", "unreachable")
+            if (await body.block(place)).get("tile", "").endswith("SmelteryDrainLogic"):
+                a = await shown(place)
                 if not a.get("tanks"):
                     raise Failed(f"the drain at {place} is of no smeltery that stands whole", "other")
                 return place
@@ -219,6 +225,7 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
             raise Failed(f"only {now} of {mb} mB {fluid} is in the smeltery", "missing")
 
         body.say(f"casting {what}")
+        await body.reach(at)
         for _ in range(60):
             if not await tanks(at):
                 break
