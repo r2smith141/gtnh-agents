@@ -1165,14 +1165,14 @@ class Playing(unittest.TestCase):
         fake = Fake(12)
         fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
         hill = [[x, 64, z] for x in range(30, 42) for z in range(4)]
-        fake.sights = {"ore:logWood": hill + [[-50, 64, 0]]}
+        fake.sights = {"ore:logWood": hill + [[-50 - i, 64, 0] for i in range(8)]}
         self.goal(fake, {"ore:logWood": 600})
         s = self.sched(fake, self.world(levels={}))
         for _ in range(3):
             s.tick()
         at = Counter(tuple(j["args"]["near"]) for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken")
         self.assertEqual({(30, 64, 0): 3, (-50, 64, 0): 3}, dict(at))
-        fake.sights["ore:logWood"].append([0, 64, 60])
+        fake.sights["ore:logWood"] += [[0, 64, 60 + i] for i in range(8)]
         fake.now += 40
         s.tick()
         self.assertEqual(9, sum(j.get("routine") == "gather" and j["status"] == "taken" for j in fake.all.values()))
@@ -1246,11 +1246,52 @@ class Playing(unittest.TestCase):
             fake.do_job(goal="more", routine="gather", args={"what": "x", "near": [9, 64, 0]}, status="taken", who="Body02", data={})
             fake.do_job(goal="urgent", routine="gather", args={"what": "x", "near": [9, 64, 0]}, status="open", data={"not": [barred] if barred else ["Body00", "Body01"]})
             s.runner, stopped = unittest.mock.Mock(), []
-            s.runner.free.return_value = {"Body00"}
+            s.runner.free.return_value, s.runner.takes.return_value = {"Body00"}, None
             s.runner.start.return_value = {"ok": False, "kind": "busy"}
             s.runner.stop.side_effect = lambda who, why: stopped.append(who)
             s.tick()
             self.assertEqual(off, "Body01" in stopped, (barred, stopped, fake.all[stock]["status"]))
+
+    def test_who_clears_the_treetops_is_not_called_off(self):
+        """He was, six times in a minute, and nothing was ever taken down."""
+        for routine, off in (("gather", True), ("tidy", False)):
+            fake = Fake(1)
+            s = self.sched(fake, self.world(levels={}))
+            fake.do_job(goal="idle", routine=routine, args={"what": "x"}, status="taken", who="Body00", data={"idle": True})
+            fake.do_job(goal="more", routine="gather", args={"what": "x", "near": [9, 64, 0]}, status="open", data={})
+            s.runner, stopped = unittest.mock.Mock(), []
+            s.runner.free.return_value, s.runner.takes.return_value = set(), None
+            s.runner.stop.side_effect = lambda who, why: stopped.append(who)
+            s.tick()
+            self.assertEqual(off, bool(stopped), routine)
+
+    def test_nobody_is_sent_to_or_looks_in_what_is_kept_away_from(self):
+        near, far = ([[x + 4 * i, 64 + y, 0] for i in range(2) for y in range(8)] for x in (30, -20))
+        fake, world = Fake(3), self.world(levels={})
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": near + far}
+        world.change(lambda c: c.update(avoid=[[20, -20, 45, 20]], found={"ore:logWood": [30, 64, 0]}))
+        self.goal(fake, {"ore:logWood": 90})
+        self.sched(fake, world).tick()
+        jobs = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(jobs)
+        for a in jobs:
+            x = (a.get("near") or [0])[0]
+            self.assertLessEqual(x + a.get("radius", 64), 20, a)
+            self.assertNotEqual([30, 64, 0], a.get("near"))
+
+    def test_one_log_is_no_place_while_there_are_stands(self):
+        """Not even when at each of those there are as many as may be."""
+        fake = Fake(12)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": [[20, 64, 0]] + [[60 + 4 * i, 64 + y, 0] for i in range(2) for y in range(8)]}
+        self.goal(fake, {"ore:logWood": 900})
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(4):
+            s.tick()
+        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+        self.assertTrue(at)
+        self.assertNotIn([20, 64, 0], at)
 
     def picks(self, fake, level):
         """The first body has a pickaxe of this level, the others of level 1."""

@@ -30,6 +30,8 @@ HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwe
 TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
 NOTHING = re.compile(r"^nothing new of .* at (-?\d+) (-?\d+) (-?\d+), it was")     # (gtnh/body.py says so of who looked busy and got none)
 DRY = 1200              # for so many seconds nobody is sent where that was, if there is any elsewhere
+WIDE = 64               # as far as `gather` looks about its place, unless told
+NARROW = 8              # nobody is sent nearer than that to a stretch that is kept away from: about a place so near there is no room to look
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
 RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
@@ -148,6 +150,7 @@ class Scheduler:
         self.unlevelled = None      # since when nobody has had a pickaxe of level 1, though there was one
         self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
         self.mended = {}            # {who: when he was last sent to mend his tool}
+        self.lone = set()           # those that stand low, but one or two by themselves
         self.groves = set()         # the logs lately seen that stand low, a good few together
         self.lands = {}             # {a square of the map: (when, {(x, z): the ground's top block there})}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
@@ -683,7 +686,7 @@ class Scheduler:
         gone = set(self.world.searched(what)) | {went(o) for o in going}
         left = [(h, far) for far in (256, 512) for h in HEADINGS if "%s %d" % (h, far) not in gone]
         idle, y = IDLE in (d.get("step") or ""), j["args"].get("y")
-        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {}), **({"veins": True} if raw(j["args"].get("want")) else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
+        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {}), **({"veins": True} if raw(j["args"].get("want")) else {}), **({"avoid": self.rules()["avoid"]} if self.rules()["avoid"] else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
                for h, far in left[:2 - len(going)]]
         new = [o["id"] for o in new if o]
         by.update({i: {"id": i, "status": "open", "routine": "scout", "args": {"what": what, "far": far, "heading": h}} for i, (h, far) in zip(new, left)})
@@ -750,7 +753,8 @@ class Scheduler:
         goals = s.goals = any(not t.idle for t in plan.steps.values()) or any(w[0].get("routine") != "scout" and not data(w[0]).get("idle") and not w[2] for w in s.wishes)
         s.away = sum(j["status"] == "taken" and j.get("routine") in ("gather", "scout") and IDLE not in (data(j).get("step") or "") for j in s.jobs)
         # (Those at work for the stock, who can be called off it.)
-        s.idlers = [j for j in s.jobs if j["status"] == "taken" and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
+        # (Not off the treetops: that is soon over, and left half done it is begun again and again.)
+        s.idlers = [j for j in s.jobs if j["status"] == "taken" and j.get("routine") != "tidy" and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
@@ -1115,11 +1119,14 @@ class Scheduler:
             place = self.spot(s, args["what"], d["tries"], args.get("y"), args.get("want")) if s.free else s.config["found"].get(args["what"])
             if place is FULL:
                 return False
-            if place:
+            if place and gap(place, s.config["avoid"]) >= NARROW:
                 args["near"] = place
+            # (Nor does he look farther about it than up to where nobody is to go.)
+            if (room := gap(args.get("near") or base, s.config["avoid"])) < WIDE:
+                args["radius"] = max(NARROW, int(room))
             if isinstance(place, Beside):
                 # (Narrow: else the mod does not send him there from the full place, and he digs what is nearest to him, which is there.)
-                args["radius"], d["beside"] = SPOT // 2, True
+                args["radius"], d["beside"] = SPOT // 2, True       # (no more than NARROW)
         elif r.at == FILL:
             routine, args = "rounds", {"orders": [{"order": "fetch", "take": [{"what": k, "count": n} for k, n in takes.items()], "near": base},
                                                   {"order": "use", "on": "minecraft:water", "with": next(iter(takes)), "times": runs},
@@ -1294,15 +1301,22 @@ class Scheduler:
             hits = thin([list(p) for p in hits]) if known else None
             self.spots[what] = s.now, hits, more
         if hits is None:
-            return told
+            return told if told and gap(told, s.config["avoid"]) >= NARROW else None
         # (Where each is sent, and where he has got to: but at the chests all come and go.)
         busy = [[p for p in (near, s.pos.get(j.get("who"))) if p and (p is near or math.dist(p, base) > SPOT)] for j, near in at]
         crowded = lambda p: sum(any(math.dist(p, b) <= SPOT for b in his) for his in busy) >= CROWD
+        hits = [p for p in hits if gap(p, s.config["avoid"]) >= NARROW]
+        if told and gap(told, s.config["avoid"]) < NARROW:
+            told = None
+        if tree(what) and (rest := [p for p in hits if tuple(p) not in self.lone]):
+            # (One log lying by the coke ovens was gone to again and again, whenever the stands had their three each.)
+            hits = rest
         places = hits + [told] * bool(told and all(math.dist(told, p) > SPOT for p in hits))
         free = [p for p in places if not crowded(p)]
         if not free and more:
             # (There is more of it than was told, nobody knows on which side: they go round the place, and dig only there.)
             ring = [[round(p[0] + 1.5 * SPOT * math.cos(k * math.pi / 4)), p[1], round(p[2] + 1.5 * SPOT * math.sin(k * math.pi / 4))] for p in places for k in range(8)]
+            ring = [p for p in ring if gap(p, s.config["avoid"]) >= NARROW]
             barren = [p for t, p in self.barren.get(what, ()) if s.now - t < FORGET]
             free = [Beside(p) for p in thin(ring) if not crowded(p) and all(math.dist(p, q) > SPOT for q in barren)]
         if not free:
@@ -1344,6 +1358,7 @@ class Scheduler:
                 low.append((x, y, z))
         groves = grove(low)
         self.groves = set(groves) or set(grove(later))
+        self.lone = {p for p in low if p not in self.groves}
         # (While there is ground nobody has looked at, a log or two left low are not all there is.)
         return groves + later + [p for p in low if p not in self.groves] or logs
 
@@ -1454,6 +1469,11 @@ class Scheduler:
 
 
 FIGURES = "0123456789abcdefghijklmnopqrstuvwxyz"     # a height on the mod's map of the ground
+
+
+def gap(p, boxes):
+    """How many blocks a place is from the nearest stretch that is kept away from (0: in it), the longer way of the two."""
+    return min((max(b[0] - p[0], p[0] - b[2], b[1] - p[2], p[2] - b[3], 0) for b in boxes), default=math.inf)
 
 
 def thin(places):
