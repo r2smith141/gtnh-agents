@@ -53,7 +53,7 @@ Builder, 10 to 13 a Stencil Table. Then in this order, leaving out what does not
 
 ## What decides the time
 
-The longest chain is about 3 h 30 min to the turbine and 4 h 50 min to the bender. The first 100 minutes rest on
+The longest chain is about 3 h to the turbine and 4 h 20 min to the bender. The first 100 minutes rest on
 guesses at how long finding things takes; the steel waits after that are counted from the recipes.
 
 smeltery > bronze pick > alloy smelter > compressors > firebricks > blast furnaces > steel > turbine
@@ -86,14 +86,16 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
 | Start | Mortars, flint knives, brick forms, 16 furnaces | 4 | everyone else digs clay and sand, fells trees |
 | Then, all at once | Dust and brick stock | up to 12 | needs no metal and no steam |
 | | Look for zinc gravel on the surface, one block | scouts | |
-| | Iron hand tools, then gypsum and calcite | 4 | |
+| | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), then one bronze pickaxe head. None of it wants iron: clay buckets do for the water and the lava. The first copper goes into that head | 3 | |
+| | The first six iron: a hammer. Then the cauldron, for redstone and calcite, then one each of the other hand tools; then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
 | | Sixteen more furnaces, two banks: bricks, copper and tin all wait for furnaces in the first hour and a half | 2 | |
-| Iron tools ready | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), five bronze pickaxe heads, then 4 diamonds | 5 | rubber trees |
-| Bronze picks ready | `boiler_steam` without its forge hammer and extractor: 3 boilers, alloy smelter; red alloy for the pistons | 5 | |
-| Next | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
+| The first bronze pick ready | 2 diamonds and redstone at once; four more heads | 3 | rubber trees |
+| First tools and that pick | `boiler_steam` with one boiler and the alloy smelter alone; red alloy for the pistons | 5 | |
+| Diamonds, red alloy and cauldron in | One macerator on the steam of that boiler; stone dust at once | 2 | two more diamonds |
+| Next | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | the other two boilers of `boiler_steam`, for which there may be no copper before |
 | Next | The forge hammer of `boiler_steam` | 2 | |
-| Diamonds and red alloy in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
+| When there is copper | `ore_line`: the second macerator, 2 steam furnaces | 4 | |
 | 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | the stock is laid by for the first alone; the second's 24 casings follow |
 | Blast furnace 1 lit | The frame of the Nether portal, not lit yet: `portal` with `light` false | 2 | |
 | Five steel | Flint and steel, light the portal, sulfur | 3 | the furnaces make 4 steel for the block mould, then 4 for the ball mould |
@@ -109,28 +111,48 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
-| Clay | 2,288 | 5,648 |
-| Raw Chalcopyrite Ore | 565 | 833 |
-| Raw Brown Limonite Ore | 714 | 1,031 |
+| Clay | 2,232 | 5,648 |
+| Raw Chalcopyrite Ore | 417 | 833 |
+| Raw Brown Limonite Ore | 516 | 1,011 |
 | Sand | 576 | 704 |
-| Cobblestone | 385 | 727 |
-| Gravel | 247 | 357 |
-| Raw Cassiterite Sand Ore | 96 | 123 |
+| Cobblestone | 357 | 727 |
+| Gravel | 225 | 357 |
+| Raw Cassiterite Sand Ore | 72 | 123 |
 | Raw Gypsum Ore | 120 | 360 |
 | Raw Calcite Ore | 120 | 360 |
 | Raw Coal Ore | 66 | 212 |
-| Logs | 227 | 275 |
+| Logs | 151 | 273 |
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
-| Raw Redstone Ore | 27 | 56 |
-| Diamond | 4 | 4 |
+| Raw Redstone Ore | 24 | 56 |
+| Diamond | 2 | 4 |
 | Zinc Gravel Ore | 1 | 1 |
 | Steel Ingot | 32 | 101 |
 
 Also two blank patterns for the brick forms (five from nothing, with the three for the flint pickaxe) and about 113 buckets of water (173 for all), not counting the 16 that fill
 each boiler. Water in the open is finite, so work by a large lake.
 
-The second column includes a second and a third pair of blast furnaces.
+The second column includes a second and a third pair of blast furnaces. Of the first column, 94 raw copper and 16 tin go into what leads to the first
+macerator: 3 and 1 for the first pickaxe head, 45 and 8 for a boiler and the alloy smelter, 46 and 7 for the macerator. With all three boilers
+at once it would be 139.
+
+## A route changed in the middle of a session
+
+`route FILE --post` leaves alone what is on the board or reached, so a goal keeps the needs that it was posted with. To change over:
+
+1. Stop the scheduler's `run` first, so that nothing new is handed out, and then let the jobs under way end: the runner goes on without it.
+   A goal that somebody is just building is left till that is over.
+2. Post what is being held for a goal as a hold of its own (`want KIND N --keep`), if it must not be used till the change is made.
+3. `drop` every goal that came from the file and is not over. Never `release` one that was not built: that says it is done, frees its things, and lets
+   what comes after it begin. Leave alone the goals that are done, and the jobs.
+4. Say of every machine built by hand that it stands: `machine NAME --at X Y Z`. A goal with `unless` is then not put up.
+5. `route FILE --post`. Things in the chests count for the new goals at once, those of a hold too if the goal only lays them by.
+   `after` keeps nobody from making the things of a later goal ahead, where hands are free: with all of lv.json posted, 40 mortars were
+   ground away for blast furnaces 3 and 4 before the first stood (simulated). So leave `blast_furnace_2`, `second_pair_stock` and
+   `blast_furnaces_3_4` out with `--only` and the others' names, and post the file again without `--only` once `blast_furnace_1` is
+   released. In two simulated runs that brought the first furnace 18 and 49 minutes sooner; posted any earlier, it was gone again.
+6. `release` what is there in another form than the goal asks for, such as the first pickaxe head when it is on a pickaxe already.
+7. Drop the holds of step 2, and start `run`.
 
 ## How many blast furnaces
 
@@ -148,7 +170,24 @@ free from the first gypsum on. In the scheduler's own simulation it brought the 
 twelve pairs of runs. `route.py`, which hands the work out in another order, finds 16 minutes lost with 16 agents and 2 to 3 won
 with more. With 8 or 12 it loses 17 there, and was not tried in the other.
 
+`third_pair_stock` is not held back till the first furnace stands, as the second furnace and the second pair are (step 5 above): it is
+posted with the rest. In the simulation with 16 agents, two runs each, holding it back too gave the first furnace after 178 and 183 minutes against 179
+and 201, and the second after 275 both times against 229 and 243.
+
 Press steel plates in the forge hammer: 3 ingots make 2 plates, by hand 4 do.
+
+## Crushing ore
+
+A hammer crushes one raw ore or one crushed ore a craft and lasts 64 crafts, so the 72 gypsum and 72 calcite dust of
+the first furnace wear out four and a half. The steam forge hammer does the same crafts in a second each, for 640 L of
+steam and no wear, so all ore is crushed there as soon as it stands.
+
+The macerator gives two crushed from one raw ore, but takes 40 seconds. Between the first macerator and the forge hammer the
+scheduler has it crush gypsum and calcite; before that they are crushed by hand. Nothing should wait for it: waiting with the
+first gypsum made the first furnace 14 and 54 minutes later in two simulated runs, and with all later gypsum and calcite in it
+the bender came some 40 minutes later by `route.py`. Where the ore is hard to find, `pin` the crushed ore to `macerator`; that
+halves the digging. From crushed ore to dust it gives no more than the forge hammer, at 40 seconds each. (From GregTech's source;
+production read the macerator's recipe for gypsum in the game.)
 
 ## Steam
 

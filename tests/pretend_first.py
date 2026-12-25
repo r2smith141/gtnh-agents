@@ -69,7 +69,7 @@ class First(RouteWorld):
                 self.chest["minecraft:cobblestone@0"] += 96      # (As much as the routine brings home.)
 
 
-def play(bodies, chest=None, stands=(), hours=2, log=None, only=("stone_kit", "earthworks", "iron_tools", "more_furnaces", "coke_oven")):
+def play(bodies, chest=None, stands=(), hours=2, log=None, only=("stone_kit", "earthworks", "first_hammer", "cauldron", "first_tools", "more_tools", "more_furnaces", "coke_oven")):
     start, lv = (json.load(open(os.path.join(ROUTE, f), encoding="utf-8")) for f in ("start.json", "lv.json"))
     world = World(tempfile.mkdtemp())
     fake = First(bodies, start, lv, chest or {})

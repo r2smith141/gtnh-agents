@@ -20,11 +20,11 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All | All, with four set apart |
 |---|---|---|---|---|
-| 8 | 5 h 50 | 9 h 59 | 10 h 44 | 16 h 26 |
-| 12 | 4 h 56 | 7 h 26 | 8 h 00 | 9 h 54 |
-| 16 | 4 h 42 | 6 h 50 | 7 h 24 | 7 h 54 |
-| 24 | 4 h 17 | 6 h 11 | 6 h 45 | 6 h 48 |
-| 32 or 48 | 4 h 04 | 5 h 58 | 6 h 32 | 6 h 33 |
+| 8 | 5 h 35 | 9 h 50 | 10 h 36 | 16 h 29 |
+| 12 | 4 h 50 | 7 h 22 | 7 h 56 | 10 h 06 |
+| 16 | 4 h 22 | 6 h 34 | 7 h 08 | 7 h 33 |
+| 24 | 4 h 00 | 5 h 54 | 6 h 28 | 6 h 32 |
+| 32 or 48 | 3 h 55 | 5 h 49 | 6 h 23 | 6 h 23 |
 
 The four are two who go round the blast furnaces, one on either side of the lake, and two who stay in place, from the first pair on (see Smoke).
 
@@ -58,7 +58,7 @@ and one machine after another. More agents want a second goal, such as storage.
 
 ## Where more machines save time
 
-Reckoned before the long steam lines of the south shore, which moved the whole by three minutes or less with 24 and 32 agents. Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging and building are counted.
+Reckoned before the long steam lines of the south shore and the smaller first goals; the whole now takes some 10 to 30 minutes less. Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging and building are counted.
 
 | Bricked blast furnaces | 16 agents | 24 | 32 |
 |---|---|---|---|
@@ -130,7 +130,7 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
   `places.json`). A machine stands still when its chunk is not loaded, and at view-distance 6 a body keeps five chunks each way
   going: those two keep the whole plan. Each can craft and serve what stands there, but not go away until another has come.
 - **At view-distance 3 it takes seven,** as a body then keeps only two chunks each way: in the chunks -2 1, 2 1, -3 -6, 4 -11, 6 -4,
-  -2 -11 and -2 -8 from the middle one. With the two of the round that makes 6 h 44 with 32 agents and 10 h 05 with 16.
+  -2 -11 and -2 -8 from the middle one. With the two of the round that makes 6 h 27 with 32 agents and 10 h 06 with 16.
 - **Whoever builds a first base anew can do it at the world's spawn,** and needs nobody in the middle. In 1.7.10 the chunks up to 128 blocks
   from the overworld's spawn are kept loaded with nobody near, at any view-distance, and the pack leaves that on (`archaicfix.cfg`,
   `disableSpawnChunks=false`). Seven chunks each way are sure, so the middle may be two chunks off it. Not tried on our server.
@@ -169,7 +169,7 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 |---|---|---|---|
 | Iron pick has gypsum | Stock for the fourth to sixth pair of blast furnaces, beside that for the third, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Nine more coke ovens (`coke_ovens`, three times) | 8 | the rest of the LV route |
-| Iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
+| First iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
 | Bronze picks levelled | Gold | 2 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
@@ -194,7 +194,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Material | To the bender | To MV |
 |---|---|---|
 | Clay | 5,648 | 23,548 |
-| Raw Brown Limonite Ore | 1,031 | 3,582 |
+| Raw Brown Limonite Ore | 1,011 | 3,562 |
 | Raw Chalcopyrite Ore | 833 | 3,587 |
 | Sand | 704 | 2,720 |
 | Cobblestone | 727 | 2,310 |
@@ -205,7 +205,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Gravel | 357 | 1,034 |
 | Raw Cassiterite Sand Ore | 123 | 544 |
 | Raw Sulfur Ore | 98 | 478 |
-| Logs | 275 | 778 |
+| Logs | 273 | 773 |
 | Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |

@@ -575,6 +575,20 @@ class Playing(unittest.TestCase):
             self.sched(fake).tick()
             self.assertIn("gt:hammer@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"], needs)
 
+    def test_what_stands_already_is_no_goal(self):
+        """A machine built by hand, or a tool in the chests, before the route is posted anew."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        kind = Book().load_route(d)
+        fake = Fake(2)
+        s = self.sched(fake, self.world(machines={"smeltery": {"at": [[1, 64, 1]]}, "casting table": {"at": [[1, 64, 2]]}}, reached=["stone_kit"]))
+        goals = {data(j)["milestone"]: data(j) for j in milestones(s, d, kind)}
+        self.assertFalse({"smeltery", "casting_table", "stone_kit"} & set(goals))
+        self.assertEqual([], milestones(s, d, kind, only=["smeltery"]))
+        self.assertRaises(SystemExit, milestones, s, d, kind, only=["smelter"])
+        self.assertEqual([], goals["first_bronze_pick"]["after"])
+        self.assertTrue(goals["first_hammer"]["lay"] and goals["first_hammer"]["urgency"] == 1 and not goals["first_hammer"].get("keep"))
+
     def test_warped_time(self):
         """The game at twenty times its pace: what takes 6 minutes an ingot is fetched when it is done, not by the clock."""
         fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
@@ -624,6 +638,22 @@ class Playing(unittest.TestCase):
         self.assertEqual({}, plan.missing)
         self.assertFalse([k for t in plan.steps.values() for k in (*t.recipe.takes, *t.recipe.out) if k.startswith("gregtech:gt.metaitem.01@") and k.endswith("305")])
 
+    def test_ores_are_crushed_by_what_stands(self):
+        """A hammer lasts 64 crafts, and 72 gypsum dust would take two and a bit. The macerator halves the ore; the forge hammer, once it stands,
+        is forty times as fast, unless a pin says otherwise."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        b = Book()
+        kind = b.load_route(d)
+        raw, crushed, dust = kind("raw_gypsum"), kind("gypsum_crushed"), kind("gypsum_dust")
+        standing, tools = {"cauldron": 1, "pick level 1": 1, "pick level 2": 1}, {kind("hammer"): 1}
+        for more, pins, at, ore in (({}, {}, {"hand"}, 72), ({"macerator": 1}, {}, {"macerator", "hand"}, 36), ({"hammer": 1, "macerator": 1}, {}, {"hammer"}, 72),
+                                    ({"hammer": 1, "macerator": 1}, {crushed: "macerator"}, {"macerator", "hammer"}, 36)):
+            # (That one will stand once the goal is over is no reason to wait for it.)
+            plan = Planner(b, {**standing, **more}, pins=pins).plan([Want("w", {dust: 72}), Want("later", {}, gives={"hammer": 1})], {raw: 100}, tools)
+            steps = [t for t in plan.steps.values() if {crushed, kind("gypsum_impure_dust")} & set(t.recipe.out)]
+            self.assertEqual((at, ore), ({t.recipe.at for t in steps}, sum(t.runs for t in steps if raw in t.recipe.takes)), (more, pins))
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
@@ -641,7 +671,7 @@ class Playing(unittest.TestCase):
             plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1, "TConstruct:pickaxe@0": 1})
             self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
             if m["id"] == "better_pick":
-                self.assertEqual([5], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
+                self.assertEqual([4], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
 
     def test_milestones(self):
         fake = Fake(4)

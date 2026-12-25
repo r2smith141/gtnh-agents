@@ -65,15 +65,15 @@ class Route:
         self.milestones = {m['id']: m for m in data['milestones']}
         self.gather = {g['item']: g for g in data['gather']}
         self.ways = defaultdict(list)       # by item, the best first
+        self.others = defaultdict(list)     # the same, for as long as no machine of the best stands
         self.chosen = {}
         for r in self.recipes:
-            if not r.get('alt'):
-                for o in r['out']:
-                    self.ways[o].append(r)
+            for o in r['out']:
+                (self.others if r.get('alt') else self.ways)[o].append(r)
 
     def usable(self, item, standing, above=()):
         """Can it be made, from nothing, with no machine but those standing?"""
-        ways = [r for r in self.ways.get(item, ()) if item not in above]
+        ways = [r for r in [*self.ways.get(item, ()), *self.others.get(item, ())] if item not in above]
         return item not in self.ways or any(self.runs_on(r, standing, (*above, item)) for r in ways)
 
     def runs_on(self, r, standing, above=()):
@@ -87,7 +87,8 @@ class Route:
             return ways[0] if ways else None
         key = item, frozenset(standing)
         if key not in self.chosen:
-            self.chosen[key] = next((r for r in ways if self.runs_on(r, standing)), ways[0] if ways else None)
+            every = [*ways, *self.others.get(item, ())] if ways else ()
+            self.chosen[key] = next((r for r in every if self.runs_on(r, standing)), ways[0] if ways else None)
         return self.chosen[key]
 
     def expand(self, needs, stock=None, standing=None):
