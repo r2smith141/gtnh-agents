@@ -4,6 +4,7 @@ what somebody built or claimed, where no pillar may stand) comes after all other
 
 To each log the mod reckons a way, breaks through leaves and builds up under itself, which is slow. So nobody goes up without
 blocks in hand, and a crown that takes more than 'most' seconds is given up, and not tried again for two hours."""
+import asyncio
 import time
 
 from gtnh import Failed
@@ -14,6 +15,7 @@ LOGS = "ore:logWood"
 FILL, LEAST, SPARE = 16, 8, 32      # blocks to climb with: so many fetched, so many needed, so many the store has to have
 AGAIN = 7200                        # seconds till a crown given up is tried again
 EACH = 30                           # seconds for one log: a way reckoned longer is hardly ever found, and all agents share the time for it
+GRACE = 5                           # seconds more, for one who has the way and is about to break it
 ASIDE = 3                           # a log so much farther to the side is another pillar's
 FIGURES = "0123456789abcdefghijklmnopqrstuvwxyz"
 
@@ -32,6 +34,16 @@ def crowns_of(logs):
                 todo.append(q)
         out.append(heap)
     return out
+
+
+async def broken(body, at, seconds):
+    """A block broken, or given up. (The mod looks at the time only between one reckoning and the next, and a single one may go on
+    for minutes: told to stop, it leaves off at once.)"""
+    try:
+        return await asyncio.wait_for(body.attempt("break", at=list(at), ticks=int(seconds * 20)), seconds + GRACE)
+    except asyncio.TimeoutError:
+        await body.attempt("stop")
+        return {"ok": False, "kind": "time", "error": f"no way found within {seconds:.0f} s"}
 
 
 async def run(body, near, store=None, radius=32, crowns=3, most=240, high=5):
@@ -83,7 +95,7 @@ async def run(body, near, store=None, radius=32, crowns=3, most=240, high=5):
                 await down(body, land, stood[::-1])
                 stood = []
             body.say(f"taking down a treetop at {done}: {len(logs) + 1} logs left")
-            a = await body.attempt("break", at=list(p), ticks=int(min(rest, EACH) * 20))
+            a = await broken(body, p, min(rest, EACH))
             x, y, z = (int(v // 1) for v in (await body.pulse())["pos"])
             stood = [s for s in stood if s[::2] != (x, z)] + [(x, y, z)]
             if a.get("ok") is False:
@@ -126,7 +138,7 @@ async def down(body, land, stood, most=60):
                 continue  # (Its top went when he came down for what had dropped; the foot may stand yet.)
             if b.get("id") not in POCKET.split("|"):
                 break
-            a = await body.attempt("break", at=[x, y, z], ticks=200)
+            a = await broken(body, [x, y, z], 10)
             if a.get("kind") == "busy":
                 raise Failed(a["error"], "busy", answer=a)
             if a.get("ok") is False:

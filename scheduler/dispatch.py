@@ -666,6 +666,7 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ handing out
 
     def act(self, s, plan):
+        s.waiting = 0                       # jobs nobody was free for (counted anew below: what is stowed waits for one body, and no other can do it)
         s.given, s.awaited = [], set()      # the jobs handed out this round; the bodies a job waits for
         s.left, s.plan, s.steps, s.shared = {}, plan, list(plan.steps.values()), True
         # (For the scouts of the next rounds: how much of each block all want, and the goals to which there is no way.)
@@ -690,7 +691,7 @@ class Scheduler:
         for j in chests if s.first else ():
             for k, n in FIRST.items():
                 s.chest.take(k, n * (j["args"].get("count") or 1))
-        s.posted, s.waiting, s.top = 0, 0, max((t.rank for t in plan.steps.values()), default=0)
+        s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
         self.stow(s, plan)
         self.laid(s)
 
