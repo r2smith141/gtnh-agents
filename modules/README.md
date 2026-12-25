@@ -3,13 +3,14 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-All of them have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
+All but `steam_works` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
 `untested` until its lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
 | Module | Size (x, y, z) | What it does |
 |---|---|---|
 | `boiler_steam` | 4 x 2 x 5 | 3 small coal boilers, 18 L of steam a tick, with an alloy smelter, a forge hammer and an extractor |
+| `steam_works` | 6 x 2 x 7 | 10 small coal boilers, 60 L of steam a tick, with 2 alloy smelters, 3 compressors and a coal chest: both smelters run without a stop while the compressors rest |
 | `twin_blast_furnace` | 5 x 5 x 4 | 2 Bricked Blast Furnaces with a wall in common: 52 firebricks for 64, 20 steel an hour with coal, 30 with coke |
 | `brickworks` | 4 x 4 x 4 | 3 small coal boilers, and 3 lanes of compressor and furnace: fireclay dust to firebricks, 360 in about 21 minutes |
 | `storage` | 7 x 4 x 3 | 10 drawers for 20 kinds, filled by a pipe that sorts, and a chest for the rest |
