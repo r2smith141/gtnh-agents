@@ -109,7 +109,7 @@ class Runner:
 class World:
     """A world's own directory: what the scheduler was told (scheduler.json), the recipes read, and the lock."""
 
-    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "home": [], "avoid": [], "routes": [], "found": {}, "poor": {}, "seen": [],
+    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "home": [], "avoid": [], "good": {}, "routes": [], "found": {}, "poor": {}, "seen": [],
            # Milestones that are over (the board forgets old jobs); how many more of a machine may be under way at once, and their kits.
            "reached": [], "extras": 4, "kits": {},
            # Where somebody always has to be, [[x, z]], for the blast furnaces (none told: at the base), and how many chunks each way
