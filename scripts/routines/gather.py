@@ -132,7 +132,8 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 body.say(f"looking for {what}")
                 near = (await body.order("explore", what=what, far=scout, y=y))["nearest"][0]["at"]
                 continue
-            if a["kind"] == "full" and store and gained:
+            if a["kind"] == "full" and store and gained and a.get("got"):
+                # (Only if some came: with hands full of other things he would go to and fro for ever.)
                 await body.stow(store, gained)
                 continue
             if a["kind"] == "time" and a.get("got"):
