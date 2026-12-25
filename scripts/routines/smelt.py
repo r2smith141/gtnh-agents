@@ -206,7 +206,7 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
         return {"loaded": a["loaded"], "ready_in": round(-(-a["loaded"] // max(1, a["furnaces"])) * 10 + 5), "furnaces": a["furnaces"]}
     took = dict(a["took"])
     made, news = sum(took.values()), time.monotonic()
-    warm, raw, told, burns = news, 0, [], None
+    warm, raw, told, burns, lost = news, 0, [], None, False
     # (Over without a word, with nothing of it left in its furnaces: what is short another has taken out, who smelts the same or
     # empties all of them. Eight of ten copper ingots went so, and he looked for them for three minutes and called it a failure.)
     gone = made < into and a.get("ok") is True and not a.get("notes")
@@ -217,6 +217,7 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
         await body.sleep(5, "the furnaces")
         b = await body.attempt("smelt", near=place)
         if b.get("ok") is False:
+            lost = True     # (He does not get to them: what lies there is not known, and nobody is said to have taken it.)
             break
         if b.get("took"):
             news = time.monotonic()
@@ -235,7 +236,7 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
             warm = time.monotonic()
     if made < into and not raw and not gone and burns is not False:
         raw, told, burns = await look_in(body, what, into - made, all_, dead)
-    gone = made < into and not raw and not burns
+    gone = made < into and not raw and not burns and not lost
     if store and (raw or into < count):
         await body.stow(store, [what])
     body.got(made=made, gained=took)
