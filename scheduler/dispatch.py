@@ -128,6 +128,7 @@ def left(item, tool=None):
 
 
 WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
+HOLDS = 300             # seconds that what was last seen in a chest still counts, once it is not known any more
 LAPSE = 600             # seconds that a reserved one may stand about before he is given back
 FEW, REST = 12, 300         # so few cells to look at: he is shut in himself, whatever he was sent for; seconds that he is left out then
 NOROOM = "there was no room"
@@ -172,6 +173,7 @@ class Scheduler:
     def __init__(self, mod, world, runner=None, ahead=8, clock=time.time, log=print):
         """`runner` None: bodies are only written on the board (`who`), for whoever carries the jobs out."""
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
+        self.lit, self.dark = {}, {}    # {chest: (what it held, its free slots)}; {chest nobody has looked into: (since when, looks sent, the last)}
         self.stood = {}         # {who is reserved and at nothing: (since when, where)}
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
@@ -339,6 +341,7 @@ class Scheduler:
         if not bodies:
             return None
         store = self.need("store", name=bodies[0]["name"], near=s.config["base"], radius=s.config["radius"])
+        self.unopened(s, store)
         self.good_picks(s, bodies, store["holds"])
         s.chest = Pool(self.book.kinds)
         s.spent = set()             # tools all but worn out, with their numbers
@@ -538,6 +541,38 @@ class Scheduler:
         # (What is marked as water, a chest or built on has no figure of its own.)
         tops = [g["low"] + int(c, 36) for c in cells if c.isalnum()] or [g["low"]] * (set(cells) != {"?"})
         return 2 * cells.count("?") < len(cells) and 2 * sum(t > y + 2 for t in tops) < len(tops)
+
+    def unopened(self, s, store):
+        """Chests that no agent has looked into, as far as the mod knows. It forgets what one holds when anybody else has been at it, or
+        a chest was put beside it: eleven dust in such a one counted as missing, and what they were kept for stopped. Somebody
+        looks into it, and for so long what was last known of it holds."""
+        s.unlit, was, now = [], self.dark, {}
+        for e in store.get("each") or ():
+            at = tuple(e["at"])
+            if e.get("seen", True):
+                self.lit[at] = e.get("holds") or {}, e.get("free") or 0
+                continue
+            now[at] = since, looks, last = was.get(at, (s.now, 0, 0))
+            # (One that somebody has open just now is known again as he shuts it. One that does not open is tried less and less often.)
+            if s.now - since >= 20 and s.now - last >= 60 * 5 ** looks:
+                s.unlit.append(at)
+            if at in self.lit and s.now - since < HOLDS:
+                for k, n in self.lit[at][0].items():
+                    store["holds"][k] = store["holds"].get(k, 0) + n
+                if store.get("freeSlots") is not None:
+                    store["freeSlots"] += self.lit[at][1]
+        self.dark = now
+
+    def look_into(self, s):
+        if not s.unlit or not s.free or any(data(j).get("look") and j["status"] in GOING for j in s.jobs):
+            return
+        j = self.add(goal="Look into %d chests that nobody has opened yet, as far as is known" % len(s.unlit), routine="rounds", team="production", at=list(s.unlit[0]),
+                     args={"orders": [{"order": "store", "near": s.config["base"], "radius": s.config["radius"], "look": "new"}]}, data={"look": True, "may_fail": True, "urgency": 9})
+        if j:
+            for at in s.unlit:
+                since, looks, _ = self.dark[at]
+                self.dark[at] = since, min(looks + 1, 4), s.now
+            self.assign(s, j)
 
     def good_picks(self, s, bodies, holds):
         """The pickaxes in the chests that break more than copper and iron ore, {item: level}: left there by whoever is sent for stone,
@@ -1033,6 +1068,7 @@ class Scheduler:
         s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
         self.tell(s)
         self.guard(s)
+        self.look_into(s)
         self.stow(s, plan)
         self.laid(s)
 
