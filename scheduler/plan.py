@@ -17,6 +17,7 @@ INF = float("inf")
 COMING = 1e5
 IDLE = "+stock"     # goes after the id of a step that is for the stock
 DEAD = 1e9          # what a thing costs that there is no way to: a plan goes through one only if every way does
+LACK = 1e5          # and on top of that, by what such a way fails for: what is told of is the least out of reach
 
 
 @dataclass
@@ -101,6 +102,7 @@ class Planner:
         self.book, self.machines, self.agents = book, {HAND: 1, FILL: 1, **(machines or {})}, max(1, agents)
         self.banned, self.pins, self.reach, self.before = set(banned), pins or {}, reach, prio or {}
         self._ways, self._owns, self.coming, self.givers = {}, {}, {}, {}
+        self.unsure = set()     # kinds that the book has not answered for yet
 
     # ------------------------------------------------------------------------------------------ what a way costs
 
@@ -132,7 +134,12 @@ class Planner:
 
     def ways(self, kind):
         if kind not in self._ways:
+            late = self.book.late
             every = self.book.ways(kind, tuple(m for m, n in {**self.machines, **self.coming}.items() if n))
+            if self.book.late > late:
+                # (Logs are gathered whatever the book says. Flint out of gravel may be the worst way to it.)
+                if not every or any("want" in r.args for r in every if r.at == GATHER):
+                    self.unsure.add(kind)
             every = [r for r in every if r.key not in self.banned and not any(o.key in self.banned for _, o in r.sorts) and all(self.machines.get(p) or self.coming.get(p) for p in self.places(r))]
             pin = self.pins.get(kind)
             if pin:
@@ -180,19 +187,50 @@ class Planner:
         return seen
 
     def _costs(self, graph):
-        cost = {kind: INF if rs else DEAD for kind, rs in graph.items()}
+        cost = {kind: INF if rs else self._dead(kind) for kind, rs in graph.items()}
         ways = [(kind, r, self.nets(r, kind), self.own(r)) for kind, rs in graph.items() for r in rs]
+        most = {kind: self._dead(kind) for kind in graph if self._common(kind)}
         for _ in range(200):
             changed = False
             for kind, r, made, own in ways:
                 # (A tool counts whole: dear, but then no thing can be cheapest by way of itself.)
-                c = (self._price(r) + sum(n * cost.get(k, DEAD) for k, n in r.takes.items() if k != own) + sum(cost.get(k, DEAD) for k in self.tools(r) if not self._owned(k))) / made
+                c = self._sum(self._price(r), [(n, cost.get(k, DEAD)) for k, n in r.takes.items() if k != own] + [(1, cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k)], made)
+                if c >= DEAD and kind in most:
+                    c = min(c, most[kind])
                 if c < cost[kind] - 1e-9:
                     cost[kind], changed = c, True
             if not changed:
                 break
         # (What is left can only be made out of itself. The rest of its chain can be done all the same.)
-        return {kind: min(c, DEAD * 10) for kind, c in cost.items()}
+        return {kind: min(c, 2 * DEAD) for kind, c in cost.items()}
+
+    @staticmethod
+    def _sum(price, parts, made):
+        """What one costs of `made`, with `parts` [(how many, what one costs)]. What cannot be had stays out of reach however many
+        a run makes of it: a giant's log would be 64 planks."""
+        live, dead = price, []
+        for n, c in parts:
+            if c < DEAD:
+                live += n * c
+            elif n:
+                dead.append(c - DEAD)
+        # (Two things that fail for want of the same iron are hardly worse than one.)
+        return DEAD + max(dead) + LACK / 10 * len(dead) + min(live / made, LACK) / LACK if dead else live / made
+
+    def _dead(self, kind):
+        """What a thing costs that there is no way to. Best one of the plain game: somebody may say where it is had. Worst what
+        only a machine makes that does not stand."""
+        plain = self._plain(kind)
+        return DEAD + LACK * (1 + 1 / (1 + len(self.ways(kind))) if plain else 10 if self.book.ways(kind, tuple(self.machines)) else 3)
+
+    def _common(self, kind):
+        """The ways to a thing of the plain game that comes of many others, or nothing. Iron ingots come of four hundred things: where
+        each is out of reach, it is the iron that is missing, and not any one of those."""
+        every = [r for r in self.book.ways(kind, tuple(self.machines)) if r.takes] if self._plain(kind) else []
+        return every if len({narrow_first(r.takes)[0] for r in every}) > 5 else []
+
+    def _plain(self, kind):
+        return any(k.startswith("minecraft:") or any(i.startswith("minecraft:") for i in self.book.kinds.ores.get(k, ())) for k in kind.split("|"))
 
     # ------------------------------------------------------------------------------------------ what is to be made
 
@@ -208,6 +246,7 @@ class Planner:
         enough, because one goal used up what another was thought to have."""
         self.pool, self.kept, self.digging, self.more = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {}), Counter(), False
         self._ways.clear()
+        self.unsure.clear()
         self.whole, self.short, self.vain = whole, False, 0
         self._of, self._order_of, self.round = {}, None, set()
         out = self.out = Plan()
@@ -295,7 +334,7 @@ class Planner:
     def _need(self, kind, n, path, user):
         n = self._take(kind, n)
         kinds = self.book.kinds
-        if n > 1e-9 and self.cost.get(kind, DEAD) >= DEAD:
+        if n > 1e-9 and (self.cost.get(kind, DEAD) >= DEAD or kind in self.unsure):
             if self.reading:
                 # (Any way taken now would be the first to come, not the best.)
                 self.out.missing.setdefault(self.want, {})[kind] = "the recipe book is still being read"
@@ -304,6 +343,10 @@ class Planner:
                 self.short = True
                 return
             # (There is no whole way to it. What can be done of it is done all the same, but the pack has endless such chains.)
+            many = self._common(kind)
+            if many:
+                self.out.missing.setdefault(self.want, {})[kind] = self._why(kind, path) if not all(self.stands(r) for r in many) else "none of the %d ways to it can be begun, and nobody has said how to gather it or what it is made of" % len(many)
+                return
             self.vain += 1
             if len(path) > 100 or self.vain > 3000:
                 self.out.missing.setdefault(self.want, {})[kind] = "too many steps away"
@@ -324,8 +367,8 @@ class Planner:
                     break
                 # (What is had is not free, for something else will want it: at half its price. Or a heap of logs is burnt for
                 # want of coal, and more logs are felled for the heap.)
-                c = self._price(r) + sum(q * (self.cost.get(k, DEAD) if self._have(k) < q else self.cost.get(k, 0) / 2 if self.cost.get(k, 0) < DEAD else 0) for k, q in r.takes.items() if k != own)
-                c = (c + sum(self.cost.get(k, DEAD) for k in self.tools(r) if not self._owned(k))) / self.nets(r, kind)
+                c = self._sum(self._price(r), [(q, self.cost.get(k, DEAD) if self._have(k) < q else self.cost.get(k, 0) / 2 if self.cost.get(k, 0) < DEAD else 0) for k, q in r.takes.items() if k != own]
+                              + [(1, self.cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k)], self.nets(r, kind))
                 if c < least:
                     best, least = r, c
             if best is None:

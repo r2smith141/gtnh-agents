@@ -21,6 +21,8 @@ TOOLS = {"hammer": "HardHammer", "file": "File", "saw": "Saw", "wrench": "Wrench
          "soft_mallet": "SoftMallet", "mortar": "Mortar"}
 # What GregTech files its hand tools under: laid in the grid, worn a little, not used up.
 TOOL = re.compile(r"^ore:craftingTool\w+$")
+# "ore:plateIron", "ore:toolHeadFileBronze": of a metal that is had by hand and in a furnace.
+EARLY = re.compile(r"ore:[a-z]+(?:[A-Z][a-z]+)*?(?:Iron|Copper|Tin|Bronze|Gold|Lead|Silver|Flint|Stone|Wood)\b")
 # The mod lists the first so many recipes of a sort, more if asked (one from before 2026-12-25 never does).
 FIRST, ALL = 40, 1000
 QUICK = 0.07            # seconds: a question that took longer is followed by a pause, so that the agents get their ticks
@@ -226,6 +228,9 @@ class Book:
             some = [k for k, a in self.answers.items() if not k.startswith("items\t") and "error" not in a and not any(len(v) >= FIRST for v in a.values())]
             some = random.sample(some, min(6, len(some)))
             self.sample = {k: self._sorted(self.answers[k]) for k in some}
+            # (What is gathered goes first: whether a recipe is the better way to it is to be known before anybody sets out.)
+            for k in [k for r in self.sources for k in r.out if "want" in r.args and k not in self.answers]:
+                self.reader.get(k, lambda ask, k=k: self._recipes(ask, k), 0)
             if some:
                 self.reader.line.put(("the sample", lambda ask: [self._sorted(self._recipes(ask, k)) for k in some]))
         self.until = time.monotonic() + seconds
@@ -406,6 +411,9 @@ class Book:
 
     def _asked(self, kind, machines):
         answer = self._answer(kind)
+        if kind.startswith("ore:craftingTool") and len(answer.get("crafting", ())) > FIRST:
+            # (A hammer of every metal, bismutite first. To look all of them up takes minutes: those that take the plainest things.)
+            answer = {**answer, "crafting": sorted(answer["crafting"], key=self._strange)[:FIRST]}
         out = list(self._read(kind, answer))
         if any("more" in m for m in answer.get("machines", ())):
             # (Too many to list: those of the machines there are, asked for by name.)
@@ -420,6 +428,12 @@ class Book:
                 ways.append(r)
         return ways
 
+    def _strange(self, r):
+        """How many of a craft's things are neither the plain game's, nor of a metal had early, nor gathered or made by the route."""
+        home = [item for r in (*self.sources, *self.route) for item in r.out]
+        plain = lambda item: item.startswith("minecraft:") or any(self.kinds.match(k, item) for k in home)
+        return sum(not (TOOL.match(cell.split(" ")[0]) or EARLY.match(cell) or any(plain(item) for item in IN_BRACKETS.findall(cell))) for cell in {c for c in r.get("takes", ()) if c})
+
     def _answer(self, kind, machine=None):
         key = kind + ("\t" + machine if machine else "")
         if key not in self.answers:
@@ -433,9 +447,9 @@ class Book:
 
     @staticmethod
     def _cut(key, answer):
-        """Which lists of an answer may go on. (Food and tools can be made in hundreds of ways, one as good as another, and the
-        cheapest come first. Of the machines those that stand are asked for one by one.)"""
-        if key.startswith(("any:", "ore:craftingTool", "items\t")):
+        """Which lists of an answer may go on. (Food can be made in hundreds of ways, one as good as another. Of the machines
+        those that stand are asked for one by one.)"""
+        if key.startswith(("any:", "items\t")):
             return []
         return [k for k in (("machines",) if "\t" in key else ("crafting", "furnace")) if len([r for r in answer.get(k, ()) if "more" not in r]) == FIRST]
 

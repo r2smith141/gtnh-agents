@@ -108,7 +108,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 |---|---|---|
 | `ensure` | `items`: {kind: how many to carry}, `store`?, `table`?, `furnaces`?, `gather`? (true), `smelt`? (true), `sources`? {kind: block it comes of}, `scout`? | `held`; failing, `lacks` names the raw things short |
 | `gather` | `what` (block), `count`, `want`? (item to count), `near`?, `radius`? (64), `scout`? (how far to go looking; 0: not), `store`? (put it there after), `tools`? ([kinds] it takes: fetched from the store if not carried, and brought back) | `got`, `gained` |
-| `craft` | `what`, `count`, `store`? (take what is lacking, or what it is made of; put the thing made and borrowed tools back), `table`?, `using`?, `keep`? | `made` |
+| `craft` | `what`, `count`, `store`? (take what is lacking, or what it is made of; put the thing made and borrowed tools back), `table`?, `using`?, `keep`?, `parts`? ({kind: how many} in all that it is to be made of, when the store has them) | `made` |
 | `smelt` | `what`, `count`, `store`?, `furnaces`? (place), `fuel`?, `leave`? | `made`; with `leave`: `loaded`, `ready_in` (seconds, reckoned) |
 | `collect` | `what`, `count`, `from` (furnace or machine), `store`?, `wait`? (120 s) | `got` |
 | `machine` | `at`, `put`: [{what, count, slot?}], `machine`? (a name, for the log), `take`?, `store`?, `leave`?, `wait`? | `made`; with `leave`: `ready_in`, `running` |

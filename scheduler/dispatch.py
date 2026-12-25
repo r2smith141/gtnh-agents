@@ -702,7 +702,8 @@ class Scheduler:
                                                   {"order": "use", "on": "minecraft:water", "with": next(iter(takes)), "times": runs},
                                                   {"order": "stow", "what": [item], "near": base}]}
         elif r.at == HAND:
-            routine, args = "craft", {"what": item, "count": int(makes[item]), "store": base}
+            # (Told what it is made of, or he would try the first way in the pack's list: planks of a giant's log, sticks of twigs.)
+            routine, args = "craft", {"what": item, "count": int(makes[item]), "store": base, "parts": {**takes, **{k: 1 for k in r.tools}}}
             if r.table and s.places.get(BENCH):
                 args["table"] = s.places[BENCH][0]
         else:

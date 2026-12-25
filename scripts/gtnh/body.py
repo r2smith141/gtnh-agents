@@ -199,8 +199,9 @@ class Body:
         ways = (await self.order("recipes", what=what, limit=8)).get("crafting", [])
         return bool(ways) and all(r.get("table") for r in ways)
 
-    async def ingredients(self, what, limit=8):
-        """The ways to craft a thing by hand, as {kind: how many for one round}, each with how many a round makes."""
+    async def ingredients(self, what, limit=200):
+        """The ways to craft a thing by hand, as {kind: how many for one round}, each with how many a round makes. (The pack has ten
+        ways to oak planks before the one of an oak log, and twenty to sticks before the one of planks.)"""
         out = []
         for r in (await self.order("recipes", what=what, limit=limit)).get("crafting", []):
             need = {}
