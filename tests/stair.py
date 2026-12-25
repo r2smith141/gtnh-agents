@@ -21,6 +21,7 @@ class World:
         self.high, self.cells, self.seen = high, {}, set()
         self.pos, self.left, self.cobble, self.flint, self.chest = (-20, 65, 0), 113, 16, 0, {PICK: 2, "minecraft:flint": 3, COBBLE: 64}
         self.log, self.result, self.trips, self.hang, self.gone, self.name = [], {}, 0, None, None, "Ada"
+        self.stuck = False  # (No way out of a cave, by a pillar neither.)
 
     def get(self, c):
         return self.cells.get(c) or ("air" if c[1] > self.high else "minecraft:stone")
@@ -137,7 +138,7 @@ class World:
         if o == "goto":
             to = q["to"] if len(q["to"]) == 3 else [q["to"][0], self.high + 1, q["to"][1]]
             to = tuple(int(v // 1) for v in to)
-            if q.get("walk") and not self.way(self.pos, to, True):
+            if (q.get("walk") or self.stuck and self.pos[1] < to[1] < self.high) and not self.way(self.pos, to, True):
                 return {"ok": False, "error": f"no way to {to}", "kind": "unreachable"}
             self.pos = to
             self.see(to)
@@ -161,6 +162,12 @@ class World:
             self.see(c)
             if self.open(c) and self.open((c[0], c[1] + 1, c[2])) and self.get((c[0], c[1] - 1, c[2])) not in ("air", "lava", "flowing_water"):
                 self.pos = c  # (After what it dropped.)
+            elif self.get((c[0], c[1] - 1, c[2])) == "air" and self.open((c[0], c[1] + 1, c[2])):
+                while self.get((c[0], c[1] - 1, c[2])) == "air":  # (And down into the cave it opened on.)
+                    c = (c[0], c[1] - 1, c[2])
+                self.pos = c
+                self.see(c)
+                return {"ok": True}
             if self.gone == c:
                 return {"ok": False, "error": "could not come to what fell of it", "kind": "unreachable"}
             if c[1] >= self.pos[1] and not self.open(up) and self.hang != c:
@@ -248,6 +255,19 @@ for what, block, why in (("lava", "lava", "lava"), ("flowing water", "flowing_wa
         before = len([1 for o in w.log if o[0] == "break"])
         s2 = go(w)["stopped"]
         check("  a second time it stops there again, and opens nothing", s2 and s2["at"] == s["at"] and len([1 for o in w.log if o[0] == "break"]) == before, (s, s2))
+for stuck in (False, True):
+    # (In the game at 216 33 346: the last cell of a step was the roof of a cave, and the digger went down after the cobblestone.)
+    w = World()
+    for y in (56, 57, 58, 59):
+        w.put((5, y, 4), "air")
+    w.stuck = stuck
+    try:
+        r = go(w)
+        s = r["stopped"]
+        check("a deep cave under a step, and he goes down into it: he climbs out first, then shuts it, and walks up", not stuck and s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)), (s, w.pos))
+    except Failed as f:
+        s = w.result["stopped"]
+        check("  with no way out but some other: the hole is not shut over his head, and the answer says so", stuck and f.kind == "unreachable" and s["shut"] is False and w.open((5, 60, 4)) and w.pos[1] > w.high, (f, s, w.pos))
 for c, by in ((5, 61, 4), (5, 61, 5)), ((5, 60, 4), (5, 60, 5)):
     w = World()
     w.put(by, "flowing_water")
