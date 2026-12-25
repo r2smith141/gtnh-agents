@@ -27,6 +27,7 @@ class World:
         self.kept, self.late = {}, None  # (late: gravel that slides into a cell once the next one is out.)
         self.slow, self.stale = 0, {}    # (slow: so many looks at a block just dug still tell what it was, as in the game)
         self.run = types.SimpleNamespace(routines=types.SimpleNamespace(get=lambda n: stair, bind=lambda n, a: lambda body: stair.run(body, **a)))
+        self.drowns, self.under, self.breath = None, False, 300     # (drowns: at so many blocks dug water stands over him, and the dig hangs)
         self.dark = {}      # {cell: so many looks at it, once it lies open, tell nothing yet}
         self.eyes = False   # (Whether he sees only what a line from his eyes comes to, as in the game, and not round corners.)
         self.stuck = False  # (No way out of a cave, by a pillar neither.)
@@ -110,6 +111,12 @@ class World:
             yield
         finally:
             self.waits = False
+
+    async def air(self):
+        """Full, till he digs with water over his head: then it goes down at every look."""
+        if self.drowns and self.under:
+            self.breath -= 20
+        return self.breath
 
     async def pulse(self):
         return {"pos": [self.pos[0] + .5, self.pos[1], self.pos[2] + .5]}
@@ -611,5 +618,21 @@ for q, kind in (({}, "unreachable"), ({"stairs": [A]}, "args"), ({"stairs": [{**
     except Failed as f:
         got = f.kind
     check(f"{q or 'the stair is shut somewhere'}: refused before anything is dug", got == kind and not [o for o, c in w.log[n:] if o in ("break", "dig")], got)
+w = World()
+stair.GASP, plain = 0.005, w.attempt
+
+
+async def wet(o, **a):
+    if o in ("break", "dig") and w.drowns is not None and not w.under:
+        w.drowns -= 1
+        if w.drowns < 0:
+            w.under = True
+            await asyncio.sleep(60)
+    if o == "stop":
+        w.under = False
+    return await plain(o, **a)
+w.attempt, w.drowns = wet, 25
+r = go(w)
+check("short of air under water: the dig is left at once, and he goes up by the stair", (r["stopped"] or {}).get("why", "").startswith("water: he was short of air") and w.breath >= 160 and r["walked_up"] is True and 5 < r["steps"] < 15 and w.pos == tuple(STORE), (r, w.breath, w.pos))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
 sys.exit(bool(FAILS))
