@@ -694,6 +694,24 @@ class Playing(unittest.TestCase):
         self.assertEqual("done", fake.all[id]["status"])
         self.assertEqual(2, sum(l[2] == "gather" for l in fake.log))
 
+    def test_help_goes_soon_and_only_once(self):
+        """All who dig are slow: another goes for one of them soon after his time, and not one for each."""
+        fake = Fake(12)
+        self.goal(fake, {"ore:logWood": 8})
+        s = self.sched(fake, self.world(levels={}))
+        s.tick()
+        first = len(fake.runs)
+        self.assertGreater(first, 1)
+        longest = max(j["data"]["secs"] for j in fake.all.values() if j.get("routine") == "gather")
+        for run in fake.runs.values():
+            run["until"] = fake.now + 5000
+        for went, after in ((0, longest + 10), (1, longest + 20)):
+            start = fake.now if not went else start
+            while fake.now < start + after:
+                fake.now += 2
+                s.tick()
+            self.assertEqual(first + went, sum(l[2] == "gather" for l in fake.log))
+
     def test_a_slow_machine_is_waited_for(self):
         """Short of steam it takes longer than told: nobody gives it up after three looks, and nobody makes it all again."""
         fake = Fake(3, {"minecraft:iron_ingot@0": 8, "minecraft:coal@0": 32})

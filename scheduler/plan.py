@@ -376,6 +376,8 @@ class Planner:
                 # making them cost * n shared by all hands: together least at the root.
                 self.digging[k] += self.work(r, runs) + 10 * (k == TABLE)
                 most = min(self.agents, math.ceil(self.digging[k] / (20 if r.at == GATHER else 30 if k == TABLE else 120)), int(math.sqrt(self.digging[k] * self.agents / max(5, self.cost.get(k, DEAD)))))
+                # (And one to spare, so that another can go when one of those digging takes far too long.)
+                most += r.at == GATHER and 1 < most <= self.agents // 2
                 self.more = True
                 while self.kept_of(k) < most:
                     self._need(k, 1, (), None)
