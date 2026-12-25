@@ -150,6 +150,26 @@ def straight():
     ask("despawn", name=name)
 
 
+def snow():
+    """Over level snow of one layer: what it lies on is never seen."""
+    name = "Skier"
+    ask("spawn", name=name)
+    console("gamemode 1 " + name)
+    time.sleep(1)
+    x0, _, z0 = (int(v) for v in ask("state", name=name)["pos"])
+    y, z0 = 220, z0 - 20  # (out of sight of the ground: a cell seen empty before is remembered so, snow over it or not)
+    console(*["setblock %d %d %d minecraft:stone" % (x0 + dx, y - 1, z0 + dz) for dx in range(-3, 24) for dz in range(-3, 4)])
+    console(*["setblock %d %d %d minecraft:snow_layer" % (x0 + dx, y, z0 + dz) for dx in range(-3, 24) for dz in range(-3, 4)])
+    time.sleep(1)
+    console("tp %s %.1f %d %.1f" % (name, x0 + 0.5, y, z0 + 0.5), "gamemode 0 " + name)
+    time.sleep(3)
+    under = ask("block", name=name, at=[x0 + 10, y - 1, z0])
+    r = ask("goto", name=name, to=[x0 + 20.5, y, z0 + 0.5], walk=True, wait=30)
+    s = ask("state", name=name)
+    check("snow: over a level field of it", r.get("arrived") is True and s["pos"][1] > y - 0.1, [under, r, s["pos"]])
+    ask("despawn", name=name)
+
+
 def trips(name, ways):
     """Told, not judged: how long a trip takes and how far round it goes is the land's doing too."""
     ask("spawn", name=name)
@@ -191,7 +211,7 @@ def trips(name, ways):
 
 console("time set 1000", "gamerule doDaylightCycle false")
 # (One after the other: from the quicksand the places of the pools are in sight.)
-work = [threading.Thread(target=lambda: (pools(), quicksand(), straight()))] + [threading.Thread(target=trips, args=a) for a in (
+work = [threading.Thread(target=lambda: (snow(), pools(), quicksand(), straight()))] + [threading.Thread(target=trips, args=a) for a in (
     ("Ann", [((900, 900), (45, 0)), ((1500, -300), (-40, 25))]), ("Ben", [((-900, 700), (0, 45)), ((-400, -1200), (30, -40)), ((-300, -1700), (30, -40))]),
     ("Cat", [((-1600, -600), (-45, 0)), ((-1700, 1200), (35, 35))]), ("Dan", [((300, 1900), (0, -45)), ((2300, 1000), (-30, -40)), ((2600, 600), (-30, -40))]))]
 [t.start() for t in work]

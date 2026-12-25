@@ -255,6 +255,9 @@ final class Terrain {
         }
         if (k.boxes.length == 0) {
             c.flags |= EMPTY;
+            // (A thin layer of snow hides what it lies on and is too thin to be a floor. But it lies on whole blocks only,
+            // and falls away with them (BlockSnow.canPlaceBlockAt): who sees it knows of a floor, if not of what.)
+            if (b == Blocks.snow_layer && !Sight.known(world, x, y - 1, z)) c.top = y;
             return c;
         }
         c.boxes = new double[k.boxes.length];
