@@ -326,6 +326,13 @@ for into in ((5, 61, 4), (5, 62, 4)):
 w = World()
 for y in (62, 63, 64):
     w.put((5, y, 4), "minecraft:gravel")
+w.put((6, 64, 4), "lava")
+w.seen.add((6, 64, 4))
+s = go(w)["stopped"]
+check("lava beside the room that gravel left: stops there, and shuts the step", s and s["why"] == "lava" and s["at"] == [6, 64, 4] and s["shut"], s)
+w = World()
+for y in (62, 63, 64):
+    w.put((5, y, 4), "minecraft:gravel")
 w.put((5, 60, 4), "hard")
 r = go(w)
 check("a run that stops under the room gravel left names it", "level 2" in r["stopped"]["why"] and r["gaps"], r)
