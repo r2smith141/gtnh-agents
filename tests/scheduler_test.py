@@ -1497,7 +1497,7 @@ class Playing(unittest.TestCase):
         fake.do_agents = do_agents
         self.assertEqual({}, self.sched(fake, world).look().good)
         has.clear()
-        fake.chest = {pick + "@7": 1}
+        fake.chest = {pick + "@7": 1, "minecraft:cobblestone@0": 20}
         self.goal(fake, {"minecraft:cobblestone@0": 64})
         self.sched(fake, world).tick()
         self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather"])
@@ -1505,6 +1505,38 @@ class Playing(unittest.TestCase):
         self.sched(fake, world).tick()
         got = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertEqual([{pick: pick + "@3"}], [a.get("fresh") for a in got])
+
+    def test_with_no_other_pickaxe_nor_stone_for_one_the_good_one_digs_it(self):
+        pick, stone = "TConstruct:pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["TConstruct:pickaxe"]}
+        fake, world = Fake(1, {pick + "@7": 1}), self.world(levels={}, good={pick + "@7": 2}, gather=[*GATHER, stone])
+        fake.do_agents = lambda do=fake.do_agents: {**(a := do()), "agents": [{**b, "inventory": []} for b in a["agents"]]}
+        self.goal(fake, {"minecraft:cobblestone@0": 64})
+        self.sched(fake, world).tick()
+        self.assertEqual([[pick]], [j["args"].get("tools") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"])
+
+    def test_who_is_to_dig_what_wants_it_takes_the_good_pickaxe_out_of_the_chest(self):
+        pick = "TConstruct:pickaxe"
+        fake = Fake(3, {pick + "@7": 1, pick + "@3": 2, "minecraft:cobblestone@0": 64})
+        level = [0]
+
+        def do_agents(do=fake.do_agents):
+            a = do()
+            for i, b in enumerate(a["agents"]):
+                b["inventory"] = [{"id": pick, "meta": 7, "count": 1, "slot": 9, "label": "Iron Pickaxe", "tool": {"HarvestLevel": 2}}] if level[0] and b["name"] == level[0] else []
+            return a
+        fake.do_agents = do_agents
+        world = self.world(levels={}, good={pick + "@7": 2}, gather=[*GATHER, {"item": "gt:deep@0", "what": "gt:deepore", "seconds": 5, "tool_level": 2}])
+        self.goal(fake, {"gt:deep@0": 8})
+        s = self.sched(fake, world)
+        for _ in range(3):
+            s.tick()
+        orders = [(j["args"]["orders"], j["who"], j["id"]) for j in fake.all.values() if j.get("routine") == "rounds"]
+        self.assertEqual([[pick + "@7"]], [[o["what"] for o in w] for w, *_ in orders])
+        fake.do_job(id=orders[0][2], status="done")
+        fake.runs.clear()
+        level[0], fake.chest = orders[0][1], {pick + "@3": 2, "minecraft:cobblestone@0": 64}
+        s.tick()
+        self.assertEqual([level[0]], [j.get("who") for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == "gt:deepore" and j["status"] == "taken"])
 
     def picks(self, fake, level):
         """The first body has a pickaxe of this level, the others of level 1."""
