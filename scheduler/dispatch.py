@@ -4,7 +4,7 @@ Nothing is remembered here that matters. What is wanted, what is being done and 
 board, so a scheduler may be stopped, started again, or run twice. Each round plans afresh from what is so now.
 """
 import contextlib, json, math, re, time, traceback
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import replace
 
 from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, pick, tidy, whole
@@ -154,6 +154,7 @@ class Scheduler:
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
         self.lit, self.dark = {}, {}    # {chest: (what it held, its free slots)}; {chest nobody has looked into: (since when, looks sent, the last)}
         self.gave = {}          # {step that let a fuller one go first to the furnaces: since when}
+        self.begun, self.lately = {}, {}    # {gather job under way: since when}; {step: (seconds, pieces) of its last jobs}
         self.stood = {}         # {who is reserved and at nothing: (since when, where)}
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
@@ -522,10 +523,38 @@ class Scheduler:
                 count[FURNACE] = len(places.get(FURNACE, ()))
         return {k: n for k, n in count.items() if n}, places
 
+    def paces(self, s):
+        """{step: the seconds that a piece of it really takes}, of what is gathered much slower than was told: by what those at it have
+        and what the last ones brought. (Iron that came in at 30 an hour was told to take 4 s. All were long over their time, others
+        were sent for the same again and again, and 400 to 800 came where 145 were wanted.)"""
+        took, told, by = defaultdict(lambda: [0, 0]), {}, {j["id"]: j for j in s.jobs}
+        for j in s.jobs:
+            d = data(j)
+            if j.get("routine") == "gather" and j["status"] == "taken" and d.get("secs") and j.get("who") in s.carried:
+                n = sum(d["makes"].values())
+                told[d["step"]] = d["secs"] / n
+                took[d["step"]][0] += s.now - j["updated"] / 1000
+                took[d["step"]][1] += min(n, sum(s.carried[j["who"]].have(k) for k in d["makes"]))
+                self.begun[j["id"]] = j["updated"] / 1000
+        for id, since in list(self.begun.items()):
+            if id not in by or by[id]["status"] != "taken":
+                del self.begun[id]
+                if id in by and by[id]["status"] == "done":
+                    d = data(by[id])
+                    self.lately[d["step"]] = (self.lately.get(d["step"], []) + [(by[id]["updated"] / 1000 - since, sum(d["makes"].values()))])[-4:]
+        out = {}
+        for step, (secs, n) in took.items():
+            for a, b in self.lately.get(step, ()):
+                secs, n = secs + a, n + b
+            if n and secs / n > 3 * told[step]:
+                out[step] = secs / n
+        return out
+
     def running(self, s):
         """What the jobs under way have taken and will bring; which machines they hold."""
         s.idly = Counter()
         s.coming, s.held, s.using, s.used = Counter(), Pool(self.book.kinds), Counter(), []
+        paces = self.paces(s)
         for j in s.jobs:
             with self.by_itself(j):
                 d = data(j)
@@ -539,7 +568,7 @@ class Scheduler:
                 # (What nobody can get out of a machine is not counted on; the machine is taken all the same.)
                 # (Nor what nobody has got out in so many tries.)
                 makes = {} if j["status"] == "blocked" or d.get("phase") == "collect" and d.get("tries", 0) >= TRIES else d.get("makes") or {}
-                if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * d["secs"]:
+                if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * max(d["secs"], paces.get(d.get("step"), 0) * sum(makes.values())):
                     # (He is long over his time, and hands are free: only what he has already is counted on, and another goes too.)
                     mine = s.carried.get(j.get("who"), Pool(self.book.kinds))
                     makes = {k: min(n, mine.have(k)) for k, n in makes.items()}
