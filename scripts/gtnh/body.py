@@ -22,6 +22,7 @@ POCKET = "minecraft:dirt|minecraft:cobblestone"
 QUIET, LOOK = 150, 5  # (Seconds at the place without one more of what is gathered, and it is given up; how often that is looked at.)
 COUNT = re.compile(r"\((\d+) of \d+\)$")
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
+EARTH = "minecraft:dirt"
 
 
 class Body:
@@ -276,9 +277,11 @@ class Body:
     async def pocket(self, store, radius=16, count=4, spare=128):
         """A few blocks to have on it, once the store has plenty: one of them gets a body out of oil, up a wall, or shuts off lava.
         Never a reason to fail."""
-        a = await self.attempt("count", what=[POCKET], store=list(store), radius=radius)
+        a = await self.attempt("count", what=[POCKET, EARTH], store=list(store), radius=radius)
         if a.get("ok") is not False and a["carried"][POCKET] < count and a["stored"][POCKET] >= spare:
-            await self.attempt("fetch", take=[{"what": POCKET, "count": count - a["carried"][POCKET]}], near=list(store), radius=radius)
+            # (Earth if there is any: the cobblestone may lie there for a roof, which would wait for it.)
+            what = EARTH if a["stored"][EARTH] >= count else POCKET
+            await self.attempt("fetch", take=[{"what": what, "count": count - a["carried"][POCKET]}], near=list(store), radius=radius)
 
     async def provide(self, store=None):
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""
