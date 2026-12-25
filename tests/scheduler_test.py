@@ -583,6 +583,40 @@ class Playing(unittest.TestCase):
             self.sched(fake, self.world(levels={})).tick()
         self.assertIn("minecraft:flint@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"])
 
+    def test_a_chest_nobody_has_opened_is_looked_into(self):
+        """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
+        fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []
+        def store(name, near, radius):
+            free = {"at": [9, 64, 9], "seen": False} if dark else {"at": [9, 64, 9], "free": 20, "holds": {"minecraft:iron_ingot@0": 11}}
+            return {"ok": True, "notOpenedYet": len(dark), "freeSlots": 30 + free.get("free", 0), "holds": {"gt:crushed": 3, **free.get("holds", {})}, "each": [{"at": [1, 64, 1], "free": 30, "holds": {"gt:crushed": 3}}, free]}
+        fake.do_store = store
+        fake.at_rounds = lambda body, run, a: (looks.append((fake.now, a["orders"])), fake.end(body))
+        s = self.sched(fake, self.world())
+        iron = lambda seen: (seen.chest.have("minecraft:iron_ingot@0"), seen.room)
+        self.assertEqual((11, 50), iron(s.look()))
+        dark.append(1)
+        begun = fake.now
+        s.tick()
+        self.assertEqual([], looks)         # (Somebody may have it open just now.)
+        self.assertEqual((11, 50), iron(s.look()))
+        def on(seconds):
+            for _ in range(seconds // 5):
+                fake.now += 5
+                fake.work()
+                s.tick()
+        on(60)
+        self.assertEqual([[{"order": "store", "near": BASE, "radius": 16, "look": "new"}]], [o for _, o in looks])
+        # (It does not open. What it held is not counted on for long, and it is tried less and less often.)
+        on(600)
+        self.assertEqual((0, 30), iron(s.look()))
+        on(3000)
+        self.assertEqual(3, len(looks))
+        dark.clear()
+        s.tick()
+        dark.append(1)
+        on(60)
+        self.assertEqual(4, len(looks))
+
     def test_who_is_reserved_and_does_nothing_is_given_back(self):
         """Ten of sixteen were reserved, and most of them stood about."""
         fake, world, top = Fake(4), self.world(reserved=["Body00", "Body01", "Body02", "Body03"]), {"Body01": "9"}
