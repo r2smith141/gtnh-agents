@@ -38,7 +38,7 @@ class Land(Fake):
         self.wood = {t: "minecraft:log@%d" % self.luck.choice((0, 2)) for t in self.trees}
         self.rock = [far(12, 30) for _ in range(4)]
         self.pos = {n: far(0, 4) for n in self.names}
-        self.furnaces, self.blast, self.table, self.tooled = [], [], False, {}
+        self.furnaces, self.blast, self.table, self.tooled, self.chests = [], [], False, {}, 1
         for i in (*CRAFTS, "minecraft:log@0", "minecraft:log@2", COBBLE):
             self.kinds.labels.setdefault(i, i)
 
@@ -48,7 +48,7 @@ class Land(Fake):
                                        for n in self.names]}
 
     def do_store(self, name, near, radius):
-        return {**super().do_store(name, near, radius), "freeSlots": 27 - sum(math.ceil(n / (1 if "pickaxe" in i else 64)) for i, n in self.chest.items() if n > 0)}
+        return {**super().do_store(name, near, radius), "freeSlots": 27 * self.chests - sum(math.ceil(n / (1 if "pickaxe" in i else 64)) for i, n in self.chest.items() if n > 0)}
 
     def do_base(self, name, near, radius):
         return {"ok": True, "built": []}
@@ -126,6 +126,11 @@ class Land(Fake):
             got += 1
         self.taken = {t: b for t, b in self.taken.items() if b != body}
         yield self.go(body, BASE) + CHESTS
+
+    def on_more_chests(self, body, a):
+        """Two chests: the wood for them is found on the way."""
+        yield self.go(body, BASE) + 60
+        self.chests += 2
 
     def on_craft(self, body, a):
         n, takes, table = CRAFTS[a["what"]]

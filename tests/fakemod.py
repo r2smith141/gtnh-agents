@@ -12,7 +12,7 @@ import sys
 LABELS = {"minecraft:log": "Oak Wood"}
 ORES = {"ore:logWood": ("minecraft:log",), "ore:plankWood": ("minecraft:planks",), "minecraft:coal": ("minecraft:coal",), "any:food": ("minecraft:bread",)}
 RECIPES = {"minecraft:planks@0": (2, {"minecraft:log@0": 1}), "minecraft:chest@0": (1, {"minecraft:planks@0": 8}),
-           "gregtech:gt.metatool.01@24": (1, {"minecraft:flint@0": 2, "minecraft:stone@0": 5})}
+           "gregtech:gt.metatool.01@24": (1, {"minecraft:flint@0": 2, "minecraft:stone@0": 5}), "minecraft:string@0": (1, {"Natura:barleyFood@3": 3})}
 
 
 def match(spec, kind):
@@ -39,7 +39,7 @@ class World:
         self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
         self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
         self.seen.add((8, 65, 0))
-        self.log = []
+        self.log, self.dug = [], 0
 
     def spawn(self, name):
         self.agents[name] = {"name": name, "pos": [0.5, 64.0, 2.5], "carries": {}, "task": None, "doing": None, "health": 20.0, "food": 20}
@@ -103,7 +103,11 @@ class World:
             await self.spend(1)
             if at in self.blocks:
                 kind = self.blocks.pop(at)
-                self.seen.discard(at)
+                if kind == "Natura:N Crops@8":  # (Cotton: picked, it stays and is no block of its own.)
+                    self.blocks[at], kind = "Natura:N Crops@6", "Natura:barleyFood@3"
+                else:
+                    self.seen.discard(at)
+                    self.dug += 1
                 a["carries"][kind] = a["carries"].get(kind, 0) + 1
                 gained[kind] = gained.get(kind, 0) + 1
                 got += 1
@@ -265,7 +269,8 @@ class World:
         if a is None:
             return {"ok": False, "error": f"no agent named {q.get('name')}"}
         if order == "state":
-            return {"name": a["name"], "pos": a["pos"], "health": a["health"], "food": a["food"], "inventory": []}
+            return {"name": a["name"], "pos": a["pos"], "health": a["health"], "food": a["food"],
+                    "inventory": [{"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 0, "tool": {"HarvestLevel": int(self.dug >= 100)}}] if self.has(a["carries"], "TConstruct:pickaxe") else []}
         if order == "stop":
             if a["task"]:
                 a["task"].cancel("stopped")

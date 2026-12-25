@@ -451,9 +451,9 @@ class Playing(unittest.TestCase):
             for g in json.load(f):
                 b.add_source(g)
         kind = b.load_route(d)
-        machines = {r["at"]: 1 for r in d["recipes"]} | {"nether": 1, "pick level 2": 3, "pick level 3": 3}
+        machines = {r["at"]: 1 for r in d["recipes"]} | {"nether": 1, "pick level 1": 8, "pick level 2": 3, "pick level 3": 3}
         for m in d["milestones"]:
-            plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1})
+            plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1, "TConstruct:pickaxe@0": 1})
             self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
             if m["id"] == "better_pick":
                 self.assertEqual([3], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
@@ -466,6 +466,36 @@ class Playing(unittest.TestCase):
         self.assertEqual([], milestones(s, d, tidy))
         self.play(fake, s, lambda: "release" in (fake.all[b].get("note") or ""))
         self.assertEqual("done", fake.all[a]["status"])
+
+    def test_milestones_that_are_routines(self):
+        d = {"milestones": [{"id": "look", "routine": "wild_fibre", "times": 2, "each": {"heading": ["east", "west"]}, "args": {"string": 2}, "unless": "part builder"},
+                            {"id": "make", "routine": "flint_tools", "after": ["look"], "needs": {"minecraft:flint": 4}, "once": {"part builder": {"minecraft:string": 2, "minecraft:flint": 1}}},
+                            {"id": "take", "routine": "ensure", "times": 2, "after": ["make"], "without": "TConstruct:pickaxe"}]}
+        jobs = milestones(self.sched(Fake(2)), d, tidy)
+        self.assertEqual(["look 1", "look 2", "make", "take 1", "take 2"], [data(j)["milestone"] for j in jobs])
+        self.assertEqual([{"string": 2, "heading": h, "store": BASE} for h in ("east", "west")], [j["args"] for j in jobs[:2]])
+        self.assertEqual((["look 1", "look 2"], {"minecraft:flint": 5, "minecraft:string": 2}, [{"name": "part builder"}]), tuple(data(jobs[2])[k] for k in ("after", "needs", "machine_new")))
+        # Where the table stands nothing is asked for it, and nobody goes looking.
+        jobs = milestones(self.sched(Fake(2), self.world(machines={"part builder": {"at": [[1, 64, 1]]}})), d, tidy)
+        self.assertEqual(["make", "take 1", "take 2"], [data(j)["milestone"] for j in jobs])
+        self.assertEqual(([], {"minecraft:flint": 4}), tuple(data(jobs[0])[k] for k in ("after", "needs")))
+
+    def test_who_has_a_pickaxe_is_not_given_one(self):
+        fake = Fake(2)      # (All of the pretended have one.)
+        fake.do_job(goal="Each takes one", routine="hold", args={}, data={"without": "TConstruct:pickaxe"})
+        s = self.sched(fake)
+        s.tick()
+        self.assertEqual({}, fake.runs)
+
+    def test_the_start_of_the_route(self):
+        """From nothing and from the first session's full chest, to a flint pickaxe each and four that break copper."""
+        from pretend_first import FIRST, STANDS, play
+        for chest, stands, most in ((FIRST, STANDS, 60), (None, (), 100)):
+            when, fake = play(16, chest, stands)
+            self.assertEqual(26, len(when), [(j["goal"], j["status"], j.get("note")) for j in fake.all.values() if j["status"] != "done"][:20])
+            self.assertLess(when["flint_picks"], most / 2)
+            self.assertLess(max(when.values()), most)
+            self.assertFalse([l for l in fake.log if l[2] == "FAILED" and not l[3].startswith("full")])
 
     def test_a_tool_for_gathering_is_named(self):
         fake = Fake(2, {"gt:hammer@0": 1})
@@ -713,6 +743,7 @@ class Playing(unittest.TestCase):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
         store, slots = fake.do_store, lambda: sum(-(-n // 64) for n in fake.chest.values())
         fake.do_store = lambda **q: {**store(**q), "freeSlots": max(0, 54 - slots())}
+        fake.at_more_chests = lambda body, run, a: fake.end(body, "unreachable: no place for it")
         s = self.sched(fake, world)
         for _ in range(400):
             fake.now += 5

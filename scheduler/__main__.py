@@ -91,13 +91,22 @@ def milestones(sched, d, kind, team=None, only=None):
 
 
 def _milestones(sched, d, kind, team, only):
+    # (One that is there several `times` is so many jobs, each for another agent, `each` with its own of some arguments. And
+    # one that is there for the sake of a machine, `unless` that stands already, is not there at all where it does.)
+    stands = {name for name, there in sched.world.config()["machines"].items() if there}
+    left = [m for m in d["milestones"] if m.get("unless") not in stands]
+    ids = {m["id"]: ["%s %d" % (m["id"], i + 1) for i in range(m["times"])] if "times" in m else [m["id"]] for m in left}
+    ids.update({m["id"]: [] for m in d["milestones"] if m not in left})
+    every = [({**m, "id": id, "after": [i for a in m.get("after", []) for i in ids.get(a, [a])], "args": {**m.get("args", {}), **{k: v[n] for k, v in m.get("each", {}).items()}}}, m["id"])
+             for m in left for n, id in enumerate(ids[m["id"]])]
+    if set(only or ()) - {id for m, base in every for id in (m["id"], base)}:
+        raise SystemExit("no such milestone: " + ", ".join(sorted(set(only) - {id for m, base in every for id in (m["id"], base)})))
+    d = {**d, "milestones": [m for m, base in every if not only or m["id"] in only or base in only]}
     over = {data(j).get("milestone") for j in sched.jobs() if j["status"] == "done"} | set(sched.world.config()["reached"])
     there = {data(j).get("milestone") for j in sched.jobs() if j["status"] != "dropped"} | over
-    if set(only or ()) - {m["id"] for m in d["milestones"]}:
-        raise SystemExit("no such milestone: " + ", ".join(sorted(set(only) - {m["id"] for m in d["milestones"]})))
     machine, new = {m["item"]: name for name, m in d.get("machines", {}).items()}, []
     for m in d["milestones"]:
-        if m["id"] in over or only and m["id"] not in only:
+        if m["id"] in over:
             continue
         gives = dict(m.get("gives", {}))
         for item, n in m.get("keep", {}).items():
@@ -110,15 +119,25 @@ def _milestones(sched, d, kind, team, only):
         name, first = m.get("name", m["id"]), m.get("first")
         if first and m["id"] + " first" not in there:
             # (What opens the way to it: a portal, before the sulfur of the Nether.)
-            goal(first["name"], "building", milestone=m["id"] + " first", needs={kind(k): n for k, n in first["needs"].items()}, after=after, gives=first["gives"],
+            goal(first["name"], "building", milestone=m["id"] + " first", needs={kind(k): n for k, n in first["needs"].items()}, after=after, gives=first["gives"], urgency=first.get("urgency", 0),
                  # (Where a machine stands has to be told on `release`; a dimension is simply open.)
                  machine_new=[{"name": g} for g in first["gives"] if g not in d.get("machines", {})], then=60 * first.get("minutes", m.get("overhead", 0)), keep=True)
         if first:
             after = [m["id"] + " first"]
         if m["id"] in there:
             continue        # (It was only the way to it that had been dropped.)
-        needs = {kind(k): n for k, n in m.get("needs", {}).items()}
-        if m.get("stock"):
+        needs, new_ones = {kind(k): n for k, n in m.get("needs", {}).items()}, []
+        # (What it sets up on the way, unless that stands already: `machine NAME --at` says so.)
+        for table, takes in m.get("once", {}).items():
+            if not sched.world.config()["machines"].get(table):
+                new_ones.append({"name": table})
+                for k, n in takes.items():
+                    needs[kind(k)] = needs.get(kind(k), 0) + n
+        if m.get("routine"):
+            # (No building: one agent does all of it with a routine, begun when its things are there.)
+            new.append(sched.post(goal=name[:200], team=team or m.get("team") or "production", routine=m["routine"], args={**m.get("args", {}), "store": sched.world.config()["base"]},
+                                  data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones} if new_ones else {}), **({"without": m["without"]} if m.get("without") else {})}))
+        elif m.get("stock"):
             goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True)
         else:
             # What is built with is held till those who build say `release`; what is laid by is there for all.
