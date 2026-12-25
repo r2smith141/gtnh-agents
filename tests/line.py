@@ -330,6 +330,28 @@ async def part_flint(line, x, z, runner, bare=False):
     check("flint: and one taken along", r["state"] == "done" and (await line.order("pulse"))["agents"][name]["carries"].get("TConstruct:pickaxe@0") == 1, r)
 
 
+async def part_mend(line, x, z, runner):
+    """On the full pack: a worn flint pickaxe is mended at the Tool Station, though other tables of the same block stand nearer."""
+    name, table = "Menda", "TConstruct:ToolStationBlock"
+    await floor(line, name, x, z)
+    station, near = [x + 5, Y, z], [x + 2, Y, z]
+    console(f"clear {name}", f"setblock {x + 5} {Y} {z} {table} 0", f"setblock {x + 2} {Y} {z} {table} 1", f"setblock {x + 2} {Y} {z + 2} {table} 10", f"setblock {x + 2} {Y} {z - 2} {table} 5",
+            f"give {name} TConstruct:pickaxeHead 1 3", f"give {name} TConstruct:binding 1 0", f"give {name} minecraft:stick 1", f"give {name} minecraft:flint 4",
+            *[f"setblock {x - 4} {Y} {z + j} minecraft:cobblestone" for j in range(-3, 4)])
+    await there(line, name)
+    await line.order("tend", name=name, at=station, put=[{"what": "TConstruct:pickaxeHead@3", "count": 1, "slot": 1}, {"what": "minecraft:stick", "count": 1, "slot": 2}, {"what": "TConstruct:binding@0", "count": 1, "slot": 3}], then=[{"slot": 0}])
+    for j in range(-3, 4):
+        await line.order("break", name=name, at=[x - 4, Y, z + j])
+
+    async def damage():
+        return [i.get("tool", {}).get("Damage", 0) for i in (await line.order("state", name=name))["inventory"] if i["id"] == "TConstruct:pickaxe"]
+
+    was = await damage()
+    r = await line.order("mend", name=name, near=near)
+    now = await damage()
+    check("mend: the station among the other tables is found, and the pickaxe mended", len(was) == 1 and was[0] > 0 and r["ok"] and r["mended"] and len(now) == 1 and now[0] < was[0], (was, now, r))
+
+
 async def part_tidy(line, x, z, runner):
     """A top left hanging comes down, a tree that stands is left."""
     await floor(line, "Tess", x, z)
@@ -441,7 +463,7 @@ async def main():
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 76, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
-             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "flint": lambda: part_flint(line, sx, sz + 24, runner), "bare": lambda: part_flint(line, sx + 24, sz + 24, runner, True), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
+             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "mend": lambda: part_mend(line, sx + 24, sz - 24, runner), "flint": lambda: part_flint(line, sx, sz + 24, runner), "bare": lambda: part_flint(line, sx + 24, sz + 24, runner, True), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
              "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
     for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
         if e is not None:
