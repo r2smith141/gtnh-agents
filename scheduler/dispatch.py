@@ -1439,26 +1439,29 @@ class Scheduler:
     def standing(self, s, logs):
         """Of the logs seen, those of trees that stand: where a good few can be got from the ground. (Of trees felled near the
         chests the tops are left hanging. Those are the nearest, and to each a way has to be reckoned and built: 32 of them took
-        up to twenty minutes, 32 of standing trees two to five.) All of them, if there are no others."""
-        low = []
+        up to twenty minutes, 32 of standing trees two to five.) If there are none, those whose ground was not looked at yet; all of
+        them, if there are no others."""
+        low, later = [], []
         asked = 0
         for x, y, z in logs:
             square = x // SPOT, z // SPOT
             when, land = self.lands.get(square, (0, None))
             if land is None or s.now - when > 600:
-                if asked >= MAPS or not s.pos:
-                    continue        # (Farther off than all those: next time.)
-                asked += 1
-                middle = [c * SPOT + SPOT // 2 for c in square]
-                a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
-                land = {(a["west"] + i, a["north"] + k): a["low"] + FIGURES.index(c) for k, row in enumerate(a["rows"]) for i, c in enumerate(row) if c in FIGURES} if a.get("ok") and a.get("rows") else {}
-                self.lands[square] = s.now, land
+                if asked < MAPS and s.pos:
+                    asked += 1
+                    middle = [c * SPOT + SPOT // 2 for c in square]
+                    a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
+                    land = {(a["west"] + i, a["north"] + k): a["low"] + FIGURES.index(c) for k, row in enumerate(a["rows"]) for i, c in enumerate(row) if c in FIGURES} if a.get("ok") and a.get("rows") else {}
+                    self.lands[square] = s.now, land
+                elif land is None:
+                    later.append((x, y, z))     # (Farther off than all those: next time.)
+                    continue
             about = sorted(land[p] for p in ((x + i, z + k) for i in (-3, 0, 3) for k in (-3, 0, 3)) if p in land)
             if about and y - about[len(about) // 2] <= TALL:
                 low.append((x, y, z))
         groves = [p for p in low if sum(math.dist(p, q) <= SPOT for q in low) >= GROVE]
         self.groves = set(groves)
-        return groves + [p for p in low if p not in self.groves] or logs
+        return groves + [p for p in low if p not in self.groves] or later or logs
 
     def near(self, s, j, bodies):
         """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of

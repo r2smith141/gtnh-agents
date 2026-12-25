@@ -370,6 +370,16 @@ class Reading(unittest.TestCase):
             self.assertNotIn("are not this server's", told.getvalue())
             self.assertEqual({"wiremill"}, {m for _, m in asked})
 
+    def test_a_kept_book_that_was_cut_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "recipes.json")
+            with open(path, "w") as f:
+                f.write('{"gt:a@1": {"crafting": [{"ma')
+            with contextlib.redirect_stderr(io.StringIO()) as told:
+                b = Book(Fake(), path)
+            self.assertIn("read anew", told.getvalue())
+            self.assertTrue(b.ways("gt:hull@0"))
+
     def test_a_long_book_is_read_with_pauses(self):
         asked = []
         b = book(self.slow(0, asked))
@@ -1342,6 +1352,23 @@ class Playing(unittest.TestCase):
             at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
             self.assertTrue(at and None not in at)
             self.assertEqual({far}, {p[0] > 40 for p in at}, at)
+
+    def test_trees_beyond_the_ground_looked_at_go_before_tops(self):
+        """So many tops about the chests that no map of the ground was asked for of the trees yet: nobody is sent to a top."""
+        tops = [[16 * i + 8 + k, 71, 8] for i in range(5) for k in range(3)]
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": tops + [[8, 64 + y, 90 + k] for k in range(3) for y in range(5)]}
+        self.goal(fake, {"ore:logWood": 90})
+        s = self.sched(fake, self.world(levels={}))
+        dispatch = sys.modules[type(s).__module__]
+        most, dispatch.MAPS = dispatch.MAPS, 2
+        try:
+            s.tick()
+        finally:
+            dispatch.MAPS = most
+        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+        self.assertTrue(at and all(p and tuple(p) not in {tuple(t) for t in tops[:6]} for p in at), at)
 
     def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
         """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
