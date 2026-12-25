@@ -59,7 +59,7 @@ console("tp %s %.1f %d %.1f" % (N, X + .5, Y, Z + .5), "give %s minecraft:iron_p
 r = ask("gather", name=N, what="minecraft:clay", count=6, radius=16, y=[Y - 2, Y + 6], wait=60)
 left = [c for c in lode if ask("block", name=N, at=[X + c[0], Y + 1, Z + c[1]]).get("id") == "minecraft:clay"]
 check("the lode is followed to its end", r.get("ok") is True and r.get("broken") == 6 and not left, [r, left])
-check("and the block farther off is left", ask("block", name=N, at=[X - 13, Y, Z + 3]).get("id") == "minecraft:clay")
+check("and the block farther off is left", ask("block", name=N, at=[X - 13, Y, Z + 3]).get("id") == "minecraft:clay", ask("block", name=N, at=[X - 13, Y, Z + 3]))
 
 console("setblock %d %d %d minecraft:redstone_ore" % (X, Y, Z + 2), "tp %s %.1f %d %.1f" % (N, X + .5, Y, Z + .5), wait=2)
 r = ask("break", name=N, at=[X, Y, Z + 2], wait=20)

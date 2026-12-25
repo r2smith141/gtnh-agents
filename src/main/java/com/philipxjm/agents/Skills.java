@@ -714,6 +714,8 @@ final class Skills {
                         break;
                     }
                     say("looking for " + block);
+                    // (A look round first, from where the last one was broken: the eyes take a moment to go over it all.)
+                    if (broken > 0) pause(20);
                     Scan.Found f = near == null ? Scan.find(p(), block, radius, y0, y1, 200 + skip.size(), !buried)
                         : Scan.find(w, near[0], near[1], near[2], block, radius, y0, y1, 200 + skip.size(), !buried);
                     for (Scan.Hit h : f.hits) {
@@ -819,6 +821,7 @@ final class Skills {
                 collect(h.x + 0.5D, h.y + 0.5D, h.z + 0.5D, 4.5D, null, 200);
                 // (What came to light behind it, or fell into its place, is nearer than what was found at first: a lode is
                 // followed, and not left for the next one far off.)
+                Sight.near(p());
                 Set<Long> listed = new HashSet<>();
                 for (Scan.Hit o : hits) listed.add(Burrow.key(o.x, o.y, o.z));
                 double mx = near == null ? p().posX : near[0], mz = near == null ? p().posZ : near[2];
