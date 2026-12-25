@@ -1166,7 +1166,7 @@ class Scheduler:
             if any(k.split("@")[0] in ("minecraft:stone", "minecraft:cobblestone") for k in args["what"].split("|")):
                 # (The nearest stone is under the chests: two went down a shaft there to seventeen under them.)
                 args.setdefault("y", [int(base[1]) - UNDER, 255])
-            place = self.spot(s, args["what"], d["tries"], args.get("y"), args.get("want")) if s.free else s.config["found"].get(args["what"])
+            place = self.spot(s, args["what"], d["tries"], args.get("y"), args.get("want")) if s.free else self.minded(s, args["what"], args.get("y"))
             if place is FULL:
                 return False
             if place and gap(place, s.config["avoid"]) >= NARROW:
@@ -1325,10 +1325,15 @@ class Scheduler:
         s.waiting += not (s.free or IDLE in (data(j).get("step") or "") or data(j).get("idle"))
         return False
 
+    def minded(self, s, what, y=None):
+        """The place that is remembered for it, unless it lies too low or where nobody is to go."""
+        place = s.config["found"].get(what)
+        return place if place and gap(place, s.config["avoid"]) >= NARROW and not (y and place[1] < y[0]) else None
+
     def spot(self, s, what, tries=0, y=None, want=None):
         """A place where some of it has been seen and where few are at work: the one with the shortest way there and to the chests.
         FULL if there are enough hands at every one, None if none is known (then he goes and sees). Tried in vain, the next one."""
-        base, told = s.config["base"], s.config["found"].get(what)
+        base, told = s.config["base"], self.minded(s, what, y)
         at = [(j, (j.get("args") or {}).get("near") or s.pos.get(j.get("who"))) for j in (*s.jobs, *s.given) if j["status"] == "taken" and j.get("routine") in ("gather", "harvest")]
         when, hits, more = self.spots.get(what, (0, None, False))
         if hits is None or s.now - when > 30:
@@ -1354,13 +1359,11 @@ class Scheduler:
             hits = thin([list(p) for p in hits]) if known else None
             self.spots[what] = s.now, hits, more
         if hits is None:
-            return told if told and gap(told, s.config["avoid"]) >= NARROW else None
+            return told
         # (Where each is sent, and where he has got to: but at the chests all come and go.)
         busy = [[p for p in (near, s.pos.get(j.get("who"))) if p and (p is near or math.dist(p, base) > SPOT)] for j, near in at]
         crowded = lambda p: sum(any(math.dist(p, b) <= SPOT for b in his) for his in busy) >= CROWD
         hits = [p for p in hits if gap(p, s.config["avoid"]) >= NARROW]
-        if told and (gap(told, s.config["avoid"]) < NARROW or y and told[1] < y[0]):
-            told = None
         if tree(what) and (rest := [p for p in hits if tuple(p) not in self.lone]):
             # (One log lying by the coke ovens was gone to again and again, whenever the stands had their three each.)
             hits = rest
