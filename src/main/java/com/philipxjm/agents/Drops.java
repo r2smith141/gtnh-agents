@@ -79,7 +79,10 @@ public final class Drops {
         for (Agent a : Agents.INSTANCE.all()) if (a.name.equals(o.name) && a.player.isEntityAlive() && a.player.dimension == event.entityPlayer.dimension && Inv.room(a.player, st) > 0) event.setCanceled(true);
     }
 
-    /** Whether a thing that lies about is still left to another agent, whose block it fell out of. */
+    /**
+     * Whether a thing that lies about is still left to another agent, whose block it fell out of. (Asked of the time alone:
+     * `collect` leaves it the full ten seconds, though its owner be dead or gone. Whoever walks over it has it at once then.)
+     */
     static boolean anothers(EntityItem e, EntityPlayer p) {
         Owner o = INSTANCE.owners.get(e);
         return o != null && !o.name.equals(p.getCommandSenderName()) && e.worldObj.getTotalWorldTime() < o.until;
