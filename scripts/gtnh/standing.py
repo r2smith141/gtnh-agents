@@ -72,10 +72,25 @@ async def look(body, at):
     return await body.block(at, machine=True)
 
 
-async def near_look(body, at):
-    """The same, gone up to if need be."""
+def in_sight(b):
+    return bool(b.get("seen")) and b.get("inSight") is not False
+
+
+async def near_look(body, at, stands=()):
+    """The same, gone up to if need be; and since what is in reach is not always in sight, looked at from other spots then:
+    the `stands` given, and each of its four sides. Of a GregTech block out of sight from all of them, what was last seen
+    there, if it still is one (as `look_over` judges it); "last" is true then."""
     b = await look(body, at)
-    if not b.get("seen") or b.get("inSight") is False:
-        if (await body.attempt("goto", block=list(at), walk=True)).get("ok"):
+    if in_sight(b):
+        return b
+    x, _, z = at
+    spots = [{"block": list(at)}, *({"to": [s[0] + .5, s[1], s[2] + .5], "range": .3} for s in stands),
+             *({"to": [x + dx + .5, z + dz + .5], "range": 1} for dx, dz in ((0, -2), (0, 2), (-2, 0), (2, 0)))]
+    for spot in spots:
+        # (On foot: no way is broken only to look.)
+        if (await body.attempt("goto", walk=True, **spot)).get("ok") is not False:
             b = await look(body, at)
-    return b
+            if in_sight(b) or not b.get("seen") or b.get("id") == AIR:
+                return b
+    was = body.memory("seen").get("%d %d %d" % tuple(at))
+    return {**b, "keeps": was, "last": True} if was and b.get("id") == MACHINES else b

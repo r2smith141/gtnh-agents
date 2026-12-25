@@ -354,6 +354,7 @@ The tests drive a live server and are tied to the author's two test servers (see
     tests/pretend_start.py 6 16    # the first minutes with so many agents in many made-up worlds: how long till stone tools and a furnace
     tests/pretend_route.py 16      # the whole route to LV with 16 agents, five teams posting at once; gathering and building times are guesses
     tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
+    tests/orders.py          # the jobs of each module in orders of chance: no blocks ever close a builder in (needs no server)
     tests/route.py           # the routes to LV and MV in brain/route: the data holds together (needs no server)
     tests/sneak.py DIR PORT  # a block clicked crouching (`use` with `sneak`), under the same rules of reach and sight
     tests/walk.py            # out of mud and shallow water, and trips over unseen land (Forge and the mod are enough)

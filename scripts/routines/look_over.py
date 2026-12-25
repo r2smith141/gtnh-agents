@@ -5,7 +5,7 @@ What is walled in is judged by what the builders saw of it last; of what nobody 
 cells: [{"at", "is": kind, "want"?: [[name, value, the bits that count], ...], "once"?: [names of uses]}, ...]
 clear: cells that are to be empty. site: what it is called."""
 from gtnh import Failed
-from gtnh.standing import AIR, MACHINES, come_near, is_kind, kept, look, off
+from gtnh.standing import AIR, MACHINES, come_near, is_kind, kept, look, near_look, off
 
 NEAR = 8        # cells no further than this are looked at again from each new place
 SETTLES = 15    # seconds a multiblock is given to find itself whole
@@ -32,7 +32,11 @@ async def seen(body, cells):
         # (On foot: no way is broken only to look.)
         await body.attempt("goto", block=list(at), walk=True)
         if not await glance(at):
-            out[at] = await look(body, at)
+            b = await look(body, at)
+            # (In reach and not in sight. If nobody ever saw what it is, it is looked at from other spots.)
+            if b.get("seen") and b.get("id") == MACHINES and "%d %d %d" % at not in body.memory("seen"):
+                b = await near_look(body, at)
+            out[at] = b
         left = [c for c in left if max(abs(a - b) for a, b in zip(c, at)) > NEAR or not await glance(c)]
     return out
 
