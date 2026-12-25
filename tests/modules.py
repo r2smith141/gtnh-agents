@@ -106,7 +106,7 @@ def rules():
     out, chunk = m.sites(100, -200, 2), lambda s: (s[0] - 6, s[1] + 13)
     check("a base of two chunks has room for twelve outposts, none in reach of another's smoke or its own",
           len(out) >= 12 and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 3 for a in out for b in out if a != b)
-          and all(max(-x, x - 1, abs(z)) >= 4 and max(abs(x), abs(x - 1), abs(z)) <= 7 for x, z in map(chunk, out)), out)
+          and all(max(-x, x - 1, abs(z)) >= 4 and max(abs(x), abs(x - 1), abs(z)) <= 5 for x, z in map(chunk, out)), out)
     broken("blast_furnace_outpost", "an outpost that smokes too much for its chunk is found", "too much for one chunk", lambda r: r["site"].update(to_a_chunk=2))
 
     first, made = m.boiler(64, 20000)

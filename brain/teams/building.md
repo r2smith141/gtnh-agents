@@ -62,7 +62,7 @@ Never post jobs that take a goal's things while it is still held: it would have 
     goes on. It waits for both goals. **(unconfirmed)** in a real run.
 - **Furnaces**: banks of 8 to 16, more than 24 blocks apart. Closer ones count as one bank, which is lit and emptied as one lot.
 - **Blast furnaces**: light each the moment it stands. Every pair past the first is a `blast_furnace_outpost`, one in a chunk
-  and three chunks from the next, four to seven from the base: closer together their smoke slows and then poisons whoever is
+  and three chunks from the next, four or five from the base (farther off nobody at the base keeps them loaded at view-distance 6): closer together their smoke slows and then poisons whoever is
   there. `modules/modules.py sites X Z` lists the chunks for a base at X Z.
 
 ## Mind
