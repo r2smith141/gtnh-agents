@@ -119,6 +119,6 @@ nobody has work, one clears logs left hanging in the trees, every ten minutes, i
 - All of a very common thing's recipes, with a mod from before 2026-12-25: that never tells more than 40, and a warning says so.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses.
-- Tools that wear out. A hammer in the chests counts as good.
+- Tools other than for digging that wear out. A hammer in the chests counts as good.
 - An older mod's `items` does not take `what`. Then ore names are known only as far as recipes show them, and stock
   levels for such names are left alone.

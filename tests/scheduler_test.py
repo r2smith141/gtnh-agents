@@ -874,6 +874,19 @@ class Playing(unittest.TestCase):
         self.assertLessEqual(max(Counter(beside).values()), 3)
         self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout" or j["status"] == "blocked"])
 
+    def test_flint_is_there_to_mend_with(self):
+        fake = Fake(4)
+        agents = fake.do_agents
+
+        def worn():
+            a = agents()
+            a["agents"][0]["inventory"][-1].update(label="Flint Pickaxe", tool={"HarvestLevel": 0, "TotalDurability": 113, "Damage": 105})
+            return a
+        fake.do_agents = worn
+        self.goal(fake, {"ore:logWood": 500})
+        s = self.sched(fake, self.world(levels={}, machines={"tool station": {"at": [[1, 64, 1]]}}, gather=[*GATHER, {"item": "minecraft:flint@0", "what": "minecraft:gravel", "seconds": 15, "batch": 8}]))
+        self.play(fake, s, lambda: any("a worn tool" in j["goal"] for j in fake.all.values()), hours=0.2)
+
     def test_no_worn_pickaxe_is_taken_along(self):
         """No more is asked of a wooden pickaxe than it still breaks, and one all but worn out is none."""
         kind, stone = "minecraft:wooden_pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["minecraft:wooden_pickaxe"]}

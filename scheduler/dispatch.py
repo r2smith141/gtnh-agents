@@ -367,6 +367,11 @@ class Scheduler:
         s.planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
         # (Each level by itself: with no way to one, the others are laid in all the same.)
         idle = [Want(STOCK + k, {k: n}, 2 * LATER, idle=True) for k, n in levels.items()]
+        # (A pickaxe is flint mended again and again, and its owner digs nothing till it is.)
+        flint = tidy(PIECES["Flint"])
+        if worn := sum(any(name.startswith("Flint") for name in names) for names in s.worn.values()):
+            idle = [w for w in idle if flint not in w.needs]
+            wants.append(Want(STOCK + flint, {flint: 2 * worn}, 1))
         plan = s.planner.plan(wants + idle, stock, tools, s.idly) if self.patience is None or self.deep is None else self.nearest(s, wants, idle, stock, tools, banned)
         # (Only whose turn comes first hangs on it: without it the first round takes them as they come.)
         self.prio = {w: p - s.planner.urgency[w] * Planner.URGENT for w, p in plan.prio.items()}
