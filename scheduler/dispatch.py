@@ -918,24 +918,37 @@ class Scheduler:
         FULL if there are enough hands at every one, None if none is known (then he goes and sees). Tried in vain, the next one."""
         base, told = s.config["base"], s.config["found"].get(what)
         at = [(j, (j.get("args") or {}).get("near") or s.pos.get(j.get("who"))) for j in (*s.jobs, *s.given) if j["status"] == "taken" and j.get("routine") in ("gather", "harvest")]
-        when, hits = self.spots.get(what, (0, None))
+        when, hits, more = self.spots.get(what, (0, None, False))
         if hits is None or s.now - when > 30:
             # (Each tells of the nearest two hundred about him: those who dig for it already, and one at the chests.)
             who = [j["who"] for j, _ in at if j["args"].get("what") == what and j.get("who") in s.pos][-3:] + sorted((b for b in s.free if b in s.pos), key=lambda b: math.dist(s.pos[b], base))[:1]
-            hits, known = [], False
-            for name in who:
+            hits, known, asked, more = [], False, [], False
+            while who:
+                name = who.pop(0)
+                asked.append(name)
                 a = self.mod("find", name=name, what=what, radius=96, limit=200)
                 known = known or bool(a.get("ok"))
+                if a.get("count", 0) > len(a.get("nearest") or ()):
+                    # (Of plentiful things the nearest two hundred lie all in one spot: whoever stands elsewhere tells of others.)
+                    more = True
+                    if not who and len(asked) < 6:
+                        who += [b for b in s.pos if b in s.bodies and all(math.dist(s.pos[b], s.pos[c]) > SPOT for c in asked)][:1]
                 # (A house is not dug up, and dead trees are left standing.)
                 fit = lambda h: what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"]))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
             hits = thin(sorted(hits, key=lambda p: math.dist(p, base))) if known else None
-            self.spots[what] = s.now, hits
+            self.spots[what] = s.now, hits, more
         if hits is None:
             return told
-        busy = [p for _, p in at if p]
+        # (Where each is sent, and where he has got to: but at the chests all come and go.)
+        busy = [[p for p in (near, s.pos.get(j.get("who"))) if p and (p is near or math.dist(p, base) > SPOT)] for j, near in at]
+        crowded = lambda p: sum(any(math.dist(p, b) <= SPOT for b in his) for his in busy) >= CROWD
         places = hits + [told] * bool(told and all(math.dist(told, p) > SPOT for p in hits))
-        free = [p for p in places if sum(math.dist(p, b) <= SPOT for b in busy) < CROWD]
+        free = [p for p in places if not crowded(p)]
+        if not free and more:
+            # (There is more of it than was told, nobody knows on which side: they go round the place, and dig what is nearest there.)
+            ring = [[round(p[0] + 1.5 * SPOT * math.cos(k * math.pi / 4)), p[1], round(p[2] + 1.5 * SPOT * math.sin(k * math.pi / 4))] for p in places for k in range(8)]
+            free = [p for p in thin(ring) if not crowded(p)]
         if not free:
             return FULL if places else None
         free.sort(key=lambda p: math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))

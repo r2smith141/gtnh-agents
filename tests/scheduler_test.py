@@ -4,7 +4,7 @@
 Made-up recipes and simulated time: it shows that the counting, the order and the sharing out hold together, not that
 the pack's recipes are read rightly nor how long anything takes in the game.
 """
-import contextlib, io, json, os, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, io, json, math, os, subprocess, sys, tempfile, threading, time, unittest
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -834,6 +834,20 @@ class Playing(unittest.TestCase):
         fake.now += 40
         s.tick()
         self.assertEqual(9, sum(j.get("routine") == "gather" and j["status"] == "taken" for j in fake.all.values()))
+
+    def test_of_plentiful_things_not_all_places_are_told(self):
+        """The mod lists the nearest two hundred, all in one spot: the others dig round about it, not in it, and not none."""
+        fake = Fake(16)
+        fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": [[x, 64, z] for x in range(-60, 60) for z in range(-60, 60)]}
+        self.goal(fake, {"ore:logWood": 900})
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(4):
+            s.tick()
+        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+        self.assertGreaterEqual(len(at), 14)
+        self.assertNotIn(None, at)
+        self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
 
     def test_no_worn_pickaxe_is_taken_along(self):
         """No more is asked of a wooden pickaxe than it still breaks, and one all but worn out is none."""
