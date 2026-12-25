@@ -41,6 +41,7 @@ NARROW = 8              # nobody is sent nearer than that to a stretch that is k
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
 RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
+UNDERGROUND = ("stair", "tunnel", "vein")
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
 SMALL = 54              # slots of a store that is no more than a chest or two
@@ -1077,14 +1078,16 @@ class Scheduler:
         goals = s.goals = any(not t.idle for t in plan.steps.values()) or any(w[0].get("routine") != "scout" and not data(w[0]).get("idle") and not w[2] for w in s.wishes)
         s.away = sum(j["status"] == "taken" and j.get("routine") in ("gather", "scout") and IDLE not in (data(j).get("step") or "") for j in s.jobs)
         # (Those at work for the stock, who can be called off it.)
-        # (Not off the treetops: that is soon over, and left half done it is begun again and again.)
-        s.idlers = [j for j in s.jobs if j["status"] == "taken" and j.get("routine") != "tidy" and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
+        # (Not off the treetops: that is soon over, and left half done it is begun again and again. Nor out of a mine, from a hole
+        # that he has not filled again.)
+        s.idlers = [j for j in s.jobs if j["status"] == "taken" and j.get("routine") not in ("tidy", *UNDERGROUND) and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
         s.calls = []                        # for each job that only some may take, who might be called off for it
+        at = {t.recipe.at for t in plan.steps.values() if not t.idle}
         s.waiting, s.digs = 0, sum(t.recipe.at == GATHER and not t.idle and s.planner.stands(t.recipe) for t in plan.steps.values())
-        line = [(rank, 1, (step, rank, runs, wants)) for step in plan.steps.values() for rank, runs, wants in step.slices(600 if step.recipe.ticks < 1200 else 0, 8 * max((n for _, n in s.banks), default=0) if step.recipe.at == FURNACE else 0) if not step.idle or not (step.wants <= set(plan.missing) or goals and step.recipe.takes)]
+        line = [(rank, 1, (step, rank, runs, wants)) for step in plan.steps.values() for rank, runs, wants in step.slices(600 if step.recipe.ticks < 1200 else 0, 8 * max((n for _, n in s.banks), default=0) if step.recipe.at == FURNACE else 0) if not step.idle or not step.wants <= set(plan.missing) and (not goals or self.spares(step, at))]
         for j in s.jobs:
             if j["status"] == "open" and data(j).get("phase") == "collect" and data(j).get("ready", 0) <= s.tick:
                 line.append((data(j).get("rank", 0), 2, j))
@@ -1257,8 +1260,8 @@ class Scheduler:
         if early or waits and not (data(j).get("lay") and there):
             return
         if j.get("routine"):
-            if there and j["status"] == "open":
-                self.assign(s, j)
+            if there and j["status"] == "open" and (level := self.spared(s, j)) is not None:
+                self.assign(s, j, [b for b in s.free if s.level.get(b, 0) >= level] if level else None, level)
             return
         if there and not data(j).get("keep"):
             self.post(id=j["id"], status="done", note="all there")
@@ -1280,6 +1283,26 @@ class Scheduler:
         if status != j["status"] or note != j.get("note") and s.now - self.noted.get(j["id"], 0) > 30:
             self.noted[j["id"]] = s.now
             self.post(id=j["id"], status=status, who=j.get("who") or "scheduler", note=note)
+
+    def spares(self, step, at):
+        """Whether a step for the stock may be taken while there is a goal: one that takes nothing, or that loads a machine no goal
+        has work for (`at`: those one has) with what idle hands can get again. (Three coke ovens stood empty beside idle hands.)"""
+        r = step.recipe
+        return not r.takes or r.at not in (HAND, FILL, GATHER, *at) and all(any(w.at == GATHER for w in self.book.ways(k)) for k in r.takes)
+
+    def spared(self, s, j):
+        """The level of the pickaxe a team's own job wants (0: none), or None if it is not to be given out now. One for idle hands goes to
+        them once all else has its own and some are left by the chests, and as long as there is less in the chests than it is to bring."""
+        d = data(j)
+        level = int(d.get("level") or 0)
+        if d.get("idle") and (len(s.free) <= len(s.bodies) // 6 or any(s.chest.have(tidy(k)) + sum(m for i, m in s.coming.items() if self.book.kinds.match(tidy(k), i)) >= n for k, n in (d.get("upto") or {}).items())):
+            return None
+        if level and not any(s.level.get(b, 0) >= level for b in s.bodies):
+            note = "it waits for an agent with a pickaxe of level %d" % level
+            if note != j.get("note"):
+                self.post(id=j["id"], expect="open", note=note)
+            return None
+        return level
 
     def begin(self, s, step, rank, total, wants):
         """Post as much of a step's `total` runs for these wants as there are things for, cut into jobs for the hands and machines there are."""

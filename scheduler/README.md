@@ -40,8 +40,9 @@ it does not start, or it might be the test server's that answers. The way it tal
   quarter if it is for later only: for goals that wait for others, or for machines that do not stand. What places the others
   leave go to it all the same.
 - **Trees**: while logs are to be got everybody may keep 8 dirt or cobblestone to climb with, and who goes for logs fetches them.
-- **Stock comes last.** `level`s are kept apart from the goals' steps, take nothing from the chests while there is a goal,
-  and whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
+- **Stock comes last.** `level`s are kept apart from the goals' steps and take nothing from the chests while there is a goal, but to
+  load a machine that no goal has work for with what idle hands can gather again (logs into a coke oven). A place that was found
+  and approved is given to them by `task vein ARGS --idle --level 2 --upto KIND N`. Whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
 - **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots (a fifth, where there are few)
   nothing is dug but what all wait for. A goal for more chests goes to the building team, but not while a goal is open
   whose own things still fit.
