@@ -795,6 +795,34 @@ class Playing(unittest.TestCase):
             s.tick()
         self.assertLessEqual(sum(l[2] == "gather" and "Iron Ore" in l[3] for l in fake.log) - tried, 2)
 
+    def test_one_plant_is_a_find(self):
+        """Gardens stand singly: the first one seen is gone to, and nobody looks for eight in one place."""
+        what = "~Garden"
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "gt:herb@0", "what": what, "seconds": 10, "batch": 16}])
+        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([99, 73, 497], 1)}
+        goal = self.goal(fake, {"gt:herb@0": 16})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[goal]["status"] == "done", hours=1)
+        self.assertEqual([99, 73, 497], world.config()["found"][what])
+        self.assertEqual({}, world.config()["poor"])
+        self.assertEqual({1}, {j["args"]["least"] for j in fake.all.values() if j.get("routine") == "scout"})
+
+    def test_a_find_kept_as_too_little_is_taken_once_it_is_enough(self):
+        """A garden passed over before one of them counted: gone to at once, with nobody sent to look."""
+        what = "~Garden"
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "gt:herb@0", "what": what, "seconds": 10, "batch": 16}], poor={what: {"at": [99, 73, 497], "many": 1}})
+        fake.unseen, fake.where, fake.finds = {what}, {what: "nowhere"}, {}
+        goal = self.goal(fake, {"gt:herb@0": 16})
+        s = self.sched(fake, world)
+        for _ in range(12):
+            fake.now += 5
+            fake.work()
+            s.tick()
+            near = [j["args"]["near"] for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == what and j["args"].get("near")]
+            if near:
+                break
+        self.assertEqual([[99, 73, 497]], near)
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout"])
+
     def test_a_few_are_enough_for_a_small_need(self):
         fake, world = Fake(4), self.world()
         what = "minecraft:iron_ore"
