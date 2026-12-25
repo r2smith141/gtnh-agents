@@ -23,11 +23,11 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 41 | 15 h 01 | 17 h 56 | 18 h 26 |
-| 12 | 8 h 27 | 10 h 53 | 13 h 21 | 13 h 50 |
-| 16 | 6 h 57 | 8 h 50 | 11 h 12 | 11 h 40 |
-| 24 | 6 h 21 | 8 h 18 | 10 h 38 | 11 h 08 |
-| 32 | 6 h 18 | 7 h 48 | 10 h 10 | 10 h 38 |
+| 8 | 11 h 46 | 15 h 06 | 18 h 01 | 18 h 30 |
+| 12 | 8 h 34 | 11 h 00 | 13 h 28 | 13 h 58 |
+| 16 | 7 h 18 | 9 h 12 | 11 h 34 | 12 h 02 |
+| 24 | 6 h 44 | 8 h 35 | 10 h 56 | 11 h 25 |
+| 32 | 6 h 44 | 8 h 14 | 10 h 36 | 11 h 04 |
 
 So HV comes about four and a half hours after MV with 16 agents or more. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
@@ -49,7 +49,7 @@ steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU
 ### More furnaces and boilers
 
 Minutes until all is done, with 16, 24 and 32 agents, counted before a third pair of blast furnaces went into the LV route
-(with it, the MV base spread out and the smaller first goals, the plan takes 700, 668 and 638):
+(with it, the MV base spread out and the smaller first goals, and one boiler at first, the plan takes 722, 685 and 664):
 
 | | 16 | 24 | 32 |
 |---|---|---|---|
@@ -107,7 +107,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 |---|---|---|
 | Clay | 23,548 | 29,444 |
 | Raw Coal Ore | 2,062 | 12,778 |
-| Raw Chalcopyrite Ore | 3,587 | 7,064 |
+| Raw Chalcopyrite Ore | 3,599 | 7,076 |
 | Raw Brown Limonite Ore | 3,562 | 4,405 |
 | Sand | 2,720 | 3,856 |
 | Cobblestone | 2,310 | 2,346 |
@@ -116,7 +116,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
 | Gravel | 1,034 | 1,350 |
-| Raw Cassiterite Sand Ore | 544 | 985 |
+| Raw Cassiterite Sand Ore | 546 | 987 |
 | Raw Redstone Ore | 468 | 981 |
 | Raw Sulfur Ore | 478 | 592 |
 | Raw Ruby Ore | 0 | 282 |

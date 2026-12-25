@@ -850,6 +850,21 @@ class Playing(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "not pinned.*(.|\n)*hammer"):
             pinned(sched, crushed, "mazerator")
 
+    def test_the_first_blast_furnace_while_iron_is_short(self):
+        """Concrete in clay buckets, not sixteen of iron; and with a pin the macerator makes two ingots of each raw ore."""
+        b = Book()
+        for f in ("start.json", "lv.json"):
+            with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                kind = b.load_route(json.load(file))
+        iron, raw = "minecraft:iron_ingot@0", kind("raw_iron")
+        stock = {kind(k): n for k, n in dict(firebrick=216, gypsum_dust=72, calcite_dust=72, stone_dust=36, clay_dust=400, quartz_sand_dust=36, furnace=4, brick=64).items()} | {raw: 200, "minecraft:stick@0": 64}
+        tools = {kind("hammer"): 1, kind("wrench"): 1, "TConstruct:shovel@0": 1}
+        for pins, ore in ({}, 56), ({iron: "gt.metaitem.01@"}, 28):
+            plan = Planner(b, {"furnace": 16, "macerator": 1, "pick level 1": 1}, pins=pins).plan([Want("w", {kind("firebrick_casing"): 32, kind("bbf_controller"): 1})], stock, tools)
+            self.assertEqual({}, plan.missing)
+            self.assertFalse([t.id for t in plan.steps.values() if "minecraft:bucket@0" in t.recipe.out])
+            self.assertEqual(ore, sum(t.runs * n for t in plan.steps.values() for k, n in t.recipe.takes.items() if raw in k.split("|")))
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
