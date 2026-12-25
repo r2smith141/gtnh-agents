@@ -191,7 +191,7 @@ async def part_errands(line, x, z, runner):
     b = await bag()
     check("errands: ensure works its way to a shovel and sticks", r["state"] == "done" and b.get("minecraft:wooden_shovel@0") == 1 and b.get("minecraft:stick@0", 0) >= 4, (r, b))
     r = await go("ensure", items={"minecraft:diamond_pickaxe": 1}, store=chest, table=table)
-    check("errands: ensure says what it is short of", r["state"] == "failed" and r["kind"] == "missing" and sum(n for k, n in r["lacks"].items() if "diamond" in k) in (2, 3), r)  # (The pack takes two, a plate and tools.)
+    check("errands: ensure says what it is short of", r["state"] == "failed" and r["kind"] == "missing" and sum(n for k, n in r["lacks"].items() if "diamond" in k.lower()) in (2, 3), r)  # (The pack takes two, a plate and tools.)
     r = await go("build", box=[x + 2, Y, z - 3, x + 5, Y + 1, z], kind="minecraft:cobblestone", but=[[x + 3, Y, z], [x + 3, Y + 1, z]], seconds=90, store=chest)
     check("errands: walls with a doorway", r["state"] == "done" and r["result"]["placed"] == 22, r)
     r = await go("bring_home", store=chest, keep=["minecraft:bread"])
