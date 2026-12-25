@@ -95,7 +95,7 @@ EBF stands, waiting for it would take longer than not waiting. After MV it is th
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
 | 246 steel more | Distillery, fluid extractor, then the second assembler, alloy smelter, two electrolyzers, mixer, forming press | 12 | lubricant, alumina and gallium the moment their machine stands |
-| 72 steel more | The sixteen coils with their tin, then the pump on the distillery, then the four energy hatches | 3 | |
+| 72 steel more | The sixteen coils with their tin, then a soft mallet on the distillery, then the four energy hatches | 3 | |
 | 157 steel more | Ten boilers (`steam_boilers`); casings, buses, the other hatches; the EBF with its four turbines (`electric_blast_furnace_steam`) | 14 | phenolic boards |
 | EBF lit | One gallium arsenide, then eleven runs of aluminium | 1 | 154 steel; ten more boilers, polarizer |
 | Last | MV circuits, turbine, electrolyzer, extruder | 8 | |
@@ -120,7 +120,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Gravel | 324 | 955 |
 | Raw Cassiterite Sand Ore | 245 | 784 |
 | Raw Sulfur Ore | 98 | 473 |
-| Logs | 173 | 453 |
+| Logs | 173 | 456 |
 | Raw Redstone Ore | 39 | 438 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
@@ -155,8 +155,8 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   twenty minutes of every blast furnace. `base_mv` is laid out that way.
 - **Build `base_mv` from the start:** NW and the workshop's cable, the workshop a machine at a time, SW2 and NE, and SE
   last. Then only the wiremill and bender move once, from the LV turbine. LV pumps as covers on the reactor, the
-  distillery and the fluid extractor push the fluid into the assembler beside each. They go on only with a sneaking click, and the one
-  on the distillery not before the coils are made (see below).
+  distillery and the fluid extractor push the fluid into the assembler beside each. They go on only with a sneaking click, before
+  the assembler hides that side.
 - The MV turbine takes about 341 L for 128 EU, so 23 of the thirty boilers keep it.
 - The module `electric_blast_furnace` is built another way: batteries against three hatches, filled by one `lv_power`
   with its own battery buffer.
@@ -181,12 +181,12 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   a faucet stands over the second assembler for glue and glass, and another over the distillery for creosote: a bucket
   or cell is used on the tank, then a click on the faucet lets it run. The centrifuge pushes its glue by a pump on its
   top into a seared tank on that, where two cells take it. The fluid extractor stands beside the second assembler and
-  pumps the tin straight into it. **This is from the sources and has not been tried.** A fluid canner with a pump would
-  do the same as a tank and faucet, but is one more LV machine.
+  pumps the tin straight into it. This has been seen to work, all but the pump for the glue.
 - **The second assembler takes its fluids in this order:** tin for the coils, lubricant for the energy hatches, glue for
   the buses and boards, glass for the diodes. It holds one fluid at a time. Melt just
   the sixteen tin that the coils want, because what is left over keeps the lubricant out. The lubricant waits in the
-  distillery until the pump goes on. Two cells of glue
+  distillery: two sneaking clicks with a screwdriver set its pump to give only while the distillery is turned off, and one
+  click on the distillery with a soft mallet turns it off when the coils are done. Two cells of glue
   leave 272 L over, which goes when the assembler is taken up with a wrench.
 - **The gallium for the diodes comes from electrolyzed sphalerite,** in an LV electrolyzer. It came 9 times in 64 runs, so
   22 sphalerite dust is the average to count on, and 60 give one about 19 times in 20.
@@ -214,6 +214,10 @@ of LV cannot make duct tape.
 | Reactor to assembler | a pump as a cover, put on while sneaking |
 | Fluids an assembler takes | poured in by the lab: `molten.tin`, `molten.glass` and `glass.molten`, but no `tin.molten`, the smeltery's tin |
 | Bucket on an assembler | nothing goes in, neither by using it on the machine nor in its slots |
+| Seared tank and faucet | a bucket of water or of `glass.molten` empties into the tank; at a click the faucet pours into a distillery and an assembler |
+| Empty cell | takes 1,000 L of refined glue, water or creosote, and 144 L of `molten.tin`; no `tin.molten` |
+| Pumps on extractor and distillery | they bring tin and lubricant into the assembler; the distillery's waits until the distillery is turned off |
+| `base_mv` as a whole | ran: 4 aluminium, 20 alumina and 16 plates |
 | Molten tin | a basic fluid extractor gives 144 L an ingot, 24 ticks at 30 EU |
 | Lubricant | ran: 25 creosote to 8 in a basic distillery with circuit 24 |
 | Energy hatch and buses | recipe book: 2,000 L of lubricant for a hatch, 720 L of refined glue for a bus |
@@ -229,8 +233,7 @@ of LV cannot make duct tape.
 
 The most important first.
 
-1. A bucket or cell used on a seared tank fills it, and its faucet pours into the assembler or distillery below. A pump on
-   top of the centrifuge fills a seared tank, and one on the side of the fluid extractor the assembler.
+1. A pump on top of the centrifuge brings its glue into a seared tank.
 2. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
 3. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
    careful and asks for 3 (2 for lapis).

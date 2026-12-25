@@ -67,21 +67,21 @@
    "expect": [
     {"fluid": "lubricant", "min": 150, "max": 160, "at": [14, 0, 16]},
     {"fluid": "molten.tin", "min": 288, "max": 288, "at": [15, 0, 16]}]},
-  {"name": "tank_to_assembler", "about": "What is in the other tank runs into the second assembler at a click.", "ticks": 400,
+  {"name": "tank_to_assembler", "about": "The smeltery's glass in the other tank runs into the second assembler at a click.", "ticks": 400,
    "steps": [
-    {"fluid": "molten.glass", "count": 1000, "at": [16, 1, 16]},
+    {"fluid": "glass.molten", "count": 1000, "at": [16, 1, 16]},
     {"use": "hand", "side": "south", "at": [15, 1, 16], "tick": 20}],
    "expect": [
-    {"fluid": "molten.glass", "max": 0, "at": [16, 1, 16]},
-    {"fluid": "molten.glass", "min": 1000, "at": [15, 0, 16]}]},
+    {"fluid": "glass.molten", "max": 0, "at": [16, 1, 16]},
+    {"fluid": "glass.molten", "min": 1000, "at": [15, 0, 16]}]},
   {"name": "cells_and_buckets", "about": "A bucket used on a tank empties into it, and an empty cell used on one fills from it.", "ticks": 100,
    "steps": [
     {"use": "minecraft:water_bucket", "side": "south", "at": [13, 1, 16]},
-    {"fluid": "glue", "count": 1000, "at": [13, 1, 14]},
+    {"fluid": "refinedglue", "count": 1000, "at": [13, 1, 14]},
     {"use": "IC2:itemCellEmpty", "side": "north", "at": [13, 1, 14], "tick": 20}],
    "expect": [
     {"fluid": "water", "min": 1000, "max": 1000, "at": [13, 1, 16]},
-    {"fluid": "glue", "max": 0, "at": [13, 1, 14]}]},
+    {"fluid": "refinedglue", "max": 0, "at": [13, 1, 14]}]},
   {"name": "the_others_work", "about": "At the end of a long cable, with 26 volts at the port, each of the other ten makes its first thing. The tin goes on into the assembler, and the glue into the tank on the centrifuge.", "ticks": 2400,
    "steps": [
     {"eu": 26, "amps": 4, "at": [16, 2, 17], "every": 1},
@@ -113,7 +113,7 @@
     {"item": "gregtech:gt.metaitem.01@23355", "min": 1, "at": [13, 0, 16]},
     {"item": "gregtech:gt.metaitem.01@11302", "min": 3, "at": [18, 0, 16]},
     {"fluid": "molten.tin", "min": 144, "max": 144, "at": [15, 0, 16]},
-    {"fluid": "glue", "min": 100, "max": 100, "at": [13, 1, 14]}]},
+    {"fluid": "refinedglue", "min": 100, "max": 100, "at": [13, 1, 14]}]},
   {"name": "part_built", "about": "With the whole cable and only the reactor and its assembler standing, the two work as they do later.", "ticks": 1800,
    "steps": [
     {"place": "air", "at": [12, 0, 14], "to": [13, 1, 14]},
