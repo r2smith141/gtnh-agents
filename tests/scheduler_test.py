@@ -746,7 +746,7 @@ class Playing(unittest.TestCase):
         self.assertIn("pick level 3", fake.all[id]["note"])
         agents = fake.do_agents
 
-        def with_pick():
+        def with_pick(brief=False):
             a = agents()
             a["agents"][1]["inventory"].append({"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 9, "label": "Pickaxe", "tool": {"HarvestLevel": 3}})
             return a
@@ -894,7 +894,7 @@ class Playing(unittest.TestCase):
         fake = Fake(4)
         agents = fake.do_agents
 
-        def worn():
+        def worn(brief=False):
             a = agents()
             a["agents"][0]["inventory"][-1].update(label="Flint Pickaxe", tool={"HarvestLevel": 0, "TotalDurability": 113, "Damage": 105})
             return a
@@ -920,7 +920,7 @@ class Playing(unittest.TestCase):
         fake = Fake(1, {"minecraft:flint@0": 2})
         agents = fake.do_agents
 
-        def worn():
+        def worn(brief=False):
             a = agents()
             a["agents"][0]["inventory"][-1].update(label="Flint Pickaxe", tool={"HarvestLevel": 0, "TotalDurability": 113, "Damage": 105})
             return a
@@ -1253,7 +1253,7 @@ class Playing(unittest.TestCase):
         fake, agents, store = Fake(2), Fake.do_agents, Fake.do_store
         level, room = {"Body00": 0, "Body01": 1}, {"freeSlots": 0}
 
-        def do_agents():
+        def do_agents(brief=False):
             a = agents(fake)
             for b in a["agents"]:
                 b["inventory"][-1].update(count=3, tool={"HarvestLevel": level[b["name"]]})

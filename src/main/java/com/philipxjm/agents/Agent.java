@@ -604,6 +604,11 @@ final class Agent {
     // ---------------------------------------------------------------------------------------------- what it knows
 
     Map<String, Object> state() {
+        return state(false);
+    }
+
+    /** The same; 'brief': without the window and what was heard, for whoever asks after many. */
+    Map<String, Object> state(boolean brief) {
         EntityPlayerMP p = player;
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("ok", true);
@@ -641,6 +646,7 @@ final class Agent {
         for (int i = 0; i < p.inventory.mainInventory.length; i++) slot(inv, i, p.inventory.mainInventory[i]);
         for (int i = 0; i < p.inventory.armorInventory.length; i++) slot(inv, 100 + i, p.inventory.armorInventory[i]);
         m.put("inventory", inv);
+        if (brief) return m;
         m.put("window", window());
         synchronized (conn.heard) {
             m.put("heardCount", conn.heardCount);

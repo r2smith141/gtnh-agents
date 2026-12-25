@@ -47,7 +47,7 @@ class RouteWorld(Fake):
         self.at, self.begun, self.boilers = {}, self.now, 0
         self.level, self.trace = {}, []
 
-    def do_agents(self):
+    def do_agents(self, brief=False):
         a = {"ok": True, "agents": [{"name": n, "alive": True, "task": "at it" if n in self.runs else None,
                                      "inventory": [{"id": i.split("@")[0], "meta": int((i + "@0").split("@")[1]), "count": c, "slot": k} for k, (i, c) in enumerate(self.carried[n].items()) if c > 0]}
                                     for n in self.names]}

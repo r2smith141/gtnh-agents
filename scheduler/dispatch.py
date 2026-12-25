@@ -203,7 +203,7 @@ class Scheduler:
             raise Down("nobody has said where the base is: scheduler base X Y Z")
         s.jobs = self.jobs()
         s.mark = self.mark(s.jobs)
-        bodies = [a for a in self.need("agents")["agents"] if a.get("alive", True)]
+        bodies = [a for a in self.need("agents", brief=True)["agents"] if a.get("alive", True)]
         s.now = self.clock()
         s.tick, self.pace = self.ticks()
         if not bodies:
@@ -415,7 +415,7 @@ class Scheduler:
         """Failures tried again or left to their team, bodies lost, loads that are to be collected."""
         self.rules()
         (tick, pace), now, by = self.ticks(), self.clock(), {j["id"]: j for j in jobs}
-        alive = {a["name"]: a for a in self.need("agents")["agents"] if a.get("alive", True)}
+        alive = {a["name"]: a for a in self.need("agents", brief=True)["agents"] if a.get("alive", True)}
         over = {data(j)["milestone"] for j in jobs if data(j).get("milestone") and j["status"] == "done"} - set(self.world.config()["reached"])
         if over:
             self.world.change(lambda c: c.update(reached=c.get("reached", []) + sorted(over)))

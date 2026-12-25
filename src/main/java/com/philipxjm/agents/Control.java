@@ -64,7 +64,7 @@ final class Control {
 
         route("/agents", q -> now(() -> {
             List<Object> out = new ArrayList<>();
-            for (Agent a : Agents.INSTANCE.all()) out.add(a.state());
+            for (Agent a : Agents.INSTANCE.all()) out.add(a.state(flag(q, "brief")));
             Map<String, Object> m = Agent.yes();
             m.put("agents", out);
             return m;

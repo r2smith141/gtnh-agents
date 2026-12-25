@@ -136,7 +136,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 
 | | |
 |---|---|
-| `/agents` | who is on |
+| `/agents {brief?}` | who is on, each with its state; `brief`: without the open window and the chat heard |
 | `/spawn {name, dimension?, at?}` | join (where it left off, if it has been before) |
 | `/despawn` | leave |
 | `/load {anew?, think?, look?, eyes?, view?}` | what a tick is spent on, in ms, the agents' own turn counted in (`/forge tps` leaves it out); `anew` counts from now on, the rest try a setting till the next start |

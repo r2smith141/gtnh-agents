@@ -96,7 +96,7 @@ final class Tools {
     }
 
     static {
-        tool("agents", "The agents in the world, each with its state.");
+        tool("agents", "The agents in the world, each with its state.", "brief:boolean:without the open window and the chat it heard");
         tool("spawn", "Bring an agent into the world: where it left off if it has been before, else at the world's spawn. Answers with its state.",
             "name:string!:a player's name for it, 3 to 16 letters, digits or _ (not a real player's)", "dimension:integer:the dimension to join in (0 the overworld), for a first join",
             "at:pos:[x, y, z] to join at, for a first join");

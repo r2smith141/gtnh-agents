@@ -69,7 +69,7 @@ class Fake:
             a = getattr(self, "do_" + order)(**q)
             return json.loads(json.dumps(a))
 
-    def do_agents(self):
+    def do_agents(self, brief=False):
         out = []
         for n in self.names:
             inv = [dict(stack(i, c), slot=k, **({"tool": {}} if "hammer" in i else {})) for k, (i, c) in enumerate(self.carried[n].items()) if c > 0]

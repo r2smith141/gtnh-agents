@@ -42,7 +42,7 @@ class Land(Fake):
         for i in (*CRAFTS, "minecraft:log@0", "minecraft:log@2", COBBLE):
             self.kinds.labels.setdefault(i, i)
 
-    def do_agents(self):
+    def do_agents(self, brief=False):
         return {"ok": True, "agents": [{"name": n, "alive": True, "task": "at it" if n in self.runs else None, "pos": self.pos[n],
                                         "inventory": [dict(stack(i, c), slot=k, **({"tool": {"HarvestLevel": 0}} if "pickaxe" in i else {})) for k, (i, c) in enumerate(self.carried[n].items()) if c > 0]}
                                        for n in self.names]}

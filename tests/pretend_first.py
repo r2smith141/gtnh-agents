@@ -31,7 +31,7 @@ class First(RouteWorld):
         self.chest.update(chest)
         self.level = {}
 
-    def do_agents(self):
+    def do_agents(self, brief=False):
         a = super().do_agents()
         for b in a["agents"]:
             b["inventory"] = [i for i in b["inventory"] if i["slot"] < 34]
