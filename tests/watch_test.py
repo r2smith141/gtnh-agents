@@ -126,6 +126,20 @@ class Watching(unittest.TestCase):
         self.assertIn("NOT the play server", subprocess.run([sys.executable, sys.modules["watch"].__file__, "--server", "--port", str(server.server_address[1])],
                                                             capture_output=True, text=True, timeout=30).stderr)
 
+    def test_one_that_is_shut_in_is_told_of_till_he_is_out(self):
+        """Told of once, one stood there for twenty minutes."""
+        j = {"id": "j1", "goal": "Get Otto out", "team": "director", "status": "blocked", "created": 1000 * 1000, "updated": 1000 * 1000, "data": {"shut in": "Otto"}}
+        told, was = {"director": [], "building": []}, {"director": {}, "building": {}}
+        for now in range(1000, 1500, 10):
+            for team in told:
+                out, was[team] = watch.shut_in(team, [j], was[team], now)
+                told[team] += [now] * len(out)
+        self.assertEqual({"director": [1000, 1120, 1240, 1360, 1480], "building": [1240, 1360, 1480]}, told)
+        j["status"] = "done"
+        self.assertEqual(([], {}), watch.shut_in("director", [j], was["director"], 2000))
+        j["status"] = "taken"
+        self.assertEqual([], watch.shut_in("director", [j], {}, 2000)[0])
+
     def test_a_reserved_one_that_stands_about_is_told_of_once(self):
         """Not one at a run (a level_pick, a furnace), nor one who is not reserved."""
         go = lambda free, was, now: watch.standing(["Ada", "Bo", "Cy"], ["Ada", "Bo"], free, was, now)
