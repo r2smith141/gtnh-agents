@@ -166,6 +166,7 @@ class Scheduler:
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
+        self.pause = 0              # seconds between one question for a recipe and the next
         self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
@@ -278,7 +279,7 @@ class Scheduler:
             if self.book:
                 self.book.close()
             book = Book(self.mod, "%s/recipes.json" % self.world.dir, **({"fuels": c["fuels"]} if c.get("fuels") else {}))
-            book.kept_only = self.aside
+            book.kept_only, book.pause = self.aside, self.pause
             for g in c["gather"]:
                 book.add_source(g)
             for path in c["routes"]:
@@ -1544,7 +1545,8 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ for good
 
     def run(self, rest=2):
-        down, self.patience = None, 3
+        # (Without a pause a long book took 5 to 30 ms of each tick, and those are the agents'.)
+        down, self.patience, self.pause = None, 3, 0.15
         while True:
             try:
                 self.world.beat()
