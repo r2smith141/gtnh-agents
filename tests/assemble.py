@@ -421,7 +421,7 @@ class Field(fakemod.World):
 def right(world, module, at, south):
     """What stands, held against the lab's own orders, turned here and by this file's own reckoning."""
     turns = ["south", "west", "north", "east"].index(south)
-    w, _, d = (module.wide(), 0, 16) if isinstance(module, lib.Base) else module.size
+    w, _, d = module.extent() if isinstance(module, lib.Base) else module.size
     way = lambda s: s if s in ("up", "down") else ["north", "east", "south", "west"][(["north", "east", "south", "west"].index(s) + turns) % 4]
     num = {"down": 0, "up": 1, "north": 2, "south": 3, "west": 4, "east": 5}
 

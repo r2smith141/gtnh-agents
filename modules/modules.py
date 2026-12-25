@@ -744,6 +744,7 @@ class Module:
         return [{"block": self.kind(a)["id"], "at": list(a)} for a in self.cells if self.role(a) == "casing"]
 
 
+BY_ID = {k["id"]: k for k in KINDS.values()}
 CONTROLLERS = {k["id"]: k for k in KINDS.values() if k["role"] == "controller"}
 
 
@@ -792,6 +793,19 @@ class Base:
         self.raw = raw or read(name)
         self.name, self.wrong = self.raw["name"], []
         self.lots = {lot: Module(e["module"]) for lot, e in self.raw["lots"].items()}
+
+    def extent(self):
+        return self.wide(), HIGH, 16
+
+    def out(self, lot):
+        """The way its ports for pipes look."""
+        return "north" if self.about(lot) else "south"
+
+    def owners(self):
+        """Which lot each block is built with: {cell: lot}, "LINES" for the lines."""
+        out = {at: lot or "LINES" for at, lot in self.placed().items()}
+        out.update({at: lot for at, (lot, _) in self.roof().items()})
+        return out
 
     def wide(self):
         return 32 if any(LOTS[lot][0] >= 16 for lot in self.lots) else 16
@@ -874,7 +888,7 @@ class Base:
                 continue
             m = self.lots[lot]
             m.volts()
-            far, todo = {}, deque([(step(at, "south" if at[2] < CORRIDOR[0] else "north"), m.cable[tuple(p["at"])] - loss)])
+            far, todo = {}, deque([(step(at, self.out(lot)), m.cable[tuple(p["at"])] - loss)])
             while todo:
                 c, v = todo.popleft()
                 if c in cells and far.get(c, -99) < v:
@@ -882,13 +896,17 @@ class Base:
                     todo.extend((step(c, s), v - loss) for s in SIDES)
             for to, q, end in ports:
                 if q["way"] == "in":
-                    v = far[step(end, "south" if end[2] < CORRIDOR[0] else "north")]
+                    v = far[step(end, self.out(to))]
                     n = self.lots[to]
                     self.left[to] = v
                     was = len(n.wrong)
                     for cell, got in n.volts(v).items():
                         n.check_volts(cell, got, "in the base ")
                     self.wrong += ["%s: %s" % (to, w) for w in n.wrong[was:]]
+
+    def off_lot(self, lot, at):
+        x0 = LOTS[lot][0]
+        return not x0 <= at[0] < x0 + LOT[0] or at[2] in CORRIDOR or not 0 <= at[2] < 16
 
     def check(self):
         taken = set()
@@ -898,8 +916,7 @@ class Base:
                 self.wrong.append("%s stands only on a north lot" % m.name)
             cells = {tuple(a + o for a, o in zip(at, self.off(lot))) for at, _ in m.blocks(self.about(lot))}
             for at in cells:
-                x0 = LOTS[lot][0]
-                if not x0 <= at[0] < x0 + LOT[0] or at[2] in CORRIDOR or not 0 <= at[2] < 16:
+                if self.off_lot(lot, at):
                     self.wrong.append("%s is off its lot at %s" % (m.name, list(at)))
             if taken & cells:
                 self.wrong.append("two modules stand on %s" % sorted(taken & cells))
@@ -978,9 +995,105 @@ class Base:
         return do
 
 
+class Spread(Base):
+    """Modules apart from each other round a middle chunk, for the smoke, and the lines between them on the ground. `lots` has where
+    each stands, in blocks from the middle chunk's north-west corner, and may be changed: the lines grow with it."""
+
+    def __init__(self, name, raw=None, lab=False):
+        self.raw = raw or read(name)
+        self.name, self.wrong = self.raw["name"], []
+        put = {lot: e["at"] for lot, e in self.raw["lots"].items()}
+        if lab:
+            put = self.raw["lab"]
+        self.south = {lot: self.raw["lots"][lot].get("about", False) for lot in put}
+        self.lots = {lot: Module(self.raw["lots"][lot]["module"]) for lot in put}
+        ends = [(x, z, x + self.lots[lot].size[0], z + self.lots[lot].size[2]) for lot, (x, z) in put.items()]
+        # (Room for the roofs, which reach one cell out.)
+        self.corner = min(e[0] for e in ends) - 1, min(e[1] for e in ends) - 1
+        self.whole = max(e[2] for e in ends) + 1 - self.corner[0], HIGH, max(e[3] for e in ends) + 1 - self.corner[1]
+        self.put = put
+        self.lines()
+
+    def lab(self):
+        """The same drawn together, as the lab's plot has room for it."""
+        return Spread(self.name, self.raw, True)
+
+    def extent(self):
+        return self.whole
+
+    def wide(self):
+        return self.whole[0]
+
+    def chunk(self, lot):
+        return tuple(v // 16 for v in self.put[lot])
+
+    def smoke(self):
+        out = Counter()
+        for lot, m in self.lots.items():
+            out[self.chunk(lot)] += m.smoke()
+        return [n for _, n in sorted(out.items())]
+
+    def about(self, lot):
+        return self.south[lot]
+
+    def off(self, lot):
+        x, z = self.put[lot]
+        return x - self.corner[0], 0, z - self.corner[1]
+
+    def off_lot(self, lot, at):
+        """Whether it stands in another chunk than its corner, whose smoke would then be reckoned wrong."""
+        return self.put is not self.raw.get("lab") and tuple((at[i] + self.corner[i // 2]) // 16 for i in (0, 2)) != self.chunk(lot)
+
+    def lines(self):
+        """Each line goes straight out of its first port to its `row`, along it, and straight to its other port: {cell: block}."""
+        if hasattr(self, "drawn_"):
+            return self.drawn_
+        out, self.of, self.ends = {}, {}, {}
+        self.drawn_ = out
+        dx, dz = self.corner
+        for j in self.raw["lines"]:
+            if j["for"] not in self.lots:
+                continue
+            y, row, cells = height(j), j["row"] - dz, set()
+            ports = [self.port(j["from"]), self.port(j["to"])]
+            for lot, p, at in ports:
+                if p["type"] != j["type"] or p["by"] != "pipe" or at[1] != y:
+                    self.wrong.append("%s.%s does not go on a line for %s" % (lot, p["name"], j["type"]))
+                a = step(at, self.out(lot))[2]
+                if (row - a) * SIDES[self.out(lot)][2] < 0:
+                    self.wrong.append("%s.%s looks away from its row" % (lot, p["name"]))
+                cells |= {(at[0], y, z) for z in range(min(a, row), max(a, row) + 1)}
+            xs = [at[0] for _, _, at in ports]
+            cells |= {(x, y, row) for x in range(min(xs), max(xs) + 1)}
+            ends = {at: self.out(lot) for lot, _, at in ports}
+            others = {c for c, b in out.items() if BY_ID[b["place"]]["net"] == KINDS[j["pipe"]]["net"]}
+            for c in sorted(cells):
+                near = {s: step(c, s) for s in SIDES}
+                if c in out or others & set(near.values()):
+                    self.wrong.append("two lines meet at %s" % list(c))
+                out[c] = {"place": KINDS[j["pipe"]]["id"], "connect": [s for s, n in near.items() if n in cells or n in ends and ends[n] == OTHER[s]]}
+                self.of[c] = j["for"]
+            self.ends.update(ends)
+            gives, takes = (p["rate"] for _, p, _ in ports)
+            if [p["way"] for _, p, _ in ports] != ["out", "in"] or takes > gives * 1.02:
+                self.wrong.append("%s gives %g to %s, which takes %g" % (j["from"], gives, j["to"], takes))
+            if j["type"] == "power":
+                self.check_line(ports, cells, KINDS[j["pipe"]]["loss"])
+        return out
+
+    def owners(self):
+        return {**super().owners(), **self.of}
+
+
+def base(name, raw=None):
+    raw = raw or read(name)
+    return (Spread if "lines" in raw else Base)(name, raw)
+
+
 def compiled(m):
     """All that the lab is sent for a module or a base, with exact ids and the plot's own cells."""
-    size = (m.wide(), HIGH, 16) if isinstance(m, Base) else m.size
+    m = m.lab() if isinstance(m, Spread) else m
+    size = m.extent() if isinstance(m, Base) else m.size
     off = [(PLOT - size[0]) // 2, 0, (PLOT - size[2]) // 2]
     spot = m.spot if isinstance(m, Base) else (lambda at: list(at))
 
@@ -1004,7 +1117,7 @@ def compiled(m):
 
 def everything():
     names = sorted(p.stem for p in HERE.glob("*.yaml") if p.stem != "facts")
-    return [Module(n) for n in names if not n.startswith("base")] + [Base(n) for n in names if n.startswith("base")]
+    return [Module(n) for n in names if not n.startswith("base")] + [base(n) for n in names if n.startswith("base")]
 
 
 def text(c):
@@ -1038,7 +1151,7 @@ def main(args):
             print("chunk %d %d, x %d to %d, z %d to %d, %d chunks from the base" % (i, j, i * 16, i * 16 + 15, j * 16, j * 16 + 15, far))
         return 0
     if args[:1] == ["show"]:
-        m = Base(args[1]) if args[1].startswith("base") else Module(args[1])
+        m = base(args[1]) if args[1].startswith("base") else Module(args[1])
         print(text(compiled(m)))
         print("\n".join("%4d %s" % (n, i) for i, n in m.materials().most_common()))
         return 0

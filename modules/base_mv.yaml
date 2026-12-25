@@ -23,6 +23,7 @@ steps:                  # each stage works by itself, and none moves what an ear
 tend:
   - "It smokes more than its air clears: 1000 a second in the west chunk with all at work, where about 520 stays clear. By simulation bodies there grow slow within an hour and are poisoned after about three, and sooner by the MV route's own reckoning, 90 minutes after the furnace is lit."
   - So work by the batch. After an hour let the furnace and the boilers all go out for an hour. The boilers of the west chunk smoke 600 by themselves, so they are no rest.
+  - "NOT FOR THE PLAYED GAME: by the MV route's simulation smog comes four minutes after the furnace is lit. `base_mv_spread` does the same in clean air."
   - "For steady work do not add to this base. Put up `base_hv` beside no other smoke: one large boiler there gives as much steam as 64 of these for 200 a second."
 
 tests:

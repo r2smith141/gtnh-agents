@@ -62,6 +62,7 @@ JOBS = 80               # of one module, at the most (the board holds 200 for ev
 # with the way to it; to the chests and back; from one job over till the next begins.
 PLACE, CLICK, PUT, TRIP, BETWEEN = 1.3, 3.2, 1.5, 6, 2
 OVER = 2                # cells over it that are looked at too
+NEAR = 2                # of a base that is spread out: level ground is asked for so far about each block
 MARGIN = 4              # cells about the module that are looked at too
 
 
@@ -137,19 +138,23 @@ class Site:
             raise Cannot("--south is north, east, south or west")
         self.quarters = (ROUND.index(south) - ROUND.index("south")) % 4
         base = isinstance(module, lib.Base)
-        size = self.drawn = (module.wide(), lib.HIGH, 16) if base else module.size
+        size = self.drawn = module.extent() if base else module.size
         self.size = (size[2], size[1], size[0]) if self.quarters % 2 else size
         self.name = module.name + ("" if not only else ":" + "+".join(sorted(only)))
         self.key = "%s %d %d %d %s" % (self.name, *self.corner, south)
         self.blocks, self.acts = {}, []
-        lots = {w.upper() for w in only or ()}
+        lots, self.of = {w.upper() for w in only or ()}, module.owners() if base else {}
         if lots and (not base or lots - set(module.lots) - {"LINES"}):
             raise Cannot("--only takes lots of a base (%s) and lines" % ", ".join(module.lots) if base else "--only is for a base")
         for o in [*self.walls(), *module.orders([0, 0, 0]), *self.finish()]:
-            if "layout" not in o and (not lots or self.lot(o["at"]) in lots):
+            if "layout" not in o and (not lots or self.of.get(tuple(o["at"])) in lots):
                 self.take(o)
         clear = [(lot, m, c) for lot, m in module.lots.items() for c in m.clear()] if base else [(None, module, c) for c in module.clear()]
         self.columns = {(c[0], c[2]) for c in self.blocks}
+        # (Of a base that is spread out, what lies between its lots and lines is as the land has it.)
+        about = {(x + i, z + j) for x, z in self.columns for i in range(-NEAR, NEAR + 1) for j in range(-NEAR, NEAR + 1)}
+        (x, _, z), (w, _, d) = self.corner, self.size
+        self.floor = [(cx, cz) for cx in range(x, x + w) for cz in range(z, z + d) if not isinstance(module, lib.Spread) or (cx, cz) in about]
         self.clear = sorted(self.cell(module.spot([lot, *c]) if base else c) for lot, _, c in clear if not lots or lot in lots)
         self.checked()
 
@@ -170,11 +175,6 @@ class Site:
         for m, off, about in self.parts():
             for s in m.raw.get("finish", []):
                 yield dict(s, at=[a + o for a, o in zip(m.spot(s["at"], about), off)], finish=True, **({"side": lib.turned(s["side"])} if about else {}))
-
-    @staticmethod
-    def lot(at):
-        x, _, z = at
-        return "LINES" if z in lib.CORRIDOR else ("N" if z < lib.CORRIDOR[0] else "S") + ("W" if x % 16 < lib.LOT[0] else "E") + ("2" if x >= 16 else "")
 
     def cell(self, at):
         return tuple(a + b for a, b in zip(spun(tuple(at), self.drawn, self.quarters), self.corner))
@@ -337,24 +337,22 @@ def survey(mod, site):
 
 def unlooked(site, ground):
     """The cells of the lot, and of the ground under it, that no agent has ever seen."""
-    (x, y, z), (w, h, d) = site.corner, site.size
-    return sorted(c for c in ground.unseen if x <= c[0] < x + w and y - 1 <= c[1] < y + h and z <= c[2] < z + d)
+    y, floor = site.corner[1], set(site.floor)
+    return sorted(c for c in ground.unseen if (c[0], c[2]) in floor and y - 1 <= c[1] < y + site.size[1])
 
 
 def fits(site, ground):
     """What is wrong with the lot, in words; and the module's cells where something stands already."""
     wrong, stands = [], []
-    x, y, z = site.corner
-    w, _, d = site.size
-    holes = [c for c in ((cx, y - 1, cz) for cx in range(x, x + w) for cz in range(z, z + d)) if c not in ground.unseen and not ground.solid(c)]
+    y = site.corner[1]
+    holes = [c for c in ((cx, y - 1, cz) for cx, cz in site.floor) if c not in ground.unseen and not ground.solid(c)]
     if holes:
         wrong.append("the ground is not level: nothing under %d cells (as %s)" % (len(holes), list(holes[0])))
     under = {}
-    for cx in range(x, x + w):
-        for cz in range(z, z + d):
-            k = (ground.known or {}).get((cx, y - 1, cz))
-            if k and k.split("@")[0] not in FIRM and not k.startswith(FIRM_TOO):
-                under.setdefault(k, []).append([cx, y - 1, cz])
+    for cx, cz in site.floor:
+        k = (ground.known or {}).get((cx, y - 1, cz))
+        if k and k.split("@")[0] not in FIRM and not k.startswith(FIRM_TOO):
+            under.setdefault(k, []).append([cx, y - 1, cz])
     for k, at in sorted(under.items()):
         loose = k.split("@")[0] in LOOSE
         wrong.append("the ground is %s under %d cells (as %s): %s" % (k, len(at), at[0], "that holds nothing up" if loose else "build.py does not know whether that is firm"))
@@ -1048,7 +1046,7 @@ class Crew:
 
 def read(name):
     if name.startswith("base"):
-        return lib.Base(name)
+        return lib.base(name)
     if name not in {m.stem for m in HERE.glob("*.yaml")} - {"facts"}:
         raise Cannot("no module is called " + name)
     return lib.Module(name)

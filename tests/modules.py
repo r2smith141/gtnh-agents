@@ -110,6 +110,16 @@ def rules():
         change(raw)
         wrong = m.Base("base_hv", raw).check()
         check(name, any(words in w for w in wrong), wrong)
+    spread = m.read("base_mv_spread")
+    near = copy.deepcopy(spread)
+    near["lines"][-1]["row"] = 7
+    wrong = m.base("base_mv_spread", near).check()
+    check("lines that meet where they must not are found", any("two lines meet" in w for w in wrong), wrong)
+    away = copy.deepcopy(spread)
+    away["lots"]["FIRST"]["at"] = [-20, 16]
+    away["lots"]["SHOP"]["at"] = [-19, 10]
+    b = m.base("base_mv_spread", away)
+    check("a lot may be moved, and its line grows", len(b.lines()) == len(m.base("base_mv_spread").lines()) + 12, len(b.lines()))
     late = copy.deepcopy(m.read("base_lv"))
     late["tests"][1]["steps"].append({"put": "minecraft:iron_ingot", "slot": 5, "at": ["NE", 3, 0, 1], "tick": 7000})
     wrong = m.Base("base_lv", late).check()

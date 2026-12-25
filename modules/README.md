@@ -3,7 +3,7 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power`, `base_mv_power`, `large_bronze_boiler`, `water_works`, `electric_blast_furnace_hv`, `alloy_line`, `chip_line`, `plastic_line` and `base_hv` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
+All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power`, `base_mv_power`, `base_mv_spread`, `large_bronze_boiler`, `water_works`, `electric_blast_furnace_hv`, `alloy_line`, `chip_line`, `plastic_line` and `base_hv` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
 `untested` until its lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
@@ -42,11 +42,13 @@ Four have a test for it, `in_the_rain`: `lv_machines`, `lv_power`, `workshop` an
 | `plastic_line` | 5 x 2 x 5 | polyethylene from saplings: a Forestry fermenter, a distillery and two chemical reactors. It needs no pyrolyse oven, which costs about 500 steel |
 | `mv_power` | 3 x 2 x 5 | the first MV power: a steam turbine of 128 EU a tick, an electrolyzer that takes alumina out of clay, and an extruder |
 | `base_mv_power` | two chunks | `base_mv` with `mv_power` on its free lot. The furnace and the MV machines take turns |
+| `base_mv_spread` | about 32 x 30 | the same work as `base_mv_power` in clean air: each ten boilers and the furnace in a chunk of its own, on three steam lines that never meet. Build this one and not `base_mv` |
 | `base_hv` | two chunks | `electric_blast_furnace_hv` in one, two large boilers, the water works and `alloy_line` in the other. It stays clear of smog for five hours at full work. `chip_line` and `plastic_line` stand by the furnace and work while it rests. One lot is free |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
     modules/modules.py write              write lab/*.json again after a change
+    tests/pipes.py                        the steam of a base with long lines, pipe by pipe
     tests/modules.py                      the checks, and that each kind of mistake is caught
     tests/modules.py 25620 boiler_steam   build it in the lab of a running server and run its tests
 
@@ -180,6 +182,22 @@ between them, which `base.yaml` asks for with one line under `joins`.
 A steam port and its line may also have `high: true` and go at the items' height, where four lines pass one another as in
 `base_hv`. `all` on several ports is what they give together. `turns` names the ports that draw on a line only while all
 the rest of it stands still, one at a time.
+
+### Lots apart from each other
+
+`base_mv_spread` has `lines` in place of `joins`. Its `lots` say where each stands (`at`: x and z of its north-west corner, in
+blocks from that of the middle chunk; `about` turns it so that its ports look north), and each line goes straight out of its
+port to a `row` (z), along it, and straight to the other port. So move a lot by its two numbers and the line grows with it.
+`modules.py` tells the smoke of each chunk, and `tests/pipes.py` reckons whether the steam still comes: run both after a move.
+`lab` has the places for the lab, whose plot is 32 by 32. `--only FIRST SHOP` builds two of its lots with the lines that are theirs.
+`--at` is, as ever, the lowest corner of the whole, roofs too. With `--south south` that is 9 blocks west and 8 north of the middle chunk's corner, as
+it is drawn now. Keep that corner on a chunk's own, or the smoke is not where it was reckoned. Another way round, reckon it anew.
+
+**Steam in long lines.** A GregTech pipe loses nothing. It looks every 5 ticks and hands steam on every second time, so a block
+takes half a second. It also hands steam back when nothing came from that side since, so a line does not simply carry what its
+pipe says. By `tests/pipes.py`, which does it pipe by pipe as `MTEFluidPipe.java` has it, a line of 40 blocks with one source and one
+user carries 150 L a tick. Three such lines joined left half of the furnace dry in most runs, with steam to spare.
+None of this was measured in the game.
 
 ## Adding one
 
