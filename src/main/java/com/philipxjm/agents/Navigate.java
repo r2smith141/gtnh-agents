@@ -160,6 +160,7 @@ final class Navigate extends Task {
         int move = at == 0 ? Pathfinder.WALK : to.move;
         double dx = to.x + 0.5D - p.posX, dz = to.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dz * dz), feet = p.boundingBox.minY;
         boolean wet = Terrain.afloat(p), last = next == null && !partial;
+        if (move == Pathfinder.DROP || next != null && next.move == Pathfinder.DROP) a.dare = Math.max(3, (int) maxFall);
         // Stop on the mark: at the end, on a ladder, and before a drop that must be made from a standstill.
         boolean exact = next == null || to.kind == Pathfinder.CLING || next.move == Pathfinder.DROP && next.careful || next.move == Pathfinder.UP || next.move == Pathfinder.DOWN;
         double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
@@ -205,6 +206,14 @@ final class Navigate extends Task {
             sinceStuck = 0;
             if (++stuck > 3) return over(a, false, "stuck on the way to " + words + ": could not " + Pathfinder.MOVES[move] + " to " + to.x + " " + to.y + " " + to.z);
             path = null;
+            still(a);
+            return null;
+        }
+
+        // ---- the ground still there? (Another may have dug it away since the way was reckoned: looked at before the foot is on it.)
+        if (p.onGround && stepAge % 3 == 1 && at > 0 && (gone(p, to) || next != null && gone(p, next))) {
+            path = null;
+            unseen = null;
             still(a);
             return null;
         }
@@ -258,6 +267,16 @@ final class Navigate extends Task {
                 a.sprint = sprint && !exact && d > 0.5D && (move == Pathfinder.WALK || move == Pathfinder.DIAGONAL) && next.move == move && to.kind == Pathfinder.STAND;
         }
         return null;
+    }
+
+    /** Whether there is nothing to stand on at a place of the way any more, by a look at it from here. */
+    private boolean gone(EntityPlayerMP p, Node n) {
+        if (n.kind != Pathfinder.STAND) return false;
+        int x = Terrain.floor(p.posX), y = Terrain.floor(p.boundingBox.minY + 0.01D), z = Terrain.floor(p.posZ);
+        if (x == n.x && z == n.z && y <= n.y) return false;
+        Sight.glance(p, n.x, n.y - 1, n.z);
+        Block under = Sight.block(p.worldObj, n.x, n.y - 1, n.z), in = Sight.block(p.worldObj, n.x, n.y, n.z);
+        return under != null && under.getMaterial() == net.minecraft.block.material.Material.air && in != null && in.getMaterial() == net.minecraft.block.material.Material.air;
     }
 
     private void begin(EntityPlayerMP p) {

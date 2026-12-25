@@ -312,6 +312,15 @@ final class Burrow {
         return k == SOLID || k == FIXED;
     }
 
+    /**
+     * Whether a cell is ground to come down on that was seen to be there: under the last air that was seen of a shaft
+     * or a cave the bottom may be a long way off, and under a block it is dug out from under one's own feet. (Where
+     * the ground is not seen, a step cut beside the body goes down as well, and is looked into before it is taken.)
+     */
+    private boolean ground(int x, int y, int z) {
+        return floor(x, y, z) && Sight.known(w, x, y, z);
+    }
+
     /** What it costs to have a cell free for the body: nothing if it is; the breaking of it; INF if it may not be. */
     private float pass(int x, int y, int z) {
         byte k = kind(x, y, z);
@@ -397,7 +406,7 @@ final class Burrow {
                     for (int k = 1; k <= fall; k++) {
                         byte c = kind(nx, y - k, nz);
                         if (c != OPEN && c != WATER) break;
-                        if (floor(nx, y - k - 1, nz)) {
+                        if (ground(nx, y - k - 1, nz)) {
                             drop(n, nx, y - k, nz, sum(WALK + fallen(k) + (c == WATER ? 8F : 0F), head, feet), k, nx, y + 1, nz, nx, y, nz);
                             break;
                         }
@@ -413,7 +422,7 @@ final class Burrow {
         // Straight down, if what is under the floor holds: or through the floor (the leaves of a tree's top, a
         // ledge) and down the open air under it to the first thing that does.
         if (kind(x, y - 1, z) == SOLID) for (int k = 1; k <= fall; k++) {
-            if (floor(x, y - k - 1, z)) {
+            if (ground(x, y - k - 1, z)) {
                 drop(n, x, y - k, z, sum(4F + (k > 1 ? fallen(k) : 0F), pass(x, y - 1, z)), k, x, y - 1, z);
                 break;
             }
