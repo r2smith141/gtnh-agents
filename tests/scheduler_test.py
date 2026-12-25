@@ -255,9 +255,9 @@ class Reading(unittest.TestCase):
             b.hurry(0)
             for i in range(4):
                 b._answer("gt:thing@%d" % i)
-            time.sleep(4 * (slow + rest) + 0.3)
+            time.sleep(5 * (slow + rest) + 0.3)
             b.close()
-            self.assertEqual(4, len(at))
+            self.assertEqual(5, len(at))        # (And first how that is made which is not gathered as itself.)
             for one, two in zip(at, at[1:]):
                 (self.assertGreater if rest else self.assertLess)(two - one, slow + rest if rest else 0.09)
 
