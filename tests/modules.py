@@ -88,6 +88,9 @@ def rules():
     broken("electric_blast_furnace", "a stopped smoke hatch is found", "is shut by", lambda r: cell(r, 2, 4, 2, "F"))
     broken("electric_blast_furnace_steam", "a turbine turned from its hatch is found", "no power comes to the front of the energy hatch", lambda r: r["legend"]["u"].update(facing="east"))
     broken("electric_blast_furnace_steam", "a turbine off the steam is found", "no steam comes to the turbine", lambda r: cell(r, 4, 0, 3, "."))
+    broken("mv_power", "an LV machine on a cable of 128 volts is found", "blows up the lower", lambda r: r["legend"]["X"].update({"is": "wiremill"}))
+    line = [b["place"] for at, b in sorted(m.Base("base_mv_power").lines().items()) if at[1] == 0 and at[2] == 7 and at[0] in (15, 16, 24)]
+    check("a line's wide stretch has its own pipe, and only there", [p[-4:] for p in line] == ["5123", "5133", "5133"], line)
     late = copy.deepcopy(m.read("base_lv"))
     late["tests"][1]["steps"].append({"put": "minecraft:iron_ingot", "slot": 5, "at": ["NE", 3, 0, 1], "tick": 7000})
     wrong = m.Base("base_lv", late).check()

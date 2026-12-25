@@ -3,7 +3,7 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-All but `steam_works` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
+All but `steam_works`, `mv_power` and `base_mv_power` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
 `untested` until its lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
@@ -29,6 +29,8 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `workshop` | 7 x 3 x 5 | the 14 LV machines of the way to MV on one cable; pumps and faucets bring rubber, tin, lubricant and the rest into them |
 | `storage_wall`, `storage_parts` | 8 x 5 x 3 | 18 drawers for 36 kinds each, one for raw materials and one for parts, sorted as `storage` is |
 | `base_mv` | two chunks | 30 boilers on one steam line, so that furnace and workshop run together, and the two walls. One lot is free |
+| `mv_power` | 3 x 2 x 5 | the first MV power: a steam turbine of 128 EU a tick, an electrolyzer that takes alumina out of clay, and an extruder |
+| `base_mv_power` | two chunks | `base_mv` with `mv_power` on its free lot. The furnace and the MV machines take turns |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
@@ -98,6 +100,7 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
 - **A vent must stay free**, or the machine stops after one recipe.
 - **Hot and dry, then watered, a boiler explodes.**
 - **A tin cable takes a volt of the 32 from each amp for every block.** The great users stand nearest the turbines.
+- **128 volts blow up what is made for 32.** No cable of `mv_power` ever meets a tin one, and it has no port for power.
 - **An electric blast furnace draws more than its line brings**, so it works in bursts from batteries that touch its energy
   hatches. Short of power in the middle of a recipe it loses the recipe and turns itself off.
 - **It must be whole and in repair 5 seconds after its controller is placed**, or it turns itself off and wants a soft
