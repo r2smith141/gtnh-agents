@@ -1286,13 +1286,16 @@ class Scheduler:
         """How many of a step's runs its tools may be worn out for now. What nobody can use yet (the goals it is for wait for others) gets
         only what the tools have left over: after all that the goals whose turn it is still want of them, and never the last
         one. (The only iron hammer was half used up on tin plates for cables, hours before their turn, while the cauldron waited.)"""
+        # (The flint that worn pickaxes wait for is laid in for no goal, but it is wanted now: nobody digs till he has it.)
+        now = lambda w: w in s.now_for or w.startswith(STOCK) and not step.idle
+
         def near(t, among):
             had = out = 0
             for w, upto in sorted(t.part.items(), key=lambda p: p[1]):
-                out += max(0, upto - had) if w in s.now_for and w in among else 0
+                out += max(0, upto - had) if now(w) and w in among else 0
                 had = max(had, upto)
             return out
-        if not s.goals or not (tools := [k for k in step.recipe.tools if k in WEARS]) or s.now_for.issuperset(wants):
+        if not s.goals or not (tools := [k for k in step.recipe.tools if k in WEARS]) or all(map(now, wants)):
             return total
         left = min((s.chest.have(k) - 1) * WEARS[k] - sum(near(t, t.part) for t in s.steps if t.recipe.at == HAND and k in t.recipe.tools) for k in tools)
         return near(step, wants) + max(0, left)
