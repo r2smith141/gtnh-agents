@@ -1,9 +1,10 @@
 """Make a thing by hand, with what the store holds for it; the thing made, what is left over and borrowed tools go back."""
+import math
 import time
 
-from gtnh import Failed
+from gtnh import Failed, bench
 
-TABLE = "minecraft:crafting_table"
+TABLE = bench.TABLE
 
 
 async def run(body, what, count=1, store=None, table=None, using=None, keep=False, parts=None):
@@ -32,16 +33,29 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
         if store:
             await body.come_to(store)
             # A way whose parts are at hand already, before the mod works one out from the raw stuff.
-            for need, makes in [*([(parts, count)] if parts else ()), *await body.ingredients(what)]:
+            if parts:
+                # (Of these and of nothing else: what the store was last seen to hold may be gone, and the mod would ask for the
+                # first way in its list then, a giant's log for planks. As many are made as there are parts for.)
+                want = {k: (1 if "metatool" in k or "craftingTool" in k else n) for k, n in parts.items()}
+                carried = await body.counts(want)
+                await fetch({k: n - carried[k] for k, n in want.items()})
+                carried = await body.counts(want)
+                times = math.gcd(count, *(n for k, n in parts.items() if want[k] == n))
+                share = min(carried[k] * times // n for k, n in want.items())
+                if share < 1:
+                    lacks = {k: n - carried[k] for k, n in want.items() if carried[k] < n}
+                    raise Failed(f"others have taken what {what} was to be made of: missing " + ", ".join(f"{n} {k}" for k, n in lacks.items()), "missing", lacks)
+                count = count // times * min(times, share)
+            for need, makes in [] if parts else await body.ingredients(what):
                 rounds = -(-count // makes)
                 carried, stored, _ = await body.stock(store, *need)
                 want = {k: (1 if "metatool" in k or "craftingTool" in k else n * rounds) for k, n in need.items()}
                 if all(carried[k] + stored[k] >= n for k, n in want.items()):
                     await fetch({k: n - carried[k] for k, n in want.items()})
                     break
-            # The store's own table, before the mod makes one more of the planks that are for the thing itself.
-            if not table and await body.takes_table(what) and not await body.find(TABLE, radius=8, limit=1):
-                benched = await fetch({TABLE: 1 - await body.count(TABLE)})
+            # The store's own table, put up for good, before the mod makes one more of the planks that are for the thing itself.
+            if not table and await body.takes_table(what):
+                table = await bench.stand(body, store)
         if table:
             await body.reach(table)
         for tries in range(8):

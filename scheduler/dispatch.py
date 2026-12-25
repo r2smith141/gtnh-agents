@@ -30,6 +30,10 @@ HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwe
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
+SMALL = 54              # slots of a store that is no more than a chest or two
+FIRST = {"minecraft:flint@0": 2, "ore:logWood": 7}      # what a new chest there takes, with its share of the first crafting table: 4 logs and 4 planks at 2 a log
+WHILE = 300             # seconds that others keep out of the way of whoever puts the first chests up
+FULLY = 60              # seconds till somebody who found the chests full tries to put his things away again
 
 
 def data(job):
@@ -64,6 +68,7 @@ def left(item, tool=None):
     return math.inf
 
 
+NOROOM = "there was no room"
 FULL = object()             # (no place for one more)
 
 
@@ -246,7 +251,7 @@ class Scheduler:
         # The slots kept free: from what is laid in for the stock, from what is not the most pressing, from what is. (Less of
         # them where there is but a chest or two, or nothing would be brought there at all.)
         size = (s.room or 0) + sum(math.ceil(n / 64) for n in s.chest.values())
-        s.size = size
+        s.size, s.slots = size, s.room      # (`room` will count what is promised too; `slots` is what is free now)
         s.spare = min(max(27, 2 * len(bodies)), size // 3), min(27, size // 5), min(9, size // 9)
         s.owns, s.worn = {}, {}     # all he has, for whether he needs one more; {who: the names of his tools that want mending}
         s.carried, s.tools, s.level, s.pos = {}, {}, {}, {a["name"]: a["pos"] for a in bodies if a.get("pos")}
@@ -314,8 +319,8 @@ class Scheduler:
             d = data(j)
             cooking = d.get("phase") == "load" and j["status"] == "done" and not d.get("next")
             own = j["status"] == "taken" and j.get("routine") and d.get("needs")
-            if s.room is not None and j["status"] == "taken" and j.get("routine") == "more_chests" and s.now - j["updated"] / 1000 < 180:
-                # (They stand before anybody is back who sets out now.)
+            if s.room is not None and j["status"] == "taken" and j.get("routine") == "more_chests" and s.now - j["updated"] / 1000 < 180 and d.get("tries", 0) < TRIES:
+                # (They stand before anybody is back who sets out now. But not on the word of one who has failed again and again.)
                 s.room += 27 * (j["args"].get("count") or 1)
             if not (own or j["status"] == "taken" and "step" in d or cooking or d.get("phase") == "collect" and j["status"] in GOING):
                 continue
@@ -484,13 +489,13 @@ class Scheduler:
                     self.scout(j, by)
                 elif kind == "full" and ours and d.get("phase") != "collect":
                     # (Nothing is wrong with the way. It is begun afresh when there is room.)
-                    self.post(id=j["id"], status="dropped", expect="blocked", note="there was no room: begun again when there is")
+                    self.post(id=j["id"], status="dropped", expect="blocked", note=NOROOM + ": begun again when there is")
                 elif kind in AGAIN and d.get("tries", 0) + 1 < (3 * TRIES if kind == "time" and d.get("phase") == "collect" else TRIES) and not d.get("claim"):
                     self.again(j, "%s: %s" % (kind, words), "blocked")
                 elif d.get("may_fail") and kind not in ("args", "bug") and not d.get("claim"):
                     # (One of several who look for the same: what comes after goes on without his word.)
                     self.post(id=j["id"], status="done", expect="blocked", note=("gone on without it, after %s: %s" % (kind, words))[:300])
-                elif kind in AGAIN - {"died"} | {"other", "unseen"} and not d.get("claim") and idle > min(3, max(1, d.get("tries", 0) + 2 - TRIES)) * PATIENCE:
+                elif kind in AGAIN - {"died"} | {"other", "unseen"} and not d.get("claim") and idle > (60 if j.get("routine") == "more_chests" else min(3, max(1, d.get("tries", 0) + 2 - TRIES)) * PATIENCE):
                     # (By then somebody else goes, the thing in the way is gone, or what was short is there.)
                     self.again(j, "%s: %s" % (kind, words), "blocked")
             elif j["status"] == "done" and d.get("machine_new"):
@@ -564,6 +569,13 @@ class Scheduler:
         for j in sorted(s.jobs, key=lambda j: j["updated"]):
             if "step" in data(j) and s.now - j["updated"] / 1000 < FORGET:
                 s.tried[data(j)["step"]] = 0 if j["status"] == "done" else data(j).get("tries", 0)
+        # In a store of a chest or two the next chests come before all that is made: what they take is kept for them, and nobody
+        # crafts beside whoever makes them. (In the second rehearsal two furnaces and a table took their flint in the first 16 s.)
+        chests = [j for j in s.jobs if j.get("routine") == "more_chests" and (j["status"] == "open" or j["status"] == "taken" and s.now - j["updated"] / 1000 < WHILE) and data(j).get("tries", 0) < TRIES]
+        s.first = s.room is not None and s.size <= SMALL and bool(chests)
+        for j in chests if s.first else ():
+            for k, n in FIRST.items():
+                s.chest.take(k, n * (j["args"].get("count") or 1))
         s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
         self.stow(s, plan)
         self.laid(s)
@@ -737,7 +749,7 @@ class Scheduler:
     def begin(self, s, step, rank, total, wants):
         """Post as much of a step's `total` runs for these wants as there are things for, cut into jobs for the hands and machines there are."""
         r = step.recipe
-        if not s.planner.stands(r):
+        if not s.planner.stands(r) or s.first and r.at == HAND:
             return      # (Its things are not kept back: whoever can use them now may.)
         if r.sorts:
             return self.sorted_out(s, step, rank, total, wants)
@@ -1110,7 +1122,8 @@ class Scheduler:
                     s.chest.take(piece, 1)
                     orders += [{"order": "fetch", "what": piece, "count": 1, "near": s.config["base"]}, {"order": "mend", "with": piece, "below": MEND + 1, "near": s.places[STATION][0], "anyway": True}]
             key = "stow " + body
-            if not orders or s.room == 0 or any(data(j).get("step") == key and j["status"] == "blocked" for j in s.jobs):
+            if not orders or s.slots == 0 or any(data(j).get("step") == key and (j["status"] == "blocked" or j["status"] == "dropped" and (j.get("note") or "").startswith(NOROOM) and s.now - j["updated"] / 1000 < FULLY) for j in s.jobs):
+                # (He has other work meanwhile: with new chests on the way there is room for what he brings.)
                 continue
             old = s.left.pop(key, None)
             q = dict(goal=("%s puts away %s" % (body, self.some({i: s.carried[body][i] for i in what}) or ("a worn tool, mended" if mending else "the pickaxes he has too many")))[:200], routine="rounds", team="production",

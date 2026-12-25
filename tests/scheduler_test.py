@@ -1081,6 +1081,41 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertTrue([j for j in fake.all.values() if j.get("routine") == "gather"])
 
+    def test_the_first_chests_come_before_all_that_is_crafted(self):
+        """One chest, full, and little flint: till two more stand nobody crafts, nobody tries to put things away over and over, and all have work."""
+        fake = Fake(8, {**{"gt:junk@%d" % i: 1 for i in range(24)}, "minecraft:log@0": 40, "minecraft:flint@0": 13, "gt:hammer@0": 1})
+        store, room, tries = fake.do_store, [1], []
+        fake.do_store = lambda **q: {**store(**q), "freeSlots": room[0]}
+        for n in fake.names[:2]:
+            fake.carried[n]["minecraft:log@2"] = 3
+
+        def chests(body, run, a):
+            if run["phase"] == 0:
+                return run.update(phase=1, until=fake.now + 105)
+            room[0] = 54
+            fake.end(body)
+
+        def rounds(body, run, a):
+            if room[0] > 1:
+                return fake.end(body)
+            tries.append(body)
+            had = Counter(fake.carried[body])
+            fake.end(body, "full: no room in the chests about for 1 of the 1 things")
+            fake.chest.subtract(had)
+            fake.carried[body] = had
+        fake.at_more_chests, fake.at_rounds = chests, rounds
+        self.goal(fake, {"ore:plankWood": 64, "minecraft:stick@0": 32, "ore:logWood": 200})
+        fake("job", goal="Two more chests", routine="more_chests", args={"count": 2}, data={"milestone": "chest_room", "urgency": 1})
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(100):
+            s.tick()
+            fake.now += 1
+            fake.work()
+            self.assertFalse(room[0] == 1 and any(l[2] == "craft" for l in fake.log), fake.log)
+        self.assertEqual(8, len(fake.runs), fake.runs)
+        self.assertLessEqual(len(tries), 4)
+        self.play(fake, s, lambda: any(l[2] == "craft" for l in fake.log), 600)
+
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
         store, slots = fake.do_store, lambda: sum(-(-n // 64) for n in fake.chest.values())

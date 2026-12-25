@@ -9,7 +9,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
-from fakemod import World  # noqa: E402
+from fakemod import RECIPES, World  # noqa: E402
 from gtnh import Broken, Line, classify, lacks  # noqa: E402
 from gtnh.ground import Ground  # noqa: E402
 from gtnh.runner import Runner  # noqa: E402
@@ -56,6 +56,64 @@ async def grounds():
                 return {"built": [{"box": [0, 60, 0, 2 if house == 1 else 9, 70, 2]}] if house else []}
         got = await Ground(Body(), [5, 64, 1]).fits(1, 64, 1)
         check(f"ground: {what}: {'free' if fine else 'left'}", got is fine, got)
+
+
+async def crowded_store(w, line, go):
+    """The start in the pack: one chest, 13 flint, tables and chests that take flint, and neighbours who pick up what others drop."""
+    was, blocks, craft, at_once, chest = dict(RECIPES), dict(w.blocks), w.do_craft, w.at_once, dict(w.chest)
+    TABLE, FLINT, CHEST = "minecraft:crafting_table@0", "minecraft:flint@0", "minecraft:chest@0"
+    RECIPES.update({TABLE: (1, {"minecraft:log@0": 2, FLINT: 2}), CHEST: (1, {"minecraft:log@0": 4, "minecraft:planks@0": 4, FLINT: 1}),
+                    "minecraft:furnace@0": (1, {"minecraft:cobblestone@0": 6, FLINT: 3})})
+    big, stolen = (CHEST, "minecraft:furnace@0"), []
+
+    async def do_craft(a, q):
+        kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
+        if kind == "minecraft:planks@0" and not w.has(a["carries"], "ore:logWood"):
+            return {"ok": False, "error": "cannot make planks from what is carried: missing 1 Giant Log [chisel:giant_log@0]"}
+        need = RECIPES.get(kind, (1, {}))[1]
+        if kind in big and all(a["carries"].get(k, 0) >= n for k, n in need.items()) and TABLE not in [v for k, v in w.blocks.items() if abs(k[0] - a["pos"][0]) <= 12 and abs(k[2] - a["pos"][2]) <= 12]:
+            # (Put down for this once, and broken again to take it along: whoever stands near has it.)
+            if not a["carries"].get(TABLE):
+                made = await craft(a, {**q, "what": TABLE, "count": 1})
+                if not made.get("made"):
+                    return made
+            w.shift(a["carries"], {}, TABLE, 1)
+            stolen.append(kind)
+        return await craft(a, q)
+
+    def orders(order, q):
+        r = at_once(order, q)
+        if order == "recipes" and q.get("what") in (*big, *(b[:-2] for b in big)):
+            for c in r["crafting"]:
+                c["table"] = True
+        return r
+    w.do_craft, w.at_once = do_craft, orders
+    for k in [k for k, v in w.blocks.items() if v in (CHEST, TABLE)]:
+        del w.blocks[k]
+    for x in range(-6, 7):
+        for z in range(-6, 7):
+            w.blocks[(x, 63, z)] = "minecraft:planks@0"
+    try:
+        for a in w.agents.values():
+            a["carries"].clear()
+        w.chest = {"minecraft:log@0": 40, "minecraft:cobblestone@0": 64, FLINT: 13}
+        # Before any table stands, one puts up the chests, and two more come to craft beside it.
+        jobs = [await line.order("start", body=b, routine=r, args={"store": [0, 64, 0], **a}) for b, r, a in (
+            ("Ada", "more_chests", {"count": 2}), ("Bram", "craft", {"what": "minecraft:furnace", "count": 1, "parts": {"minecraft:cobblestone@0": 6, FLINT: 3}}),
+            ("Cleo", "craft", {"what": "minecraft:furnace", "count": 1}))]
+        ends = [await line.order("wait", run=r["run"], seconds=30) for r in jobs]
+        stand = [v for v in w.blocks.values()]
+        check("a crowded store: two chests and two furnaces, though others take what is dropped", all(r["state"] == "done" for r in ends) and stand.count(CHEST) == 2 and w.chest.get("minecraft:furnace@0") == 2, ends)
+        check("  at one crafting table, which stays, and no flint lost", stand.count(TABLE) == 1 and not stolen and w.chest.get(FLINT) == 13 - 2 - 2 - 6 and not any(w.has(a["carries"], TABLE) for a in w.agents.values()), (stolen, w.chest))
+        w.chest = {"minecraft:log@0": 5}
+        r = await go("Bram", "craft", what="minecraft:planks@0", count=18, store=[0, 64, 0], parts={"minecraft:log@0": 9})
+        check("planks: as many as there are logs left for", r["state"] == "done" and r["result"]["made"] == 10 and w.chest == {"minecraft:planks@0": 10}, (r, w.chest))
+        r = await go("Bram", "craft", what="minecraft:planks@0", count=18, store=[0, 64, 0], parts={"minecraft:log@0": 9})
+        check("  and with none left it is told so, and nobody looks for a giant's log", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"minecraft:log@0": 9}, r)
+    finally:
+        RECIPES.clear()
+        RECIPES.update(was)
+        w.blocks, w.do_craft, w.at_once, w.chest = blocks, craft, at_once, chest
 
 
 async def main():
@@ -272,6 +330,7 @@ async def main():
     stand = r.get("result", {}).get("at", [])
     check("more_chests: two made and put up", r["state"] == "done" and len(stand) == 2 and all(w.blocks.get(tuple(c)) == "minecraft:chest@0" for c in stand), r)
     check("  on the ground, and not before the door", all(c[1] == 64 and max(map(abs, (c[0], c[2]))) <= 2 and abs(c[0] - 1) + abs(c[2]) > 1 for c in stand), stand)
+    await crowded_store(w, line, go)
     for x in (4, 6):
         w.blocks[(x, 64, 40)] = "Natura:N Crops@8"
         w.seen.add((x, 64, 40))

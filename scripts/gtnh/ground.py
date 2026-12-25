@@ -2,7 +2,7 @@
 
 # The eight cells round one, in a ring: the even ones are its sides.
 RING = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))
-SOFT = ("water", "lava", "sand", "leaves", "farmland", "chest")
+SOFT = ("water", "lava", "sand", "leaves", "farmland", "chest", "crafting_table")
 
 
 class Ground:
