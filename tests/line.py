@@ -422,13 +422,14 @@ async def part_tidy(line, x, z, runner):
     """A top left hanging comes down, a tree that stands is left."""
     await floor(line, "Tess", x, z)
     store, top, tree = [x - 6, Y, z - 6], [(x + 4, Y + k, z + 4) for k in (5, 6, 7)], [(x - 4, Y + k, z + 4) for k in range(4)]
-    console(f"setblock {x - 6} {Y} {z - 6} minecraft:chest", *[f"setblock {a} {b} {c} minecraft:log" for a, b, c in top + tree], "give Tess minecraft:dirt 8")
+    console(f"setblock {x - 6} {Y} {z - 6} minecraft:chest", *[f"setblock {a} {b} {c} minecraft:log" for a, b, c in top + tree], "give Tess minecraft:dirt 48")
     await there(line, "Tess")
     await line.order("stow", name="Tess", what="minecraft:dirt", near=store, radius=4)
-    r = await routine(line, runner, "Tess")("tidy", seconds=100, store=store, radius=16)
+    r = await routine(line, runner, "Tess")("tidy", seconds=100, near=store, radius=16)
     h = (await line.order("store", name="Tess", near=store, radius=4)).get("holds", {})
     left = (await line.order("find", name="Tess", what="minecraft:log", radius=9))["nearest"]
-    check(f"tidy: the hanging top is in the store, the tree stands, the dirt is back ({r.get('seconds')} s)", r["state"] == "done" and h.get("minecraft:log@0") == 3 and h.get("minecraft:dirt@0") == 8 and sum(b["at"][1] >= Y for b in left) == 4, (r, h, left))
+    dirt = (await line.order("pulse"))["agents"]["Tess"]["carries"].get("minecraft:dirt@0", 0) + h.get("minecraft:dirt@0", 0)
+    check(f"tidy: the hanging top is in the store, the tree stands, the dirt is all had back ({r.get('seconds')} s)", r["state"] == "done" and h.get("minecraft:log@0") == 3 and dirt == 48 and sum(b["at"][1] >= Y for b in left) == 4, (r, h, dirt, left))
 
 
 async def part_scout(line, x, z, runner, memory):

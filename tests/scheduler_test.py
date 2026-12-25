@@ -1914,6 +1914,16 @@ class Playing(unittest.TestCase):
         job, = [j for j in fake.all.values() if j.get("routine") == "rounds"]
         self.assertEqual(("Body00", ["stow", "fetch"], 1), (job["who"], [o["order"] for o in job["args"]["orders"]], job["args"]["orders"][1]["count"]))
 
+    def test_all_busy_after_all_when_things_are_put_away(self):
+        """The runner says that he is at something: he was the last one free, and the round goes on."""
+        fake = Fake(1)
+        fake.carried["Body00"]["minecraft:planks@0"] = 8
+        self.goal(fake, {"minecraft:chest@0": 1})
+        s = self.sched(fake)
+        s.runner.start = lambda *a: {"ok": False, "kind": "busy", "error": "at something"}
+        s.tick()
+        self.assertEqual(["open"], [j["status"] for j in fake.all.values() if (j.get("data") or {}).get("step") == "stow Body00"])
+
     def test_a_body_that_is_gone(self):
         fake = Fake(2)
         id, s = self.goal(fake, {"ore:logWood": 40}), self.sched(fake)
