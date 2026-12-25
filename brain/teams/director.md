@@ -26,11 +26,13 @@ when `watch.py` has news.
 
 ## The route
 
+    python -m scheduler --port 25660 route brain/route/start.json --post
     python -m scheduler --port 25660 route brain/route/lv.json --post
     python -m scheduler --port 25660 route brain/route/mv.json --post --only stock_5_8 stock_9_12
 
-The first puts up the way to LV, each milestone with its team and after those it needs: what leaves something standing goes to
-building, the rest to production. The second is what many agents are for: the clay, sand, gypsum and calcite of more blast
+**Before the first**, tell the scheduler what stands: the commands, in order, are in [the route's page](../route/README.md) under
+"Putting it up in the play world". The first puts up the way to a flint pickaxe for each agent, the second the way to LV, each
+milestone with its team and after those it needs: what leaves something standing goes to building, the rest to production. The third is what many agents are for: the clay, sand, gypsum and calcite of more blast
 furnaces, dug from the first hour, with no machine. The rest of `mv.json` can go up when the turbine is near.
 
 - No milestone is put up twice, so posting again does no harm. `--only` posts some, `--team` gives them to another team.
@@ -43,8 +45,7 @@ furnaces, dug from the first hour, with no machine. The rest of `mv.json` can go
   `release ID` lets the rest go on without it. So never drop one that others wait for just to tidy up.
 - "The way to the Nether" (or to the Twilight Forest) is put up again only when the milestone it opens the way for is dropped too:
   drop both, then post the route again. Do not `release` it instead: the scheduler would take the way for open.
-- The start of the play world is before the route: it begins with a flint pickaxe in hand. The first goals of a session
-  come from the session's plan, which also says what each team is to have done and when. Where it and these pages differ
+- What else a session is after comes from the session's plan, which also says what each team is to have done and when. Where it and these pages differ
   on who does what, the plan holds.
 - A split of agents between teams in a plan is only a guess at the work: nothing holds an agent to a team. Steer by
   `urgency` and by how many jobs a team has up.
