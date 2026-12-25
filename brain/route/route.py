@@ -171,11 +171,12 @@ class Route:
             out[k] += n * worth
         return out
 
-    def share(self, agents, until=None, step=0.5):
+    def share(self, agents, until=None, step=0.5, log=None):
         """The route played by so many agents who share the machines: ({milestone: minute it ends}, {machine: minutes
         that work waited for it}). Each half minute the hands go to the milestones with the longest way behind them
         first, and so do the machines. Steam machines go no faster than the small boilers feed them, which fill up while
-        nothing drinks. Finding, walking and building take their `overhead` before anything else."""
+        nothing drinks. Finding, walking and building take their `overhead` before anything else. A `log`, a list, gets what each
+        machine worked in every step, in minutes, all of a kind together."""
         plan = self.plan(until)
         behind = {}
         for id in reversed(list(plan)):
@@ -216,6 +217,8 @@ class Route:
                     p['ticks'][at] = t - did
                     if t - did > 1e-9 and p['hands'] <= 0:
                         waited[k] += step
+            if log is not None:
+                log.append((now, {k: n * step - idle[k] for k, n in machines.items() if n * step > idle[k]}))
             for id in going:
                 p = left[id]
                 if p['walk'] <= 0 and p['hands'] <= 1e-9 and all(t <= 1e-9 for t in p['ticks'].values()):
