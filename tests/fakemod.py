@@ -13,6 +13,8 @@ LABELS = {"minecraft:log": "Oak Wood"}
 ORES = {"ore:logWood": ("minecraft:log",), "ore:plankWood": ("minecraft:planks",), "minecraft:coal": ("minecraft:coal",), "any:food": ("minecraft:bread",)}
 RECIPES = {"minecraft:planks@0": (2, {"minecraft:log@0": 1}), "minecraft:chest@0": (1, {"minecraft:planks@0": 8}),
            "gregtech:gt.metatool.01@24": (1, {"minecraft:flint@0": 2, "minecraft:stone@0": 5}), "minecraft:string@0": (1, {"Natura:barleyFood@3": 3})}
+# (As in the pack: what is told to be lacking is of the first way, and no twig ever grew here; planks do as well.)
+WAYS = {"minecraft:stick@0": [*((2, {f"StevesCarts:twig@{i}": 1}) for i in range(12)), (4, {"minecraft:planks@0": 2})]}
 
 
 def match(spec, kind):
@@ -39,7 +41,8 @@ class World:
         self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
         self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
         self.seen.add((8, 65, 0))
-        self.log, self.dug, self.wear, self.learns, self.homes, self.mends = [], 0, 0, 100, [], True
+        self.deaf = False  # (Asked for recipes it gives none, only an error.)
+        self.log, self.dug, self.wear, self.learns, self.homes, self.mends, self.shut = [], 0, 0, 100, [], True, set()
 
     def spawn(self, name):
         self.agents[name] = {"name": name, "pos": [0.5, 64.0, 2.5], "carries": {}, "task": None, "doing": None, "health": 20.0, "food": 20}
@@ -172,9 +175,10 @@ class World:
 
     async def do_craft(self, a, q):
         kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
-        if kind not in RECIPES:
+        ways = WAYS.get(kind) or [RECIPES[kind]] if kind in WAYS or kind in RECIPES else []
+        if not ways:
             return {"ok": False, "error": f"no crafting recipe makes {q['what']} (see 'recipes' for what does)"}
-        makes, needs = RECIPES[kind]
+        makes, needs = next((w for w in ways if all(a["carries"].get(k, 0) >= n * -(-q["count"] // w[0]) for k, n in w[1].items())), ways[0])
         rounds = -(-q["count"] // makes)
         lack = {k: n * rounds - a["carries"].get(k, 0) for k, n in needs.items() if a["carries"].get(k, 0) < n * rounds}
         if lack:
@@ -223,6 +227,8 @@ class World:
 
     async def do_place(self, a, q):
         at = tuple(q["at"])
+        if at in self.shut:
+            return {"ok": False, "error": f"the block did not go down at {at} (something in the way, or the place is protected)"}
         if self.has(a["carries"], q["what"]) < 1:
             return {"ok": False, "error": f"no {q['what']} is carried"}
         if at in self.blocks:
@@ -355,9 +361,12 @@ class World:
             return r
         if order == "recipes" and "of" in q:
             return {"crafting": [], "machines": [{"machine": "smeltery", "makes": ["144 mB iron.molten"], "takes": ["1 Iron Ingot [minecraft:iron_ingot@0]"]}] if "iron" in q["of"] else []}
+        if order == "recipes" and self.deaf:
+            return {"ok": False, "error": "no answer in 30 s"}
         if order == "recipes":
-            r = RECIPES.get(q["what"] if "@" in q["what"] else q["what"] + "@0")
-            return {"crafting": [{"makes": {"count": r[0]}, "takes": [f"Some Thing [{k}]" for k, n in r[1].items() for _ in range(n)]}] if r else []}
+            kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
+            ways = WAYS.get(kind) or [RECIPES[k] for k in (kind,) if k in RECIPES]
+            return {"crafting": [{"makes": {"count": r[0]}, "takes": [f"Some Thing [{k}]" for k, n in r[1].items() for _ in range(n)]} for r in ways]}
         return None
 
     async def order(self, order, q):

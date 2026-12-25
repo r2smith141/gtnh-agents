@@ -101,7 +101,7 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
 
     # ---- one block again and again
 
-    cell, ground, bad = None, Ground(body, store), 0
+    cell, ground, bad = None, Ground(body, store), []
 
     async def choose():
         x0, y0, z0 = (int(v // 1) for v in store)
@@ -112,7 +112,7 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
         cells = sorted(((x0 + a, y0 + h, z0 + b) for a in range(-REACH, REACH + 1) for b in range(-REACH, REACH + 1) for h in (0, -1, 1, -2, 2, -3, 3)), key=lambda c: (abs(c[0] - x0) + abs(c[2] - z0) + 3 * abs(c[1] - y0), c))
         for c in filter(away, cells):
             others = [p for n, p in places.items() if n != body.name]
-            if max(abs(c[0] - x0), abs(c[2] - z0)) > 2 and all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) > 2 for p in others) and await ground.fits(*c):
+            if max(abs(c[0] - x0), abs(c[2] - z0)) > 2 and all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) > 2 for p in others + bad) and await ground.fits(*c):
                 places[body.name] = list(c)  # (Taken before anybody else looks.)
                 return list(c)
         raise Failed("no free place by the store to break a block at", "unreachable")
@@ -144,9 +144,9 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
                 now, left = await pick()
                 body.got(dug=dug, level=now)
                 continue
-            # (Somebody stands there, or the last one was left lying: once more from another place.)
-            bad += 1
-            if bad > 5:
+            # (Somebody stands there, or it has become part of the home: once more from another place, not beside this one.)
+            bad.append(cell)
+            if len(bad) > 5:
                 raise Failed(a["error"], a["kind"], answer=a)
             await body.attempt("collect", range=6, what=COBBLE)
             ground.forget()

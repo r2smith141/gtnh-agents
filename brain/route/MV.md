@@ -40,7 +40,7 @@ so 24 to 32 agents have more to do than this shows.
 3. **Add steam machines first.** Three compressors, three extractors, two alloy smelters and ten boilers cost bronze, no steel, and
    save two hours. In one extractor the rubber of the first assembler alone takes an hour. The compressors do not wait
    for the extractors, whose glass comes only after the first steel: waiting costs about 25 minutes with 32 agents.
-   An alloy smelter drinks 32 L of steam a tick and a small boiler makes 6, so lay all sixteen small boilers to one
+   An alloy smelter drinks 30 L of steam a tick (measured in the lab) and a small boiler makes 6, so lay all sixteen small boilers to one
    pipe. With four more in place of ten the route takes ten minutes longer; past ten more nothing is saved.
 4. **Assembler, reactor, centrifuge, in that order.** With molten rubber a cable takes one raw rubber dust, not six.
 5. **Begin early what waits by itself:** coke, lubricant (50 minutes in a distillery), alumina, and the search for
@@ -114,7 +114,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,960 | 23,248 |
+| Clay | 3,968 | 23,256 |
 | Raw Brown Limonite Ore | 917 | 3,561 |
 | Raw Chalcopyrite Ore | 833 | 2,792 |
 | Sand | 644 | 2,285 |

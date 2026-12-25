@@ -123,6 +123,14 @@ async def main():
     w.chest["axe@0"] = 1
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
     check("gather: the tool fetched, and brought back", r["state"] == "done" and w.chest.get("axe@0") == 1 and ("fetch" in [o for o, _ in w.log[-12:]]), (r, w.chest))
+    del w.chest["axe@0"]
+    w.chest.update({"minecraft:axe@50": 1, "minecraft:axe@7": 1})
+    w.agents["Bram"]["carries"]["minecraft:axe@55"] = 1
+    r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["minecraft:axe"], worn={"minecraft:axe": ["minecraft:axe@50", "minecraft:axe@55"]}, fresh={"minecraft:axe": "minecraft:axe@7"})
+    check("gather: a worn tool in the hand counts for none, and the fresh one is fetched", r["state"] == "done" and ["minecraft:axe@7"] in [[t["what"] for t in q["take"]] for o, q in w.log[-20:] if o == "fetch"], (r, w.log[-20:]))
+    w.agents["Bram"]["carries"].clear()
+    for k in [k for k in w.chest if "axe" in k]:
+        del w.chest[k]
     w.chest.update({"minecraft:iron_ingot@0": 5, "cast@0": 1})
     casting = dict(what="head@0", metal="minecraft:iron_ingot", count=2, mb=288, into="casting table", cast="cast@0", at=[6, 64, 0], store=[0, 64, 0])
     r = await go("Bram", "cast", **casting)
@@ -147,6 +155,12 @@ async def main():
     check("ensure: a chest out of what the store has", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 1, r)
     r = await go("Bram", "ensure", items={"minecraft:chest": 3}, store=[0, 64, 0])
     check("ensure: the logs for it gathered too", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 3, r)
+    w.deaf = True
+    r = await go("Bram", "ensure", items={"minecraft:stick": 4}, store=[0, 64, 0])
+    check("ensure: says that the recipes could not be read", r["state"] == "failed" and "recipes" in r["why"], r)
+    w.deaf = False  # (And the next time it reads them.)
+    r = await go("Bram", "ensure", items={"minecraft:stick": 4}, store=[0, 64, 0])
+    check("ensure: of two ways the one that can be gone here, not the first", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:stick@0") == 4, r)
     r = await go("Bram", "ensure", items={"gregtech:gt.metatool.01@24": 1}, store=[0, 64, 0])
     check("ensure: says the raw thing it is short of", r.get("kind") == "missing" and r["lacks"] == {"minecraft:flint@0": 2}, r)
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:chest"])
@@ -306,7 +320,11 @@ async def main():
         del w.blocks[k]
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
     check("  a full chest does not stop it, nor too little stone in sight, nor a mod that cannot mend", r["state"] == "done" and r["result"]["dug"] >= 300, r)
-    w.do_stow, w.homes = stow, []
+    placed = [tuple(q["at"]) for o, q in w.log if o == "place"]
+    w.do_stow, w.dug, w.shut = stow, 0, {placed[-1]}
+    r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
+    check("  a place where the block does not go down is left for another", r["state"] == "done" and r["result"]["level"] == 1 and sum(o == "place" and tuple(q["at"]) in w.shut for o, q in w.log) == placed.count(placed[-1]) + 1, r)
+    w.shut, w.homes = set(), []
 
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])

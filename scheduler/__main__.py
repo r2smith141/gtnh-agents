@@ -126,7 +126,8 @@ def _milestones(sched, d, kind, team, only):
             after = [m["id"] + " first"]
         if m["id"] in there:
             continue        # (It was only the way to it that had been dropped.)
-        needs, new_ones = {kind(k): n for k, n in m.get("needs", {}).items()}, []
+        # (`instead`: what will do as well, and is taken where the first is not to be had.)
+        needs, new_ones = {"|".join(kind(x) for x in (k, m.get("instead", {}).get(k)) if x): n for k, n in m.get("needs", {}).items()}, []
         # (What it sets up on the way, unless that stands already: `machine NAME --at` says so.)
         for table, takes in m.get("once", {}).items():
             if not sched.world.config()["machines"].get(table):

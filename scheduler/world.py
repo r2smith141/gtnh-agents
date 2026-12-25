@@ -91,7 +91,7 @@ class World:
            # Milestones that are over (the board forgets old jobs); how many more of a machine may be under way at once, and their kits.
            "reached": [], "extras": 4, "kits": {},
            # What idle hands lay in, up to so many for every eight agents.
-           "levels": {"ore:logWood": 64, "minecraft:cobblestone@0": 128, "minecraft:gravel@0": 32, "minecraft:coal@0": 32, "any:food": 32}}
+           "levels": {"ore:logWood": 64, "minecraft:cobblestone@0": 128, "minecraft:gravel@0": 32, "minecraft:flint@0": 8, "minecraft:coal@0": 32, "any:food": 32}}
 
     def __init__(self, path):
         self.dir = os.path.abspath(path)

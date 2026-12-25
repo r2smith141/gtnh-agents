@@ -4,7 +4,7 @@ A *kind* is written as everywhere in the mod: "mod:name@meta" (one item), "mod:n
 several with | between, and here also "fluid:water" (in mB).
 """
 import functools, hashlib, json, math, os, queue, random, re, sys, threading, time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .world import Down
 
@@ -130,8 +130,18 @@ class Kinds:
 
     def __init__(self):
         self.ores, self.labels, self.known, self.of = {}, Labels(), {}, 0
+        self.fit = {}           # {ore name: the only items that count for it}
+
+    def only(self, ore, items):
+        """Of all that goes by an ore name only these are of use: a dead log makes no planks."""
+        if self.fit.get(ore) != items:
+            self.fit[ore] = items
+            self.ores[ore] = self.ores.get(ore, set()) & items
+            self.known.clear()
 
     def learn(self, ore, item):
+        if ore in self.fit and item not in self.fit[ore]:
+            return
         if item not in self.ores.setdefault(ore, set()):
             self.ores[ore].add(item)
             self.known.clear()
@@ -213,6 +223,7 @@ class Book:
     def __init__(self, ask=None, cache=None, fuels=(("minecraft:coal", 0.125), ("ore:logWood", 0.75))):
         self.ask, self.cachef, self.fuels = ask, cache, [(tidy(k), n) for k, n in fuels]
         self.kinds, self.route, self.sources, self.hints = Kinds(), [], [], {}
+        self.each = set()       # recipes of the route that stand for one of each sort: planks of every wood
         self.kits = {}          # {machine: {needs, gives, build (seconds)}}: what one more takes
         self.answers, self.known, self.dirty, self.deaf = {}, {}, False, False
         self.unread = set()     # recipes that could not be made out, each told of once
@@ -250,7 +261,12 @@ class Book:
 
     @staticmethod
     def _sorted(answer):
-        return {k: sorted(json.dumps(r, sort_keys=True) for r in v) if isinstance(v, list) else v for k, v in answer.items() if v}
+        """An answer in a form to be compared: the game lists neither the recipes nor what one makes in the same order each time."""
+        def flat(v):
+            if isinstance(v, list):
+                return sorted((flat(x) for x in v), key=lambda x: json.dumps(x, sort_keys=True))
+            return {k: flat(x) for k, x in v.items()} if isinstance(v, dict) else v
+        return {k: flat(v) for k, v in answer.items() if v}
 
     def _get(self, key, how):
         """how(ask), or None if there is no time to wait for it."""
@@ -285,9 +301,12 @@ class Book:
         """One of a route file: {out, in, tools, at, ticks, alt}."""
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
-        self.route += self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
+        made = self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
                                            tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
-                                           table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
+                                    table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
+        self.route += made
+        if r.get("each"):
+            self.each.update(m.key for m in made)
         self.known.clear()
 
     def load_route(self, d):
@@ -366,13 +385,29 @@ class Book:
         ways += [Recipe(FILL, {full: 1}, {empty: 1}) for full, empty in WATER.items() if kind in (full, full.split("@")[0])]
         # (A liquid is in no chest to be counted, so only what is there for the taking counts as a way to one.)
         routed = [r for r in self.route if r.yields(self.kinds, kind) and not kind.startswith("fluid:")]
-        ways += routed
+        ways += self._sorts(kind, routed) if self.ask and any(r.key in self.each for r in routed) else routed
         if not routed and self.ask and not kind.startswith("fluid:") and not any(r.at == GATHER and r.ticks <= QUICKLY for r in ways):
             ways += self._asked(kind, machines)
         ways = self._any(kind, ways) + ways
         if self.late == late:
             self.known[key] = ways
         return ways
+
+    def _sorts(self, kind, routed):
+        """The route says that any log makes planks. Which logs do, and planks of which sort, the pack's own recipes say. (Till they are
+        read there is no way: whoever is sent to make oak planks of dead logs comes back with nothing.)"""
+        late, out = self.late, [r for r in routed if r.key not in self.each]
+        known = self._asked(kind, ())
+        if self.late > late:
+            return out
+        ways = self._any(kind, known)
+        for r in routed:
+            if r.key in self.each:
+                same = [replace(w, alt=r.alt) for w in ways if w.at == r.at and set(w.tools) == set(r.tools) and set(w.takes) == set(r.takes)]
+                out += same or [r]
+                if same and not r.alt and kind.startswith("ore:"):
+                    self.kinds.only(next(iter(r.takes)), {k for w in same for k, _ in w.sorts})
+        return out
 
     def _any(self, kind, ways):
         """Where each sort of a thing that is gathered has a recipe of its own (planks of every wood), one recipe for any

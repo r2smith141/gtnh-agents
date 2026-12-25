@@ -30,6 +30,8 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **One more machine** is asked for when all would end sooner with it, its parts and building counted: a goal for the
   building team, for machines with a kit in the route's `machines` (`extras 0` turns it off). It is asked for while a
   quarter of the hands are free, a quarter as many at once as there are agents, and is made of what the goals leave over.
+- **A tool counts by the blocks it still breaks.** A gathering is no larger than that, a wooden pickaxe with 14 or fewer
+  uses left is none, and a worn flint one is mended at the Tool Station when its owner is free.
 - **More hands get more tools** where digging would end sooner so, and large lots are shared out among who is free. The
   one with the shortest way goes; who is far away is left alone when somebody near is free in a moment.
 - **Gathering jobs** are half a minute's work at least, for the walk is the same for one log as for five. What is only for
@@ -49,7 +51,8 @@ it does not start, or it might be the test server's that answers. The way it tal
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
 - **Failures** (`died`, `time`, `missing`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
   has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Anything else, and what fails three times, stays `blocked` with the team whose goal it was
-  for. Meanwhile another way is taken if there is one.
+  for. If nobody claims it, it is tried once more after 10 minutes, then after 20, then every 30; not what is `unseen`, has cost three lives, or is wrong by its
+  `args` or a `bug`. Meanwhile another way is taken if there is one.
 - **Several planners at once**: every change is made under one lock for the world and with the board's `expect`. An LLM
   that changes jobs with the bare `job` order should give `expect` too.
 
@@ -85,6 +88,15 @@ for yourself, `free NAME` gives it back.
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.
 
+A route's recipe with `"each": true` (planks of any log) stands for one of each sort: which logs make which planks is taken from
+the pack's own recipes, and logs that make none, like dead ones, are not counted.
+
+No more than three gather within 16 blocks of each other (`CROWD`, `SPOT` in dispatch.py): in the game eleven in one gravel hill
+dug the ground from under each other, and two died. The next ones are sent to the next place where it has been seen, by the
+mod's `find`. With no other place known they get other work.
+Where the mod has seen more than it lists, they are sent beside the full place, to look within 8 blocks there (`beside` in the
+job's `data`). Whoever finds none there is given other work, and nobody is sent there again for half an hour.
+
 The recipe book is read from the mod as it is needed, one question at a time on a thread of its own, with a pause after each
 one that the mod was slow to answer: a round waits 3 s for it at most. What can be begun
 now is read and planned first, then what comes after that, and so on: the goals that are left out meanwhile have no jobs yet.
@@ -107,6 +119,6 @@ nobody has work, one clears logs left hanging in the trees, every ten minutes, i
 - All of a very common thing's recipes, with a mod from before 2026-12-25: that never tells more than 40, and a warning says so.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses.
-- Tools that wear out. A hammer in the chests counts as good.
+- Tools other than for digging that wear out. A hammer in the chests counts as good.
 - An older mod's `items` does not take `what`. Then ore names are known only as far as recipes show them, and stock
   levels for such names are left alone.

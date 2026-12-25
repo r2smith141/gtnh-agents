@@ -52,11 +52,14 @@ Never post jobs that take a goal's things while it is still held: it would have 
 ## Special ones
 
 - **Iron tools** come to you for the cauldron. Place it, then release: the tools are for all.
-- **The way to the Nether** is your goal, held once the flint and steel is there. The order `portal {at, axis}` builds and
-  lights it, on level ground, with 10 buckets of lava, 1 of water, 8 dirt or cobblestone and the flint and steel carried. No
-  goal asks for the lava, so have the buckets in the chests before. Then one job does it:
-  `begin ID rounds {"orders": [fetch all of it, portal]}`, **without** `--machine`. When it is done the Nether is open to the
-  scheduler, and production's sulfur goes on. **(unconfirmed)** in a real run.
+- **The way to the Nether** is two goals of yours. The order `portal {at, axis}` builds and lights it on level ground.
+  - **The frame** is held for you, with nothing to fetch, once the first blast furnace stands. It wants 10 buckets of lava, 1 of
+    water and 8 dirt or cobblestone carried. No goal asks for these, so have them in the chests first. Then one job does it:
+    `begin ID rounds {"orders": [fetch all of it, portal with "light": false]}`, **without** `--machine`. Note its `at` and `axis`.
+    With fewer buckets give the order again: what stands is kept.
+  - **Lighting it** is held once the flint and steel is there: `begin ID rounds {"orders": [fetch the flint and steel, portal]}`
+    with the same `at` and `axis`, again without `--machine`. Then the Nether is open to the scheduler, and production's sulfur
+    goes on. It waits for both goals. **(unconfirmed)** in a real run.
 - **Furnaces**: banks of 8 to 16, more than 24 blocks apart. Closer ones count as one bank, which is lit and emptied as one lot.
 - **Blast furnaces**: light each the moment it stands.
 

@@ -4,7 +4,7 @@
 Made-up recipes and simulated time: it shows that the counting, the order and the sharing out hold together, not that
 the pack's recipes are read rightly nor how long anything takes in the game.
 """
-import contextlib, io, json, os, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, io, json, math, os, subprocess, sys, tempfile, threading, time, unittest
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -93,6 +93,27 @@ class Planning(unittest.TestCase):
             self.assertIn(other, self.made)
             self.plan({"ore:plankWood": 2}, banned=[ways[one].key])
             self.assertIn(other, self.made)
+
+    def test_logs_that_make_no_planks_do_not_count(self):
+        """The route says any log makes oak planks. The pack knows better: birch makes birch planks, and a dead log none."""
+        fake = Fake()
+
+        def ask(order, **q):
+            a = fake(order, **q)
+            if order == "items" and q["what"] == "ore:logWood":
+                a["items"].append({"kind": "x:dead@0", "label": "Dead Log"})
+            return a
+        for ask, sorts in (ask, {"minecraft:log@0", "minecraft:log@2"}), (None, set()):
+            b = book(ask)
+            b.load_route({"recipes": [{"out": {"minecraft:planks@0": 2}, "in": {"ore:logWood": 1}, "at": "hand", "each": True}]})
+            b.kinds.learn("ore:plankWood", "minecraft:planks@0")
+            plan = Planner(b).plan([Want("w", {"minecraft:stick@0": 8})], {"x:dead@0": 30, "minecraft:log@2": 1})
+            made = next(s for s in plan.steps.values() if "minecraft:stick@0" not in s.recipe.out and s.recipe.at == "hand") if ask else None
+            if ask:
+                self.assertEqual((4, sorts), (made.runs, {k for k, _ in made.recipe.sorts}))
+                self.assertEqual({"ore:logWood": 3}, plan.gathered())
+            else:
+                self.assertEqual([()], [r.sorts for r in b.ways("ore:plankWood") if r.at == "hand"])
 
     def test_any_log_will_do_where_any_plank_does(self):
         self.plan({"minecraft:chest@0": 2})
@@ -269,6 +290,13 @@ class Reading(unittest.TestCase):
             self.assertEqual(5, len(at))        # (And first how coal is made, which is not gathered as itself, nor as quickly as the ore.)
             for one, two in zip(at, at[1:]):
                 (self.assertGreater if rest else self.assertLess)(two - one, slow + rest if rest else 0.09)
+
+    def test_the_order_in_which_the_game_lists_things_is_no_difference(self):
+        a = {"crafting": [{"makes": ["A", "B"], "takes": ["C", "D"], "size": [1, 2]}, {"makes": ["E"], "takes": []}]}
+        b = {"crafting": [{"takes": [], "makes": ["E"]}, {"size": [1, 2], "makes": ["B", "A"], "takes": ["D", "C"]}]}
+        self.assertEqual(Book._sorted(a), Book._sorted(b))
+        b["crafting"][1]["makes"] = ["B"]
+        self.assertNotEqual(Book._sorted(a), Book._sorted(b))
 
     def test_a_book_of_another_server(self):
         with tempfile.TemporaryDirectory() as d:
@@ -465,7 +493,7 @@ class Playing(unittest.TestCase):
             plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1, "TConstruct:pickaxe@0": 1})
             self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
             if m["id"] == "better_pick":
-                self.assertEqual([3], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
+                self.assertEqual([5], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
 
     def test_milestones(self):
         fake = Fake(4)
@@ -774,6 +802,136 @@ class Playing(unittest.TestCase):
         self.assertIsNone(s.deep)
         # (Nor is it asked what cobblestone and logs are made of.)
         self.assertFalse({"minecraft:cobblestone@0", "ore:logWood"} & set(fake.asks))
+
+    def test_what_failed_often_is_tried_again_later(self):
+        """What is not tried again at once is after ten minutes; a job of a team's own like a step. Not what somebody has claimed."""
+        for claim in {}, {"claim": "Eng"}:
+            fake = Fake(4)
+            fake.at_level_pick = lambda body, run, a: fake.end(body, "other: the block did not go down")
+            id = fake("job", goal="level", routine="level_pick", args={}, data=dict(claim))["job"]["id"]
+            s = self.sched(fake, self.world(levels={}))
+            tried = lambda: sum(l[2] == "level_pick" for l in fake.log)
+            for went, seconds in ((1, 500), (2 if not claim else 1, 400), (3 if not claim else 1, 600)):
+                until = fake.now + seconds
+                while fake.now < until:
+                    fake.now += 5
+                    fake.work(), s.tick()
+                self.assertEqual(went, tried(), fake.all[id])
+
+    def test_no_crowd_at_one_place(self):
+        """Three at each place where it has been seen, and nobody more, till another is seen."""
+        fake = Fake(12)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        hill = [[x, 64, z] for x in range(30, 42) for z in range(4)]
+        fake.sights = {"ore:logWood": hill + [[-50, 64, 0]]}
+        self.goal(fake, {"ore:logWood": 600})
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(3):
+            s.tick()
+        at = Counter(tuple(j["args"]["near"]) for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken")
+        self.assertEqual({(30, 64, 0): 3, (-50, 64, 0): 3}, dict(at))
+        fake.sights["ore:logWood"].append([0, 64, 60])
+        fake.now += 40
+        s.tick()
+        self.assertEqual(9, sum(j.get("routine") == "gather" and j["status"] == "taken" for j in fake.all.values()))
+
+    def test_of_plentiful_things_not_all_places_are_told(self):
+        """The mod lists the nearest two hundred, all in one spot: the others dig round about it, not in it, and not none."""
+        fake = Fake(16)
+        fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": [[x, 64, z] for x in range(-60, 60) for z in range(-60, 60)]}
+        self.goal(fake, {"ore:logWood": 900})
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(4):
+            s.tick()
+        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+        self.assertGreaterEqual(len(at), 14)
+        self.assertNotIn(None, at)
+        self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
+
+    def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
+        """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
+        fake = Fake(12)
+        fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": [[x, 64, z] for x in range(20, 36) for z in range(-8, 8)]}
+        self.goal(fake, {"ore:logWood": 600})
+        gather = fake.at_gather
+
+        def at(body, run, a):
+            there = [p for p in fake.sights["ore:logWood"] if max(abs(p[0] - a["near"][0]), abs(p[2] - a["near"][2])) <= a.get("radius", 64)]
+            return gather(body, run, a) if there else fake.end(body, "unseen: none has been seen there")
+        fake.at_gather = at
+        s, hill = self.sched(fake, self.world(levels={})), 0
+        for _ in range(60):
+            fake.now += 5
+            fake.work()
+            s.tick()
+            going = [j["args"] for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+            self.assertLessEqual(sum("radius" not in a for a in going), 3)
+            self.assertTrue(all(a["radius"] == 8 for a in going if "radius" in a))
+        beside = [tuple(j["args"]["near"]) for j in fake.all.values() if j.get("routine") == "gather" and "radius" in j["args"]]
+        self.assertTrue(beside)
+        self.assertLessEqual(max(Counter(beside).values()), 3)
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout" or j["status"] == "blocked"])
+
+    def test_the_second_way_where_the_first_leads_nowhere(self):
+        """No coal, so no coke: the steel is made with charcoal, and what is laid by is charcoal too."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        stand = {"furnace": 2, "cokeoven": 3, "primitiveblastfurnace": 1, "macerator": 1, "pick level 3": 1}
+        for found in True, False:
+            b = Book()
+            kind = b.load_route(d)
+            b.add_source({"item": "ore:logWood", "seconds": 5})
+            coal = {r.key for k in ("raw_coal", "coal") for r in b.ways(kind(k)) if r.at == "gather"}
+            fuel = kind("coke") + "|" + kind("charcoal")
+            plan = Planner(b, stand, 8, () if found else coal).plan([Want("a", {kind("steel_ingot"): 2, fuel: 5}, 0)], {kind("iron_ingot"): 2}, {"TConstruct:pickaxe@0": 1})
+            made = {k for t in plan.steps.values() for k in t.recipe.out}
+            self.assertEqual((found, not found), (kind("coke") in made, kind("charcoal") in made))
+            self.assertFalse(plan.missing)
+
+    def test_flint_is_there_to_mend_with(self):
+        fake = Fake(4)
+        agents = fake.do_agents
+
+        def worn():
+            a = agents()
+            a["agents"][0]["inventory"][-1].update(label="Flint Pickaxe", tool={"HarvestLevel": 0, "TotalDurability": 113, "Damage": 105})
+            return a
+        fake.do_agents = worn
+        self.goal(fake, {"ore:logWood": 500})
+        s = self.sched(fake, self.world(levels={}, machines={"tool station": {"at": [[1, 64, 1]]}}, gather=[*GATHER, {"item": "minecraft:flint@0", "what": "minecraft:gravel", "seconds": 15, "batch": 8}]))
+        self.play(fake, s, lambda: any("a worn tool" in j["goal"] for j in fake.all.values()), hours=0.2)
+
+    def test_no_worn_pickaxe_is_taken_along(self):
+        """No more is asked of a wooden pickaxe than it still breaks, and one all but worn out is none."""
+        kind, stone = "minecraft:wooden_pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["minecraft:wooden_pickaxe"]}
+
+        def sent(chest):
+            fake = Fake(1, chest)
+            self.goal(fake, {"minecraft:cobblestone@0": 64})
+            self.sched(fake, self.world(levels={}, gather=[*GATHER, stone])).tick()
+            return [j["args"] for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == "minecraft:stone"]
+        self.assertFalse(sent({kind + "@50": 1}))
+        a, = sent({kind + "@50": 1, kind + "@19": 1, kind + "@30": 1})
+        self.assertEqual((30, {kind: kind + "@19"}, {kind: [kind + "@50"]}), (a["count"], a["fresh"], a["worn"]))
+
+    def test_a_worn_pickaxe_is_mended_when_its_owner_is_free(self):
+        fake = Fake(1, {"minecraft:flint@0": 2})
+        agents = fake.do_agents
+
+        def worn():
+            a = agents()
+            a["agents"][0]["inventory"][-1].update(label="Flint Pickaxe", tool={"HarvestLevel": 0, "TotalDurability": 113, "Damage": 105})
+            return a
+        fake.do_agents = worn
+        s = self.sched(fake, self.world(levels={}, machines={"tool station": {"at": [[1, 64, 1]]}}))
+        for _ in range(20):
+            fake.now += 5
+            fake.work()
+            s.tick()
+        # (Once, though it did not help.)
+        self.assertEqual([["fetch", "mend"]], [[o["order"] for o in j["args"]["orders"]] for j in fake.all.values() if j.get("routine") == "rounds"])
 
     def test_chests_that_are_being_put_up_are_room(self):
         fake = Fake(4)

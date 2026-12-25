@@ -1,11 +1,12 @@
 """Get a number of something out of the world, going to look for it if need be, and put it in the store.
-'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after."""
+'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after.
+'worn': {kind: [id@meta of those that count for none, having too few uses left]}; 'fresh': {kind: the one to fetch for it}."""
 from gtnh import Failed
 
 LONG = True  # (Fed first, and with food along.)
 
 
-async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None):
+async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None, worn=None, fresh=None):
     got, gained, looked, lent = 0, {}, 0, {}
 
     async def give_back():
@@ -16,12 +17,16 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
 
     if store and not near:
         near = (await body.state())["pos"]
-    if tools and (lack := {k: 1 for k, n in (await body.counts(tools)).items() if n < 1}):
+    async def lacks(kinds):
+        worn_out = await body.counts(all_worn) if (all_worn := [i for k in kinds for i in (worn or {}).get(k, ())]) else {}
+        return {k: 1 for k, n in (await body.counts(kinds)).items() if n <= sum(worn_out[i] for i in (worn or {}).get(k, ()))}
+
+    if tools and (lack := await lacks(tools)):
         if store:
             body.say("fetching " + ", ".join(lack))
             await body.come_to(store)
-            lent = await body.fetch(store, lack)
-        if lack := {k: 1 for k, n in (await body.counts(lack)).items() if n < 1}:
+            lent = await body.fetch(store, {(fresh or {}).get(k, k): 1 for k in lack})
+        if lack := await lacks(lack):
             if lent:
                 await body.stow(store, lent)
             raise Failed("no tool for it: " + ", ".join(lack), "missing", lack)
