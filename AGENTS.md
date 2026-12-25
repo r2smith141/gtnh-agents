@@ -11,7 +11,7 @@ person only for what step 1 lists.
 
 | Part | Where it runs | What it is |
 |---|---|---|
-| The mod | the GT New Horizons server's `mods/` | one jar; clients need nothing, and one that has the same jar shows the agents' pins and job board ("The board in the game") |
+| The mod | the GT New Horizons server's `mods/` | one jar; clients need nothing, and one that has the same jar shows the agents' pins, job board and tasks ("The board in the game") |
 | The planner | wherever Claude Code runs | Claude Code with the mod's MCP server added: the agents' orders are its tools |
 | `brain/agentd.py` (optional) | beside the planner | hands what players type in chat to headless Claude Code sessions |
 
@@ -105,6 +105,9 @@ The agents can pin places on the players' map (`pin`, `unpin`, `pins`) and keep 
 - pins are JourneyMap waypoints: on the minimap, the full map, and marked in the world. They are never written to
   JourneyMap's files. One deleted in JourneyMap's list stays off that player's map until they join again.
 - the key L (Controls, "GTNH Agents") opens the board: the jobs, and the pins with a button to remove one for all.
+- looking at an agent (up to 48 blocks off, with nothing solid between) shows a bubble over its head: the goal of the
+  job it has taken, and under it what its body is doing just now. Without either it says "Waiting for work". It needs
+  the jar on both sides; with an older one on either, all but the bubble works.
 
 A player without the jar can join as before and reads of each new pin in chat. Without JourneyMap the board still
 works. Both are kept in the world's `gtnhagents-board.json`. In single player the client's jar serves the control API
@@ -250,7 +253,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `modules/` (not Java) | the building modules: machines with ports that fit on lots, their rules, what the lab is sent to build and test them, and `build.py`, which turns one into jobs that agents build it by in the real world (`modules/README.md`, `tests/modules.py`, `tests/assemble.py`, `tests/assemble_live.py`) |
 | `Built` | what players have built, read off the world, and kept from the agents |
 | `Portal` | obsidian cast in place, the portal built, the way through |
-| `Board`, `Wire`, `GameSide`, `client/` | the pins and the job board, the line to a player's game that has the mod, and what it does there: `PlayerGame`, `MapPins` (JourneyMap), `BoardScreen` |
+| `Board`, `Bubbles`, `Wire`, `GameSide`, `client/` | the pins and the job board, what each agent is at in plain words, the line to a player's game that has the mod, and what it does there: `PlayerGame`, `MapPins` (JourneyMap), `BoardScreen`, `TaskBubble` (over the agent looked at) |
 | `Time`, `mixin/ServerLoop` | the game's time warped and held (`tests/time_warp.py`), and the place in the server's loop where that is done |
 | `Inbox`, `Quests`, `Claims`, `Party`, `AgentLog` | chat asks kept for the planner, the quest book read, its buttons (and who may have rewards), its party shared with a player, `logs/gtnhagents.log` |
 

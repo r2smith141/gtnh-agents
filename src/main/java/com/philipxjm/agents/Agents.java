@@ -174,6 +174,7 @@ public final class Agents {
             Sight.save(false);
         }
         Board.tick();
+        Bubbles.tick();
         Party.tick();
         Line.tick();
         Claims.tick();

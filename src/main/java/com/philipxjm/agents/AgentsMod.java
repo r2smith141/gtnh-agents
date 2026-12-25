@@ -136,6 +136,7 @@ public class AgentsMod {
         Agents.INSTANCE.serverStarted();
         Built.load();
         Board.load();
+        Bubbles.reset();
         Party.load();
         Claims.reset();
         Lab.INSTANCE.load();

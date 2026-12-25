@@ -64,7 +64,7 @@ final class Agent {
     /** Its part of the time to think. */
     final Load.Think think = new Load.Think();
     /** Ticks with nothing to do. */
-    private int idle;
+    int idle;
     int deaths;
     /** What last hurt it (the game's name for the cause: lava, inFire, fall, inWall, starve, a mod's own), how much, and when (the world's ticks). */
     String hurtBy;
