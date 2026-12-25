@@ -18,10 +18,29 @@ and not counted in the times below:
 3. Four agents dig stone till their pickaxe has harvest level 1, which copper, iron and tin veins want. A new flint one
    has level 0. The playbook's 300 blocks for it are **not measured**.
 
-Tell the scheduler first what stands, or it asks for it again: `machine "tool station" --at X Y Z`, and so for
-`"stencil table"`, `"part builder"` and `furnace`. In a pretend world (`tests/pretend_first.py`), with guessed times and
-16 agents, the first four pickaxes are there after about 7 minutes from the first session's chest and tables, and after
-about 28 from nothing. It has not been played.
+In a pretend world (`tests/pretend_first.py`), with guessed times and 16 agents, the first four pickaxes are there after
+about 7 minutes from the first session's chest and tables, and after about 30 from nothing. It has not been played.
+
+### Putting it up in the play world
+
+From the clone, once the server and the script runner are up. Look first where the things stand: MCP `find {name: "Ada",
+what: "TConstruct:ToolStationBlock"}` lists Tinkers' tables by their damage value (`meta`): 0 is the Tool Station, 1 to 4 a Part
+Builder, 10 to 13 a Stencil Table. Then in this order, leaving out what does not stand:
+
+    python -m scheduler --port 25660 base 184 64 377
+    python -m scheduler --port 25660 machine "tool station" --at ___ ___ ___
+    python -m scheduler --port 25660 machine "stencil table" --at ___ ___ ___
+    python -m scheduler --port 25660 machine "part builder" --at ___ ___ ___     # only if one stands
+    python -m scheduler --port 25660 route brain/route/start.json --post
+    python -m scheduler --port 25660 route brain/route/lv.json --post
+    python -m scheduler --port 25660 run                                         # in a window of its own; it stays open
+
+- `base` is the chest: here that of the first session. Furnaces near it are found without being told.
+- Name the tables **before** `start.json` is posted. A milestone on the board keeps what it asked for.
+- Posting twice does no harm. `start.json` goes first only so that its jobs stand first on the board.
+- Good when eight agents set out, each its own way. That "flint_tools makes them, for all at once" stands as missing beside
+  the jobs that take a pickaxe is right until they are made.
+- "The first two furnaces" is held for building: they put them down, then `release ID --machine furnace X Y Z`.
 
 ## The goal
 
