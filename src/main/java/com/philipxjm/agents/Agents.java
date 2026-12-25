@@ -37,7 +37,7 @@ public final class Agents {
     public static final Agents INSTANCE = new Agents();
 
     private final Map<String, Agent> agents = new LinkedHashMap<>();
-    private final Queue<FutureTask<?>> jobs = new ConcurrentLinkedQueue<>();
+    private final Queue<Job<?>> jobs = new ConcurrentLinkedQueue<>();
     private volatile boolean running;
     /** Ticks since what was seen was last written down. */
     private int sinceKept;
@@ -53,6 +53,7 @@ public final class Agents {
             AgentLog.error("reading what was seen", e);
         }
         running = true;
+        Time.reset();
         readRoster();
         Store.load();
         // (The agents of the last session come back of themselves, a little after the worlds are up.)
@@ -72,14 +73,13 @@ public final class Agents {
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
 
-    /** When the agents' turn of this tick began: what they reckon at length is shared out of the time from then ({@link Skill}). */
-    static volatile long began;
-
     /** The tasks that ended, the latest last: what a planner with many agents waits on. */
     private static final List<Map<String, Object>> FEED = new ArrayList<>();
     private static long seq;
 
     static void finished(Agent a, Task t, Map<String, Object> answer) {
+        // (Whoever gave it that has something to think about: no more ticks run by than need to.)
+        Time.end(a.name + "'s task is over: " + t.what);
         synchronized (FEED) {
             Map<String, Object> m = new java.util.LinkedHashMap<>();
             m.put("seq", ++seq);
@@ -90,6 +90,7 @@ public final class Agents {
             if (FEED.size() > 200) FEED.remove(0);
             FEED.notifyAll();
         }
+        Line.tell("ended", "name", a.name, "order", t.what, "answer", answer);
     }
 
     /** The tasks that ended after the one numbered so, waited for up to so many seconds. */
@@ -115,7 +116,7 @@ public final class Agents {
     /** Run a job on the server thread (at the end of a tick) and wait for what it returns. */
     static <T> T call(Callable<T> job, int seconds) throws Exception {
         if (!INSTANCE.running) throw new IllegalStateException("the server is not running");
-        FutureTask<T> task = new FutureTask<>(job);
+        Job<T> task = new Job<>(job, Time.acting());
         INSTANCE.jobs.add(task);
         try {
             return task.get(seconds, TimeUnit.SECONDS);
@@ -124,11 +125,37 @@ public final class Agents {
         }
     }
 
+    /** Something asked from another thread, and whether it may do something in the world or only looks. */
+    private static final class Job<T> extends FutureTask<T> {
+
+        final boolean acts;
+
+        Job(Callable<T> job, boolean acts) {
+            super(job);
+            this.acts = acts;
+        }
+    }
+
+    /** Do what was asked from other threads. While time is held nothing is done but looking: the first that acts lets time go, and is done after the next tick. */
+    void answer() {
+        Job<?> t;
+        while ((t = jobs.peek()) != null) {
+            if (t.acts && Time.acted()) return;
+            jobs.poll();
+            t.run();
+        }
+    }
+
     @SubscribeEvent
     public void onTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !running) return;
-        FutureTask<?> t;
-        while ((t = jobs.poll()) != null) t.run();
+        if (event.phase != TickEvent.Phase.END) {
+            Load.tickBegins();
+            return;
+        }
+        if (!running) return;
+        long asked = System.nanoTime();
+        answer();
+        Load.add(Load.ASKED, System.nanoTime() - asked);
         Store.save(false);
         Built.save(false);
         if (!agents.isEmpty() && ++sinceKept >= 6000) {
@@ -137,6 +164,7 @@ public final class Agents {
         }
         Board.tick();
         Party.tick();
+        Line.tick();
         Claims.tick();
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
@@ -146,13 +174,15 @@ public final class Agents {
                 AgentLog.info(name + " of the roster did not come back: " + e.getMessage());
             }
         }
-        began = System.nanoTime();
-        for (Agent a : new ArrayList<>(agents.values())) {
+        long began = System.nanoTime();
+        Load.agentsBegin(agents.size());
+        for (Agent a : Load.turns(agents.values())) {
             try {
                 if (!a.conn.isChannelOpen()) {
                     // Kicked (by a command, by a mod): gone as a client would be.
                     AgentLog.info(a.name + " kicked: " + a.conn.closedBecause().getUnformattedText());
                     agents.remove(key(a.name));
+                    Line.tell("left", "name", a.name, "why", "kicked");
                     a.fail("kicked: " + a.conn.closedBecause().getUnformattedText());
                     a.handler.onDisconnect(a.conn.closedBecause());
                     continue;
@@ -163,6 +193,8 @@ public final class Agents {
                 a.fail("error: " + e);
             }
         }
+        Load.add(Load.AGENTS, System.nanoTime() - began);
+        Load.agentsEnd();
     }
 
     /** An account by an agent's name has logged in: the name is the account's, and the agent leaves. */
@@ -181,6 +213,8 @@ public final class Agents {
         a.hurtBy = event.source.damageType;
         a.hurtAmount = event.ammount;
         a.hurtAt = event.entityLiving.worldObj.getTotalWorldTime();
+        Line.tell("hurt", "name", a.name, "by", a.hurtBy, "amount", Agent.r(a.hurtAmount), "health", Agent.r(event.entityLiving.getHealth()));
+        Time.hurt(a.name + " is hurt: " + event.source.damageType);
     }
 
     private static String key(String name) {
@@ -189,7 +223,7 @@ public final class Agents {
 
     /** Something to do on the server's thread at the end of this tick, asked from another thread. */
     static void later(Runnable job) {
-        if (INSTANCE.running) INSTANCE.jobs.add(new FutureTask<>(job, null));
+        if (INSTANCE.running) INSTANCE.jobs.add(new Job<>(java.util.concurrent.Executors.callable(job), false));
     }
 
     /** Whether a player is one of the agents. */
@@ -308,6 +342,7 @@ public final class Agents {
         }
         if (at != null) handler.setPlayerLocation(at[0], at[1], at[2], player.rotationYaw, player.rotationPitch);
         if (roster.add(name)) writeRoster();
+        Line.tell("joined", "name", name);
         AgentLog.info(name + " joined (" + id + ") in dimension " + player.dimension + " at " + Agent.r(player.posX) + " " + Agent.r(player.posY) + " " + Agent.r(player.posZ));
         return a;
     }
@@ -317,6 +352,7 @@ public final class Agents {
         // (Sent away, it is of the roster no more; the server stopping under it, it comes back with the server.)
         if (!stopping && roster.remove(a.name)) writeRoster();
         a.fail("left: " + why);
+        Line.tell("left", "name", a.name, "why", why);
         AgentLog.info(a.name + " left: " + why);
         try {
             a.handler.onDisconnect(new ChatComponentText(why));

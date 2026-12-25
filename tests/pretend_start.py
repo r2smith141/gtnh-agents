@@ -3,8 +3,8 @@
 
 What tests/chain.py does on a server, here with trees and stone that lie about, ways that are walked and blocks that take
 their time, so that a change to the scheduler can be tried in a second in many worlds. The recipes are vanilla's. The times
-are set to a run on a small server (a log 3 s by hand and 3 more to get to it, some jobs three times as slow as others);
-they are a model, not the game.
+are set to runs on a small server (a log 4 to 7 s with the way to it, a stone 5 to 15, 1.1 to 2.7 blocks a second, 2 to
+8 s for a thing at a table), and some jobs go three times as slow as others; it is a model, not the game.
 """
 import argparse, math, os, random, sys, tempfile
 from collections import Counter
@@ -17,14 +17,14 @@ from scheduler.world import World
 GOAL = {"minecraft:furnace@0": 1, "minecraft:stone_pickaxe@0": 1, "minecraft:stone_axe@0": 1, "minecraft:stone_shovel@0": 1, "minecraft:stone_sword@0": 1}
 PLANK, STICK, COBBLE = "ore:plankWood", "minecraft:stick@0", "minecraft:cobblestone@0"
 # {what: (how many, of what, on a table?)}
-CRAFTS = {"minecraft:planks@0": (4, {"minecraft:log@0": 1}, False), STICK: (4, {PLANK: 2}, False), "minecraft:crafting_table@0": (1, {PLANK: 4}, False),
+CRAFTS = {"minecraft:planks@0": (4, {"minecraft:log@0": 1}, False), "minecraft:planks@2": (4, {"minecraft:log@2": 1}, False), STICK: (4, {PLANK: 2}, False), "minecraft:crafting_table@0": (1, {PLANK: 4}, False),
           "minecraft:chest@0": (1, {PLANK: 8}, True), "minecraft:wooden_pickaxe@0": (1, {PLANK: 3, STICK: 2}, True), "minecraft:furnace@0": (1, {COBBLE: 8}, True),
           "minecraft:stone_pickaxe@0": (1, {COBBLE: 3, STICK: 2}, True), "minecraft:stone_axe@0": (1, {COBBLE: 3, STICK: 2}, True),
           "minecraft:stone_shovel@0": (1, {COBBLE: 1, STICK: 2}, True), "minecraft:stone_sword@0": (1, {COBBLE: 2, STICK: 1}, True)}
 TABLE = "minecraft:crafting_table@0"
-WALK = 4.3 / 1.4            # blocks a second as the crow flies: ways go round things
-CHOP, DIG = 6, 3            # seconds a log by hand, a stone with a pickaxe, picked up and all
-CHESTS = 4                  # seconds at the chests, each time
+WALK = 2.3                  # blocks a second as the crow flies, pauses and all
+CHOP, DIG = 4, 6            # seconds a log by hand, a stone with a wooden pickaxe, picked up and all
+CHESTS = 3                  # seconds at the chests, each time
 
 
 class Land(Fake):
@@ -33,10 +33,12 @@ class Land(Fake):
         self.luck = random.Random(seed)
         far = lambda a, b: (lambda r, w: [round(r * math.cos(w)), 64, round(r * math.sin(w))])(self.luck.uniform(a, b), self.luck.uniform(0, 2 * math.pi))
         self.trees = {tuple(far(12, 48)): self.luck.randint(4, 6) for _ in range(40)}
+        self.taken = {}
+        self.wood = {t: "minecraft:log@%d" % self.luck.choice((0, 2)) for t in self.trees}
         self.rock = [far(12, 30) for _ in range(4)]
         self.pos = {n: far(0, 4) for n in self.names}
         self.furnaces, self.blast, self.table, self.tooled = [], [], False, {}
-        for i in (*CRAFTS, "minecraft:log@0", COBBLE):
+        for i in (*CRAFTS, "minecraft:log@0", "minecraft:log@2", COBBLE):
             self.kinds.labels.setdefault(i, i)
 
     def do_agents(self):
@@ -51,7 +53,7 @@ class Land(Fake):
         return {"ok": True, "built": []}
 
     def do_items(self, what, limit=20):
-        return {"ok": True, "items": [{"kind": i, "label": i} for i in ORES.get(what, ()) if i.endswith("@0")]}
+        return {"ok": True, "items": [{"kind": i, "label": i} for i in ORES.get(what, ())]}
 
     def do_recipes(self, what, limit=8, machine=None):
         words = lambda k: "%s (Oak [%s])" % (k, ORES[k][0]) if k in ORES else "%s [%s]" % (k, k)
@@ -108,14 +110,18 @@ class Land(Fake):
             yield "unseen: none of it"
         while got < a["count"]:
             if wood:
-                left = [t for t, n in self.trees.items() if n > 0]
+                left = [t for t, n in self.trees.items() if n > 0 and self.taken.get(t, body) == body and self.kinds.match(a.get("want") or a["what"], self.wood[t])]
                 at = min(left, key=lambda t: math.dist(t, self.pos[body]))
+                # (Nobody goes to a tree that another is at.)
+                self.taken = {t: b for t, b in self.taken.items() if b != body}
+                self.taken[at] = body
                 self.trees[at] -= 1
             else:
                 at = min(self.rock, key=lambda t: math.dist(t, self.pos[body]))
             yield self.go(body, at) * min(slow, 1.5) + (CHOP if wood else DIG) * slow
-            self.carried[body]["minecraft:log@0" if wood else COBBLE] += 1
+            self.carried[body][self.wood[at] if wood else COBBLE] += 1
             got += 1
+        self.taken = {t: b for t, b in self.taken.items() if b != body}
         yield self.go(body, BASE) + CHESTS
 
     def on_craft(self, body, a):

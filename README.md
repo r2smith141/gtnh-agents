@@ -139,6 +139,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/agents` | who is on |
 | `/spawn {name, dimension?, at?}` | join (where it left off, if it has been before) |
 | `/despawn` | leave |
+| `/load {anew?, think?, look?, eyes?, view?}` | what a tick is spent on, in ms, the agents' own turn counted in (`/forge tps` leaves it out); `anew` counts from now on, the rest try a setting till the next start |
 | `/state` | place, health, food, inventory, the open window, what it heard |
 | `/block {at}`, `/entities {range}` | the world round it |
 | `/hold {forward, strafe, jump, sneak, sprint, ticks}` | keys held for a time |
@@ -171,7 +172,7 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/base {near?, player?, radius?}` | what somebody has built about a place: chests, furnaces, tables, machines, beds, doors, fields; `{claim: [box], as}` keeps a place by word |
 | `/follow {player, range?}` | keep by a player wherever they walk, till stopped |
 | `/pin {label, at?, note?, color?}`, `/unpin {id}`, `/pins` | a place marked on the players' map (JourneyMap) for somebody to come and look at |
-| `/job {goal, done?, items?, area?, at?, who?, status?, note?}` or `{id, …}`, `/jobs {status?}` | the swarm's job board, which players see in the game |
+| `/job {goal, done?, items?, area?, at?, who?, status?, note?, routine?, args?, team?, data?}` or `{id, expect?, …}`, `/jobs {status?}` | the swarm's job board, which players see in the game; `routine` and `args` say which script does it, `expect` changes a job only while its status is that |
 | `/players`, `/inbox {after, wait}` | who is in the world; what players have asked of the agents in chat |
 | `/give {to, what, count}` | carried things handed to a player: gone to, thrown at their feet |
 | `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |
@@ -189,10 +190,18 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/fetch`, `/stow`, `/store` | the chests about a place as a store: what the agents saw in them is remembered by all |
 | `/mend {what?, with?}` | worn Tinkers tools mended at a Tool Station near |
 | `/queue {orders:[…]}` | orders one after another as one task (`"anyway": true` to go on past one that fails) |
+| `/time {rate, ticks, idle?}`, `{auto}`, `{hold}` | the game's time run faster through a wait, or held while a planner thinks (off unless the config has `time.enabled`); with nothing, how it runs and the tick it is |
 | `/next {after, wait}` | wait for any agent's task to end: for a planner with several agents at long tasks |
 
 A kind is written `minecraft:log` (any sort), `minecraft:log@1`, `ore:logWood`, `~copper ore` (what is called so),
 `any:food`, `any:fuel`, or several with `|` between.
+
+## Scripts
+
+Routines in Python run whole errands on many bodies at once, with no planner between the steps, and are read again
+when changed, without a restart: [scripts/README.md](scripts/README.md). They use the same orders over one connection
+held open (the control port + 1000, this machine only), on which events come too: `ended`, `hurt`, `died`, `joined`,
+`left`, `ask`, `job`, and `seen` for blocks an agent was told to `watch` for, once they have been seen.
 
 ## What an agent being a player means
 

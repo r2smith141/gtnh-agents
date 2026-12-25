@@ -494,7 +494,7 @@ final class Burrow {
             if (n.closed) continue;
             n.closed = true;
             plan.looked++;
-            if (breath != null && (plan.looked & 63) == 0) breath.run();
+            if (breath != null && (plan.looked & 7) == 0) breath.run();
             double l = goal.left(n.x, n.y, n.z);
             if (goal.met(n.x, n.y, n.z)) {
                 best = n;

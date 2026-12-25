@@ -458,6 +458,7 @@ final class Store {
             // Three rounds: chests that hold a kind carried, chests with room, chests not opened yet.
             java.util.Set<Long> done = new java.util.HashSet<>();
             int opened = 0;
+            Failed shut = null;
             // (Like to like is for the kinds a chest holds: it may yet have room for the others, in the next round.)
             for (int round = 0; round < 3 && left() > 0; round++) for (Scan.Hit h : chests) {
                 if (left() == 0) break;
@@ -473,6 +474,7 @@ final class Store {
                 try {
                     open(h.x, h.y, h.z);
                 } catch (Failed e) {
+                    shut = e;
                     continue;
                 }
                 opened++;
@@ -487,6 +489,8 @@ final class Store {
                 }
                 shut();
             }
+            // (None could be come to: that is the news, not that they are full.)
+            if (opened == 0 && shut != null) throw shut;
             // All of them full, and a chest carried: it is put down by one of them, and filled.
             int[] added = null;
             if (left() > 0 && Inv.slot(p(), in) >= 0 && (added = another(chests)) != null) {

@@ -1,4 +1,4 @@
-"""python -m scheduler <command>. One `run` a world does the work; the other commands are for the planners.
+"""python -m scheduler --port P <command>. One `run` a world does the work; the other commands are for the planners.
 
   base X Y Z [--radius N]             where the chests are that all is brought to
   machine NAME [--at X Y Z] [--label L] [--count N]
@@ -41,7 +41,7 @@ def pairs(words):
 def arguments():
     ap = argparse.ArgumentParser(prog="scheduler", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=25620, help="the mod's control port")
+    ap.add_argument("--port", type=int, required=True, help="the mod's control port; there is no usual one, or the test server would be taken for the real one")
     ap.add_argument("--token", default=os.environ.get("GTNH_TOKEN") or os.environ.get("GTNH_AGENTS_TOKEN", ""), help="the control API token, if one is set (or GTNH_TOKEN, as for the script runner)")
     ap.add_argument("--dir", help="the world's directory (brain/worlds/<host>-<port>)")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -91,12 +91,13 @@ def milestones(sched, d, kind, team=None, only=None):
 
 
 def _milestones(sched, d, kind, team, only):
-    there = {data(j).get("milestone") for j in sched.jobs() if j["status"] != "dropped"} | set(sched.world.config()["reached"])
+    over = {data(j).get("milestone") for j in sched.jobs() if j["status"] == "done"} | set(sched.world.config()["reached"])
+    there = {data(j).get("milestone") for j in sched.jobs() if j["status"] != "dropped"} | over
     if set(only or ()) - {m["id"] for m in d["milestones"]}:
         raise SystemExit("no such milestone: " + ", ".join(sorted(set(only) - {m["id"] for m in d["milestones"]})))
     machine, new = {m["item"]: name for name, m in d.get("machines", {}).items()}, []
     for m in d["milestones"]:
-        if m["id"] in there or only and m["id"] not in only:
+        if m["id"] in over or only and m["id"] not in only:
             continue
         gives = dict(m.get("gives", {}))
         for item, n in m.get("keep", {}).items():
@@ -114,6 +115,8 @@ def _milestones(sched, d, kind, team, only):
                  machine_new=[{"name": g} for g in first["gives"] if g not in d.get("machines", {})], then=60 * first.get("minutes", m.get("overhead", 0)), keep=True)
         if first:
             after = [m["id"] + " first"]
+        if m["id"] in there:
+            continue        # (It was only the way to it that had been dropped.)
         needs = {kind(k): n for k, n in m.get("needs", {}).items()}
         if m.get("stock"):
             goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True)
@@ -148,7 +151,7 @@ def limits(sched, s, plan):
 def main():
     a = arguments()
     world = World(a.dir or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain", "worlds", "%s-%d" % (a.host, a.port)))
-    sched = Scheduler(Mod(a.host, a.port, a.token), world)
+    sched = Scheduler(Mod(a.port, a.host, a.token), world)
     find = lambda id: next((j for j in sched.jobs() if j["id"] == id), None) or sys.exit("no job " + id)
     c = a.command
     new = [{"name": m[0], "at": [int(v) for v in m[1:]]} for m in getattr(a, "machine", ())]

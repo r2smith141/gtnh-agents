@@ -2,14 +2,15 @@
 
 Code, not an LLM. It takes goals ("4 steel plates in the chests"), works out from the recipes and the stock what is
 still needed and in what order, and gives the jobs to whichever agents are free. LLM planners set the goals and step in
-when something is stuck. Needs only python3. The way it talks to routines is `scripts/INTERFACE.md`.
+when something is stuck. Needs only python3. `--port` is the control port of the server that is meant; without one
+it does not start, or it might be the test server's that answers. The way it talks to routines is `scripts/INTERFACE.md`.
 
-    python -m scheduler base 184 64 377            # where the chests are
-    python -m scheduler route brain/route/lv.json  # optional: a route file's recipes go before the recipe book's
-    python -m scheduler run                        # beside the server and the script runner
-    python -m scheduler want gregtech:gt.metaitem.01@17305 4 --team production
-    python -m scheduler plan gregtech:gt.metaitem.01@17305 4   # the shopping list and the steps; starts nothing
-    python -m scheduler stuck --claim smith        # a blocked job for one planner, and for no other
+    python -m scheduler --port P base 184 64 377            # where the chests are
+    python -m scheduler --port P route brain/route/lv.json  # optional: a route file's recipes go before the recipe book's
+    python -m scheduler --port P run                        # beside the server and the script runner
+    python -m scheduler --port P want gregtech:gt.metaitem.01@17305 4 --team production
+    python -m scheduler --port P plan gregtech:gt.metaitem.01@17305 4   # the shopping list and the steps; starts nothing
+    python -m scheduler --port P stuck --claim smith        # a blocked job for one planner, and for no other
     python -m scheduler --help                     # the rest
 
 ## How it works
@@ -21,12 +22,18 @@ when something is stuck. Needs only python3. The way it talks to routines is `sc
 - **The longest chain goes first**: a step's rank is the time from its start to the end of everything that waits for it,
   through all goals that come `--after` its own. `--urgency` goes before length, and what an urgent goal waits for is as
   urgent. What a goal waiting for others needs is made meanwhile; it is only handed over when they are over.
+- **At one machine** it is another matter: there the share of a step goes first that most has to come after, however short
+  it is itself. One steel ingot that opens the Nether goes before thirty that end the route.
+- **Any log will do** where any plank does. A thing of a certain sort is asked for only where the recipe names the sort.
 - **Machines still to come are planned with** (`gives`): what no standing machine can make waits for them, and the rest of
   the chain is done already. The same holds for pick levels (seen on the picks the agents carry) and for the Nether.
 - **One more machine** is asked for when all would end sooner with it, its parts and building counted: a goal for the
-  building team, for machines with a kit in the route's `machines` (`extras 0` turns it off).
+  building team, for machines with a kit in the route's `machines` (`extras 0` turns it off). It is asked for while a
+  quarter of the hands are free, a quarter as many at once as there are agents, and is made of what the goals leave over.
 - **More hands get more tools** where digging would end sooner so, and large lots are shared out among who is free. The
   one with the shortest way goes; who is far away is left alone when somebody near is free in a moment.
+- **Gathering jobs** are half a minute's work at least, for the walk is the same for one log as for five. What is only for
+  the stock, and nobody has brought any of yet, one agent tries for; if there is none in sight, scouts look.
 - **Stock comes last.** `level`s are kept apart from the goals' steps, take nothing from the chests while there is a goal,
   and whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
 - **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots (a fifth, where there are few)
@@ -75,6 +82,16 @@ for yourself, `free NAME` gives it back.
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.
 
+The recipe book is read from the mod as it is needed, on a thread of its own: a round waits 3 s for it at most, and till all
+is there a goal says "the recipe book is still being read" while what is known already is begun. The first read of the full
+pack takes some minutes. The answers are kept in `recipes.json` in the world's directory. A copy from another world of the same
+pack may be put there before the start; six of its recipes are held against the server's, and if one differs all are read
+anew. That finds another pack, not a version that differs in a few recipes: delete the file after an update. A recipe that
+cannot be made out is left out, with a warning.
+
+A craft or a machine's job goes to whoever is there first: to one far off only if nobody at the chests is done sooner. When
+nobody has work, one clears logs left hanging in the trees, every ten minutes, if the runner has a routine `tidy`.
+
 ## What it does not know
 
 - Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it, but
@@ -82,6 +99,7 @@ that. Whoever posts the job does, and only for a field our own agents planted.
 - Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
   that melt to its metal. A metal left over in the smeltery is used up before another is melted, while there is use for
   it; else the job for the other fails and says so, and somebody has to empty it. It needs `machine "casting table"` (or `basin`) to be told of.
+- All of a very common thing's recipes, with a mod from before 2026-12-25: that never tells more than 40, and a warning says so.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses.
 - Tools that wear out. A hammer in the chests counts as good.

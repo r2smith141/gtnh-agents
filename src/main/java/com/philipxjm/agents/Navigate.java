@@ -22,7 +22,6 @@ import com.philipxjm.agents.sight.Sight;
  */
 final class Navigate extends Task {
 
-    private static final long SLICE = 3_000_000L; // of a 50 ms tick, for searching
     private static final int NODES = 40000;
 
     private final Pathfinder.Goal goal;
@@ -92,7 +91,13 @@ final class Navigate extends Task {
                 if (search.start == null) return over(a, false, "the agent is nowhere a body can stand (inside a block, or over nothing)");
             }
             thought++;
-            if (!search.step(SLICE)) return null;
+            // (Out of the time all of them share: with none left this tick, it stands and thinks on in the next.)
+            long slice = Load.slice(a.think);
+            if (slice == 0L) return null;
+            long since = System.nanoTime();
+            boolean done = search.step(slice);
+            Load.thought(System.nanoTime() - since);
+            if (!done) return null;
             Pathfinder s = search;
             search = null;
             searched += s.expanded;

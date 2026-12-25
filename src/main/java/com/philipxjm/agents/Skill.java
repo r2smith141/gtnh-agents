@@ -681,16 +681,25 @@ abstract class Skill extends Routine {
 
     /** When this tick's share of a long reckoning began. */
     private long reckoning;
+    /** How long that share is. */
+    private long share;
 
     /**
      * A breath in a long reckoning: the server is let go on a tick (the body stands meanwhile), so that a way looked
-     * for through tens of thousands of cells stops nobody else. All the agents together reckon for half a tick at
-     * the most, and each for its two milliseconds at the least.
+     * for through tens of thousands of cells stops nobody else: what a tick has for reckoning is shared by all the
+     * agents ({@link Load}).
      */
     private void breathe() {
         long now = System.nanoTime();
-        if (now - reckoning < 2_000_000L || now - Agents.began < 25_000_000L) return;
+        if (now - reckoning < share) return;
+        Load.thought(now - reckoning);
         pause();
+        reckon();
+    }
+
+    /** Begin a reckoning, or go on with it: when there is time for it. */
+    private void reckon() {
+        while ((share = Load.slice(a.think)) == 0L) pause();
         reckoning = System.nanoTime();
     }
 
@@ -712,7 +721,7 @@ abstract class Skill extends Routine {
                 if (++still >= 2) break;
             } else still = 0;
             was = c;
-            reckoning = System.nanoTime();
+            reckon();
             Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
             // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
             int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
@@ -720,6 +729,7 @@ abstract class Skill extends Routine {
                 Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising, this::breathe);
                 if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
             }
+            Load.thought(System.nanoTime() - reckoning);
             if (plan.steps.isEmpty()) {
                 why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)"
                     + (plan.spared > 0 ? ": of what stands in the way, part is somebody's building, which is not broken through (a door, or a way round, is wanted)" : "");

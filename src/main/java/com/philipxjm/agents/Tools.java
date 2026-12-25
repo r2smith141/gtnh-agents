@@ -129,7 +129,10 @@ final class Tools {
             + "was). The board only records: it starts nothing and holds nobody to it.", "id:string:the job to change (a new one unless given)", "goal:string:what it is to bring about (a new job must have it)",
             "done:string:what counts as done", "items:string:the items kept for it, in words", "area:array:[x0, y0, z0, x1, y1, z1]: the box kept for it", "at:xyz:[x, y, z]: where it is",
             "dimension:integer:the dimension of 'at' and 'area' (0 the overworld)", "who:string:whose it is (an open job given to somebody is 'taken')", "status:string:open, taken, blocked, done or dropped",
-            "note:string:how it stands, or what blocks it");
+            "note:string:how it stands, or what blocks it",
+            "routine:string:the script that does it (scripts/routines)", "args:object:what that script takes",
+            "team:string:who put it up, and hears of it when it is stuck", "data:object:whatever its maker keeps with it (2000 characters at most): stored and told back as it is",
+            "expect:string:with 'id': change it only if its status is this now, so that two who go for one open job cannot both get it");
         tool("jobs", "The jobs on the swarm's board (those over: the last 50).", "status:string:only those: open, taken, blocked, done or dropped");
         tool("players", "Who is in the world: the players and the agents, each with its place, and for a player the block they are looking at now (\"looking\": "
             + "what they mean by \"this\" and \"there\"); and the roster (the agents that belong to this world, in it or not).");
@@ -269,6 +272,16 @@ final class Tools {
         tool("next", "Wait for any agent's task to end: answers with the tasks that ended after the one numbered 'after' (each with its agent's name and answer), "
             + "who is idle and what the busy are at. For a planner with several agents at long tasks: give each its order with a short 'wait', then ask here.",
             "after:integer:the \"seq\" of the last answer here (unless given: only what ends from now on)", "wait:number:seconds to wait for one (60 unless given)");
+        tool("time", "How fast the game's time runs, and how many ticks have gone by (\"tick\"). A long wait (a smelt, a machine, crops) can be run through "
+            + "faster: 'rate' with 'ticks'. It takes the game as many ticks as ever, only less of yours, and it ends of itself when the ticks are over, any "
+            + "agent's task ends, one is hurt, a player asks something or a person joins. All agents share one time: while others' planners think, the ticks run by for them too. "
+            + "'hold' stops time while you think: what only looks is answered, and the first order that does something lets time go on. "
+            + "With nothing given it only tells. Refused unless the server's config has time.enabled, and while a person is in the world.",
+            "rate:integer:so many times the usual 20 ticks a second (1: back to the usual); the server runs what it can of it",
+            "ticks:integer:with 'rate': for so many ticks at the most (200 for an item in a furnace)",
+            "idle:boolean:with 'rate': also while some agent has nothing to do",
+            "auto:integer:from now on, so many times the usual pace whenever every agent is at a task (1: off)",
+            "hold:number:hold time for so many seconds, " + Time.LONGEST_HOLD + " at the most (0: let it go on)");
         tool("recipes", "What the server's recipe book says makes a thing: the crafting recipes (each cell of the grid and what it takes; \"table\" when it needs a "
             + "crafting table's 3x3), what a furnace makes it of, and what GregTech's machines make it of (\"machines\": the machine, what goes in, ticks, and "
             + "eut, its power: the least first). With 'of' instead of 'what': what a thing is good for (the recipes that take it). The pack's own recipes, as "

@@ -88,6 +88,9 @@ Never assume a vanilla recipe or a vanilla way. Look it up:
   full text, which is where the pack explains its own mechanisms (read it when a thing here works unlike vanilla).
   "Help me with the next quest" means: read the asker's open quests, get what one wants, and `give` it to them
   (in one party with them, `handin {name, id}` does it for them too).
+- `time`: where the server allows it, `time {rate: 10, ticks: 1600}` runs a long smelt through in a tenth of the time, and
+  `time {hold: 30}` stops the game while you think. Neither changes how many ticks a thing takes. All agents share the
+  one time, so do not warp while another planner is thinking.
 - `tick {name, id}` ticks a quest that only wants reading; `handin {name, id}` gives a quest the things it takes, which
   are gone then. `claim {name, id}` gets a reward: only the one agent the config names may.
 - `party {name}`: whether an agent shares its quests with the players. In one party, a thing crafted or carried by

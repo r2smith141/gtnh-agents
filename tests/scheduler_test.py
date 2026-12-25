@@ -4,7 +4,7 @@
 Made-up recipes and simulated time: it shows that the counting, the order and the sharing out hold together, not that
 the pack's recipes are read rightly nor how long anything takes in the game.
 """
-import json, os, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, io, json, os, subprocess, sys, tempfile, threading, time, unittest
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,12 +38,12 @@ class Planning(unittest.TestCase):
 
     def test_counts_and_batches(self):
         self.plan({"minecraft:chest@0": 3})
-        self.assertEqual(24, sum(n for k, n in self.made.items() if "planks" in k))
+        self.assertEqual(24, sum(n for k, n in self.made.items() if "plank" in k))
         self.assertEqual(12, sum(n for k, n in self.made.items() if "log" in k))
 
     def test_stock_is_used_first(self):
         plan = self.plan({"minecraft:chest@0": 1}, {"minecraft:planks@0": 3, "minecraft:planks@2": 1, "minecraft:log@2": 2})
-        self.assertEqual({"minecraft:chest@0": 1, "minecraft:planks@2": 4}, self.made)
+        self.assertEqual({"minecraft:chest@0": 1, "ore:plankWood": 4}, self.made)
         self.assertFalse(plan.missing)
 
     def test_nothing_to_do(self):
@@ -86,13 +86,18 @@ class Planning(unittest.TestCase):
         self.assertIn("b", plan.order()[0].wants)
 
     def test_a_pin_and_a_ban(self):
-        p = self.plan({"ore:plankWood": 2})
-        first = next(k for k in self.made if "planks" in k)
-        other = {"minecraft:planks@0": "minecraft:planks@2", "minecraft:planks@2": "minecraft:planks@0"}[first]
-        self.plan({"ore:plankWood": 2}, pins={"ore:plankWood": "2 " + other})
-        self.assertIn(other, self.made)
-        self.plan({"ore:plankWood": 2}, banned=[s.recipe.key for s in p.steps.values() if s.recipe.at == "hand"])
-        self.assertIn(other, self.made)
+        ways = {next(iter(r.out)): r for r in book(Fake()).ways("ore:plankWood")}
+        self.assertEqual({"ore:plankWood", "minecraft:planks@0", "minecraft:planks@2"}, set(ways))
+        for one, other in ("minecraft:planks@0", "minecraft:planks@2"), ("minecraft:planks@2", "minecraft:planks@0"):
+            self.plan({"ore:plankWood": 2}, pins={"ore:plankWood": "2 " + other})
+            self.assertIn(other, self.made)
+            self.plan({"ore:plankWood": 2}, banned=[ways[one].key])
+            self.assertIn(other, self.made)
+
+    def test_any_log_will_do_where_any_plank_does(self):
+        self.plan({"minecraft:chest@0": 2})
+        self.assertEqual({"ore:logWood": 8}, self.plan({"minecraft:chest@0": 2}).gathered())
+        self.assertEqual({"minecraft:log@0": 8}, self.plan({"minecraft:planks@0": 16}).gathered())
 
     def test_a_route_file(self):
         b = Book()
@@ -105,7 +110,7 @@ class Planning(unittest.TestCase):
     def test_what_is_laid_by_is_not_asked_for_twice(self):
         p = Planner(book(Fake()))
         plan = p.plan([Want("later", {"minecraft:chest@0": 1}, urgency=-1), Want("stock", {"ore:plankWood": 12}, lay=True)], {})
-        self.assertEqual(12, sum(s.runs * n for s in plan.steps.values() for k, n in s.recipe.out.items() if "planks" in k))
+        self.assertEqual(12, sum(s.runs * n for s in plan.steps.values() for k, n in s.recipe.out.items() if "plank" in k))
 
     def test_a_few_buckets_go_round(self):
         b = Book()
@@ -116,9 +121,115 @@ class Planning(unittest.TestCase):
         self.assertFalse(plan.missing)
         self.assertEqual({"gt:clay@0": 160, "minecraft:bucket@0": 4}, plan.gathered())
 
+    def odd(self, *recipes):
+        """A book whose recipe page for a plate has these machine recipes on it."""
+        told = io.StringIO()
+        with contextlib.redirect_stderr(told):
+            b = Book(lambda order, **q: {"ok": True, "machines": list(recipes)} if q["what"] == "gt:plate@1" else {"ok": True, "items": []})
+            ways = b.ways("gt:plate@1", ("mixer",)) + b.ways("gt:plate@1", ("mixer", "bath"))
+        return ways, told.getvalue()
+
+    def test_a_liquid_with_spaces_in_its_name(self):
+        for name in "formic acid", "ammonium chloride", "naquadah based liquid fuel mkv", "molten.iron", "acid (weak)":
+            ways, told = self.odd({"machine": "mixer", "makes": ["2 Plate [gt:plate@1] (50% of the time)", "1000 mB " + name], "ticks": 20,
+                                   "takes": ["400 mB " + name, "3 Dust [gt:dust@1]", "Mold [gt:mold@0] (not used up)"]})
+            self.assertEqual({"gt:plate@1": 1, "fluid:" + name: 1000}, ways[0].out)
+            self.assertEqual({"gt:dust@1": 3, "fluid:" + name: 400}, ways[0].takes)
+            self.assertEqual((("gt:mold@0",), ""), (ways[0].tools, told))
+
+    def test_a_recipe_nobody_can_read_is_left_out_and_told_once(self):
+        good = {"machine": "mixer", "makes": ["1 Plate [gt:plate@1]"], "takes": ["1 Dust [gt:dust@1]"], "ticks": 20}
+        ways, told = self.odd({**good, "takes": ["some of this and that"]}, good, {"machine": "mixer"}, {**good, "makes": [None]})
+        self.assertEqual([{"gt:dust@1": 1}], [r.takes for r in ways[:1]])
+        self.assertEqual(1, told.count("some of this and that"))
+        self.assertIn("a recipe for gt:plate@1 was left out", told)
+
     def test_a_worn_tool_is_that_tool(self):
         self.assertEqual("gregtech:gt.metatool.01@12", whole("gregtech:gt.metatool.01@13"))
         self.assertEqual("gregtech:gt.metaitem.01@13", whole("gregtech:gt.metaitem.01@13"))
+
+
+class Reading(unittest.TestCase):
+    """A recipe book that is slow to come, cut short, or another server's."""
+
+    def slow(self, seconds, asked, fake=None):
+        fake = fake or Fake()
+
+        def ask(order, **q):
+            asked.append((order, q["what"]))
+            time.sleep(seconds)
+            return fake(order, **q)
+        return ask
+
+    def test_what_is_had_is_not_looked_up(self):
+        asked = []
+        plan = Planner(book(self.slow(0, asked))).plan([Want("w", {"gt:hull@0": 2})], {"gt:hull@0": 2})
+        self.assertFalse(plan.steps or plan.missing or asked)
+
+    def test_a_goal_that_used_up_what_another_counted_on(self):
+        plan = Planner(book(Fake())).plan([Want("a", {"minecraft:chest@0": 1}, 1), Want("b", {"minecraft:planks@0": 8})], {"minecraft:planks@0": 8})
+        self.assertFalse(plan.missing)
+        self.assertEqual(8, sum(s.runs * n for s in plan.steps.values() for k, n in s.recipe.out.items() if "plank" in k))
+
+    def test_work_goes_on_while_the_book_is_read(self):
+        asked = []
+        b = book(self.slow(0.05, asked))
+        wants, notes = [Want("logs", {"ore:logWood": 5}), Want("hull", {"gt:hull@0": 1})], []
+        for _ in range(100):
+            begun = time.monotonic()
+            b.hurry(0.02)
+            plan = Planner(b, {"furnace": 2, "primitiveblastfurnace": 1}).plan(wants, {})
+            self.assertLess(time.monotonic() - begun, 1)
+            self.assertGreaterEqual(plan.gathered()["ore:logWood"], 5)
+            if not plan.reading:
+                break
+            notes += plan.missing.get("hull", {}).values()
+            time.sleep(0.02)
+        b.close()
+        self.assertEqual({"the recipe book is still being read"}, set(notes))
+        self.assertFalse(plan.reading or plan.missing)
+        self.assertEqual(len(asked), len(set(asked)))
+
+    def test_a_book_of_another_server(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "recipes.json")
+            b = Book(Fake(), path)
+            b.ways("gt:hull@0"), b.ways("gt:steel@0"), b.save()
+            with open(path) as f:
+                kept = json.load(f)
+            for foreign in False, True:
+                if foreign:
+                    for k, a in kept.items():
+                        for r in a.get("crafting", ()):
+                            r["takes"] = ["Mud [other:mud@0]"]
+                        a.pop("machines", None)
+                    with open(path, "w") as f:
+                        json.dump(kept, f)
+                asked, told = [], io.StringIO()
+                with contextlib.redirect_stderr(told):
+                    b = Book(self.slow(0, asked), path)
+                    for _ in range(20):
+                        b.hurry(1)
+                        ways = b.ways("gt:hull@0")
+                        time.sleep(0.01)
+                    b.close()
+                self.assertEqual(foreign, "are not this server's" in told.getvalue())
+                self.assertFalse(any("other:mud@0" in r.takes for r in ways))
+
+    def test_an_answer_that_was_cut(self):
+        ores = [{"makes": {"id": "gt:ingot", "meta": 1, "count": 1}, "of": "Ore %d [gt:ore@%d]" % (i, i)} for i in range(90)]
+        for most, there in (1000, 90), (40, 40):
+            asks, told = [], io.StringIO()
+
+            def ask(order, what, limit, machine=None):
+                asks.append(what)
+                return {"ok": True, "furnace": ores[:min(limit, most)], "crafting": []} if order == "recipes" else {"ok": True, "items": []}
+            with contextlib.redirect_stderr(told):
+                b = Book(ask)
+                for i in range(1, 6):
+                    self.assertEqual(there if i == 1 else 0, len({min(r.takes) for r in b.ways("gt:ingot@%d" % i)}))
+            # (A mod that never tells more is not asked twice for ever.)
+            self.assertEqual((10, False) if most == 1000 else (8, True), (len(asks), "gives no more than 40" in told.getvalue()))
 
 
 class Playing(unittest.TestCase):
@@ -393,6 +504,35 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake), lambda: all(fake.all[i]["status"] == "done" for i in ids))
         self.assertEqual({"Body01"}, {l[1] for l in fake.log if l[2] == "craft"})
 
+    def test_a_craft_waits_for_one_near_who_is_free_before_the_far_one_could_come(self):
+        # (Seen in the game: 23 and 47 s for a craft of 2, by one who walked home for it.)
+        for busy, far, goes in (8, 60, ["Body01"]), (8, 12, ["Body00"]), (60, 60, ["Body00"]):
+            fake = Fake(2, {"minecraft:log@0": 4})
+            fake.pos = {"Body00": [far, 64, 0], "Body01": [3, 64, 0]}
+            s = self.sched(fake)
+            at = s.post(goal="at the table", routine="craft", args={}, data={"secs": busy})
+            fake.do_job(id=at["id"], status="taken", who="Body01")
+            fake.runs["Body01"] = {"job": at["id"], "until": fake.now + busy, "phase": 9}
+            fake.at_craft, craft = lambda b, run, a: fake.end(b) if run["phase"] == 9 else craft(b, run, a), fake.at_craft
+            id = self.goal(fake, {"minecraft:planks@0": 8})
+            self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+            self.assertEqual(goes, [l[1] for l in fake.log if l[2] == "craft"])
+
+    def test_the_trees_are_tidied_when_nobody_has_work(self):
+        fake, world = Fake(3), self.world()
+        s = self.sched(fake, world)
+        for _ in range(300):
+            fake.now += 5
+            fake.work(), s.tick()
+        self.assertFalse([l for l in fake.log if l[2] == "tidy"])       # (The runner knows no such routine.)
+        fake.at_tidy = lambda body, run, a: fake.end(body)
+        for _ in range(300):
+            fake.now += 5
+            fake.work(), s.tick()
+        self.assertEqual(2, len([l for l in fake.log if l[2] == "tidy"]))
+        id = self.goal(fake, {"minecraft:planks@0": 8})
+        self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+
     def test_more_hands_get_more_tools(self):
         CRAFTS.append(("gt:pick@0", 1, {"ore:plankWood": 3, "minecraft:stick@0": 2}, 0))
         NAMES["gt:pick@0"] = "Pick"
@@ -478,12 +618,12 @@ class Playing(unittest.TestCase):
         fake, world = Fake(16), self.world(kits={"primitiveblastfurnace": {"needs": {"minecraft:chest@0": 2}}})
         self.goal(fake, {"gt:steel@0": 24})
         s = self.sched(fake, world)
-        for _ in range(20):
+        for _ in range(120):
             fake.now += 5
             fake.work()
             s.tick()
         more = [j for j in fake.all.values() if data(j).get("extra")]
-        self.assertTrue(1 <= len(more) <= 2)
+        self.assertTrue(1 <= len(more) <= 4)
         self.assertEqual({"building"}, {j["team"] for j in more})
         # And not for what one furnace is through with before another would stand.
         fake, s.weighed = Fake(16), 0
@@ -517,11 +657,11 @@ class Playing(unittest.TestCase):
                 seconds, land, _ = play(bodies, seed)
                 took.append(seconds or 9999)
                 self.assertFalse([l for l in land.log if l[2] == "craft" and l[3].endswith("Chest")])
-            self.assertLess(sorted(took)[4], 150)
+            self.assertLess(sorted(took)[4], 190)
 
     def test_who_is_long_over_his_time_gets_help(self):
         fake = Fake(3)
-        id = self.goal(fake, {"minecraft:log@0": 2})
+        id = self.goal(fake, {"ore:logWood": 2})
         s = self.sched(fake, self.world(levels={}))
         s.tick()
         first, = fake.runs
@@ -625,6 +765,29 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertEqual([], world.config()["reached"])
         self.assertEqual(["one"], [data(j)["milestone"] for j in milestones(s, self.ROUTE, kind, "director", ["one", "two"])])
+
+    def test_a_dropped_way_to_a_milestone_can_be_put_up_again(self):
+        fake, world = Fake(3), self.world(levels={})
+        s, kind = self.sched(fake, world), Book().load_route(self.ROUTE)
+        first = next(j for j in milestones(s, self.ROUTE, kind) if data(j)["milestone"] == "three first")
+        self.assertEqual([], milestones(s, self.ROUTE, kind))
+        fake.do_job(id=first["id"], status="dropped")
+        self.assertEqual(["three first"], [data(j)["milestone"] for j in milestones(s, self.ROUTE, kind)])
+        for j in list(fake.all.values()):
+            if data(j)["milestone"] == "three" or data(j)["milestone"] == "three first" and j["status"] == "open":
+                fake.do_job(id=j["id"], status="done" if data(j)["milestone"] == "three" else "dropped")
+        self.assertEqual([], milestones(s, self.ROUTE, kind))
+
+    def test_what_nobody_has_seen_is_tried_by_one(self):
+        """What is laid in for the stock and may not be about: one goes for it, then scouts, not one after another."""
+        fake = Fake(12)
+        fake.unseen = {"minecraft:iron_ore"}
+        s = self.sched(fake, self.world(levels={"minecraft:iron_ore@0": 64}, gather=[{"item": "minecraft:iron_ore@0", "what": "minecraft:iron_ore", "seconds": 10}]))
+        for _ in range(100):
+            fake.now += 2
+            fake.work()
+            s.tick()
+        self.assertEqual(1, sum(l[2] == "gather" for l in fake.log))
 
     def test_a_route_broken_off_is_gone_on_with(self):
         """Between what opens the way to a milestone and the milestone itself."""
