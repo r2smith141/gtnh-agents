@@ -83,19 +83,23 @@ async def look_in(body, what, short, there, dead):
         holds = {h.get("slot"): h for h in (await body.attempt("tend", at=list(f))).get("holds") or ()}
         if 0 not in holds or not names & {holds[0]["id"], f"{holds[0]['id']}@{holds[0].get('meta', 0)}"}:
             continue
-        # (Asked twice, standing by it: between two pieces of fuel it may be out for a moment.)
-        for _ in range(2):
-            b = await body.block(list(f), machine=True)
-            if out := b.get("id") == FURNACE and (b.get("keeps") or {}).get("BurnTime") == 0:
+        # (Asked three times, standing by it, and the last time right before it is taken out: between two pieces of fuel it may be out for a
+        # moment, and another may just be putting his things in.)
+        for again in range(3):
+            if again:
                 await body.sleep(2, "the furnace to light")
-            else:
+            b = await body.block(list(f), machine=True)
+            if not (out := b.get("id") == FURNACE and (b.get("keeps") or {}).get("BurnTime") == 0):
                 break
         if not out:
             burns = True
             continue
-        n = sum(((await body.attempt("tend", at=list(f), take=[0])).get("took") or {}).values())
+        # (No more than is his: the rest is another's, who waits for it. One of a kind is as good as another.)
+        most = min(short - raw, holds[0].get("count", 1))
+        a = await body.attempt("tend", at=list(f), take=[{"what": f"{holds[0]['id']}@{holds[0].get('meta', 0)}", "count": most, "slot": 0}])
+        n = sum((a.get("took") or {}).values())
         raw += n
-        if n and 1 in holds:
+        if n and any(h.get("slot") == 1 for h in a.get("holds") or ()):
             dead[" ".join(map(str, f))] = time.time()
             told.append(f"the furnace at {f[0]} {f[1]} {f[2]} does not burn, though it has fuel: {n} taken out of it again, and it is left out from now on")
         elif n:
