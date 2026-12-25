@@ -13,6 +13,7 @@ IN, FIRE = 0, 3     # the slots of its window, as `tend` numbers them: where a f
 # then, and 95 s while it heats up (both seen on the real one).
 BOILS, UNIT, PIECE = 100, 46 / 20, 160
 DRY = 50            # mB: with less it may run dry before the water is in
+COOL = 60           # degrees: dry and with a fire in it, it gets water only up to here, as it gains a degree in 12 ticks and is not to boil before the water is in
 LOW, FULL = 6000, 15000
 ENOUGH = 0.9        # of a machine's tank: it wants no more steam
 
@@ -20,6 +21,11 @@ ENOUGH = 0.9        # of a machine's tank: it wants no more steam
 def lasts(b):
     """For how many seconds it goes on steaming with what is in it."""
     return max(0.0, (b["heat"] + b["burning"] + PIECE * b["fuel"] - BOILS) * UNIT)
+
+
+def dangerous(b):
+    """Whether water might make it explode: dry, or nearly, and hot, or soon to be so by its own fire."""
+    return b["water"] < DRY and b["heat"] >= (COOL if b["burning"] or b["fuel"] else BOILS - 5)
 
 
 async def read(body, at, fuel):
@@ -66,7 +72,7 @@ async def water(body, at, store, want, fuel):
         for _ in range(min(n, (await body.counts([full]))[full])):
             # (Looked at before each: on the way it may have boiled dry.)
             b = await read(body, at, fuel)
-            if b["water"] < DRY and b["heat"] >= BOILS - 5 or b["water"] > FULL:
+            if dangerous(b) or b["water"] > FULL:
                 break
             if full == IRON[0]:
                 await body.order("use", at=list(at), with_=full)
@@ -75,6 +81,8 @@ async def water(body, at, store, want, fuel):
                 await body.sleep(1, "the boiler to drink")
                 await body.order("tend", at=list(at), take=[empty])
             if (await read(body, at, fuel))["water"] <= b["water"]:
+                if full != IRON[0]:     # (Not left there: it would be poured in whenever the empty ones before it are taken out, hot and dry or not.)
+                    await body.attempt("tend", at=list(at), take=[full])
                 raise Failed(f"a {full} poured nothing into the boiler", "other")
             poured += 1
             body.got(poured=poured)
@@ -93,10 +101,15 @@ async def run(body, at, store, machines=(), fuel="minecraft:coal@1", most=4, min
     try:
         b = await read(body, at, fuel)
         body.got(found=b)
-        if b["water"] < DRY and b["heat"] >= BOILS - 5:
+        if dangerous(b):
             if b["fuel"]:
                 await body.order("tend", at=at, take=[{"slot": FIRE, "count": b["fuel"]}])
                 brought += b["fuel"]
+            # (A full bucket left in its window would be poured in as soon as there is room for the empty one.)
+            for h in (await body.order("tend", at=at)).get("holds") or ():
+                if h["slot"] == IN:
+                    await body.order("tend", at=at, take=[{"slot": IN, "count": h["count"]}])
+                    await body.attempt("stow", what=[f"{h['id']}@{h.get('meta', 0)}"], near=list(store), radius=16)
             raise Failed(f"the boiler is {b['heat']} degrees hot and dry: its fuel is out, and it gets water only once it is cool. NOBODY POUR ANY IN, IT WOULD EXPLODE", "other")
         if b["water"] < LOW:
             body.say("watering the boiler")

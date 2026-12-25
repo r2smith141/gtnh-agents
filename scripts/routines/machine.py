@@ -100,6 +100,7 @@ async def gathered(body, at, machine, steam):
 
 
 MARGIN = 1.05       # others may draw on the same boiler
+LEAST = 1050        # litres without which it begins nothing, however little a round takes
 PATIENCE = 180      # seconds without any more steam, till it is said that there is none
 ROUND = 900         # seconds that what was put in may take
 
@@ -175,7 +176,7 @@ async def steamed(body, at, put, machine, store, leave):
         while True:
             steam, most = await done(time.monotonic() + ROUND)
             one = min(MARGIN * need, 0.97 * most) if need else 0.97 * most
-            if steam >= one:
+            if steam >= max(LEAST, one):
                 return max(1, int(steam // one)) if need else 1
             if steam > best:
                 best, news = steam, time.monotonic()
