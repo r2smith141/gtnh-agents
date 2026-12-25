@@ -167,6 +167,8 @@ final class Burrow {
         int spared;
         int looked;
         float cost;
+        /** About how many ticks the way takes: the walking, digging and building alone, without what makes a way dear for other reasons. */
+        float time;
         /** How far the nearest the search came is from the goal (by the goal's own count). */
         double left;
     }
@@ -531,6 +533,10 @@ final class Burrow {
         for (int[] c : s.sparedAt) if (Math.abs(c[0] - best.x) + Math.abs(c[1] - best.y) + Math.abs(c[2] - best.z) <= 4) plan.spared++;
         for (Node n = best; n != null && n.step != null; n = n.from) plan.steps.add(n.step);
         Collections.reverse(plan.steps);
+        for (Step t : plan.steps) {
+            plan.time += t.pillar ? WALK + PUT : WALK;
+            for (int[] d : t.digs) plan.time += s.time(d[0], d[1], d[2]);
+        }
         return plan;
     }
 

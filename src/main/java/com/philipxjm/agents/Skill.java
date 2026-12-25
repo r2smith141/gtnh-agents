@@ -909,6 +909,8 @@ abstract class Skill extends Routine {
     /** How many cells a dug way is looked for through, and whether one with a drop that hurts may be. */
     private int looks = 40000;
     private boolean level;
+    /** Whether a way is only set out on if there is time for all of it; and whether one was not, for that. */
+    protected boolean whole, tooLong;
 
     private boolean left(long cell) {
         Integer till = leftAt.get(cell);
@@ -992,6 +994,12 @@ abstract class Skill extends Routine {
                 }
                 why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)"
                     + (plan.spared > 0 ? ": of what stands in the way, part is somebody's building, which is not broken through (a door, or a way round, is wanted)" : "");
+                break;
+            }
+            // (Half a way dug to one block of many is time lost. A quarter more is let: the time is an estimate.)
+            if (whole && plan.found && plan.time > 1.25F * (end - age)) {
+                tooLong = true;
+                why = "the way to " + words + " would have to be dug, some " + (int) (plan.time / 20F) + " s of it, and that is more than is given to one block";
                 break;
             }
             say("breaking a way to " + words + " (" + plan.steps.size() + " steps)");

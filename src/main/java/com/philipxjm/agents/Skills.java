@@ -675,6 +675,7 @@ final class Skills {
             boolean fresh = false;
             String ended = null, lastWhy = null;
             boolean treed = false;
+            int tooFar = 0;
             // What stands where somebody has built is left, unless the order says the player asked for it.
             int left = 0;
             String leftWhy = null;
@@ -776,7 +777,14 @@ final class Skills {
                 }
                 say("going to " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
                 grant = built ? new int[] { h.x, h.y, h.z } : null;
-                Map<String, Object> r = approach(h.x, h.y, h.z, 1600, true);
+                Map<String, Object> r;
+                whole = true;
+                tooLong = false;
+                try {
+                    r = approach(h.x, h.y, h.z, 1600, true);
+                } finally {
+                    whole = false;
+                }
                 if (ok(r)) {
                     say("breaking " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
                     try {
@@ -795,11 +803,31 @@ final class Skills {
                 if (!ok(r)) {
                     skip.add(Burrow.key(h.x, h.y, h.z));
                     lastWhy = String.valueOf(r.get("error"));
+                    if (tooLong) {
+                        // (Its neighbours are as far off; and after a few such places the rest, farther still, are not tried.)
+                        for (Scan.Hit o : hits) if (Math.abs(o.x - h.x) <= 8 && Math.abs(o.y - h.y) <= 8 && Math.abs(o.z - h.z) <= 8) skip.add(Burrow.key(o.x, o.y, o.z));
+                        if (++tooFar >= 3) {
+                            ended = "no more " + block + " has been seen that could be got in time: " + lastWhy;
+                            break;
+                        }
+                    }
                     continue;
                 }
                 broken++;
                 fresh = false;
+                tooFar = 0;
                 collect(h.x + 0.5D, h.y + 0.5D, h.z + 0.5D, 4.5D, null, 200);
+                // (What came to light behind it, or fell into its place, is nearer than what was found at first: a lode is
+                // followed, and not left for the next one far off.)
+                Set<Long> listed = new HashSet<>();
+                for (Scan.Hit o : hits) listed.add(Burrow.key(o.x, o.y, o.z));
+                double mx = near == null ? p().posX : near[0], mz = near == null ? p().posZ : near[2];
+                for (Scan.Hit o : Scan.find(w, h.x + 0.5D, h.y + 0.5D, h.z + 0.5D, block, 6, Math.max(y0, h.y - 8), Math.min(y1, h.y + 8), 60, !buried).hits) {
+                    long key = Burrow.key(o.x, o.y, o.z);
+                    if (skip.contains(key) || listed.contains(key) || Math.abs(o.x + 0.5D - mx) > radius + 1 || Math.abs(o.z + 0.5D - mz) > radius + 1) continue;
+                    if (hanging && !hangs(w, o.x, o.y, o.z) || spared(o.x, o.y, o.z) != null) continue; // (told of when all is looked over again)
+                    hits.add(o);
+                }
             }
             if (treed) takeDown(0);
             if (left > 0 && ended != null) ended += "; " + left + " more were left standing where somebody has built (" + leftWhy + "): taken only with \"built\": true, when the player asked for those";

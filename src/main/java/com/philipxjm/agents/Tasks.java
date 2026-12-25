@@ -410,7 +410,7 @@ final class Tasks {
                 if (speed >= 1F) return over(a, w); // broken at a touch
                 return null;
             }
-            if (w.getBlock(x, y, z) != block || w.getBlockMetadata(x, y, z) != meta) throw new IllegalStateException("the block changed under the dig");
+            if (!same(w)) throw new IllegalStateException("the block changed under the dig");
             a.aim(x, y, z, -1); // still in reach, still in sight
             progress += block.getPlayerRelativeBlockHardness(p, w, x, y, z);
             digTicks++;
@@ -428,9 +428,18 @@ final class Tasks {
             return over(a, w);
         }
 
+        /** Whether the block dug at is still there. (Redstone ore lights up at a touch, and is another block to the game till it goes out.) */
+        private boolean same(World w) {
+            Block now = w.getBlock(x, y, z);
+            return w.getBlockMetadata(x, y, z) == meta && (now == block || Agent.blockName(now)
+                .replace("lit_", "")
+                .equals(Agent.blockName(block)
+                    .replace("lit_", "")));
+        }
+
         private Map<String, Object> over(Agent a, World w) {
             finished = true;
-            boolean broken = w.getBlock(x, y, z) != block || w.getBlockMetadata(x, y, z) != meta;
+            boolean broken = !same(w);
             Map<String, Object> m = broken ? Agent.yes() : Agent.no("the server did not break it (protected, or a mod said no)");
             m.put("broken", broken);
             m.put("block", Agent.blockName(block));
