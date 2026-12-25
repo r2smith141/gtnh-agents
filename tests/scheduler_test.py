@@ -583,9 +583,40 @@ class Playing(unittest.TestCase):
             self.sched(fake, self.world(levels={})).tick()
         self.assertIn("minecraft:flint@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"])
 
+    BREAD = "minecraft:bread@0"
+    food = unittest.mock.patch.dict("pretend.ORES", {"any:food": (BREAD,)}), unittest.mock.patch.dict("pretend.NAMES", {BREAD: "Bread"})
+
+    def test_who_of_the_idle_is_not_sent_below_ground(self):
+        """Not without food, nor with a pickaxe that is nearly worn, nor into ground that is kept away from."""
+        way = {"way": [[40, 30, 0], [60, 30, 0]], "stairs": [{"at": [36, 0], "top": 64}], "ores": [{"ore": [50, 31, 1], "stand": [50, 30, 0]}]}
+        def sent(args, avoid=(), chest=1, uses=200, idle=True):
+            fake = Fake(4, {self.BREAD: chest})
+            agents = fake.do_agents
+            def worn():
+                a = agents()
+                for b in a["agents"]:
+                    b["inventory"][-1]["tool"].update(TotalDurability=200, Damage=200 - uses)
+                return a
+            fake.do_agents, fake.at_vein = worn, lambda body, run, a: None
+            j = fake.do_job(goal="ore", routine="vein", args=args, data={"idle": True, "urgency": -2000} if idle else {})["job"]["id"]
+            self.sched(fake, self.world(levels={}, avoid=[list(b) for b in avoid])).tick()
+            return fake.all[j]["status"], fake.all[j].get("note") or ""
+        with self.food[0], self.food[1]:
+            self.assertEqual("taken", sent(way)[0])
+            for bad in ({"chest": 0}, {"uses": 40}):
+                self.assertEqual(("open", True), (lambda st, note: (st, "with food" in note))(*sent(way, **bad)), bad)
+            # (The tunnel goes under it, the stair begins in it, the ore lies in it, or it is right beside.)
+            for zone, ok in (([48, -9, 52, 9], False), ([20, -9, 33, 9], False), ([50, 1, 50, 1], False), ([48, 2, 52, 9], True)):
+                status, note = sent(way, avoid=[zone])
+                self.assertEqual(("taken" if ok else "blocked", not ok), (status, "kept away" in note), zone)
+            # (What a team puts up for now is its own affair.)
+            self.assertEqual("taken", sent(way, avoid=[[48, -9, 52, 9]], chest=0, idle=False)[0])
+
+    @food[0]
+    @food[1]
     def test_free_hands_dig_at_the_places_that_are_listed(self):
         """Eleven of sixteen stood about beside ore places that were found and approved."""
-        fake, chest = Fake(6, {"minecraft:coal@0": 10}), "minecraft:coal@0"
+        fake, chest = Fake(6, {"minecraft:coal@0": 10, self.BREAD: 4}), "minecraft:coal@0"
         s = self.sched(fake, self.world(levels={}))
         begun = lambda: sorted(l[1] for l in fake.log if l[2] == "vein")
         place = lambda **d: fake.do_job(goal="ore", routine="vein", args={}, data={"idle": True, "urgency": -2000, **d})["job"]["id"]

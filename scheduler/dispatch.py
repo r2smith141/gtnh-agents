@@ -40,6 +40,8 @@ NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, a
 RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 UNDERGROUND = ("stair", "tunnel", "vein")
+KEEN = 64                   # with fewer uses left in his pickaxe none of the idle is sent below ground of the scheduler's own accord
+FOOD = "any:food"
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
 SMALL = 54              # slots of a store that is no more than a chest or two
@@ -1049,7 +1051,13 @@ class Scheduler:
             return
         if j.get("routine"):
             if there and j["status"] == "open" and (level := self.spared(s, j)) is not None:
-                self.assign(s, j, [b for b in s.free if s.level.get(b, 0) >= level] if level else None, level)
+                deep = data(j).get("idle") and j["routine"] in UNDERGROUND
+                if level or deep:
+                    bodies = [b for b in s.free if s.level.get(b, 0) >= level and (not deep or self.ready_below(s, b))]
+                    if deep and s.free and not bodies:
+                        self.remark(j, "it waits for one of the idle with a pickaxe good for %d blocks%s and with food, his own or in the chests" % (KEEN, " and of level %d" % level if level else ""))
+                        return
+                self.assign(s, j, bodies if level or deep else None, level)
             return
         if there and not data(j).get("keep"):
             self.post(id=j["id"], status="done", note="all there")
@@ -1085,12 +1093,23 @@ class Scheduler:
         level = int(d.get("level") or 0)
         if d.get("idle") and (len(s.free) <= len(s.bodies) // 6 or any(s.chest.have(tidy(k)) + sum(m for i, m in s.coming.items() if self.book.kinds.match(tidy(k), i)) >= n for k, n in (d.get("upto") or {}).items())):
             return None
+        if d.get("idle") and j["routine"] in UNDERGROUND and any(meets(a, b) for a in dug(j.get("args") or {}) for b in s.config["avoid"]):
+            # (It may be meant so. But then somebody sends an agent there: this goes to whoever is idle.)
+            self.post(id=j["id"], status="blocked", expect="open", note="args: it leads into ground that is kept away from, and nobody idle is sent there")
+            return None
         if level and not any(s.level.get(b, 0) >= level for b in s.bodies):
-            note = "it waits for an agent with a pickaxe of level %d" % level
-            if note != j.get("note"):
-                self.post(id=j["id"], expect="open", note=note)
+            self.remark(j, "it waits for an agent with a pickaxe of level %d" % level)
             return None
         return level
+
+    def remark(self, j, note):
+        if note != j.get("note"):
+            self.post(id=j["id"], expect="open", note=note)
+
+    def ready_below(self, s, body):
+        """Whether one of the idle may go below ground: his own pickaxe lasts a while, and there is something to eat for him."""
+        own = [n for item, n in s.lasts.get(body, {}).items() if self.book.kinds.match(PICK, item)]
+        return max(own, default=0) >= KEEN and self.book.members(FOOD) and (s.carried[body].have(FOOD) or s.chest.have(FOOD) or 0) >= 1
 
     def begin(self, s, step, rank, total, wants):
         """Post as much of a step's `total` runs for these wants as there are things for, cut into jobs for the hands and machines there are."""
@@ -1690,6 +1709,35 @@ FIGURES = "0123456789abcdefghijklmnopqrstuvwxyz"     # a height on the mod's map
 def gap(p, boxes):
     """How many blocks a place is from the nearest stretch that is kept away from (0: in it), the longer way of the two."""
     return min((max(b[0] - p[0], p[0] - b[2], b[1] - p[2], p[2] - b[3], 0) for b in boxes), default=math.inf)
+
+
+def dug(args):
+    """The stretches of ground, [x0, z0, x1, z1], that a `stair`, `tunnel` or `vein` with these arguments leads through. (What is no
+    place is for the routine to refuse.)"""
+    try:
+        return _dug(args)
+    except (TypeError, ValueError, KeyError, IndexError, AttributeError):
+        return []
+
+
+def _dug(args):
+    out = []
+    for a in (args, *(args.get("stairs") or ())):
+        if a.get("box"):
+            x0, z0, x1, z1 = a["box"]
+            out.append((min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)))
+        elif len(a.get("at") or ()) == 2:
+            x, z = a["at"]
+            out.append((x - 4, z - 2, x + 4, z + 2))
+    way = args.get("way") or ()
+    for (a, _, b), (c, _, d) in zip(way, (*way[1:], *way[-1:])):
+        out.append((min(a, c), min(b, d), max(a, c), max(b, d)))
+    return out + [(o["ore"][0], o["ore"][2]) * 2 for o in args.get("ores") or ()]
+
+
+def meets(a, b):
+    """Whether two stretches of ground have a block in common."""
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
 def thin(places):
