@@ -567,6 +567,14 @@ class Playing(unittest.TestCase):
             self.sched(fake).tick()
         self.assertEqual([8], [j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["status"] == "taken"])
 
+    def test_the_tool_goes_before_what_waits_for_it(self):
+        """All the iron there is makes the hammer that the plates want. Kept for the plates, it would be made into neither."""
+        for needs in ({"gt:plate@305": 1, "gt:hull@0": 1}, {"gt:hull@0": 1}, {"gt:plate@32": 4}):
+            fake = Fake(4, {"minecraft:iron_ingot@0": 6, "gt:steel@0": 10, "minecraft:stick@0": 1, "minecraft:chest@0": 1})
+            self.goal(fake, needs)
+            self.sched(fake).tick()
+            self.assertIn("gt:hammer@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"], needs)
+
     def test_warped_time(self):
         """The game at twenty times its pace: what takes 6 minutes an ingot is fetched when it is done, not by the clock."""
         fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
