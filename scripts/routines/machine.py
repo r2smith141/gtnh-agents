@@ -1,6 +1,10 @@
 """Give a machine its things and bring out what it makes. With 'leave' it is only loaded: 'collect' brings it out.
-Things put in and still there are not taken for its work. The machine's power is somebody else's care.
+Things put in and still there are not taken for its work. The machine's power is somebody else's care; but one that runs on steam is
+given no more at a time than its tank has steam for: a round that runs short begins again, and again, and eats all the steam there is.
 A cauldron has no window: what is to be washed is clicked on it, and it is filled from a bucket when it is empty."""
+import re
+import time
+
 from gtnh import Failed
 
 WATER = "minecraft:water"
@@ -74,6 +78,127 @@ async def one_sort(body, store, put):
     return out
 
 
+MARGIN = 1.05       # others may draw on the same boiler
+PATIENCE = 180      # seconds without any more steam, till it is said that there is none
+ROUND = 900         # seconds that what was put in may take
+
+
+def boiled(a):
+    """(What it holds, what its tank takes) of a machine that runs on steam, by what `block` shows of it; None for any other."""
+    if not re.match(r"MTESteam.*(Bronze|Steel)$", (a.get("gregtech") or {}).get("kind", "")):
+        return None
+    return next(((t["amount"], t["capacity"]) for t in a.get("tanks") or () if t.get("fluid") in ("steam", None)), None)
+
+
+async def doses(body, machine, put):
+    """([what one round takes], how many rounds `put` is, the steam of one). By the listed recipe: a bronze machine takes twice as long as it
+    says, and 2 L for each EU (3 copper and a tin: 4 x 200 ticks x 15 = 12,000 L, as was seen). None for the steam if none fits."""
+    whole = lambda k: k if "@" in k else k + "@0"
+    want = {}
+    for p in put:
+        want[whole(p["what"])] = want.get(whole(p["what"]), 0) + p.get("count", 1)
+    a = await body.attempt("recipes", of=put[0]["what"], limit=2000, **({"machine": machine} if machine else {}))
+    for r in a.get("machines") or ():
+        takes = {}
+        for w in r.get("takes") or ():
+            m = re.match(r"(\d+) .*\[([^\[\]]+)\]$", w)     # (A mould is "not used up", and has no number.)
+            if m:
+                takes[whole(m.group(2))] = takes.get(whole(m.group(2)), 0) + int(m.group(1))
+        if takes.keys() == want.keys() and len({want[k] / n for k, n in takes.items()}) == 1 and all(want[k] % n == 0 for k, n in takes.items()):
+            return [{"what": k, "count": n} for k, n in takes.items()], next(want[k] // n for k, n in takes.items()), 4 * r["ticks"] * r["eut"]
+    return moves(put), 1, None
+
+
+async def steamed(body, at, put, machine, store, leave):
+    """Fed as the steam comes, by one who stands there. With `leave` the last of it is left to work, and all it made is left in it."""
+    dose, rounds, need = await doses(body, machine, put)
+    inputs, made, stood = {d["what"] for d in dose}, {}, {}
+    for h in (await body.order("tend", at=at)).get("holds") or ():
+        stood[h["slot"]] = (f"{h['id']}@{h['meta']}", h["count"])
+
+    async def done(end):
+        """Wait till it has worked off what is in it. How much steam it has then, and room for."""
+        still = 0
+        while True:
+            a = await body.block(at, machine=True)
+            steam = boiled(a)
+            if steam is None:
+                await body.reach(at)
+                steam = boiled(a := await body.block(at, machine=True))
+                if steam is None:
+                    raise Failed(f"the {machine or 'machine'} cannot be read: {a.get('note') or a.get('id')}", "unreachable")
+            if not a["gregtech"].get("mMaxProgresstime"):
+                # (Between two rounds it stands still for a moment.)
+                still += 1
+                if still > 1 and not any(f"{h['id']}@{h['meta']}" in inputs and (f"{h['id']}@{h['meta']}", h["count"]) != stood.get(h["slot"]) for h in (await body.order("tend", at=at)).get("holds") or ()):
+                    return steam
+                if still > 15:
+                    raise Failed(f"the {machine or 'machine'} does not work at what is in it (its vent is shut, or it is not a recipe of its)", "other")
+            else:
+                still = 0
+            if time.monotonic() > end:
+                raise Failed(f"the {machine or 'machine'} was not done in {ROUND} s: it runs short of steam and begins again and again", "time")
+            await body.sleep(2, f"the {machine or 'machine'}")
+
+    async def out():
+        take = [{"slot": h["slot"], "count": h["count"]} for h in (await body.order("tend", at=at)).get("holds") or ()
+                if f"{h['id']}@{h['meta']}" not in inputs and (f"{h['id']}@{h['meta']}", h["count"]) != stood.get(h["slot"])]
+        if take:
+            for k, n in (await body.order("tend", at=at, take=take)).get("took", {}).items():
+                made[k] = made.get(k, 0) + n
+            body.got(made=dict(made))
+
+    async def enough():
+        """How many rounds there is steam for, once there is for one."""
+        best, news = -1, time.monotonic()
+        while True:
+            steam, most = await done(time.monotonic() + ROUND)
+            one = min(MARGIN * need, 0.97 * most) if need else 0.97 * most
+            if steam >= one:
+                return max(1, int(steam // one)) if need else 1
+            if steam > best:
+                best, news = steam, time.monotonic()
+            if time.monotonic() - news > PATIENCE:
+                raise Failed(f"no steam comes: {steam} L in the {machine or 'machine'}, and a round takes {need or most}. Is the boiler lit?", "time")
+            await body.sleep(3, "steam")
+
+    left = rounds
+    try:
+        while left:
+            body.say(f"the {machine or 'machine'}: {rounds - left} of {rounds} rounds, waiting for steam")
+            k = min(left, await enough(), *(max(1, 64 // d["count"]) for d in dose))
+            if left < rounds and not leave:
+                await out()
+            a = await body.order("tend", at=at, put=[{**d, "count": d["count"] * k} for d in dose])
+            if a.get("short"):
+                raise Failed("; ".join(a["short"]), "full")
+            left -= k
+            body.got(rounds=rounds - left)
+        if leave:
+            await body.sleep(1, f"the {machine or 'machine'}")
+            gt = (await body.block(at, machine=True)).get("gregtech", {})
+            return {"ready_in": round((gt.get("mMaxProgresstime", 0) - gt.get("mProgresstime", 0)) / 20 + 1), "running": bool(gt.get("isActive"))}
+        await done(time.monotonic() + ROUND)
+        await out()
+        if not made:
+            raise Failed("it made nothing (not a recipe of its)", "other")
+    except Failed as e:
+        if e.kind not in ("died", "busy"):
+            # (Nobody comes for what is in it now. What it is still at comes out if it is soon done.)
+            for bring in (lambda: done(time.monotonic() + 60), out):
+                try:
+                    await bring()
+                except Failed as f:
+                    if f.kind in ("died", "busy"):
+                        raise
+            if store:
+                await body.attempt("stow", what=[*inputs, *made], near=list(store), radius=16)
+        raise
+    if store and made:
+        await body.stow(store, made)
+    return {}
+
+
 async def run(body, at, put=(), machine=None, take=None, store=None, leave=False, wait=600):
     need = {}
     if store and put:
@@ -95,6 +220,10 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
     if machine == "cauldron" or (await body.block(at)).get("id") == "minecraft:cauldron":
         body.say("washing")
         return await wash(body, at, put, store, before)
+    if put and not take:
+        await body.reach(at)
+        if boiled(await body.block(at, machine=True)):
+            return await steamed(body, at, put, machine, store, leave)
     body.say(f"loading the {machine or 'machine'}")
     stood = {}  # (what was in it before is not ours to take back)
     lay = {}  # (slot: what lay there: its battery, its circuit)

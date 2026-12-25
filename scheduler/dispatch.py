@@ -107,6 +107,8 @@ def left(item, tool=None):
 
 
 WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
+BOILER = 120            # litres of steam a second that a small coal boiler makes
+TANK = 32000            # litres that a bronze machine holds
 HOLDS = 300             # seconds that what was last seen in a chest still counts, once it is not known any more
 LAPSE = 600             # seconds that a reserved one may stand about before he is given back
 FEW, REST = 12, 300         # so few cells to look at: he is shut in himself, whatever he was sent for; seconds that he is left out then
@@ -1185,6 +1187,9 @@ class Scheduler:
             # (No more in one than its share of all that is to come: the others will be empty again before it is done.)
             # Nor more than twenty minutes' work: others may stand by then.
             size = min(64, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
+            if r.steam:
+                # (Whoever loads it stands there and feeds it as the steam comes: ten minutes at most.)
+                size = min(size, max(1, int(600 / max(each, r.steam / BOILER))))
         rest = total
         while go > 0 and most > 0:
             runs, things = min(go, size), solid
@@ -1361,6 +1366,8 @@ class Scheduler:
             bank = max((b for b in s.banks if (FURNACE, b[0]) not in s.used), key=lambda b: b[1], default=(base, 1))
             wait = math.ceil(runs / bank[1]) * each if r.at == FURNACE else runs * each
             free = [bank[0]] if r.at == FURNACE else [p for p in s.places.get(r.at, ()) if (r.at, p) not in s.used]
+            if r.steam:     # (Only what the last tankful is enough for is left to work alone.)
+                wait = min(wait, max(1, int(TANK / r.steam)) * each)
             d["machine"], leave = r.at, wait > 45 and r.at not in CASTING
             d["at"] = place = free[0] if free else base
             if leave:

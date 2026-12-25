@@ -2113,6 +2113,20 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
         self.assertEqual(1, sum(l[2] == "machine" for l in fake.log))
 
+    def test_a_steam_machine_gets_no_more_than_ten_minutes_of_the_boiler(self):
+        """Sixty rounds of bronze in one lot would have kept somebody standing there for an hour and a half."""
+        for steam, runs in (12800, 5), (0, 9):
+            fake = Fake(3, {"gt:copper@0": 27, "gt:tin@0": 9})
+            self.goal(fake, {"gt:bronze@0": 36})
+            s = self.sched(fake, self.world(levels={}, machines={"alloysmelter": {"at": [[9, 64, 9]]}}))
+            s.rules()
+            s.book.add_recipe({"out": {"gt:bronze@0": 4}, "in": {"gt:copper@0": 3, "gt:tin@0": 1}, "at": "alloysmelter", "ticks": 400, "steam": steam})
+            s.tick()
+            j = next(j for j in fake.all.values() if j.get("routine") == "machine")
+            self.assertEqual({"gt:copper@0": 3 * runs, "gt:tin@0": runs}, {p["what"]: p["count"] for p in j["args"]["put"]})
+            # (All but the last tankful is worked off by the time he goes.)
+            self.assertEqual((not steam, None if steam else 180), (j["args"]["leave"], data(j).get("wait")))
+
     def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
         """A job to bring what a machine has made, as the scheduler posts it."""
         return fake("job", goal="Collect", routine="collect", args={"what": makes, "count": n, "from": at, "store": BASE}, status=more.pop("status", "open"), note=more.pop("note", None),
