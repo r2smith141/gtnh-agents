@@ -134,7 +134,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                         raise
                     # (What stopped him stays the news: by it the next one is sent elsewhere.)
                     raise Failed(f"{a['error']}; and then: {f.why}", a["kind"], answer=a)
-            if a["kind"] == "unseen" and logs and told:
+            if a["kind"] == "unseen" and logs and told and list(told) != list(store or ()):
                 # (Others stand elsewhere: nobody need look for the first tree.)
                 if store and gained:
                     await body.stow(store, gained)
