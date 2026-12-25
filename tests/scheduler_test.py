@@ -2151,6 +2151,25 @@ class Playing(unittest.TestCase):
         self.assertEqual("done", fake.all[id]["status"])
         self.assertEqual(2, sum(l[2] == "gather" for l in fake.log))
 
+    def test_who_stands_still_with_a_few_pieces_gets_help_too(self):
+        """His own long standing must not count as the pace of the thing, or his time would never be over."""
+        fake = Fake(3)
+
+        def stuck(body, run, a):
+            if body != fake.stuck:
+                fake.carried[body]["minecraft:cobblestone@0"] += a["count"]
+                return fake.end(body)
+            if not run.get("n"):
+                run["n"] = 1
+                fake.carried[body]["minecraft:cobblestone@0"] += 1
+        fake.at_gather, fake.stuck = stuck, None
+        self.goal(fake, {"minecraft:cobblestone@0": 8})
+        s = self.sched(fake, self.world())
+        s.tick()
+        fake.stuck = next(iter(fake.runs))
+        # (The one that he has is still counted on.)
+        self.play(fake, s, lambda: fake.chest["minecraft:cobblestone@0"] >= 7, hours=1)
+
     def test_a_slow_machine_is_waited_for(self):
         """Short of steam it takes longer than told: nobody gives it up after three looks, and nobody makes it all again."""
         fake = Fake(3, {"minecraft:iron_ingot@0": 8, "minecraft:coal@0": 32})

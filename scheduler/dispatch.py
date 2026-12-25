@@ -524,17 +524,16 @@ class Scheduler:
         return {k: n for k, n in count.items() if n}, places
 
     def paces(self, s):
-        """{step: the seconds that a piece of it really takes}, of what is gathered much slower than was told: by what those at it have
-        and what the last ones brought. (Iron that came in at 30 an hour was told to take 4 s. All were long over their time, others
-        were sent for the same again and again, and 400 to 800 came where 145 were wanted.)"""
-        took, told, by = defaultdict(lambda: [0, 0]), {}, {j["id"]: j for j in s.jobs}
+        """{gather job: the seconds that a piece really takes}, where that is much slower than was told: by what the others at the same
+        have and what the last ones brought. Not by his own standing about, or whoever is stuck would never be over his time.
+        (Iron that came in at 30 an hour was told to take 4 s. All were long over their time, others were sent for the same again and
+        again, and 400 to 800 came where 145 were wanted.)"""
+        at, by = defaultdict(list), {j["id"]: j for j in s.jobs}
         for j in s.jobs:
             d = data(j)
             if j.get("routine") == "gather" and j["status"] == "taken" and d.get("secs") and j.get("who") in s.carried:
                 n = sum(d["makes"].values())
-                told[d["step"]] = d["secs"] / n
-                took[d["step"]][0] += s.now - j["updated"] / 1000
-                took[d["step"]][1] += min(n, sum(s.carried[j["who"]].have(k) for k in d["makes"]))
+                at[d["step"]].append((j["id"], d["secs"] / n, s.now - j["updated"] / 1000, min(n, sum(s.carried[j["who"]].have(k) for k in d["makes"]))))
                 self.begun[j["id"]] = j["updated"] / 1000
         for id, since in list(self.begun.items()):
             if id not in by or by[id]["status"] != "taken":
@@ -543,11 +542,12 @@ class Scheduler:
                     d = data(by[id])
                     self.lately[d["step"]] = (self.lately.get(d["step"], []) + [(by[id]["updated"] / 1000 - since, sum(d["makes"].values()))])[-4:]
         out = {}
-        for step, (secs, n) in took.items():
-            for a, b in self.lately.get(step, ()):
-                secs, n = secs + a, n + b
-            if n and secs / n > 3 * told[step]:
-                out[step] = secs / n
+        for step, all_ in at.items():
+            for id, told, *_ in all_:
+                past = [(secs, n) for other, _, secs, n in all_ if other != id] + self.lately.get(step, [])
+                secs, n = (sum(p[i] for p in past) for i in (0, 1))
+                if n and secs / n > 3 * told:
+                    out[id] = secs / n
         return out
 
     def running(self, s):
@@ -568,7 +568,7 @@ class Scheduler:
                 # (What nobody can get out of a machine is not counted on; the machine is taken all the same.)
                 # (Nor what nobody has got out in so many tries.)
                 makes = {} if j["status"] == "blocked" or d.get("phase") == "collect" and d.get("tries", 0) >= TRIES else d.get("makes") or {}
-                if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * max(d["secs"], paces.get(d.get("step"), 0) * sum(makes.values())):
+                if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * max(d["secs"], paces.get(j["id"], 0) * sum(makes.values())):
                     # (He is long over his time, and hands are free: only what he has already is counted on, and another goes too.)
                     mine = s.carried.get(j.get("who"), Pool(self.book.kinds))
                     makes = {k: min(n, mine.have(k)) for k, n in makes.items()}
@@ -1211,7 +1211,7 @@ class Scheduler:
             free = [n for at, n in s.banks if (FURNACE, at) not in s.used]
             size, most = 16 * max(free, default=0), len(free)
             # (A handful, less than one for each furnace, lets go first what lies there by the stack.)
-            if most == 1 and 16 * go < size and self.yields(s, step, wants, go):
+            if most == 1 and 0 < 16 * go < size and self.yields(s, step, wants, go):
                 most = 0
         elif r.at in CASTING:
             size, most = 1, 0 if any(s.using[c] for c in CASTING) or self.fouled(s, r) else 1
