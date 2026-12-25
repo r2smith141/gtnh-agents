@@ -88,8 +88,8 @@ r = dive(x, z)
 check("under lily pads with one gap in them", r is not None and r[0] >= 16, r)
 
 x, z = tank(2)
-hole = ["setblock %d %d %d minecraft:dirt" % (x + dx, y, z + dz) for y in range(BED + 1, BED + 4) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]
-r = dive(x, z, *hole, "setblock %d %d %d minecraft:dirt" % (x, BED + 3, z))
+hole = ["setblock %d %d %d minecraft:dirt" % (x + dx, y, z + dz) for y in range(BED + 1, BED + 5) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+r = dive(x, z, *hole, "setblock %d %d %d minecraft:dirt" % (x, BED + 4, z))  # (over the head, not in it: a head that is in a block is dug out by another care)
 check("in a hole that is shut", r is not None and r[0] >= 10, r)
 
 x, z = tank(3, "gravel")
