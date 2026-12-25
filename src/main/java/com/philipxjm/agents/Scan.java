@@ -95,8 +95,10 @@ final class Scan {
         y1 = Math.min(255, y1);
         // What each kind of block is to the words: 0 not looked at yet, 1 never, 2 always, 3 ask at each place (a kind
         // that keeps what it is in a tile entity).
-        // (Ids go past 4095 and kinds past 15: the pack widens both.)
-        java.util.HashMap<Long, Byte> verdict = new java.util.HashMap<>();
+        byte[] verdict = new byte[Sight.kinds()];
+        boolean[] never = new boolean[verdict.length];
+        // (Once more are found than are wanted: how far the last of those kept is. What is no nearer would be cut off again.)
+        double[] last = { Double.MAX_VALUE };
         boolean byName = spec.byName();
         for (int cx = (px - radius) >> 4; cx <= (px + radius) >> 4; cx++) for (int cz = (pz - radius) >> 4; cz <= (pz + radius) >> 4; cz++) {
             if (!w.getChunkProvider()
@@ -105,24 +107,29 @@ final class Scan {
                 continue;
             }
             out.chunks++;
-            Sight.each(w, cx, cz, y0, y1, (x, y, z, b, meta) -> {
+            Sight.each(w, cx, cz, y0, y1, never, (x, y, z, b, meta, kind) -> {
                 if (Math.abs(x - px) > radius || Math.abs(z - pz) > radius) return;
-                long key = (long) Block.getIdFromBlock(b) << 32 | meta & 0xFFFFFFFFL;
-                Byte v = verdict.get(key);
-                if (v != null && v == 1) return;
-                if (v == null || v == 3) {
+                byte v = verdict[kind];
+                if (v == 0 || v == 3) {
                     // (What is no longer as it was seen is told of as it was seen.)
                     boolean fresh = Sight.fresh(w, x, y, z), match = fresh ? spec.matches(w, x, y, z, b, meta) : spec.matches(b, meta);
-                    if (v == null && fresh) verdict.put(key, b.hasTileEntity(meta) && !byName ? (byte) 3 : match ? (byte) 2 : (byte) 1);
+                    if (v == 0 && fresh) {
+                        verdict[kind] = b.hasTileEntity(meta) && !byName ? (byte) 3 : match ? (byte) 2 : (byte) 1;
+                        never[kind] = verdict[kind] == 1;
+                    }
                     if (!match) return;
                 }
                 if (exposedOnly && !exposed(w, x, y, z)) return;
                 out.count++;
                 double dx = x + 0.5D - cx0, dy = y + 0.5D - ey, dz = z + 0.5D - cz0;
-                out.hits.add(new Hit(x, y, z, b, meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
+                double far = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (far < last[0]) out.hits.add(new Hit(x, y, z, b, meta, far));
             });
             // (Kept small as it goes: a search for stone would else hold a million hits.)
-            if (out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
+            if (out.hits.size() > 4 * limit + 4096) {
+                trim(out.hits, limit);
+                last[0] = limit > 0 ? out.hits.get(limit - 1).far : 0D;
+            }
         }
         trim(out.hits, limit);
         return out;

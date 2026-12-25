@@ -69,6 +69,21 @@ public final class Sight {
 
         final long[] air = new long[64];
         volatile char[] kinds;
+        /** The kinds (numbers over AIR) ever written here, some of them maybe gone since: what is not among them is not here. */
+        private char[] had = {};
+
+        /** Whether anything here may be of a kind that is not ruled out. */
+        boolean any(boolean[] out) {
+            for (char v : had) if (!out[v]) return true;
+            return false;
+        }
+
+        void had(char v) {
+            for (char h : had) if (h == v) return;
+            char[] more = java.util.Arrays.copyOf(had, had.length + 1);
+            more[had.length] = v;
+            had = more;
+        }
 
         char get(int i) {
             char[] k = kinds;
@@ -86,9 +101,12 @@ public final class Sight {
                 k = new char[4096];
                 for (int j = 0; j < 4096; j++) if ((air[j >> 6] >>> (j & 63) & 1L) != 0L) k[j] = AIR;
                 k[i] = v;
+                had(v);
                 kinds = k;
                 return;
             }
+            if (k[i] == v) return;
+            if (v > AIR) had(v);
             k[i] = v;
         }
     }
@@ -223,21 +241,27 @@ public final class Sight {
 
     public interface Visitor {
 
-        void at(int x, int y, int z, Block b, int meta);
+        /** 'kind': a number of its own for each block and meta, under {@link #kinds}. */
+        void at(int x, int y, int z, Block b, int meta, int kind);
     }
 
-    /** Everything seen in a chunk between two heights, but the air. */
-    public static void each(World w, int cx, int cz, int y0, int y1, Visitor v) {
+    /** How many kinds of block have been met: over the number of each. */
+    public static int kinds() {
+        return kinds;
+    }
+
+    /** Everything seen in a chunk between two heights, but the air and the kinds that are ruled out (by their numbers; the visitor may rule out more as it goes). */
+    public static void each(World w, int cx, int cz, int y0, int y1, boolean[] out, Visitor v) {
         Section[] c = of(w).chunk(cx, cz);
         if (c == null) return;
         for (int ly = Math.max(0, y0) >> 4; ly <= Math.min(255, y1) >> 4; ly++) {
             char[] k = c[ly] == null ? null : c[ly].kinds;
-            if (k == null) continue;
+            if (k == null || !c[ly].any(out)) continue;
             for (int i = 0; i < 4096; i++) {
                 char n = k[i];
-                if (n <= AIR) continue;
+                if (n <= AIR || out[n]) continue;
                 int y = ly << 4 | i >> 8;
-                if (y >= y0 && y <= y1) v.at(cx << 4 | i & 15, y, cz << 4 | i >> 4 & 15, blocks[n], metas[n]);
+                if (y >= y0 && y <= y1) v.at(cx << 4 | i & 15, y, cz << 4 | i >> 4 & 15, blocks[n], metas[n], n);
             }
         }
     }
@@ -570,7 +594,10 @@ public final class Sight {
                         Section s = all[y] = new Section();
                         if (in.readBoolean()) {
                             char[] cells = new char[4096];
-                            for (int i = 0; i < 4096; i++) cells[i] = now[in.readChar()];
+                            for (int i = 0; i < 4096; i++) {
+                                char v = cells[i] = now[in.readChar()];
+                                if (v > AIR && (i == 0 || v != cells[i - 1])) s.had(v);
+                            }
                             s.kinds = cells;
                         } else for (int i = 0; i < 64; i++) s.air[i] = in.readLong();
                     }
