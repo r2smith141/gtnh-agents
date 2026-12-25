@@ -1619,6 +1619,20 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual({"rounds", "craft"}, {l[2] for l in fake.log})
 
+    def test_only_what_mines_has_a_level(self):
+        """An iron hatchet reads level 3: who carries it breaks no ore with it."""
+        fake, agents = Fake(3), Fake.do_agents
+
+        def do_agents():
+            a = agents(fake)
+            for b, more in zip(a["agents"], ("hatchet", "hammer", "shovel")):
+                b["inventory"].append({"id": "TConstruct:" + more, "meta": 0, "count": 1, "slot": 9, "label": more, "tool": {"HarvestLevel": 3}})
+            return a
+        fake.do_agents = do_agents
+        s = self.sched(fake, self.world(levels={})).look()
+        self.assertEqual({"Body00": 1, "Body01": 3, "Body02": 1}, s.level)
+        self.assertEqual([3, 1, 1], [s.machines["pick level %d" % n] for n in (1, 2, 3)])
+
     def test_the_pickaxes_made_for_all_go_in_the_chests(self):
         """Who made them and found no room has them in hand: he keeps one, and one that has learnt something is not touched."""
         fake, agents, store = Fake(2), Fake.do_agents, Fake.do_store

@@ -1,5 +1,6 @@
 """Take down the treetops left hanging where the trunks were cut: those whose lowest log is more than 'high' blocks over the ground,
-the nearest to 'near' first, 'crowns' of them at most. Trees that still stand are left alone.
+the nearest to 'near' first, 'crowns' of them at most. Trees that still stand are left alone. One with no open ground under it (over
+what somebody built or claimed, where no pillar may stand) comes after all others.
 
 To each log the mod reckons a way, breaks through leaves and builds up under itself, which is slow. So nobody goes up without
 blocks in hand, and a crown that takes more than 'most' seconds is given up, and not tried again for two hours."""
@@ -12,6 +13,7 @@ LONG = True  # (Fed first, and with food along.)
 LOGS = "ore:logWood"
 FILL, LEAST, SPARE = 16, 8, 32      # blocks to climb with: so many fetched, so many needed, so many the store has to have
 AGAIN = 7200                        # seconds till a crown given up is tried again
+EACH = 30                           # seconds for one log: a way reckoned longer is hardly ever found, and all agents share the time for it
 ASIDE = 3                           # a log so much farther to the side is another pillar's
 FIGURES = "0123456789abcdefghijklmnopqrstuvwxyz"
 
@@ -54,7 +56,9 @@ async def run(body, near, store=None, radius=32, crowns=3, most=240, high=5):
     hanging = [h for h in crowns_of(seen) if all((o := over(p)) is not None and o > high for p in h)]
     # (By the place, as some of its logs may be gone since.)
     lately = lambda heap: any(abs(x - int(k.split()[0])) + abs(z - int(k.split()[2])) <= 3 for k in given_up for x, _, z in heap)
-    todo = sorted((h for h in hanging if not lately(h)), key=far)[:crowns]
+    # (Over the furnaces by the camp two of three logs were out of reach, after minutes of reckoning.)
+    footing = lambda heap: any((x + i, z + k) in land for x, _, z in heap for i in range(-2, 3) for k in range(-2, 3))
+    todo = sorted((h for h in hanging if not lately(h)), key=lambda h: (not footing(h), far(h)))[:crowns]
     got, gained, cleared, left = 0, {}, 0, 0
     body.got(got=0, hanging=len(hanging), cleared=0, given_up=0)
     if not todo:
@@ -79,7 +83,7 @@ async def run(body, near, store=None, radius=32, crowns=3, most=240, high=5):
                 await down(body, land, stood[::-1])
                 stood = []
             body.say(f"taking down a treetop at {done}: {len(logs) + 1} logs left")
-            a = await body.attempt("break", at=list(p), ticks=int(rest * 20))
+            a = await body.attempt("break", at=list(p), ticks=int(min(rest, EACH) * 20))
             x, y, z = (int(v // 1) for v in (await body.pulse())["pos"])
             stood = [s for s in stood if s[::2] != (x, z)] + [(x, y, z)]
             if a.get("ok") is False:

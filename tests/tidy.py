@@ -17,6 +17,7 @@ class Body:
     def __init__(self, logs, dirt=0, chest=64, hard=(), slow=0):
         self.cells, self.dirt, self.chest, self.hard, self.slow = {tuple(p): "minecraft:log" for p in logs}, dirt, chest, set(hard), slow
         self.pos, self.result, self.kept, self.tried, self.stowed, self.clock, self.above = [0.5, 64, 0.5], {}, {}, [], None, 0, 0
+        self.claimed, self.longest = (), 0  # (x of the ground that is somebody's; the most ticks a log was given)
 
     def say(self, *_): pass
     def got(self, **k): self.result.update(k)
@@ -34,7 +35,7 @@ class Body:
 
     async def order(self, o, at, radius):
         assert o == "ground"
-        return {"west": at[0] - radius, "north": at[1] - radius, "low": 63, "rows": ["0" * (2 * radius + 1)] * (2 * radius + 1)}
+        return {"west": at[0] - radius, "north": at[1] - radius, "low": 63, "rows": ["".join("#" if at[0] - radius + i in self.claimed else "0" for i in range(2 * radius + 1))] * (2 * radius + 1)}
 
     async def attempt(self, o, at, ticks):
         assert o == "break" and ticks > 0
@@ -46,6 +47,7 @@ class Body:
             self.dirt, self.pos = self.dirt + 1, [self.pos[0], p[1], self.pos[2]] if on else self.pos
             return {"ok": True}
         self.tried.append(p)
+        self.longest = max(self.longest, ticks)
         self.clock += self.slow
         if p in self.hard:
             return {"ok": False, "kind": "unreachable", "error": "no way"}
@@ -95,6 +97,12 @@ check("no more than three in one go", go(b)["cleared"] == 3 and len(b.tried) == 
 b = Body([(x, 76, 0) for x in range(10, 19, 2)])
 go(b)
 check("  nor along a wide one: each comes down before the next goes up, not from beside it", "minecraft:dirt" not in b.cells.values() and not b.above, (b.above, b.cells))
+b = Body(top(10, 0) + top(24, 0))
+b.claimed = range(7, 15)
+go(b, crowns=1)
+check("one over claimed ground comes after one farther off with open ground under it", b.tried[0][0] in (24, 25) and len(b.tried) == 3, b.tried)
+check("  and no log gets more than half a minute", b.longest == 600, b.longest)
+check("  but its turn comes", go(b, crowns=1)["got"] == 3 and b.tried[-1][0] in (10, 11), b.tried)
 b = Body([])
 b.cells = {(11, y, 0): "minecraft:dirt" for y in (64, 65)}
 asyncio.run(tidy.down(b, {(11, 0): 63}, [(11, 70, 0)]))

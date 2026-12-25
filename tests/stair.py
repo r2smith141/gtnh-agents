@@ -169,7 +169,7 @@ class World:
                 return {"ok": self.gone != c, "error": "", "kind": "other"}
             if self.open(c) and self.open((c[0], c[1] + 1, c[2])) and self.get((c[0], c[1] - 1, c[2])) not in ("air", "lava", "flowing_water"):
                 self.pos = c  # (After what it dropped.)
-            elif self.get((c[0], c[1] - 1, c[2])) == "air" and self.open((c[0], c[1] + 1, c[2])):
+            elif self.get((c[0], c[1] - 1, c[2])) == "air":
                 while self.get((c[0], c[1] - 1, c[2])) == "air":  # (And down into the cave it opened on.)
                     c = (c[0], c[1] - 1, c[2])
                 self.pos = c
@@ -262,27 +262,28 @@ for what, block, why in (("lava", "lava", "lava"), ("flowing water", "flowing_wa
         before = len([1 for o in w.log if o[0] in ("break", "dig")])
         s2 = go(w)["stopped"]
         check("  a second time it stops there again, and opens nothing", s2 and s2["at"] == s["at"] and len([1 for o in w.log if o[0] in ("break", "dig")]) == before, (s, s2))
-w = World()
-for y in (56, 57, 58, 59):
-    w.put((5, y, 4), "air")
-r = go(w)
-s = r["stopped"]
-check("the last cell of a step is the roof of a deep cave: he stays on his step, shuts it, and walks up", s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)) and "open" not in r and not [c for c in w.log if c[0] == "goto" and c[1]], s)
-for stuck in (False, True):
-    # (In the game at 216 33 346: the last cell of a step was the roof of a cave, and the digger went down after the cobblestone.)
+for roof in "minecraft:stone", "Big Ore":
     w = World()
     for y in (56, 57, 58, 59):
         w.put((5, y, 4), "air")
-    w.put((5, 60, 4), "Big Ore")
+    w.put((5, 60, 4), roof)
+    r = go(w)
+    s = r["stopped"]
+    check(f"the last cell of a step ({roof}) is the roof of a deep cave: he stays on his step, shuts it, and walks up", s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)) and "open" not in r and not [c for c in w.log if c[0] == "goto" and c[1]], s)
+for stuck in (False, True):
+    # (In the game at 216 33 346 the digger went down into a cave after the cobblestone. The cell in the middle may still be such a roof.)
+    w = World()
+    for y in (56, 57, 58, 59, 60):
+        w.put((5, y, 4), "air")
     w.stuck = stuck
     r = go(w)
     s = r["stopped"]
     if stuck:
         check("  with no way out but some other: the hole is not shut over his head, the answer says so, and it is no failure, which would send the next one there",
-              s["shut"] is False and w.open((5, 60, 4)) and r["walked_up"] is False and "not on the stair any more" in r["note"] and w.pos == tuple(STORE), (r, w.pos))
+              s["shut"] is False and w.open((5, 61, 4)) and r["walked_up"] is False and "not on the stair any more" in r["note"] and w.pos == tuple(STORE), (r, w.pos))
     else:
-        check("  an ore there, and he goes down after it: he climbs out, shuts it and the floor he came through, and walks up",
-              s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)) and not w.open((4, 60, 4)) and "open" not in r, (s, w.pos, r.get("open")))
+        check("  the cell before it is the roof, and he goes down after what it dropped: he climbs out, shuts it and the floor he came through, and walks up",
+              s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 61, 4)) and not w.open((4, 60, 4)) and "open" not in r, (s, w.pos, r.get("open")))
 for c, by in ((5, 61, 4), (5, 61, 5)), ((5, 60, 4), (5, 60, 5)):
     w = World()
     w.put(by, "flowing_water")

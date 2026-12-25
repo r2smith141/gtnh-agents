@@ -20,6 +20,7 @@ PATIENCE = 600          # seconds till what failed so often is tried once more; 
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
 PICK = "TConstruct:pickaxe"
+MINES = PICK, "TConstruct:hammer"   # what ore is broken with: a hatchet or a shovel has a level too, and it says nothing of ore
 STATION = "tool station"
 APART = 24              # furnaces farther from each other are lit and emptied by themselves (the mod looks 16 blocks about it)
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
@@ -305,7 +306,8 @@ class Scheduler:
                         s.spent.add(item)
                         continue
                     s.lasts[a["name"]][item] = left(item, tool)
-                    s.level[a["name"]] = max(s.level.get(a["name"], 0), int((tool or {}).get("HarvestLevel") or 0))
+                    if tool and st["id"] in MINES:
+                        s.level[a["name"]] = max(s.level.get(a["name"], 0), int(tool.get("HarvestLevel") or 0))
                     (s.tools if tool else s.carried)[a["name"]][item] += st["count"]
         busy = {j.get("who") for j in s.jobs if j["status"] == "taken"} | set(s.config["reserved"])
         s.free = [a["name"] for a in bodies if a["name"] not in busy and not a.get("task")]
