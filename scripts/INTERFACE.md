@@ -132,7 +132,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `vein` | `ores`: [{`ore`: [x, y, z], `stand`: [x, y, z]}, ...], `stand` a cell of the feet in the tunnel or stair, the ore one block to its side (at the head, the feet or one lower) or right over the head; `way` (one cell if there is only a stair) and `stairs` as for `tunnel`, all of it dug; `store`?, `old`?, `ore`?, `far`?, `spare`? as for `stair` | takes just those blocks, each with a pickaxe that gets its drop, and fills every hole; two miners never within three blocks. Tells `taken`, `raw`: {item: n}, `left`: [{at, why}], `lost`? (broken, and nothing came to hand), `ores`: what else was seen, `stopped`: null, or {why, at, feet, shut} at lava, water, a cave or a side nobody can see |
 | `more_chests` | `store`, `count`? (1), `radius`? (5): makes chests and puts them up on firm ground beside the store; needs no free slot in it | `at` |
 | `wild_fibre` | `store`, `string`? (2), `heading`, `far`? (512): looks for ripe wild cotton and flax. Several at once, each its own way, turn back when together they have enough | `enough` |
-| `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |
+| `rounds` | `orders`: the mod's own orders one after another, `times`? A `use` by hand `on` the plants of an `area` picks them one by one, and what falls is taken up | `answers` |
 
 `scout` keeps, for all bodies together, where was looked for which kind, so no ground is searched twice. `build` given
 again goes on where it ended. `assemble` and `look_over` are posted by `modules/build.py`, not by hand
