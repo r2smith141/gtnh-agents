@@ -13,7 +13,7 @@ News for a team: a job or goal of its own that is stuck and that the scheduler d
 team, a goal whose things are there and kept, a goal or job of its own that is over. For engineering also what a broken
 script or a job the scheduler made wrongly has stopped, whosever it is. For the director also agents that are dead, a
 runner that does not answer, a scheduler that has stopped and agents that are reserved and have had nothing to do for two
-minutes. The last line is always how many agents have nothing to do."""
+minutes. Of one that is shut in the director is told every two minutes, and after four all the teams. The last line is always how many agents have nothing to do."""
 import argparse
 import json
 import os
@@ -30,6 +30,7 @@ from scheduler.world import Down, Mod, Runner, World  # noqa: E402
 PLAY = 25660  # the control port of the server that holds the real run
 SILENT = 120  # seconds without a round of the scheduler after which the director is told
 KEPT = 120  # seconds a reserved agent may stand about before the director is told: nobody else gives it work
+SHOUT, ALL = 120, 240  # seconds after which it is told again that an agent is shut in, as long as it is so; after which all teams are told
 LATE = 60  # seconds after which what the scheduler should have seen to is told all the same: perhaps it does not run
 
 
@@ -76,6 +77,19 @@ def news(team, jobs, was, now):
         elif id not in mine and by[id]["status"] in ("done", "dropped"):
             out.append(line(by[id]))
     return out, {"told": told, "mine": mine}
+
+
+def shut_in(team, jobs, was, now):
+    """(lines to tell, {job: when it was told last}): agents that cannot get away from where they are. Told once, one stood there for 20 minutes."""
+    out, new = [], {}
+    for j in jobs:
+        if data(j).get("shut in") and j["status"] in ("open", "blocked") and (team == "director" or now - j["created"] / 1000 >= ALL):
+            last = was.get(j["id"], 0)
+            if now - last >= SHOUT:
+                last = now
+                out.append("!!! %s HAS BEEN SHUT IN FOR %d MINUTES (whoever helps takes the job): %s" % (data(j)["shut in"], (now - j["created"] / 1000) // 60, line(j)))
+            new[j["id"]] = last
+    return out, new
 
 
 def agents(mod, jobs, was):
@@ -161,6 +175,8 @@ def main():
     while True:
         now = jobs()
         out, new = news(a.team, now, was, time.time())
+        lines, new["shut in"] = shut_in(a.team, now, was.get("shut in", {}), time.time())
+        out = lines + out
         idle, died, new["dead"] = agents(mod, now, was)
         if a.team == "director":
             out += ["%s is dead: the runner brings it back" % n for n in died]
