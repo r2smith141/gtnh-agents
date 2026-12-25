@@ -32,6 +32,7 @@ NOTHING = re.compile(r"^nothing new of .* at (-?\d+) (-?\d+) (-?\d+), it was")  
 DRY = 1200              # for so many seconds nobody is sent where that was, if there is any elsewhere
 GOOD = 2                # a pickaxe of that level is too good for stone
 COBBLE, BEGIN = "minecraft:cobblestone@0", 16       # so much of it is enough for new pickaxes of flint
+UNDER = 6               # so far under the chests stone is dug, no deeper
 WIDE = 64               # as far as `gather` looks about its place, unless told
 NARROW = 8              # nobody is sent nearer than that to a stretch that is kept away from: about a place so near there is no room to look
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
@@ -1162,6 +1163,9 @@ class Scheduler:
                     # (By its number: told the kind alone, he would go with the worn one that he has, or take one from the chests.)
                     args["worn"] = {k: sorted(i for i in s.spent if self.book.kinds.match(k, i)) for k in r.tools}
                     args["fresh"] = {k: i for k in r.tools if (i := self.freshest(s, k))}
+            if any(k.split("@")[0] in ("minecraft:stone", "minecraft:cobblestone") for k in args["what"].split("|")):
+                # (The nearest stone is under the chests: two went down a shaft there to seventeen under them.)
+                args.setdefault("y", [int(base[1]) - UNDER, 255])
             place = self.spot(s, args["what"], d["tries"], args.get("y"), args.get("want")) if s.free else s.config["found"].get(args["what"])
             if place is FULL:
                 return False
@@ -1355,7 +1359,7 @@ class Scheduler:
         busy = [[p for p in (near, s.pos.get(j.get("who"))) if p and (p is near or math.dist(p, base) > SPOT)] for j, near in at]
         crowded = lambda p: sum(any(math.dist(p, b) <= SPOT for b in his) for his in busy) >= CROWD
         hits = [p for p in hits if gap(p, s.config["avoid"]) >= NARROW]
-        if told and gap(told, s.config["avoid"]) < NARROW:
+        if told and (gap(told, s.config["avoid"]) < NARROW or y and told[1] < y[0]):
             told = None
         if tree(what) and (rest := [p for p in hits if tuple(p) not in self.lone]):
             # (One log lying by the coke ovens was gone to again and again, whenever the stands had their three each.)

@@ -116,6 +116,8 @@ async def main():
     check("gravel that gives no flint is work done", a.get("ok"), a)
     a, took, line = await get(lambda t: ("breaking minecraft:obsidian at 1 62 1 (%d of 32)" % (t // 200), (1, 63, 1), {}), over=700, quiet=300)
     check("what breaks slowly has longer, if the routine says so", a.get("ok"), a)
+    a, took, line = await get(lambda t: ("picking up Cobblestone", (185 + t % 2, 47, 375), {}), what="minecraft:stone", want="minecraft:cobblestone")
+    check("picking up without an end, and never told a number: stopped", a.get("stalled") and 145 <= took <= 170, (a, took))
     told = []
     await get(lambda t: (going(int(t // 10)), (5, 66, 5), {}), over=100, heard=told.append)
     check("how many there are is told on the way", told and told == sorted(told) and told[-1] >= 8, told)

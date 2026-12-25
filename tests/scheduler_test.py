@@ -1600,6 +1600,22 @@ class Playing(unittest.TestCase):
         near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertTrue(near and all(p and p[0] >= 70 for p in near), near)
 
+    def test_stone_is_not_dug_far_under_the_chests(self):
+        """The nearest that has been seen is down a shaft under the camp: none is sent there, nor may he dig so low where he is sent."""
+        fake, find = Fake(2), Fake.do_find
+        stone = {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 32}
+        fake.do_find = lambda **q: {**(a := find(fake, **q)), "nearest": [h for h in a.get("nearest", ()) if not q.get("y") or q["y"][0] <= h["at"][1] <= q["y"][1]]}
+        fake.pos = {n: [0, 64, 0] for n in fake.names}
+        fake.sights = {"minecraft:stone": [[1, 53, 0], [40, 66, 0]]}
+        world = self.world(gather=[*GATHER, stone])
+        world.change(lambda c: c.setdefault("found", {}).update({"minecraft:stone": [1, 53, 0]}))
+        self.goal(fake, {"minecraft:cobblestone@0": 32})
+        s = self.sched(fake, world)
+        s.tick()
+        base = s.world.config()["base"]
+        got = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(got and all(a["near"] == [40, 66, 0] and a["y"] == [base[1] - 6, 255] for a in got), got)
+
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
         agents = fake.do_agents
