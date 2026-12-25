@@ -198,6 +198,7 @@ final class Tools {
             + "of letters, as ore:ore*), \"~copper ore\" (what is called so, in part), or several with | between. A hit marked \"built\" is part of what "
             + "somebody built: theirs, not there for the taking.", NAME, "what:string!:the kind",
             "radius:integer:blocks, 96 at most (32 unless given)", "limit:integer:how many to list (16 unless given)", "exposed:boolean:only what has a side open to air or water",
+            "apart:integer:places instead of blocks: none listed that is nearer than so many blocks to one listed before it, nor any that is built",
             "y:array:[lowest, highest] height to look between");
         tool("equip", "Bring a carried item to hand (from anywhere in the inventory), by its kind as for 'find'.", NAME, "what:string!:the kind");
         tool("break", "Break one block and pick up what it drops: the agent goes to it (on foot, and where there is no way by breaking through what is in the way, or "

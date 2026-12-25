@@ -837,23 +837,26 @@ class Playing(unittest.TestCase):
 
     def test_of_plentiful_things_not_all_places_are_told(self):
         """The mod lists the nearest two hundred, all in one spot: the others dig round about it, not in it, and not none."""
-        fake = Fake(16)
-        fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
-        fake.sights = {"ore:logWood": [[x, 64, z] for x in range(-60, 60) for z in range(-60, 60)]}
-        self.goal(fake, {"ore:logWood": 900})
-        s = self.sched(fake, self.world(levels={}))
-        for _ in range(4):
-            s.tick()
-        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
-        self.assertGreaterEqual(len(at), 14)
-        self.assertNotIn(None, at)
-        self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
+        for old in True, False:
+            fake = Fake(16)
+            fake.old = old
+            fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
+            fake.sights = {"ore:logWood": [[x, 64, z] for x in range(-60, 60) for z in range(-60, 60)]}
+            self.goal(fake, {"ore:logWood": 900})
+            s = self.sched(fake, self.world(levels={}))
+            for _ in range(4):
+                s.tick()
+            at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+            self.assertGreaterEqual(len(at), 14)
+            self.assertNotIn(None, at)
+            self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
 
     def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
         """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
         fake = Fake(12)
         fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
         fake.sights = {"ore:logWood": [[x, 64, z] for x in range(20, 36) for z in range(-8, 8)]}
+        fake.old = True
         self.goal(fake, {"ore:logWood": 600})
         gather = fake.at_gather
 
