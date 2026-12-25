@@ -124,7 +124,7 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
   own rule, and was not measured in the game. `modules/modules.py sites X Z [wide]` lists the chunks that keep the rule
   round a base whose north-west corner is at X Z, with 2 for a base of two chunks. It knows nothing of the ground there, nor of
   other smoke outside those chunks. For the route to MV the places of outposts, first base and `base_mv` are all in
-  `brain/route/places.json`, so ask `brain/route/smog.py --first X Z` there. Five is for a view-distance of 6 (`within`: the setting less one).
+  `brain/route/places.json`, so ask `brain/route/smog.py --places` there. Five is for a view-distance of 6 (`within`: the setting less one).
 - **A battery buffer gives an amp for each battery in it**, and without any does nothing.
 
 ## The format

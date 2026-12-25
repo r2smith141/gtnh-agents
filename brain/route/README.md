@@ -16,7 +16,7 @@ and not counted in the times below:
    cotton (or 18 flax), counted with what the store holds.
 2. One agent makes the Tinkers tables that do not stand yet, two patterns and four flint pickaxes (`flint_tools`),
    then twelve more. Each agent then takes one.
-3. Four agents dig till their pickaxe has harvest level 1, which copper ore and cassiterite sand want (iron ore and magnetite want 2, tin ore 3; for limonite and chalcopyrite see "Still to check"). A new flint one
+3. Four agents dig till their pickaxe has harvest level 1, which copper ore, brown limonite and cassiterite sand want (the other iron ores want 2, tin ore 3). A new flint one
    has level 0 and holds for 113 blocks, and one flint gives 96 back: 4 are laid by for each. Any block counts, so when no
    more stone is in sight they put one cobblestone down and break it, again and again. The playbook's 300
    blocks are **not measured**.
@@ -183,7 +183,7 @@ not replace the bronze heads.
 | What | Result |
 |---|---|
 | Stone dust | cobblestone, stone and gravel macerate to one each: 98 ticks at 4 EU/t, gravel 400 at 2 (a steam macerator takes twice as long). No practical way without a macerator was found, though not every machine was looked through |
-| Pick levels wanted | cassiterite sand 1, iron ore 2, magnetite 2, redstone 2, cassiterite 3, small diamond 3, diamond 4 |
+| Pick levels wanted | cassiterite sand 1, brown limonite 1, chalcopyrite 1, malachite 1, gypsum 1, yellow limonite 2, banded iron 2, iron ore 2, magnetite 2, redstone 2, cassiterite 3, small diamond 3, diamond 4 |
 | New Tinkers pickaxes | iron head level 2, bronze head level 3 |
 | Bronze pickaxe head | 144 mB, one ingot; the clay cast is used up |
 | Zinc gravel ore | wants a pickaxe of level 1, though it is gravel; one zinc ingot in a furnace, or 144 mB in a smeltery |
@@ -201,11 +201,9 @@ wood frames, small springs and saw blades, was read in the sources.
 makes none (tried in the game). By the quest text the smeltery and a chisel do it without steel. No agent has used a
 chisel yet, and in the simulation it saves at most 15 minutes.
 
-**The pick levels of limonite and chalcopyrite.** Iron ore and magnetite want 2 in the live game. They smelt to an ingot each, as
-limonite and banded iron do. The route digs limonite and chalcopyrite with level 1 (`level_unsure`), and nobody has tried it.
-Do not count on it: should either want 2, the route has none before the bronze picks, which take copper and iron
-themselves. The way out is the quest Upgrade 2.0 right after the first coke oven, whose iron pickaxe head is level 2 when
-new, or small ores, which want one level less than the vein.
+**The pick levels of the early ores** come from GregTech's source and answers of the live game: 1 for brown limonite, chalcopyrite, malachite
+and gypsum, 2 for yellow limonite, banded iron, iron ore and magnetite. So copper and iron can be dug with the first pickaxe that has
+levelled once, as long as it goes for brown limonite. Each of the iron ores but yellow limonite, which was not tried, gives an ingot in a plain furnace.
 
 By source a Tinkers shovel of any level gets zinc gravel too.
 
