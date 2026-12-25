@@ -185,6 +185,16 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
     lost = []
     open_now = []  # (The cells of the step that is being dug, as far as they are open: to be shut again if it comes to that.)
 
+    async def patch(i):
+        """What is open by the last steps that nobody opened for the stair, floors too, is shut. What stays open of it is told."""
+        some = steps[max(0, i - 8):i + 1]
+        cells = {c for s in some for c in opened(s)}
+        near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} - cells - mine - set(open_now)
+        holes = sorted(c for c, b in (await blocks(near)).items() if b.get("air") and not outside(c))
+        still = [list(c) for c in holes if (await body.attempt("place", at=list(c), what=FILL)).get("ok") is False]
+        if still:
+            body.got(open=still)
+
     async def back(i):
         """On the step again: whoever breaks a block goes after what it drops."""
         if [int(v // 1) for v in (await body.pulse())["pos"]] == list(steps[i]):
@@ -194,9 +204,12 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
         except Failed as f:
             if f.kind != "unreachable":
                 raise
-            # (Down in a cave under the stair, where the drop fell: out of it by a pillar, or as the mod finds a way.)
+            # (Down in a cave by the stair, where the drop fell: out of it as the mod finds a way, and that may be through the
+            # floor of a step. So what it broke is shut behind him.)
             x, y, z = steps[i]
             await body.goto([x + 0.5, y, z + 0.5], range=0.4)
+            await patch(i)
+            await stand(i)
 
     async def shut(cells, i):
         """Shut what was opened on something, from the step before it. Whether it is shut."""
@@ -241,7 +254,12 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
                 await back(i - 1)
                 if c not in open_now:
                     open_now.append(c)
-                br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
+                if c == new[2] and firm(b) and not re.search(r"ore", (b.get("id") or "").split(":")[-1], re.I):
+                    # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.)
+                    await body.attempt("equip", what=PICK)
+                    br = await body.attempt("dig", at=list(c))
+                else:
+                    br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
                 if br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
                     # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
                     lost.append(list(c))
