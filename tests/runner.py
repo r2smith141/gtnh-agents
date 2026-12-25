@@ -665,7 +665,7 @@ async def main():
     check("  nor does a neighbour who picks up the block each time", r["state"] == "done" and w.agents["Dov"]["carries"]["minecraft:cobblestone@0"] >= 40, r)
     w.chest["minecraft:coal@0"], had = 9, w.chest.get("minecraft:stone@0", 0)
     r = await go("Ada", "smelt", what="minecraft:cobblestone", count=8, store=[0, 64, 0])
-    check("smelt: done, though another took half of it out with his", r["state"] == "done" and r["result"] == {"made": 4, "gained": {"minecraft:stone@0": 4}, "others": 4} and w.chest["minecraft:stone@0"] == had + 8, r)
+    check("smelt: done, though another took half of it out with his", r["state"] == "done" and r["result"] == {"made": 4, "gained": {"minecraft:stone@0": 4}, "others_took": 4} and w.chest["minecraft:stone@0"] == had + 8, r)
     w.furnace.clear()
     r = await go("Ada", "collect", what="minecraft:stone", count=8, store=[0, 64, 0], **{"from": [2, 64, 0]})
     check("collect: does not wait at furnaces that another has emptied", r["state"] == "done" and r["result"] == {"got": 0, "gained": {}, "empty": True, "gone": 8}, r)
