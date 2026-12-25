@@ -1,0 +1,103 @@
+diff --git a/scheduler/plan.py b/scheduler/plan.py
+index 7baec79..995baa6 100644
+--- a/scheduler/plan.py
++++ b/scheduler/plan.py
+@@ -17,6 +17,7 @@ INF = float("inf")
+ COMING = 1e5
+ IDLE = "+stock"     # goes after the id of a step that is for the stock
+ DEAD = 1e9          # what a thing costs that there is no way to: a plan goes through one only if every way does
++BIT = 900           # seconds between the bits of what is gathered for a machine that is long at it
+ LACK = 1e5          # and on top of that, by what such a way fails for: what is told of is the least out of reach
+ 
+ 
+@@ -45,6 +46,7 @@ class Step:
+     idle: bool = False
+     ranks: dict = field(default_factory=dict)   # {want: the same for its share alone}
+     queue: dict = field(default_factory=dict)   # {want: whose share goes first at the machine: its rank without the share itself}
++    lag: dict = field(default_factory=dict)     # {want: how many seconds later than the first of its share the last of it will do}
+ 
+     @property
+     def id(self):
+@@ -53,12 +55,15 @@ class Step:
+     def slices(self, near=600, least=0):
+         """[(rank, runs, wants)]: the shares one by one, for what one goal wants now must not be used up, nor held up, for one
+         that wants it much later. Those whose ranks lie less than `near` seconds apart go together, and what comes
+-        next fills one up that has fewer than `least` runs."""
+-        out, had = [], 0
++        next fills one up that has fewer than `least` runs. A share that is used up bit by bit is cut: each bit as late as it will do."""
++        out, had, bits = [], 0, []
+         for want, upto in sorted(self.part.items(), key=lambda p: p[1]):
+-            rank, more, had = self.queue[want], upto - had, max(had, upto)
++            rank, more, had, lag = self.queue[want], upto - had, max(had, upto), self.lag.get(want, 0)
++            many = max(1, min(int(lag / BIT), math.ceil(more / self.recipe.batch)))
++            bits += [(want, rank - lag * i / many, more * (i + 1) // many - more * i // many) for i in range(many)]
++        for want, rank, more in bits:
+             if out and (abs(out[-1][0] - rank) <= near or out[-1][1] < least):
+-                out[-1] = (max(out[-1][0], rank), out[-1][1] + more, out[-1][2] + [want])
++                out[-1] = (max(out[-1][0], rank), out[-1][1] + more, out[-1][2] + [want] * (want not in out[-1][2]))
+             else:
+                 out.append((rank, more, [want]))
+         return out
+@@ -482,7 +487,7 @@ class Planner:
+         wait for the seventy of the next one."""
+         steps, out, by = self.out.steps, self.out, {w.id: w for w in wants}
+         sys.setrecursionlimit(max(20000, sys.getrecursionlimit()))
+-        feeds, at, tails, bases, starts, overs = {}, {}, {}, {}, {}, {}
++        feeds, at, tails, bases, starts, overs, begun = {}, {}, {}, {}, {}, {}, {}
+         for s in steps.values():
+             s.seconds = self.seconds(s.recipe, s.runs)
+             if s.recipe.at not in (HAND, FILL, GATHER):
+@@ -522,10 +527,26 @@ class Planner:
+                 # (What at least doubles a machine goes before all that is to be done in it; less shortens it by its share.)
+                 # The first there is opens the way to all of it.
+                 first = lambda m: not self.machines.get(m) and (self.next[w] or self.givers[m][0] == w)
+-                turns = [(1 if first(m) else min(1, 2 * n / self.many(m))) * (tail(*sw) or 0) for m, n in by[w].gives.items() for sw in at.get(m, ()) if depth[sw[1]] > depth[w] and self.urgency[sw[1]] >= 0]
++                turns = [(1 if first(m) else min(1, 2 * n / self.many(m))) * (begins(*sw, True) or 0) for m, n in by[w].gives.items() for sw in at.get(m, ()) if depth[sw[1]] > depth[w] and self.urgency[sw[1]] >= 0]
+                 return by[w].then + most([base(d) for d in self.next[w]] + turns)
+             return once(bases, w, how)
+ 
++        def begins(sid, w, first):
++            """How long before the end the first of a share has to be begun, or the last of it, with nothing held up. (Coal for a
++            thousand coke is not wanted at once: the ovens are hours at it, and make steel of the first while the last waits.)"""
++            def how():
++                s = steps[sid]
++                then = lambda j, first: max([begins(u, j, first) or 0 for u in s.users.get(j, ()) if u != sid], default=base(j) or 0)
++                if s.recipe.at in (HAND, FILL, GATHER):
++                    return self.seconds(s.recipe, s.part[w] - ahead(sid, w)) + then(w, first)
++                one, each = 40 + s.recipe.ticks / 20, s.recipe.ticks / 20 / self.many(s.recipe.at)
++                k = ahead(sid, w) if first else s.part[w]
++                # (The machines are at the shares of all that come after it too, before the last of those is done.)
++                return one + max([then(w, first)] + [then(j, False) + max(0, n - k - self.many(s.recipe.at)) * each for j, n in s.part.items() if n >= k])
++            return once(begun, (sid, w, first), how)
++
++        ahead = lambda sid, w: max((n for n in steps[sid].part.values() if n < steps[sid].part[w]), default=0)
++
+         def start(sid, w):
+             def how():
+                 waits = [min([e for e in (over(g) for g in self.givers.get(p, ())) if e is not None], default=0) for p in self.places(steps[sid].recipe) if not self.machines.get(p)]
+@@ -546,18 +567,22 @@ class Planner:
+         for w in wants:
+             top = self.urgency[w.id] * self.URGENT
+             out.base[w.id] = base(w.id) + top
+-            out.prio[w.id] = most([base(w.id)] + [tail(sid, w.id) for sid in mine.get(w.id, ())]) + top
++            out.prio[w.id] = most([base(w.id)] + [begins(sid, w.id, True) for sid in mine.get(w.id, ())]) + top
+         for s in steps.values():
+-            s.ranks = {w: tail(s.id, w) + self.urgency[w] * self.URGENT for w in s.part}
++            s.ranks = {w: begins(s.id, w, True) + self.urgency[w] * self.URGENT for w in s.part}
+             s.rank = max(s.ranks.values())
+             # (Where shares wait for one machine the longest work is not the first: one ingot that much else waits for goes
+             # before thirty that end the matter. Of hands there are many: there the whole chain counts.)
+             alone = s.recipe.at in (HAND, FILL, GATHER)
+-            s.queue = {w: s.ranks[w] - (0 if alone else span(s.id, w)) for w in s.part}
++            s.queue = {w: s.ranks[w] if alone else begins(s.id, w, False) + self.urgency[w] * self.URGENT for w in s.part}
++            s.lag = {w: max(0, s.ranks[w] - begins(s.id, w, False) - self.urgency[w] * self.URGENT) for w in s.part} if s.recipe.at == GATHER else {}
+         for w in wants:
+             out.ends[w.id] = over(w.id)
+             # (Never sooner than all hands together get through the work.)
+             out.eta[w.id] = max(ready(w.id), sum(self.work(steps[sid].recipe, steps[sid].runs) for sid in mine.get(w.id, ())) / self.agents)
++        for s in steps.values():
++            for w in s.part:
++                tail(s.id, w)
+         self._starts, self._tails = starts, tails
+         self._limits(wants, steps, by, feeds, mine, start, over, ready, span)
+ 

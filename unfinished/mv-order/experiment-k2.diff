@@ -1,0 +1,119 @@
+diff --git a/scheduler/dispatch.py b/scheduler/dispatch.py
+index eebe494..edc6831 100644
+--- a/scheduler/dispatch.py
++++ b/scheduler/dispatch.py
+@@ -1114,7 +1114,8 @@ class Scheduler:
+                 if any(j["status"] in GOING and (j.get("args") or {}).get("what") == r.args["what"] for j in s.jobs):
+                     return
+                 go = total = min(total, max(1, int(30 / max(each, 0.01))))
+-            hands = max(1, hands // max(1, s.digs))
++            import os; dm=os.environ.get('DM','')
++            hands = max(1, hands // max(1, min(s.digs, int(dm[1:])) if dm and (dm[0]=='a' or not self.later(s, step, wants)) else s.digs))
+             for k in s.planner.tools(r):
+                 # (Those still to be made too: they get their share when there are.)
+                 hands = min(hands, max(1, s.planner.kept_of(k)))
+@@ -1126,7 +1127,7 @@ class Scheduler:
+             if s.gets[r.args["what"]] >= share:
+                 s.over.append((step, rank, total, wants))
+                 return
+-            size, most = min(r.batch, max(1, int((30 if step.idle and s.goals else 300) / max(each, 0.01))), max(math.ceil((12 if many and not step.idle else 24 if many else 30) / max(each, 0.01)), math.ceil(total / hands))), total
++            size, most = min(r.batch, max(1, int((30 if step.idle and s.goals else int(os.environ.get('SZ','300')) if step.idle or not dm or not self.later(s, step, wants) else int(os.environ.get('SL','300'))) / max(each, 0.01))), max(math.ceil((12 if many and not step.idle else 24 if many else 30) / max(each, 0.01)), math.ceil(total / hands))), total
+             # (Nor more than the best tool there is still breaks.)
+             for k in self.digs_with(s, r):
+                 best = max((self.lasting(s, b, k) for b in s.free), default=0)
+diff --git a/scheduler/plan.py b/scheduler/plan.py
+index 7baec79..fad898b 100644
+--- a/scheduler/plan.py
++++ b/scheduler/plan.py
+@@ -17,6 +17,7 @@ INF = float("inf")
+ COMING = 1e5
+ IDLE = "+stock"     # goes after the id of a step that is for the stock
+ DEAD = 1e9          # what a thing costs that there is no way to: a plan goes through one only if every way does
++BIT = 900           # seconds between the bits of what is gathered for a machine that is long at it
+ LACK = 1e5          # and on top of that, by what such a way fails for: what is told of is the least out of reach
+ 
+ 
+@@ -45,6 +46,7 @@ class Step:
+     idle: bool = False
+     ranks: dict = field(default_factory=dict)   # {want: the same for its share alone}
+     queue: dict = field(default_factory=dict)   # {want: whose share goes first at the machine: its rank without the share itself}
++    lag: dict = field(default_factory=dict)     # {want: how many seconds later than the first of its share the last of it does}
+ 
+     @property
+     def id(self):
+@@ -53,12 +55,15 @@ class Step:
+     def slices(self, near=600, least=0):
+         """[(rank, runs, wants)]: the shares one by one, for what one goal wants now must not be used up, nor held up, for one
+         that wants it much later. Those whose ranks lie less than `near` seconds apart go together, and what comes
+-        next fills one up that has fewer than `least` runs."""
+-        out, had = [], 0
++        next fills one up that has fewer than `least` runs. A share that is used up bit by bit is cut: each bit as late as it will do."""
++        out, had, bits = [], 0, []
+         for want, upto in sorted(self.part.items(), key=lambda p: p[1]):
+-            rank, more, had = self.queue[want], upto - had, max(had, upto)
++            rank, more, had, lag = self.queue[want], upto - had, max(had, upto), self.lag.get(want, 0)
++            many = max(1, min(int(lag / BIT), math.ceil(more / self.recipe.batch)))
++            bits += [(want, rank - lag * i / many, more * (i + 1) // many - more * i // many) for i in range(many)]
++        for want, rank, more in bits:
+             if out and (abs(out[-1][0] - rank) <= near or out[-1][1] < least):
+-                out[-1] = (max(out[-1][0], rank), out[-1][1] + more, out[-1][2] + [want])
++                out[-1] = (max(out[-1][0], rank), out[-1][1] + more, out[-1][2] + [want] * (want not in out[-1][2]))
+             else:
+                 out.append((rank, more, [want]))
+         return out
+@@ -482,7 +487,7 @@ class Planner:
+         wait for the seventy of the next one."""
+         steps, out, by = self.out.steps, self.out, {w.id: w for w in wants}
+         sys.setrecursionlimit(max(20000, sys.getrecursionlimit()))
+-        feeds, at, tails, bases, starts, overs = {}, {}, {}, {}, {}, {}
++        feeds, at, tails, bases, starts, overs, lags = {}, {}, {}, {}, {}, {}, {}
+         for s in steps.values():
+             s.seconds = self.seconds(s.recipe, s.runs)
+             if s.recipe.at not in (HAND, FILL, GATHER):
+@@ -526,6 +531,21 @@ class Planner:
+                 return by[w].then + most([base(d) for d in self.next[w]] + turns)
+             return once(bases, w, how)
+ 
++        def turn(sid, w):
++            """How long the machines are at the shares that come before that of `w`."""
++            before = max((n for n in steps[sid].part.values() if n < steps[sid].part[w]), default=0)
++            return self.seconds(steps[sid].recipe, before) - 40 if before else 0
++
++        def lag(sid, w):
++            """How much later than all that is wanted at once the first of a share does, and the last of it."""
++            # (Coal for a thousand coke is not wanted at once: the ovens are hours at it, and the last of it does when they come to
++            # it. As long as whoever takes it soonest: for one long job, or to build with, all of it is wanted at the start.)
++            def how():
++                own = lambda u: (0, 0) if steps[u].recipe.at in (HAND, FILL, GATHER) else (turn(u, w), max(0, span(u, w) - 40 - steps[u].recipe.ticks / 20))
++                each = [tuple(map(max, own(u), lag(u, w) or (0, 0))) for u in steps[sid].users.get(w, ()) if u != sid]
++                return tuple(map(min, zip(*each))) if each else (0, 0)
++            return once(lags, (sid, w), how)
++
+         def start(sid, w):
+             def how():
+                 waits = [min([e for e in (over(g) for g in self.givers.get(p, ())) if e is not None], default=0) for p in self.places(steps[sid].recipe) if not self.machines.get(p)]
+@@ -554,6 +574,24 @@ class Planner:
+             # before thirty that end the matter. Of hands there are many: there the whole chain counts.)
+             alone = s.recipe.at in (HAND, FILL, GATHER)
+             s.queue = {w: s.ranks[w] - (0 if alone else span(s.id, w)) for w in s.part}
++            for w in s.part:
++                first, last = lag(s.id, w) or (0, 0)
++                s.queue[w] -= first
++                if s.recipe.at == GATHER:
++                    s.lag[w] = max(0, last - first)
++        import os
++        jit = os.environ.get("JIT")
++        if jit:
++            total = max((over(w.id) for w in wants if self.urgency[w.id] >= 0), default=0)
++            early = {w.id: max([over(x) for x in w.after if x in by], default=0) for w in wants}
++            for s in steps.values():
++                if s.recipe.at != GATHER and os.environ.get("WHO") == "gather":
++                    continue
++                for w in s.part:
++                    wait = max(0, early[w] - max(0, tail(s.id, w) - base(w)))
++                    top = self.urgency[w] * self.URGENT
++                    new = min(s.queue[w] - top, total - wait) if jit == "min" else s.queue[w] - top - float(jit.strip("E")) * (wait if "E" not in jit else early[w])
++                    s.queue[w] = (new if 'E' in jit else max(new, 0)) + top
+         for w in wants:
+             out.ends[w.id] = over(w.id)
+             # (Never sooner than all hands together get through the work.)
