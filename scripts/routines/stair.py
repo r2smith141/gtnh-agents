@@ -20,7 +20,7 @@ LIQUID = re.compile(r"lava|water|oil|fluid|quicksand|poison|sludge|acid|honey|bl
 PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|double_plant|snow_layer", re.I)
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
 STRIDE = 8   # so many steps are walked at a time
-LOOSE = re.compile(r"gravel|sand|falling", re.I)
+LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -101,7 +101,9 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     def outside(c):
         """Whether open air there is only that over the ground, or a hollow told of."""
-        return c[1] > ground(c[0], c[2])[0] or any(b[0] <= c[0] <= b[3] and b[1] <= c[1] <= b[4] and b[2] <= c[2] <= b[5] for b in old)
+        high, mark = ground(c[0], c[2])
+        # (Far from the ground above, a tunnel is told of no height where the map has none: what is open there is a cave.)
+        return c[1] > high and not (way and figure(mark) < 0) or any(b[0] <= c[0] <= b[3] and b[1] <= c[1] <= b[4] and b[2] <= c[2] <= b[5] for b in old)
 
     firm = lambda b: b.get("seen", True) and "id" in b and not b.get("air") and not LIQUID.search(b["id"]) and not PLANT.search(b["id"])
 
@@ -115,6 +117,16 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             elif b.get("air") and c not in mine and c not in now and not outside(c):
                 found.append((2, "a cave", c))
         return min(found)[1:] if found else None
+
+    async def hidden(cells, seconds):
+        """Which cell beside these nobody has seen yet, after so long at the most; or None. The eyes take half a second to a hole that has
+        just been opened, and are told of its sides one after another: till then no lava there is not to say that there is none."""
+        near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} - set(cells) - mine
+        for left in range(int(seconds * 10), -1, -1):
+            dark = sorted(c for c, b in (await blocks(near)).items() if "id" not in b)
+            if not dark or not left:
+                return dark[0] if dark else None
+            await asyncio.sleep(0.1)
 
     # ---- on foot in the stair
 
@@ -323,6 +335,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 if now[c].get("air") or now[c].get("id") != b.get("id"):
                     break
                 await asyncio.sleep(0.1)    # (Just dug, it is still told as it was, till the eyes have been there again.)
+            await hidden([c], 1)            # (What is still dark then is looked at before he goes in.)
             # (Opened on the way to the drop: to be shut again with the others.)
             for o in new:
                 if now[o].get("air") and o not in open_now and o not in mine_now:
@@ -343,6 +356,9 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                     return await stop_at(("lava" if "lava" in found[0].lower() else "water" if "water" in found[0].lower() else found[0], found[1]), i)
             if found := await danger(new, {*mine_now, *open_now}) or await under(i):
                 return await stop_at(found, i)
+        dark = await hidden(new, 5)
+        if found := await danger(new, set(new)) or await under(i) or dark and ("what is beside it cannot be seen", dark):
+            return await stop_at(found, i)
         b = await body.block(list(floor))
         if not firm(b):
             if (b.get("air") and outside(floor)) or PLANT.search(b.get("id") or ""):

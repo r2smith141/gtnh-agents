@@ -57,7 +57,7 @@ def arguments():
     A = lambda *names, **kw: (names, kw)
     place = dict(type=int, nargs=3, metavar=("X", "Y", "Z"))
     goal = (A("--team", choices=TEAMS, default="director"), A("--urgency", type=float, default=0, help="a higher one goes first"),
-            A("--after", nargs="*", default=[], help="jobs that must be over first"), A("--not", nargs="+", dest="but", default=[], metavar="NAME", help="agents it is never given to"), A("--goal", help="in words"))
+            A("--after", nargs="*", default=[], help="jobs that must be over first"), A("--not", nargs="+", dest="but", default=[], metavar="NAME", help="agents it is never given to; of a goal, the job it becomes by `begin`"), A("--goal", help="in words"))
     cmd("base", A("at", type=int, nargs=3), A("--radius", type=int, default=16))
     cmd("machine", A("name"), A("--at", **place), A("--label"), A("--count", type=int))
     cmd("gather", A("item"), A("--what"), A("--seconds", type=float, default=10), A("--batch", type=int, default=32), A("--tool"))
@@ -224,7 +224,7 @@ def main():
     elif c == "want":
         needs = pairs(a.things)
         j = sched.post(goal=a.goal or ", ".join("%d %s" % (n, k) for k, n in needs.items())[:200], team=a.team,
-                       data={"needs": needs, "urgency": a.urgency, "after": a.after, **({"keep": True} if a.keep else {})})
+                       data={"needs": needs, "urgency": a.urgency, "after": a.after, **({"keep": True} if a.keep else {}), **({"not": known(sched, a.but)} if a.but else {})})
         print(j["id"])
     elif c == "task":
         d = {"needs": pairs(a.needs) if a.needs else {}, "urgency": a.urgency, "after": a.after}

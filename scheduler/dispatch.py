@@ -28,6 +28,8 @@ WALK = 2.3              # blocks a second, pauses for doors and trees and all (1
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
 TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
+NOTHING = re.compile(r"^nothing new of .* at (-?\d+) (-?\d+) (-?\d+), it was")     # (gtnh/body.py says so of who looked busy and got none)
+DRY = 1200              # for so many seconds nobody is sent where that was, if there is any elsewhere
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
 RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
@@ -150,6 +152,7 @@ class Scheduler:
         self.lands = {}             # {a square of the map: (when, {(x, z): the ground's top block there})}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
+        self.dry = {}               # {what is gathered: [(when, a place where somebody got no more of it)]}
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
         self.pause = 0              # seconds between one question for a recipe and the next
         self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
@@ -317,6 +320,7 @@ class Scheduler:
         s.size, s.slots = size, s.room      # (`room` will count what is promised too; `slots` is what is free now)
         s.spare = min(max(27, 2 * len(bodies)), size // 3), min(27, size // 5), min(9, size // 9)
         s.owns, s.worn = {}, {}     # all he has, for whether he needs one more; {who: the names of his tools that want mending}
+        s.picks = {}                # {who: the level of the best pickaxe he has, worn or not}: what would be lost with him
         s.carried, s.tools, s.level, s.pos = {}, {}, {}, {a["name"]: a["pos"] for a in bodies if a.get("pos")}
         for a in bodies:
             s.carried[a["name"]], s.tools[a["name"]], s.owns[a["name"]] = (Pool(self.book.kinds) for _ in range(3))
@@ -327,6 +331,8 @@ class Scheduler:
                     s.owns[a["name"]][item] += st["count"]
                     if tool and left(item, tool) <= MEND:
                         s.worn.setdefault(a["name"], []).append(st.get("label") or "")
+                    if tool and st["id"] in MINES and not tool.get("Broken"):
+                        s.picks[a["name"]] = max(s.picks.get(a["name"], 0), int(tool.get("HarvestLevel") or 0))
                     if left(item, tool) <= WORN:
                         s.spent.add(item)
                         continue
@@ -345,8 +351,8 @@ class Scheduler:
         s.bodies = [a["name"] for a in bodies if a["name"] not in s.config["reserved"]]
         # Who is kept by the base: those named so, and who alone has the best pickaxe there is. (Three times within minutes the one
         # with the iron pickaxe was sent far off for what anybody can do. With him it would have been gone for good.)
-        s.homely, best = set(s.config["home"]), max(s.level.values(), default=0)
-        if best and len(bodies) > 3 and len(only := [b for b, n in s.level.items() if n == best]) == 1:
+        s.homely, best = set(s.config["home"]), max((s.picks.get(b, 0) for b in s.bodies), default=0)
+        if best and len(s.bodies) > 3 and len(only := [b for b in s.bodies if s.picks.get(b, 0) == best]) == 1:
             s.homely |= set(only)
         s.machines, s.places = self.machines(s, bodies[0]["name"])
         for level in range(1, 1 + max(s.level.values(), default=0)):
@@ -566,6 +572,10 @@ class Scheduler:
                         self.post(id=j["id"], data={**d, "noted": True}, **({"status": "dropped", "note": "none there"} if j["status"] == "blocked" else {}))
                 elif j["status"] == "blocked" and (ours or j.get("routine")):
                     kind, words = why(j)
+                    if (n := NOTHING.search(words)) and j.get("routine") == "gather" and (j.get("args") or {}).get("what") and not d.get("dry"):
+                        # (He looked busy and got none. The next ones go elsewhere, as long as there is anywhere else.)
+                        d["dry"] = True
+                        self.dry.setdefault(j["args"]["what"], []).append((now, j["args"].get("near") or [int(v) for v in n.groups()]))
                     if (m := WALLED.search(words)) and int(m.group(1)) <= FEW and j.get("who") and not d.get("claim"):
                         self.shut_in(j, words, alive, jobs)
                     elif d.get("beside") and kind in ("unseen", "unreachable"):
@@ -1053,7 +1063,7 @@ class Scheduler:
         """One job of a step: posted, and given to a body if one is free. False when no more of it is to be posted now."""
         r = step.recipe
         old, tools = s.left.get(step.key) or [], s.planner.tools(r)
-        if not set(s.free) - s.homely and s.posted >= self.ahead:
+        if not s.free and s.posted >= self.ahead:
             return False
         level = next((n for n in range(9, 0, -1) if r.gate == pick(n)), 0)
         bodies = [b for b in s.free if s.level.get(b, 0) >= level]
@@ -1136,6 +1146,9 @@ class Scheduler:
                  done=("%s in the chests at %s" % (self.some(makes), " ".join(map(str, base))))[:300])
         if takes:
             q["items"] = self.some(takes)[:300]
+        if s.posted >= self.ahead and not any(self.may(s, q, b, level) for b in bodies):
+            # (Free are only those who may not: enough wait already. What comes after this may be something for them.)
+            return False
         if old:
             j = old.pop(0)
             if any(j.get(k) != v for k, v in q.items() if k != "data") or data(j).get("takes") != takes:
@@ -1178,7 +1191,9 @@ class Scheduler:
         args, base = j.get("args") or {}, s.config["base"]
         if j.get("routine") in RISKY or j.get("routine") in ("gather", "harvest") and not args.get("near"):
             return False
-        at = [args[k] for k in ("near", "at", "from", "to", "store") if args.get(k)] + [args["box"][i:i + 3] for i in range(0, len(args.get("box") or ()), 3)] + [j.get("at")]
+        # (The orders of `rounds` name places too.)
+        all_ = [args, *(o for o in args.get("orders") or () if isinstance(o, dict))]
+        at = [a[k] for a in all_ for k in ("near", "at", "from", "to", "store") if a.get(k)] + [args["box"][i:i + 3] for i in range(0, len(args.get("box") or ()), 3)] + [j.get("at")]
         at = [p for p in at if isinstance(p, (list, tuple)) and len(p) == 3 and all(isinstance(v, (int, float)) for v in p)]
         return all(math.dist(p[::2], base[::2]) <= NEARBY and p[1] >= base[1] - DEEP for p in at)
 
@@ -1189,10 +1204,15 @@ class Scheduler:
             return False
         return body not in s.homely or level and not any(s.level.get(b, 0) >= level for b in s.bodies if b not in s.homely) or self.by_the_base(s, j)
 
-    def assign(self, s, j, bodies=None, level=0):
-        """Give an open job to a free body; it stays open, for the next one free, when there is none."""
+    def assign(self, s, j, bodies=None, level=0, own=False):
+        """Give an open job to a free body; it stays open, for the next one free, when there is none. `own`: it is his own affair, which
+        nobody else can see to, wherever it leads."""
         some = s.free if bodies is None else bodies
-        if (bodies := [b for b in some if self.may(s, j, b, level)]) != list(some) and not bodies:
+        if not own and s.bodies and not any(self.may(s, j, b, level) for b in s.bodies):
+            note = "nobody may take it: all agents are named in its `not` or kept by the base"
+            if note != j.get("note"):
+                self.post(id=j["id"], expect="open", note=note)
+        if (bodies := [b for b in some if own or self.may(s, j, b, level)]) != list(some) and not bodies:
             s.posted += 1
             s.waiting += IDLE not in (data(j).get("step") or "") and not data(j).get("idle")
             return False
@@ -1280,7 +1300,9 @@ class Scheduler:
         if not free:
             return FULL if places else None
         # (A single log left low is not worth the way while there are trees: thin() has the trees first.)
-        poor = lambda p: tree(what) and bool(self.groves) and tuple(p) not in self.groves
+        # (Nor to those two rather than to a stand whose ground nobody has looked at; and last of all to where one has just got none.)
+        dry = [p for t, p in self.dry.get(what, ()) if s.now - t < DRY]
+        poor = lambda p: 10 * any(math.dist(p[::2], q[::2]) <= SPOT for q in dry) + (tree(what) and bool(self.groves) and tuple(p) not in self.groves)
         free.sort(key=lambda p: 1000 * poor(p) + math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
         return free[min(tries, len(free) - 1)]
 
@@ -1312,7 +1334,7 @@ class Scheduler:
             if len(about) >= 5 and y - about[len(about) // 2] <= TALL:
                 low.append((x, y, z))
         groves = grove(low)
-        self.groves = set(groves)
+        self.groves = set(groves) or set(grove(later))
         # (While there is ground nobody has looked at, a log or two left low are not all there is.)
         return groves + later + [p for p in low if p not in self.groves] or logs
 
@@ -1332,7 +1354,7 @@ class Scheduler:
             # waited for by one job at a time.)
             for k in s.jobs + s.given:
                 who, d = k.get("who"), data(k)
-                if k["status"] != "taken" or k.get("routine") not in ("craft", "smelt", "collect", "machine") or who not in s.pos or who in s.awaited:
+                if k["status"] != "taken" or k.get("routine") not in ("craft", "smelt", "collect", "machine") or who not in s.pos or who in s.awaited or not self.may(s, j, who):
                     continue
                 since = 0 if any(k is g for g in s.given) else s.now - k["updated"] / 1000
                 left = max(2, (d.get("secs") or 12) - since)
@@ -1383,7 +1405,7 @@ class Scheduler:
             q = dict(goal=("%s puts away %s" % (body, self.some({i: s.carried[body][i] for i in what}) or ("a worn tool, mended" if mending else "the pickaxes he has too many")))[:200], routine="rounds", team="production",
                      args={"orders": orders}, data={"step": key, "tries": s.tried.get(key, 0)})
             j = self.post(id=old[0]["id"], expect="open", **q) if old else self.add(**q)
-            if j and self.assign(s, j, [body]) and mending:
+            if j and self.assign(s, j, [body], own=True) and mending:
                 self.mended[body] = s.now
 
     # ------------------------------------------------------------------------------------------ in words

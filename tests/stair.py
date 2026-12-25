@@ -27,6 +27,7 @@ class World:
         self.kept, self.late = {}, None  # (late: gravel that slides into a cell once the next one is out.)
         self.slow, self.stale = 0, {}    # (slow: so many looks at a block just dug still tell what it was, as in the game)
         self.run = types.SimpleNamespace(routines=types.SimpleNamespace(get=lambda n: stair, bind=lambda n, a: lambda body: stair.run(body, **a)))
+        self.dark = {}      # {cell: so many looks at it, once it lies open, tell nothing yet}
         self.stuck = False  # (No way out of a cave, by a pillar neither.)
 
     def get(self, c):
@@ -92,6 +93,9 @@ class World:
     async def block(self, at):
         await asyncio.sleep(0)
         c = tuple(at)
+        if self.dark.get(c) and any(self.open(tuple(a + b for a, b in zip(c, s))) for s in SIDES):
+            self.dark[c] -= 1
+            return {"ok": True, "seen": False}
         if c not in self.seen:
             return {"ok": True, "seen": False}
         k = self.get(c)
@@ -452,6 +456,16 @@ for what, block, why in (("lava", "lava", "lava"), ("water", "flowing_water", "w
         left = opens(w, was) - {c}
         ok = s and s["why"] == why + (" under the floor" if where == "under the floor" and block == "air" else "") and s["at"] == list(c) and s["shut"] and r["walked_up"]
         check(f"{what} {where} of the tunnel: stops, shuts, walks up", ok and left <= {(x, 52 + k, -1) for x in range(9, 12) for k in (0, 1)}, (s, left))
+for c in (12, 53, 0), (12, 52, -2), (13, 52, -1):
+    for looks in 4, 14, 10 ** 9:
+        w = dug()
+        was = opens(w, set())
+        w.put(c, "lava" if looks < 100 else "minecraft:stone")
+        w.dark[c] = looks
+        r = bore(w)
+        s, left = r["stopped"], opens(w, was) - {c}
+        check(f"{'lava' if looks < 100 else 'rock'} at {c} seen {'after %d looks' % looks if looks < 100 else 'by nobody'}: he does not go in beside it",
+              s and s["why"] == ("lava" if looks < 100 else "what is beside it cannot be seen") and s["at"] == list(c) and s["shut"] and left <= {(x, 52 + k, -1) for x in range(9, 12) for k in (0, 1)}, (s, left))
 for hard, seen in (((12, 53, -1),), "head"), (((12, 52, -1),), "feet"):
     w = dug()
     was = opens(w, set())
