@@ -51,7 +51,7 @@ Never post jobs that take a goal's things while it is still held: it would have 
 
 ## Special ones
 
-- **Iron tools** come to you for the cauldron. Place it, then release: the tools are for all.
+- **The cauldron** is a goal of its own, after the first iron hammer. The hand tools of iron are laid by for all: nothing to release.
 - **The way to the Nether** is your goal, held once the flint and steel is there. The order `portal {at, axis}` builds and
   lights it, on level ground, with 10 buckets of lava, 1 of water, 8 dirt or cobblestone and the flint and steel carried. No
   goal asks for the lava, so have the buckets in the chests before. Then one job does it:

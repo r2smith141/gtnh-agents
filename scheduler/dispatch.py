@@ -1055,9 +1055,13 @@ class Scheduler:
                 s.away += 1
                 s.gets[r.args["what"]] += 1
             go, most, rest = go - runs, most - 1, rest - runs
-        # What there is of its things but cannot be used yet is kept for its next turn.
+        # What there is of its things but cannot be used yet is kept for its next turn. (Not from the making of the tool that it waits
+        # for: the last two flint, kept to be ground, were never made into the mortar to grind them with, and all stood still.)
+        lacks = [k for k in r.tools if s.chest.have(k) < 1 and not any(s.tools[b].have(k) for b in s.bodies)]
+        first = {k for t in s.steps if lacks and t is not step and any(t.recipe.yields(self.book.kinds, tool) for tool in lacks) for k in t.recipe.takes}
         for k, q in solid.items():
-            s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+            if not any(k == f or self.book.kinds.match(k, f) or self.book.kinds.match(f, k) for f in first):
+                s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
 
     @staticmethod
     def one_sort(s, solid, runs):
@@ -1301,7 +1305,7 @@ class Scheduler:
             args = j.get("args") or {}
             if j.get("routine") in ("gather", "harvest"):
                 places = [args.get("near"), *(args.get("at") or ())] if j["routine"] == "harvest" else [args.get("near")]
-                if bad := next((p for p in places if p and gap(p, zones) < (NARROW if j["routine"] == "gather" else 1)), None):
+                if bad := next((p for p in places if isinstance(p, (list, tuple)) and len(p) == 3 and gap(p, zones) < (NARROW if j["routine"] == "gather" else 1)), None):
                     self.log("%s is not given out: %s is in ground that is kept away from" % (j["id"], bad))
                     self.post(id=j["id"], status="blocked", expect="open", note="args: %s is in ground that is kept away from, or right by it" % (bad,))
                     return False

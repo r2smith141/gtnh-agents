@@ -27,7 +27,7 @@ STEAM = 6                   # litres a tick from one boiler
 FIND = {"clay_ball": 10, "sand": 10, "raw_gypsum": 20, "raw_calcite": 20, "resin": 15, "cobblestone": 0, "ore:logWood": 0, "gravel": 2, "blank_pattern": 0, "raw_diamond": 10, "diamond": 10}
 # Whose the milestones are; all others are the building team's.
 TEAMS = {"production": ("earthworks", "coke_stock", "stone_dust", "gypsum_calcite", "firebricks", "cast_iron", "second_pair_stock", "lv_steel", "turbine_steel"),
-         "scouting": ("zinc", "diamonds", "rubber_trees", "nether_sulfur"),
+         "scouting": ("zinc", "diamonds", "diamonds_2", "rubber_trees", "nether_sulfur"),
          "engineering": ("turbine_rubber", "turbine_cables", "turbine_circuit", "more_rubber", "block_mold", "ball_mold", "flint_and_steel"),
          "director": ("steam_turbine", "wiremill", "bender")}
 
@@ -176,8 +176,8 @@ class RouteWorld(Fake):
         self.boilers += round(used[self.kind("small_coal_boiler")])
         if data(j).get("extra") == "room" or data(j).get("milestone") == "ore_line":
             self.chests += 4
-        if data(j).get("milestone") == "better_pick":
-            for n in self.names[:next(iter(data(j)["gives"].values()))]:
+        if data(j).get("milestone") in ("first_bronze_pick", "better_pick"):
+            for n in [n for n in self.names if self.level.get(n, 0) < 3][:next(iter(data(j)["gives"].values()))]:
                 self.level[n] = 3
 
     # ---- the teams
