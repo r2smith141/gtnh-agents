@@ -86,7 +86,8 @@ KEPT = 10               # uses the mod's `gather` leaves in a tool, to get home 
 WORN, MEND = 14, 30     # with so few left nobody is sent out with it; with so few it is mended when its owner is free
 # How many things a hand tool makes before it breaks, for one that may be of flint: 12800 of wear in it (the pack's recipe list), 400 a
 # craft (GT5-Unofficial's ToolMortar). What the mod says of the chests does not tell how worn it is, nor of what it is made.
-WEARS = {"ore:craftingToolMortar": 32}
+WEARS = {"ore:craftingToolMortar": 32, "ore:craftingToolHardHammer": 64, "ore:craftingToolFile": 64, "ore:craftingToolSaw": 128,
+         "ore:craftingToolWrench": 32, "ore:craftingToolScrewdriver": 64, "ore:craftingToolWireCutter": 64}
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
 
 
@@ -978,6 +979,8 @@ class Scheduler:
         solid = {k: q for k, q in r.takes.items() if not k.startswith("fluid:")}
         if r.at == GATHER and all(k.startswith("fluid:") for k in r.out):
             return
+        if r.at == HAND and (total := min(total, self.wearing(s, step, total, wants))) <= 0:
+            return      # (Nor its things: they are for whoever is nearer.)
         ready, over = 0, min([total] + [int(s.chest.have(k) / q + 1e-9) for k, q in solid.items()]) + 1
         while over - ready > 1:
             half = (ready + over) // 2
@@ -1062,6 +1065,21 @@ class Scheduler:
         for k, q in solid.items():
             if not any(k == f or self.book.kinds.match(k, f) or self.book.kinds.match(f, k) for f in first):
                 s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+
+    def wearing(self, s, step, total, wants):
+        """How many of a step's runs its tools may be worn out for now. What nobody can use yet (the goals it is for wait for others) gets
+        only what the tools have left over: after all that the goals whose turn it is still want of them, and never the last
+        one. (The only iron hammer was half used up on tin plates for cables, hours before their turn, while the cauldron waited.)"""
+        def near(t, among):
+            had = out = 0
+            for w, upto in sorted(t.part.items(), key=lambda p: p[1]):
+                out += max(0, upto - had) if w in s.now_for and w in among else 0
+                had = max(had, upto)
+            return out
+        if not s.goals or not (tools := [k for k in step.recipe.tools if k in WEARS]) or s.now_for.issuperset(wants):
+            return total
+        left = min((s.chest.have(k) - 1) * WEARS[k] - sum(near(t, t.part) for t in s.steps if t.recipe.at == HAND and k in t.recipe.tools) for k in tools)
+        return near(step, wants) + max(0, left)
 
     @staticmethod
     def one_sort(s, solid, runs):
