@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Routines for the agents' bodies.
 
-  python scripts/run.py serve                          the runner, till it is stopped (one a server)
-  python scripts/run.py routines                       what there is to run
-  python scripts/run.py bodies | runs
-  python scripts/run.py start Ada gather '{"what": "ore:logWood", "count": 8}'     [--job j3] [--wait 50]
-  python scripts/run.py wait r7 [seconds] | stop r7
-  python scripts/run.py order state '{"name": "Ada"}'  one order straight to the mod
+  python scripts/run.py --port N serve                          the runner, till it is stopped (one a server)
+  python scripts/run.py --port N routines                       what there is to run
+  python scripts/run.py --port N bodies | runs
+  python scripts/run.py --port N start Ada gather '{"what": "ore:logWood", "count": 8}'     [--job j3] [--wait 50]
+  python scripts/run.py --port N wait r7 [seconds] | stop r7
+  python scripts/run.py --port N order state '{"name": "Ada"}'  one order straight to the mod
 
-The server is known by its control port: --port, or GTNH_PORT, or 25620. A token: GTNH_TOKEN."""
+Every one of them needs --port, the control port of the server that is meant: none is guessed. A token: GTNH_TOKEN."""
 import argparse
 import asyncio
 import json
@@ -24,7 +24,7 @@ from gtnh.runner import HERE, Runner  # noqa: E402
 async def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--port", type=int, default=int(os.environ.get("GTNH_PORT", 25620)))
+    p.add_argument("--port", type=int, required=True, help="the control port of the server that is meant")
     p.add_argument("--job")
     p.add_argument("--minutes", type=float)
     p.add_argument("--wait", type=float)
