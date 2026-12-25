@@ -181,7 +181,7 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   a faucet stands over the second assembler for glue and glass, and another over the distillery for creosote: a bucket
   or cell is used on the tank, then a click on the faucet lets it run. The centrifuge pushes its glue by a pump on its
   top into a seared tank on that, where two cells take it. The fluid extractor stands beside the second assembler and
-  pumps the tin straight into it. This has been seen to work, all but the pump for the glue.
+  pumps the tin straight into it. All of this has been seen to work.
 - **The second assembler takes its fluids in this order:** tin for the coils, lubricant for the energy hatches, glue for
   the buses and boards, glass for the diodes. It holds one fluid at a time. Melt just
   the sixteen tin that the coils want, because what is left over keeps the lubricant out. The lubricant waits in the
@@ -222,7 +222,9 @@ of LV cannot make duct tape.
 | Lubricant | ran: 25 creosote to 8 in a basic distillery with circuit 24 |
 | Energy hatch and buses | recipe book: 2,000 L of lubricant for a hatch, 720 L of refined glue for a bus |
 | Gallium | ran: 64 runs of a basic electrolyzer on 2 sphalerite dust gave 9; 200 ticks at 30 EU |
-| The `workshop` module | passed its four tests |
+| Centrifuge's pump | brings 100 L of refined glue up into the tank on it |
+| Glass for the diodes | 1,000 L of `glass.molten` ran from the tank by the faucet into the assembler |
+| The `workshop` module | passed all seven tests |
 | Coil and its mica foil | recipe book: as counted here, all four steps |
 | Resin in the centrifuge | recipe book: 3 raw rubber and 100 L of refined glue, 300 ticks at 5 EU |
 | Gallium arsenide and diodes | recipe book: 1 gallium and 1 arsenic, 1,200 ticks at 120 EU; a small pile, 4 fine copper wire and 1,000 L `glass.molten` give 2 diodes |
@@ -233,9 +235,8 @@ of LV cannot make duct tape.
 
 The most important first.
 
-1. A pump on top of the centrifuge brings its glue into a seared tank.
-2. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
-3. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
+1. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
+2. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
    careful and asks for 3 (2 for lapis).
-4. *EBF Time* pays the two duct tapes.
-5. Cryolite, mica and the other new ores by hammer and cauldron, and the frame box id `gt.blockframes@302`.
+3. *EBF Time* pays the two duct tapes.
+4. Cryolite, mica and the other new ores by hammer and cauldron, and the frame box id `gt.blockframes@302`.
