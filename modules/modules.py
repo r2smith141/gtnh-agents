@@ -543,6 +543,8 @@ class Module:
             elif word[0] == "put" and self.kind(at).get("hand_only") and "slot" not in s:
                 say("%s takes things only by hand: name the slot" % s["at"])
         for e in t["expect"]:
+            if e.get("field") == "getStoredSteam" and self.role(tuple(e["at"])) == "steam_machine" and e.get("min", 0) > MACHINE["tank"] / 2:
+                say("getStoredSteam counts by 2 L, and never comes to %d at %s" % (e["min"], e["at"]))
             if "fluid" in e and e["fluid"] not in FACTS["fluids"].values():
                 say("%s is under fluids in facts.yaml by no such name" % e["fluid"])
             if "at" in e and e.get("block") is None and tuple(e["at"]) not in self.cells:
