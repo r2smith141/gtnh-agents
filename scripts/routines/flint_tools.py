@@ -3,6 +3,7 @@ and string. What stands of the three tables about the store is used, what is mis
 paper, pulp and parts that lie in the store are used first. What is short is told all at once, before anything is made.
 One body makes them for all: two at the same tables would take each other's things."""
 from gtnh import Failed
+from gtnh.ground import Ground
 
 LONG = True
 
@@ -61,12 +62,12 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
     async def put_down(kind, name):
         """On free ground by the store, with a cell to walk between."""
         far = sorted(((x, z) for x in range(-5, 6) for z in range(-5, 6) if (x + home[0]) % 2 == 0 and (z + home[2]) % 2 == 0 and max(abs(x), abs(z)) > 1), key=lambda c: c[0] ** 2 + c[1] ** 2)
-        a = None
+        a, ground = None, Ground(body, home)
         for dx, dz in far:
             for dy in (0, 1, -1):
                 cell = [home[0] + dx, home[1] + dy, home[2] + dz]
                 b, over, under = [await body.block([cell[0], cell[1] + i, cell[2]]) for i in (0, 1, -1)]
-                if not (b.get("air") and over.get("air")) or under.get("air", True) or not under.get("hardness", 0) or "tile" in under:
+                if not (b.get("air") and over.get("air")) or under.get("air", True) or not under.get("hardness", 0) or "tile" in under or not await ground.fits(*cell):
                     continue
                 a = await body.attempt("place", at=cell, what=kind)
                 if a.get("ok"):

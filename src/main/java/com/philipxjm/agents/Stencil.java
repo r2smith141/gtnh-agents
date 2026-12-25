@@ -44,6 +44,11 @@ final class Stencil {
                 m.put("offers", offered);
                 return m;
             }
+            // (A player's window sends the press only with a blank pattern in the table: without one nothing may come of it.)
+            ItemStack blank = open.getSlot(0)
+                .getStack();
+            if (blank == null || !"TConstruct:blankPattern".equals(net.minecraft.item.Item.itemRegistry.getNameForObject(blank.getItem())))
+                return Agent.no("there is no blank pattern in slot 0 of the Stencil Table");
             Field f = open.getClass()
                 .getField("logic");
             Object logic = f.get(open);
