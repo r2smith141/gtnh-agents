@@ -22,7 +22,7 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 |---|---|---|---|
 | 8 | 5 h 48 | 9 h 36 | 10 h 24 |
 | 12 | 4 h 48 | 7 h 10 | 7 h 53 |
-| 16 | 4 h 28 | 6 h 34 | 7 h 11 |
+| 16 | 4 h 28 | 6 h 36 | 7 h 12 |
 | 24 | 4 h 13 | 6 h 12 | 6 h 48 |
 | 32 or 48 | 4 h 04 | 5 h 58 | 6 h 34 |
 
@@ -100,14 +100,25 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 | Every second chunk each way | smog in the last hour and a half |
 | **Every third chunk each way** | none, nor three hours later |
 
-- **One pair to a chunk, 48 blocks from the next:** four by three pairs, the nearest three chunks from the first base.
-  Each wants only its own flat 5 by 4, so step round trees and water, but not nearer to another pair.
+- **`places.json` is the one list of where all of this stands,** in chunks from the chunk with the world's spawn. `base_mv` is
+  in the middle, the first base, the second bank of furnaces and the steam works on three sides of it, and the twelve pairs
+  of blast furnaces in a ring about them, each a `blast_furnace_outpost`. `smog.py --spawn X Z` tells it in blocks. Nobody has
+  seen the ground: within its own chunk a pair may stand anywhere, and the whole plan may move by two chunks.
+- **At the spawn, because those chunks are always loaded.** A machine stands still when its chunk is not. In 1.7.10 the
+  chunks up to 128 blocks from the overworld's spawn are kept loaded with nobody near, at any view-distance, and the pack leaves that
+  on (`archaicfix.cfg`, `disableSpawnChunks=false`). Seven chunks each way are sure, and the plan goes five. Vanilla's rule, not tried on
+  our server.
+- **Elsewhere somebody has to be in the middle.** At view-distance 6 one body in the chunk of the workshop keeps five
+  chunks each way going, which is the whole ring. At 3 it is two, and then only the spawn does.
+- **Other ways to keep chunks loaded are not for this route.** ServerUtilities could, but the pack turns claiming off
+  (`chunk_claiming=false`). Railcraft's Personal Anchor is an LV machine for 3 by 3 chunks. It burns an ender pearl in four hours,
+  and only while its owner is on the server.
 - **Two agents do nothing but the round of the furnaces,** from the second pair on: iron and coke out, steel home. The
-  round is about 750 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for them, some
-  five minutes. The two cost nothing with 32 agents, a few minutes with 24, and over 20 minutes with 16.
+  round is about 600 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for
+  them, some five minutes. The two cost nothing with 32 agents, a few minutes with 24, and over 20 minutes with 16.
 - **The first base must be split too.** Its first 16 furnaces, `boiler_steam` and `brickworks` stay together. The second 16
-  furnaces and the coke ovens go two chunks from them, and the steam works with the last 16 furnaces two chunks the
-  other way. All in one chunk gives smog before the second hour is over.
+  furnaces with the coke ovens, and the steam works with the last 16 furnaces, have chunks of their own. All in one chunk
+  gives smog before the second hour is over.
 - **`base_mv` does for the route, but not for long after.** Its western chunk, with twenty high pressure boilers and the EBF, has smog in
   the last half hour. If the EBF then works without a stop, there is poison an hour and a half later. Before that, let
   it rest, or build anew: the EBF with its turbines in a chunk of its own three chunks off, and each ten boilers in a chunk of
@@ -126,7 +137,7 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
 | First extractor stands | Three more extractors | 3 | |
-| Then, five times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
+| Then, five times | Fire the bricks of two pairs and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
@@ -153,10 +164,10 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Gypsum Ore | 240 | 1,440 |
 | Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 984 |
-| Gravel | 327 | 1,001 |
+| Gravel | 327 | 1,031 |
 | Raw Cassiterite Sand Ore | 123 | 413 |
 | Raw Sulfur Ore | 98 | 478 |
-| Logs | 269 | 617 |
+| Logs | 269 | 797 |
 | Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |

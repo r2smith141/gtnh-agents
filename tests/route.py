@@ -133,6 +133,11 @@ _, mv = check_route('mv.json', 'MV.md')
 import smog
 whole = route.Route(route.load(os.path.join(ROUTE, 'mv.json')))
 check(set(smog.PLACES) <= set(whole.milestones), f'smog.py places what is not on the route: {set(smog.PLACES) - set(whole.milestones)}')
+spots = [c for chunks in smog.PLACES.values() for c in chunks]
+check(all(max(map(abs, c)) <= 5 for c in spots), f'too far from the middle to stay loaded: {spots}')
+pairs = {c for id, chunks in smog.PLACES.items() if id.startswith('blast_furnace') for c in chunks}
+check(len(pairs) == 12 and all(max(abs(c[0] - d[0]), abs(c[1] - d[1])) >= 3 for c in pairs for d in spots if c != d),
+      f'a pair of blast furnaces near something else: {sorted(pairs)}')
 for n in (16, 32):
     at, last = smog.sources(whole, n, smog.PLACES)
     _, over = smog.smog(at, last)
