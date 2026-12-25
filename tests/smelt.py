@@ -87,11 +87,14 @@ class Bank:
         if o == "tend":
             t = self.all[tuple(a["at"])]
             self.pass_(3)
-            if a.get("take") == [0]:
-                n, t["in"] = t["in"], 0
+            took = {}
+            for m in a.get("take") or ():
+                assert m["slot"] == 0 and m["what"].split("@")[0] == CLAY, m
+                n = min(m["count"], t["in"])
+                t["in"] -= n
                 self.give(CLAY, n)
-                return {"ok": True, "took": {CLAY: n}}
-            return {"ok": True, "holds": [{"id": k, "meta": 0, "count": t[s], "slot": i} for i, (s, k) in enumerate((("in", CLAY), ("fuel", COAL), ("out", BRICK))) if t[s]]}
+                took = {CLAY: n}
+            return {"ok": True, "took": took, "holds": [{"id": k, "meta": 0, "count": t[s], "slot": i} for i, (s, k) in enumerate((("in", CLAY), ("fuel", COAL), ("out", BRICK))) if t[s]]}
         assert o == "smelt", o
         near = [f for f in self.all if max(abs(f[0] - self.pos[0]), abs(f[2] - self.pos[2])) <= a.get("radius", 16)]
         self.log.append((a.get("what"), near))
@@ -165,6 +168,10 @@ check("  seen alight again it is taken again at once", not b.memory("dead furnac
 b = Bank(ROW, [8, 8], dead=ROW[:1])
 a, s = run(b, 16)
 check("16 in two, one of them dead: what burnt is put away, the rest back in the store", "does not burn" in str(a) and "8 of 16" in a and b.chest[BRICK] == 8 and b.chest[CLAY] == 192 and s < 180, (a, s, b.chest))
+b = Bank(ROW, [16], dead=ROW[:1])
+b.all[ROW[0]]["in"] = 10
+a, s = run(b, 16)
+check("another's ten of the same kind in the dead one: his own sixteen are taken out and no more", "does not burn" in str(a) and b.all[ROW[0]]["in"] == 10 and b.chest[CLAY] == 200, (a, b.all[ROW[0]], b.chest))
 b = Bank(ROW, [16], fuel=0)
 a, s = run(b, 16)
 check("no fuel went in: told, and none is called dead", "out of fuel" in str(a) and not b.memory("dead furnaces") and b.chest[CLAY] == 200, (a, b.kept))
