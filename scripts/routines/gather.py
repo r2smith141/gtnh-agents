@@ -20,7 +20,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             # (The place he was given is under water: the dry one nearest to it, of those seen.)
             seen = (await body.order("find", what=what, radius=96, y=y, limit=200)).get("nearest") or ()
             dry = [h["at"] for h in seen if not h.get("built")]
-            near = min(dry, key=lambda p: sum((a - b) ** 2 for a, b in zip(p, near))) if dry else None
+            near = min(dry, key=lambda p: sum((a - b) ** 2 for a, b in zip(p, near))) if dry else [near[0], y[0], near[2]]
 
     async def give_back():
         # (Worn, it has another number than it came with; worn out, there is none to bring.)
@@ -29,7 +29,10 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             await body.stow(store, left)
 
     if store and not near:
+        # (Told of no place: about the store, not wherever he comes from. One far off saw no stone, and scouts were sent for it.)
         near = (await body.state())["pos"]
+        if not close(near, store, radius):
+            near = store
     async def lacks(kinds):
         worn_out = await body.counts(all_worn) if (all_worn := [i for k in kinds for i in (worn or {}).get(k, ())]) else {}
         return {k: 1 for k, n in (await body.counts(kinds)).items() if n <= sum(worn_out[i] for i in (worn or {}).get(k, ()))}
