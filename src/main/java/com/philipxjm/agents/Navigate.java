@@ -160,7 +160,7 @@ final class Navigate extends Task {
         int move = at == 0 ? Pathfinder.WALK : to.move;
         double dx = to.x + 0.5D - p.posX, dz = to.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dz * dz), feet = p.boundingBox.minY;
         boolean wet = Terrain.afloat(p), last = next == null && !partial;
-        if (move == Pathfinder.DROP || next != null && next.move == Pathfinder.DROP) a.dare = Math.max(3, (int) maxFall);
+        if (move == Pathfinder.DROP || move == Pathfinder.OUT || next != null && next.move == Pathfinder.DROP) a.dare = Math.max(3, (int) maxFall);
         // Stop on the mark: at the end, on a ladder, and before a drop that must be made from a standstill.
         boolean exact = next == null || to.kind == Pathfinder.CLING || next.move == Pathfinder.DROP && next.careful || next.move == Pathfinder.UP || next.move == Pathfinder.DOWN;
         double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
@@ -263,6 +263,11 @@ final class Navigate extends Task {
             case Pathfinder.JUMP:
                 steer(a, dx, dz, d, exact && feet > to.feet - 0.1D, 1F);
                 a.jump = feet < to.feet - 0.1D && (p.onGround || wet) && d < 1.4D;
+                break;
+            case Pathfinder.OUT:
+                // (Over the rim: the jump is made again till the body is off the block it stood in.)
+                steer(a, dx, dz, d, d < 0.6D, 1F);
+                a.jump = p.onGround && d > 0.6D && to.from != null && feet < to.from.feet + 0.2D;
                 break;
             case Pathfinder.DROP:
                 if (air || p.isOnLadder() || feet < to.feet + 0.5D) steer(a, dx, dz, d, true, 1F);

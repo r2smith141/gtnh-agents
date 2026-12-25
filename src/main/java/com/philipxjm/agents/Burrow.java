@@ -243,6 +243,8 @@ final class Burrow {
     /** What was refused on the way of late (a block left standing, a cell not come into): gone round. */
     private java.util.function.LongPredicate leave = k -> false, avoid = k -> false;
 
+    private final java.util.Set<Long> hollows = new java.util.HashSet<>();
+
     private byte kind(int x, int y, int z) {
         long k = key(x, y, z);
         Byte got = kinds.get(k);
@@ -282,6 +284,7 @@ final class Burrow {
                         v = FIXED;
                         if (sparedAt.size() < 4096) sparedAt.add(new int[] { x, y, z });
                     }
+                    if (Terrain.hollow(is)) hollows.add(k);
                     if (v == SOLID && is.boxes.length > 0 && is.high() <= 0.5D + 1e-3D) v = THIN;
                 }
             }
@@ -315,7 +318,8 @@ final class Burrow {
 
     private boolean floor(int x, int y, int z) {
         byte k = kind(x, y, z);
-        return k == SOLID || k == FIXED;
+        // (A cauldron, a hopper is none: whoever steps on it stands in it.)
+        return (k == SOLID || k == FIXED) && !hollows.contains(key(x, y, z));
     }
 
     /**

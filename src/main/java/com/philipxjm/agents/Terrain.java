@@ -344,6 +344,37 @@ final class Terrain {
     private static final int[] WX = { 1, -1, 0, 0 }, WZ = { 0, 0, 1, -1 };
 
     /**
+     * How high the rim of a hollow block is over whose sides a body standing in it (a cauldron, a hopper, a casting
+     * basin) has to climb, by the side (0 to 3, as for {@link #wall}); null when it stands in no such thing, or a side
+     * of it is open. Of the block's own boxes only: what stands beside it is another matter.
+     */
+    double[] rim(int x, double feet, int z) {
+        double[] b = cell(x, floor(feet + EPS), z).boxes;
+        return b == null ? null : rim(b, x, feet, z);
+    }
+
+    private static double[] rim(double[] b, int x, double feet, int z) {
+        double[] out = new double[4];
+        for (int d = 0; d < 4; d++) {
+            // (From the middle of the cell to its side, as wide as a body.)
+            double x0 = x + 0.5D - (WX[d] < 0 ? 0.5D : HALF), x1 = x + 0.5D + (WX[d] > 0 ? 0.5D : HALF), z0 = z + 0.5D - (WZ[d] < 0 ? 0.5D : HALF), z1 = z + 0.5D + (WZ[d] > 0 ? 0.5D : HALF), top = feet;
+            for (int i = 0; i < b.length; i += 6)
+                if (b[i + 3] > x0 + EPS && b[i] < x1 - EPS && b[i + 5] > z0 + EPS && b[i + 2] < z1 - EPS && b[i + 1] < feet + HEIGHT) top = Math.max(top, b[i + 4]);
+            if (top <= feet + EPS) return null;
+            out[d] = top;
+        }
+        return out;
+    }
+
+    /** Whether a kind of block is hollow above: whoever comes down on it stands inside of it, with its rim all round. */
+    static boolean hollow(Kind k) {
+        double floor = 0D;
+        for (int i = 0; i < k.boxes.length; i += 6)
+            if (k.boxes[i + 3] > 0.5D - HALF + EPS && k.boxes[i] < 0.5D + HALF - EPS && k.boxes[i + 5] > 0.5D - HALF + EPS && k.boxes[i + 2] < 0.5D + HALF - EPS) floor = Math.max(floor, k.boxes[i + 4]);
+        return floor < 1D - EPS && k.boxes.length > 0 && rim(k.boxes, 0, floor, 0) != null;
+    }
+
+    /**
      * The side (0 to 3: +x, -x, +z, -z) on which a body at the middle of a column has something to walk into, as a
      * ladder's climber must; -1 with nothing on any side.
      */

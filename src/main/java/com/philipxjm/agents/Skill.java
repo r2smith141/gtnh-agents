@@ -280,6 +280,24 @@ abstract class Skill extends Routine {
         EntityPlayerMP p = p();
         World w = w();
         int[] c = cell();
+        if (p.onGround && new Terrain(p).rim(c[0], p.boundingBox.minY, c[2]) != null) {
+            // (In a cauldron or the like: out of it first, to any place beside it.)
+            final int hx = c[0], hz = c[2];
+            sub(new Navigate(new Pathfinder.Goal() {
+
+                @Override
+                public boolean met(Pathfinder.Node n) {
+                    return n.x != hx || n.z != hz;
+                }
+
+                @Override
+                public double left(Pathfinder.Node n) {
+                    return 0D;
+                }
+            }, "out of the " + Agent.blockName(w.getBlock(c[0], c[1], c[2])), 3D, false, 100));
+            land();
+            c = cell();
+        }
         if (!p.onGround || firm(w, c[0], c[1] - 1, c[2])) return;
         int bx = 0, bz = 0;
         double least = Double.MAX_VALUE;

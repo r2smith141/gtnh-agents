@@ -22,8 +22,8 @@ import com.philipxjm.agents.sight.Sight;
 final class Pathfinder {
 
     /** How a place is reached from the one before it. */
-    static final int START = 0, WALK = 1, JUMP = 2, DROP = 3, DIAGONAL = 4, SWIM = 5, UP = 6, DOWN = 7;
-    static final String[] MOVES = { "start", "walk", "jump", "drop", "diagonal", "swim", "climb", "descend" };
+    static final int START = 0, WALK = 1, JUMP = 2, DROP = 3, DIAGONAL = 4, SWIM = 5, UP = 6, DOWN = 7, OUT = 8;
+    static final String[] MOVES = { "start", "walk", "jump", "drop", "diagonal", "swim", "climb", "descend", "climb out" };
     /** What a place is. */
     static final int STAND = 0, FLOAT = 1, CLING = 2;
     /** A place nobody has seen, on open ground, thought to be fit to walk: never walked to, only looked at from the last place seen. */
@@ -47,6 +47,8 @@ final class Pathfinder {
         boolean careful;
         /** For a guess: how many of them the way has come through to it. */
         int blind;
+        /** For a place inside a hollow block (a cauldron, a hopper): how high its rim is on each side. Such a place is climbed out of, and never gone to. */
+        double[] rim;
 
         Node(int x, int y, int z, int kind, double feet) {
             this.x = x;
@@ -240,7 +242,11 @@ final class Pathfinder {
     private Node make(int x, int y, int z) {
         if (y < 1 || y > 254) return NONE;
         double f = t.stand(x, y, z);
-        if (!Double.isNaN(f)) return new Node(x, y, z, STAND, f);
+        if (!Double.isNaN(f)) {
+            Node n = new Node(x, y, z, STAND, f);
+            n.rim = t.rim(x, f, z);
+            return n;
+        }
         Terrain.Cell c = t.cell(x, y, z);
         if (c.is(Terrain.UNLOADED) || c.is(Terrain.HAZARD)) return NONE;
         if (!c.is(Terrain.WATER) && !c.is(Terrain.LADDER)) return NONE;
@@ -293,7 +299,7 @@ final class Pathfinder {
     // ------------------------------------------------------------------------------------------------ the moves
 
     private void offer(Node from, Node to, int move, double cost) {
-        if (to.closed || from.g + cost >= to.g - 1e-9D) return;
+        if (to.closed || to.rim != null || from.g + cost >= to.g - 1e-9D) return;
         to.g = from.g + cost;
         to.from = from;
         to.move = move;
@@ -398,7 +404,25 @@ final class Pathfinder {
         }
     }
 
+    /** Out of a hollow block, over its rim: a jump on the spot, across, and down on the other side. */
+    private boolean out(Node n, Node m) {
+        double top = 0D;
+        for (int d = 0; d < 4; d++) if (Terrain.wallX(d) == m.x - n.x && Terrain.wallZ(d) == m.z - n.z) top = Math.max(n.rim[d], m.feet);
+        if (top <= 0D || m.kind == CLING || top - n.feet > 1.2D || top - m.feet > maxFall + EPS) return false;
+        double ax = Math.min(n.x, m.x) + 0.5D - Terrain.HALF, az = Math.min(n.z, m.z) + 0.5D - Terrain.HALF;
+        double bx = Math.max(n.x, m.x) + 0.5D + Terrain.HALF, bz = Math.max(n.z, m.z) + 0.5D + Terrain.HALF;
+        double mx = m.x + 0.5D, mz = m.z + 0.5D;
+        t.sawDoor = false;
+        if (!t.free(n.x + 0.5D - Terrain.HALF, n.feet, n.z + 0.5D - Terrain.HALF, n.x + 0.5D + Terrain.HALF, top + Terrain.HEIGHT, n.z + 0.5D + Terrain.HALF)) return false;
+        if (!t.free(ax, top, az, bx, top + Terrain.HEIGHT, bz) || !t.free(mx - Terrain.HALF, m.feet, mz - Terrain.HALF, mx + Terrain.HALF, top + Terrain.HEIGHT, mz + Terrain.HALF)) return false;
+        if (t.sawDoor || t.any(Terrain.HAZARD, ax, Math.min(n.feet, m.feet), az, bx, top + Terrain.HEIGHT, bz)) return false;
+        if (m.kind == STAND && t.under(m.x, m.feet, m.z).is(Terrain.TENDER)) return false;
+        offer(n, m, OUT, T_WALK + T_JUMP + 3D);
+        return true;
+    }
+
     private boolean move(Node n, Node m) {
+        if (m.rim != null) return false;
         double f = n.feet, f2 = m.feet, rise = f2 - f;
         int kind;
         double cost;
@@ -430,6 +454,7 @@ final class Pathfinder {
         double ax = Math.min(n.x, m.x) + 0.5D - Terrain.HALF, az = Math.min(n.z, m.z) + 0.5D - Terrain.HALF;
         double bx = Math.max(n.x, m.x) + 0.5D + Terrain.HALF, bz = Math.max(n.z, m.z) + 0.5D + Terrain.HALF;
         t.sawDoor = false;
+        if (n.rim != null && rise <= 0.5D + EPS) return out(n, m);
         if (rise > 0.5D + EPS && !t.free(n.x + 0.5D - Terrain.HALF, f, n.z + 0.5D - Terrain.HALF, n.x + 0.5D + Terrain.HALF, f2 + Terrain.HEIGHT, n.z + 0.5D + Terrain.HALF)) return false;
         if (!t.free(ax, top, az, bx, top + Terrain.HEIGHT, bz)) {
             // (Under a bank that hangs over the water a body floats lower: with its head against it, it still swims out.)
