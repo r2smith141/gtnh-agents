@@ -103,7 +103,7 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
         spot = " ".join(map(str, smeltery))
         left = note.get(spot) or {}
         holds = await inside()
-        ours = [s for s, kind in holds.items() if kind == metal or left.get("metal") == metal and kind in left.get("kinds", ())]
+        ours = [s for s, kind in holds.items() if kind in metal.split("|") or left.get("metal") == metal and kind in left.get("kinds", ())]
         await out([s for s in holds if s not in ours[:need]])
         ours = ours[:need]
         heated = left.get("heated", 0) if ours else 0
@@ -171,11 +171,14 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
         note.pop(spot, None)
 
     # What it melts to, and how much one gives: as the recipes tell.
-    melts = (await body.recipes(of=metal, machine="smeltery", limit=4)).get("machines", [])
+    melts = (await body.recipes(of=metal, machine="smeltery", limit=100)).get("machines", [])
     gives = next((o.split(" mB ") for m in melts for o in m["makes"] if " mB " in o), None)
     if not gives:
         raise Failed(f"{metal} melts to nothing in a smeltery", "args")
     each, fluid = int(gives[0]), gives[1]
+    # Only what is listed goes in: cobbled deepslate is an `ore:cobblestone` too, and does not melt.
+    listed = [k.group(1) for m in melts if f"{each} mB {fluid}" in m["makes"] and len(m.get("takes") or ()) == 1 and (k := re.search(r"\[([^\[\]]+)\]$", m["takes"][0]))]
+    metal = "|".join(dict.fromkeys(listed)) or metal
     heat = next((int(h.group(1)) for m in melts if (h := re.search(r"melts at (\d+)", str(m.get("note"))))), 0)
 
     try:
