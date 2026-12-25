@@ -136,7 +136,7 @@ def main():
                     return 1
             holds = ask("store", name=names[0], near=base, radius=8).get("holds", {})
             done = all(sum(c for i, c in holds.items() if i.split("@")[0] == k) >= n for k, n in GOAL.items())
-        print(("ok    " if done else "FAIL  ") + f"chain: {MANY} bodies from an empty chest to {", ".join(GOAL)}, {time.monotonic() - began:.0f} s", holds)
+        print(("ok    " if done else "FAIL  ") + f"chain: {MANY} bodies from an empty chest to {', '.join(GOAL)}, {time.monotonic() - began:.0f} s", holds)
         return 0 if done else 1
     finally:
         watch.over = True
