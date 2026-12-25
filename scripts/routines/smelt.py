@@ -81,13 +81,24 @@ async def unblock(body, f, what, store):
         return
     if {top["id"], f"{top['id']}@{top.get('meta', 0)}"} & {k.strip() for k in what.split("|")} or "ore:" in what:
         return
-    b = await body.block(list(f), machine=True)
-    if b.get("id") != FURNACE or (b.get("keeps") or {}).get("BurnTime") != 0:
-        return
+    # (Looked at twice: somebody may just be putting his wood in, and the fuel comes after it.)
+    for again in (True, False):
+        b = await body.block(list(f), machine=True)
+        if b.get("id") != FURNACE or (b.get("keeps") or {}).get("BurnTime") != 0:
+            return
+        if again:
+            await body.sleep(3, "whoever is at the furnace")
+            holds = {h.get("slot"): h for h in (await body.attempt("tend", at=list(f))).get("holds") or ()}
+            if 1 in holds or holds.get(0) != top:
+                return
     a = await body.attempt("tend", at=list(f), take=[{"what": f"{top['id']}@{top.get('meta', 0)}", "count": top.get("count", 1), "slot": 0}])
     if a.get("took"):
         body.got(cleared={**a["took"], "at": list(f)})
-        await body.stow(store, list(a["took"]))
+        try:
+            await body.stow(store, list(a["took"]))
+        except Failed as f:     # (Full chests are no reason not to smelt.)
+            if f.kind in ("died", "busy"):
+                raise
 
 
 async def look_in(body, what, short, there, dead):
