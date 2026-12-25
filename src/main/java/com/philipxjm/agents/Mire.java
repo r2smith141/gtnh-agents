@@ -15,6 +15,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
 import com.philipxjm.agents.sight.Sight;
@@ -29,6 +30,8 @@ final class Mire extends Skill {
 
     /** What it costs in ticks to wade on by a cell, and to walk one. */
     private static final int WADE = 55, WALK = 6;
+    /** What it is worth, in ticks, to keep the head over it. */
+    private static final int BREATH = 2000;
     private static final int FAR = 24, TRIES = 14, UP = 8;
 
     Mire() {
@@ -128,7 +131,7 @@ final class Mire extends Skill {
         int[] was = null;
         for (int tries = 0; tries < TRIES; tries++) {
             if (!in(p())) break;
-            land();
+            sink();
             Sight.near(p());
             int[] c = cell();
             if (!look(c)) return Agent.no("no way out of it is seen");
@@ -196,6 +199,39 @@ final class Mire extends Skill {
         }
     }
 
+    /**
+     * Down till something bears: a block put under the feet on the way, where one goes down. Who goes in from the edge
+     * so stays with the head over it, and has all the breath the digging takes.
+     */
+    private void sink() {
+        // (Asked twice: a body just come in counts as standing still, till it has moved.)
+        for (int i = 0, still = 0; i < 100 && (still = settled() ? still + 1 : 0) < 3; i++) {
+            EntityPlayerMP p = p();
+            if (!under(Terrain.floor(p.posX), Terrain.floor(p.boundingBox.minY + 1e-3D) - 1, Terrain.floor(p.posZ))) pause();
+        }
+    }
+
+    /** A block put into a cell of it that is to be stood on, from where the body is; false if none goes down there. */
+    private boolean under(int x, int y, int z) {
+        World w = w();
+        EntityPlayerMP p = p();
+        if (!bad(w, x, y, z) || Inv.count(p, fill()) == 0 || p.boundingBox.intersectsWith(AxisAlignedBB.getBoundingBox(x, y, z, x + 1D, y + 1D, z + 1D))) return false;
+        MovingObjectPosition hit = faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D);
+        if (hit == null || !Inv.hold(a, fill())) return false;
+        a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+        a.sneak = true;
+        try {
+            Packets.place(a.handler, hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, p.inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - hit.blockX), (float) (hit.hitVec.yCoord - hit.blockY),
+                (float) (hit.hitVec.zCoord - hit.blockZ));
+            Packets.swing(a.handler);
+            pause();
+        } finally {
+            a.sneak = false;
+        }
+        Sight.near(p);
+        return !bad(w, x, y, z);
+    }
+
     /** To the middle of a cell on the level (or below it: it is sunk to); false if it is not come to. */
     private boolean wade(int x, int y, int z) {
         EntityPlayerMP p = p();
@@ -231,6 +267,7 @@ final class Mire extends Skill {
     /** The cheapest way out from a cell; false if there is none. */
     private boolean look(int[] c) {
         World w = w();
+        boolean over = !bad(w, c[0], c[1] + 1, c[2]);
         Map<Long, Integer> best = new HashMap<>();
         PriorityQueue<Spot> q = new PriorityQueue<>((s, t) -> Integer.compare(s.cost, t.cost));
         q.add(new Spot(c[0], c[1], c[2], 0, null));
@@ -258,7 +295,7 @@ final class Mire extends Skill {
                         y--;
                         fall++;
                     }
-                    if (!open(w, x, y - 1, z) && !burns(w, x, y - 1, z)) q.add(new Spot(x, y, z, cost + 10 * fall, s));
+                    if (!open(w, x, y - 1, z) && !burns(w, x, y - 1, z)) q.add(new Spot(x, y, z, cost + 10 * fall + (over && fall > 0 && bad(w, x, y + 1, z) ? BREATH : 0), s));
                     continue;
                 }
                 int dug = dug(x, y, z, f);
