@@ -379,8 +379,8 @@ final class Tasks {
             digTicks++;
             Packets.swing(a.handler);
             if (progress < 1F) return null;
-            // (Somebody may have stepped onto it since the dig began.)
-            String felled = Skill.felled(p, x, y, z, true);
+            // (Somebody may have come to stand on it since the dig began, the digger too.)
+            String felled = Skill.felled(p, x, y, z, false);
             if (felled != null) {
                 Packets.dig(a.handler, Packets.DIG_ABORT, x, y, z, side);
                 finished = true;
