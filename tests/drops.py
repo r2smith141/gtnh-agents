@@ -39,7 +39,8 @@ def carried(who):
 
 for n in (ONE, OTHER):
     ask("despawn", name=n)
-    if not ask("spawn", name=n).get("alive", True):
+    ask("spawn", name=n)
+    if not ask("state", name=n)["alive"]:  # (An earlier run may have taken the floor from under it.)
         ask("respawn", name=n)
 at = ask("state", name=ONE)["pos"]
 X, Y, Z = int(at[0]) // 16 * 16 + 8, 150, int(at[2]) // 16 * 16 + 8
@@ -59,18 +60,20 @@ for i in range(10):
 check("the table comes back to who broke it, ten times of ten", kept == 10, [kept, said])
 
 # ('dig' does not pick up what drops: it is left where it falls, and its owner goes off.)
-ask("place", name=ONE, at=[X, Y + 1, Z], what=TABLE, wait=20)
+# (Out of the cell first: it may stand there, having fetched the table.)
+ask("goto", name=ONE, to=[X - 2, Y + 1, Z], range=0.5, wait=20)
+r0 = ask("place", name=ONE, at=[X, Y + 1, Z], what=TABLE, wait=20)
 ask("goto", name=ONE, to=[X - 3, Y + 1, Z], range=0.5, wait=20)
 r = ask("dig", name=ONE, at=[X, Y + 1, Z], wait=20)
 ask("goto", name=ONE, to=[X - 6, Y + 1, Z], range=0.5, wait=20)
 r2 = ask("collect", name=OTHER, range=4, what=TABLE, ticks=60, wait=20)
-check("the other leaves it lying at first", carried(OTHER) == 0 and carried(ONE) == 0, [r, r2, carried(ONE)])
+check("the other leaves it lying at first", carried(OTHER) == 0 and carried(ONE) == 0, [r0, r, r2, carried(ONE)])
 time.sleep(11)
 r = ask("collect", name=OTHER, range=6, what=TABLE, wait=20)
 check("and takes it up after ten seconds", carried(OTHER) == 1, r)
 
 for n in (ONE, OTHER):
     ask("despawn", name=n)
-console(*("setblock %d %d %d minecraft:air" % (X + x, Y, Z + z) for x in range(-6, 7) for z in range(-6, 7)))
+# (The floor stays: whoever comes back in would stand over nothing, and fall.)
 print("FAILED: " + "; ".join(failed) if failed else "all passed")
 sys.exit(bool(failed))
