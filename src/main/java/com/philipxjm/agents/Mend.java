@@ -62,7 +62,8 @@ final class Mend extends Skill {
             return m;
         }
         if (Inv.count(p(), with) == 0) throw new Failed("carries no " + with + " to mend the " + names.get(0) + " with");
-        if (stations == null) stations = new Spec("TConstruct:ToolStationBlock|TConstruct:ToolForgeBlock");
+        // (By its number: the Part Builder, the Stencil Table and the pattern chest are the same block, and take no tool.)
+        if (stations == null) stations = new Spec("TConstruct:ToolStationBlock@0|TConstruct:ToolForgeBlock");
         double[] c = near != null ? near : new double[] { p().posX, p().posY, p().posZ };
         int y = Terrain.floor(c[1]);
         List<Scan.Hit> hits = new ArrayList<>(Scan.find(w(), c[0], c[1], c[2], stations, radius, y - 12, y + 12, 16, false).hits);
