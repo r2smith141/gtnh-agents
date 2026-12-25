@@ -305,7 +305,7 @@ final class Tasks {
             a.strafe = 0F;
             a.sprint = sprint && d > 2D;
             a.sneak = d < 0.4D;   // the last of it at a creep
-            a.jump = p.isInWater() || p.isCollidedHorizontally && p.onGround;
+            a.jump = p.isInWater() || p.isCollidedHorizontally && p.onGround && !a.brink(p);   // (no jump by a shaft: it is not held back in the air)
             return null;
         }
 
@@ -404,6 +404,13 @@ final class Tasks {
             digTicks++;
             Packets.swing(a.handler);
             if (progress < 1F) return null;
+            // (Somebody may have stepped onto it since the dig began.)
+            String felled = Skill.felled(p, x, y, z, true);
+            if (felled != null) {
+                Packets.dig(a.handler, Packets.DIG_ABORT, x, y, z, side);
+                finished = true;
+                return Agent.no(felled + " on the " + Agent.blockName(block) + " at " + x + " " + y + " " + z + ", and no ground near has been seen under it: it is left standing");
+            }
             Packets.dig(a.handler, Packets.DIG_FINISH, x, y, z, side);
             a.hitDelay = 5;
             return over(a, w);

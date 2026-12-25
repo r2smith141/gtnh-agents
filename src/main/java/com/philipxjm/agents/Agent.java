@@ -248,7 +248,7 @@ final class Agent {
     int dare = 3;
 
     /** Whether the body, moving, is by an edge with no ground seen under it as near as it may drop. */
-    private boolean brink(EntityPlayerMP p) {
+    boolean brink(EntityPlayerMP p) {
         if (!alive() || !p.onGround || p.isInWater() || p.isOnLadder() || p.ridingEntity != null || p.capabilities.isFlying) return false;
         if (forward == 0F && strafe == 0F && Math.abs(p.motionX) + Math.abs(p.motionZ) < 0.005D) return false;
         net.minecraft.util.AxisAlignedBB b = p.boundingBox;
