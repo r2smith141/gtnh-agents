@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTNH swarm progress</title>
+<style>
+:root { color-scheme: light; --page: #f6f6f5; --card: #fff; --ink: #191919; --soft: #5f5f5f; --line: #d9d9d6; --wire: #a9a9a5;
+  --good: #0aac23; --go: #257de0; --go-bg: #e4f0fe; --bad: #dc3c3d; --bad-bg: #fdeaea; --build: #c9531a; --build-bg: #fdeee5; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #121212; --card: #1e1e1e; --ink: #efefef; --soft: #a6a6a6; --line: #383838; --wire: #5c5c5c;
+  --good: #0aac23; --go: #519ced; --go-bg: #16304d; --bad: #eb6263; --bad-bg: #43201f; --build: #f18a59; --build-bg: #42281b; } }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+button, select { font: inherit; color: inherit; }
+header { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+h1 { font-size: 16px; margin: 0; }
+#from { color: var(--soft); margin-left: auto; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { border: 1px solid var(--line); background: none; border-radius: 6px; padding: 5px 12px; cursor: pointer; text-align: left; }
+.tabs button[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.tabs i { display: block; height: 4px; border-radius: 2px; background: var(--line); margin-top: 4px; min-width: 84px; overflow: hidden; }
+.tabs i b { display: block; height: 100%; background: var(--good); }
+#bar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 8px 16px; color: var(--soft); }
+#bar span.k { display: inline-flex; gap: 6px; align-items: center; }
+#bar .right { margin-left: auto; display: flex; gap: 6px; }
+#bar button { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 3px 10px; cursor: pointer; color: var(--ink); }
+main { flex: 1; display: flex; min-height: 0; }
+#view { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; min-width: 0; }
+#view.drag { cursor: grabbing; }
+#all { position: absolute; transform-origin: 0 0; }
+#all svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+path { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+path.done { stroke: var(--good); opacity: .55; }
+path.on { stroke: var(--ink); stroke-width: 2.5; opacity: 1; }
+.dim { opacity: .22 !important; }
+.node { position: absolute; width: 216px; height: 52px; display: flex; gap: 8px; align-items: center; padding: 4px 10px 4px 8px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-size: 13px; line-height: 1.25; }
+.node .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.node small { display: block; color: var(--soft); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node > span:last-child { min-width: 0; }
+.node.sub .t { -webkit-line-clamp: 1; }
+.node:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+.node.chosen { box-shadow: 0 0 0 2px var(--ink); }
+.node.done, .node.off { color: var(--soft); }
+.node.doing { background: var(--go-bg); border-color: var(--go); }
+.node.build { background: var(--build-bg); border-color: var(--build); }
+.node.stuck, .node.dropped { background: var(--bad-bg); border-color: var(--bad); }
+.node.next { border-color: var(--go); }
+.node.goal { border-width: 2px; font-weight: 600; } .node.goal small { font-weight: 400; }
+.mark { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 11px/1 system-ui, sans-serif; color: #fff; border: 2px solid transparent; }
+.mark.done { background: #0a8a1e; } .mark.doing { background: #2370cd; } .mark.build { background: #b84a15; } .mark.stuck, .mark.dropped { background: #c93233; }
+.mark.next { border-color: var(--go); } .mark.later { border-color: var(--wire); border-style: dashed; } .mark.stock, .mark.off { background: #6b6b6b; }
+aside { width: 330px; overflow: auto; padding: 16px; background: var(--card); border-left: 1px solid var(--line); }
+aside[hidden] { display: none; }
+aside h2 { font-size: 16px; margin: 0 28px 6px 0; overflow-wrap: anywhere; } aside h3 { font-size: 13px; margin: 16px 0 4px; }
+aside p { margin: 6px 0; overflow-wrap: anywhere; } aside ul { margin: 0; padding: 0; list-style: none; }
+aside li { padding: 2px 0; overflow-wrap: anywhere; display: flex; gap: 6px; align-items: baseline; }
+aside li .mark { transform: scale(.8); align-self: start; }
+aside li button { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--wire); text-underline-offset: 3px; }
+#shut { position: absolute; right: 12px; border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; }
+.soft { color: var(--soft); }
+#none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); text-align: center; padding: 20px; }
+#none[hidden] { display: none; }
+@media (max-width: 700px) { main { flex-direction: column; } aside { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+<header>
+  <h1>Swarm progress</h1>
+  <div class="tabs" id="tabs"></div>
+  <div id="from" role="status">Reading the board…</div>
+</header>
+<div id="bar"><span id="keys" style="display:contents"></span><span class="right"><button id="more"></button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit</button></span></div>
+<main>
+  <div id="view"><div id="all"></div><div id="none" hidden></div></div>
+  <aside id="side" hidden></aside>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), W = 216, H = 52, GAP = 64, LANE = 14;
+const SAYS = { done: ["✓", "Done"], doing: ["▶", "In progress"], build: ["◆", "Ready to build"], stuck: ["!", "Stuck"], dropped: ["×", "Dropped"], next: ["", "Can start"], later: ["", "Waiting for others"], stock: ["≡", "Stock"], off: ["–", "No longer needed"] };
+const OF = { open: "next", taken: "doing", blocked: "stuck", done: "done", dropped: "off", stock: "stock" };
+let got = null, tab = null, every = false, chosen = null, shown = [], drawn = "", pos = { x: 20, y: 20, z: 1 }, placed = null;
+
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function mark(state) { const m = el("span", "mark " + state, SAYS[state][0]); m.setAttribute("aria-hidden", "true"); return m; }
+
+// ---- the layout: columns by the longest way there, long lines led between the boxes
+function layout(nodes) {
+  const by = new Map(nodes.map(n => [n.id, n])), pre = new Map(), state = new Map();
+  nodes.forEach(n => pre.set(n.id, new Set(n.after.filter(a => by.has(a) && a !== n.id))));
+  // (What goes round in a circle, tools that take what they get, is cut open.)
+  const visit = id => { state.set(id, 1); for (const a of [...pre.get(id)]) { if (state.get(a) === 1) pre.get(id).delete(a); else if (!state.has(a)) visit(a); } state.set(id, 2); };
+  nodes.forEach(n => state.has(n.id) || visit(n.id));
+  const above = new Map(), rank = new Map();
+  const reach = id => { if (!above.has(id)) { const s = new Set(); for (const a of pre.get(id)) { s.add(a); reach(a).forEach(b => s.add(b)); } above.set(id, s); } return above.get(id); };
+  nodes.forEach(n => reach(n.id));
+  // (A line that others already tell is left out.)
+  for (const [id, s] of pre) for (const a of [...s]) if ([...s].some(b => b !== a && above.get(b).has(a))) s.delete(a);
+  const deep = id => { if (!rank.has(id)) rank.set(id, Math.max(-1, ...[...pre.get(id)].map(deep)) + 1); return rank.get(id); };
+  nodes.forEach(n => deep(n.id));
+  const cols = [], up = new Map(), down = new Map(), lines = [];
+  const put = (id, r, real) => { (cols[r] ??= []).push({ id, real }); up.set(id, []); down.set(id, []); };
+  const join = (a, b) => { down.get(a).push(b); up.get(b).push(a); };
+  // (What nothing leads to nor comes from stands apart, below.)
+  const used = new Set(); for (const [id, s] of pre) for (const a of s) used.add(a).add(id);
+  const alone = nodes.filter(n => !used.has(n.id)), rest = nodes.filter(n => used.has(n.id));
+  rest.forEach(n => put(n.id, rank.get(n.id), true));
+  for (const n of rest) for (const a of pre.get(n.id)) {
+    const way = [a];
+    for (let r = rank.get(a) + 1; r < rank.get(n.id); r++) { const v = a + "\u0000" + n.id + "\u0000" + r; put(v, r, false); join(way.at(-1), v); way.push(v); }
+    join(way.at(-1), n.id); way.push(n.id); lines.push({ from: a, to: n.id, way });
+  }
+  const at = new Map(), index = () => cols.forEach(c => c.forEach((v, i) => at.set(v.id, i)));
+  const crossings = () => { let n = 0; for (const c of cols) { const e = c.flatMap(v => down.get(v.id).map(d => [at.get(v.id), at.get(d)])); for (let i = 0; i < e.length; i++) for (let j = i + 1; j < e.length; j++) if ((e[i][0] - e[j][0]) * (e[i][1] - e[j][1]) < 0) n++; } return n; };
+  index();
+  let best = crossings(), kept = cols.map(c => [...c]);
+  for (let k = 0; k < 30 && best; k++) {
+    const near = k % 2 ? down : up, order = k % 2 ? [...cols].reverse() : cols;
+    for (const c of order) {
+      const want = new Map(c.map(v => { const l = near.get(v.id); return [v.id, l.length ? l.reduce((s, x) => s + at.get(x), 0) / l.length : at.get(v.id)]; }));
+      c.sort((a, b) => want.get(a.id) - want.get(b.id)); c.forEach((v, i) => at.set(v.id, i));
+    }
+    const n = crossings(); if (n < best) { best = n; kept = cols.map(c => [...c]); }
+  }
+  cols.splice(0, cols.length, ...kept);
+  // Heights: each as near the middle of its neighbours as the order of its column allows (least squares, in blocks).
+  const y = new Map(), high = v => v.real ? H + 14 : LANE;
+  const settle = (c, want) => {
+    const off = []; let o = 0; c.forEach((v, i) => { if (i) o += (high(c[i - 1]) + high(v)) / 2; off.push(o); });
+    const blocks = [];
+    c.forEach((v, i) => { let b = { sum: want(v) - off[i], n: 1 }; while (blocks.length && blocks.at(-1).sum / blocks.at(-1).n > b.sum / b.n) { const p = blocks.pop(); b = { sum: b.sum + p.sum, n: b.n + p.n }; } blocks.push(b); });
+    let i = 0; for (const b of blocks) for (let k = 0; k < b.n; k++, i++) y.set(c[i].id, b.sum / b.n + off[i]);
+  };
+  cols.forEach(c => settle(c, () => 0));
+  for (let k = 0; k < 24; k++) for (const c of k % 2 ? [...cols].reverse() : cols) settle(c, v => { const l = [...up.get(v.id), ...down.get(v.id)]; return l.length ? l.reduce((s, x) => s + y.get(x), 0) / l.length : y.get(v.id); });
+  const low = Math.min(0, ...y.values()), spots = new Map(); let bottom = 0;
+  cols.forEach((c, r) => c.forEach(v => { const p = { x: r * (W + GAP), y: y.get(v.id) - low }; spots.set(v.id, p); bottom = Math.max(bottom, p.y + H); }));
+  const across = Math.max(4, cols.length), top = rest.length ? bottom + 40 : 0;
+  alone.forEach((n, i) => spots.set(n.id, { x: i % across * (W + GAP / 2), y: top + Math.floor(i / across) * (H + 14) }));
+  let wide = 0; for (const p of spots.values()) { wide = Math.max(wide, p.x + W); bottom = Math.max(bottom, p.y + H); }
+  return { spots, lines, wide, high: bottom, pre };
+}
+function curve(way, spots) {
+  let d = "";
+  way.forEach((id, i) => {
+    const p = spots.get(id), mid = p.y + H / 2;
+    if (!i) { d = `M${p.x + W} ${mid}`; return; }
+    const q = spots.get(way[i - 1]), x0 = q.x + W, m = (x0 + p.x) / 2;
+    d += `C${m} ${q.y + H / 2} ${m} ${mid} ${p.x} ${mid}`;
+    if (i < way.length - 1) d += `L${p.x + W} ${mid}`;
+  });
+  return d;
+}
+
+// ---- what is shown
+function route() { return got.milestones.filter(m => m.phase === tab).map(m => ({ ...m, title: m.name, sub: m.times > 1 && m.state !== "done" ? `${m.reached} of ${m.times} done` : "" })); }
+function jobs() {
+  const groups = new Map(), of = new Map(), by = new Map(got.jobs.map(j => [j.id, j]));
+  // (An open goal whose turn has not come, for it waits for other goals.)
+  const early = j => j.status === "open" && j.kind === "goal" && j.after.some(a => by.get(a).kind === "goal" && by.get(a).status !== "done");
+  let list = got.jobs.filter(j => every || !["done", "dropped"].includes(j.status));
+  const busy = new Set(list.filter(j => j.kind === "step" || j.kind === "scout" || j.who).flatMap(j => [j.id, ...j.for]));
+  if (!every) list = list.filter(j => j.kind !== "goal" || j.status !== "open" || busy.has(j.id));
+  if (!every) list = list.filter(j => j.kind !== "stock" || busy.has(j.id));
+  for (const j of list) {
+    // (Lots of one step, cut up for several hands, are one box.)
+    const key = j.step ? j.step + " " + j.status : j.id;
+    if (!groups.has(key)) groups.set(key, { ...j, id: key, all: [], state: j.status === "taken" && (j.note || "").startsWith("all there, and kept") ? "build" : early(j) ? "later" : OF[j.status] });
+    groups.get(key).all.push(j); of.set(j.id, key);
+  }
+  return [...groups.values()].map(g => {
+    const who = [...new Set(g.all.map(j => j.who).filter(Boolean))];
+    return { ...g, title: plain(g.name) + (g.all.length > 1 ? ` (+${g.all.length - 1} more)` : ""), sub: who.join(", "), who, after: [...new Set(g.all.flatMap(j => j.after).map(a => of.get(a)).filter(a => a && a !== g.id))] };
+  });
+}
+// (The game's own names, "minecraft:gravel@0", without what only a machine needs.)
+function plain(t) { return t.replace(/(^|[\s~(])(?:ore|any|minecraft):(?=\w)/g, "$1").replace(/(\w)@0\b/g, "$1").replace(/~(?=\w)/g, ""); }
+function words(ago) { return ago < 90 ? Math.round(ago) + " s ago" : ago < 5400 ? Math.round(ago / 60) + " min ago" : new Date((got.now - ago) * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); }
+
+function draw(again) {
+  const phases = [...new Set(got.milestones.map(m => m.phase))], tabs = $("tabs"), count = p => got.milestones.filter(m => m.phase === p);
+  if (tab !== "jobs" && !phases.includes(tab)) tab = phases.find(p => count(p).some(m => m.state !== "done")) || phases[0] || "jobs";
+  tabs.replaceChildren(...[...phases, "jobs"].map(p => {
+    const b = el("button"), on = p === tab; b.setAttribute("aria-pressed", on);
+    if (p === "jobs") b.append("Job board", el("div", "soft", got.jobs.filter(j => j.status === "taken" && j.who).length + " under way"));
+    else { const all = count(p), n = all.filter(m => m.state === "done").length, i = el("i"), f = el("b"); f.style.width = 100 * n / all.length + "%"; i.append(f); b.append(`${p} ${n}/${all.length}`, i); }
+    b.onclick = () => { tab = p; chosen = null; draw(true); }; return b;
+  }));
+  const from = [], old = got.seen && words(got.now - got.seen);
+  from.push(got.source === "server" ? "Live, board read " + old + "." : got.source === "none" ? "The server is not answering, so there is no job board. Milestones are as last written down." : "The server is not answering. Board from " + old + ".");
+  if (got.source === "server" && (got.scheduler == null || got.scheduler > 120)) from.push("The scheduler is not running.");
+  if (!got.planned) from.push("No scheduler has worked on this world from this folder.");
+  $("from").textContent = from.concat(got.wrong).join(" "); $("from").title = got.error || "";
+  const isJobs = tab === "jobs"; shown = isJobs ? jobs() : route();
+  $("more").hidden = !isJobs; $("more").textContent = every ? "Only what is going on" : "Show finished and waiting";
+  $("keys").replaceChildren(...Object.keys(SAYS).filter(s => shown.some(n => n.state === s)).map(s => { const k = el("span", "k"); k.append(mark(s), `${SAYS[s][1]} ${shown.filter(n => n.state === s).length}`); return k; }));
+  $("none").hidden = shown.length > 0;
+  $("none").textContent = got.jobs.length ? "Nothing is going on right now. “Show finished and waiting” lists the rest." : "No jobs to show. They appear once the server is running.";
+  const now = JSON.stringify([tab, every, shown.map(n => [n.id, n.after])]);
+  if (now !== drawn || again) { drawn = now; placed = layout(shown); }
+  const all = $("all"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), is = new Map(shown.map(n => [n.id, n]));
+  const focus = document.activeElement?.dataset?.id;
+  placed.lines.forEach(l => { const p = document.createElementNS(svg.namespaceURI, "path"); p.setAttribute("d", curve(l.way, placed.spots)); l.el = p; if (is.get(l.from).state === "done") p.classList.add("done"); svg.append(p); });
+  all.replaceChildren(svg, ...shown.map(n => {
+    const b = el("button", `node ${n.state} ${n.kind || ""} ${n.sub ? "sub" : ""}`), t = el("span"), p = placed.spots.get(n.id);
+    t.append(el("span", "t", n.title)); if (n.sub) t.append(el("small", "", n.sub));
+    b.append(mark(n.state), t); b.style.left = p.x + "px"; b.style.top = p.y + "px"; b.dataset.id = n.id; b.title = n.title; b.setAttribute("aria-label", `${n.title}: ${SAYS[n.state][1]}`);
+    b.onclick = () => pick(chosen === n.id ? null : n.id); return b;
+  }));
+  if (again) fit(true);
+  if (focus) [...all.querySelectorAll(".node")].find(b => b.dataset.id === focus)?.focus({ preventScroll: true });
+  pick(is.has(chosen) ? chosen : null);
+}
+function pick(id) {
+  chosen = id;
+  const lit = new Set(id ? [id] : []);
+  const go = (from, next) => next(from).forEach(x => { if (!lit.has(x)) { lit.add(x); go(x, next); } });
+  if (id) { go(id, x => [...placed.pre.get(x)]); const later = new Set([id]); const on = x => shown.forEach(n => { if (placed.pre.get(n.id).has(x) && !later.has(n.id)) { later.add(n.id); on(n.id); } }); on(id); later.forEach(x => lit.add(x)); }
+  document.querySelectorAll(".node").forEach(b => { b.classList.toggle("dim", !!id && !lit.has(b.dataset.id)); b.classList.toggle("chosen", b.dataset.id === id); });
+  placed.lines.forEach(l => { const on = !!id && lit.has(l.from) && lit.has(l.to); l.el.classList.toggle("on", on); l.el.classList.toggle("dim", !!id && !on); });
+  side(id && shown.find(n => n.id === id));
+}
+function side(n) {
+  const s = $("side"); s.hidden = !n; if (!n) return;
+  const shut = el("button", "", "×"); shut.id = "shut"; shut.setAttribute("aria-label", "Close"); shut.onclick = () => pick(null);
+  const head = el("p", "k"); head.append(mark(n.state), " " + SAYS[n.state][1]); head.style.cssText = "display:flex;gap:6px;align-items:center";
+  const out = [shut, el("h2", "", n.title), head], part = (t, list) => { if (list.length) { const u = el("ul"); u.append(...list); out.push(el("h3", "", t), u); } };
+  const link = (state, text, act) => { const l = el("li"), b = el("button", "", text); b.onclick = act; l.append(mark(state), b); return l; };
+  const amounts = list => (list || []).map(([k, c]) => el("li", "", `${c} ${k}`));
+  if (tab === "jobs") {
+    for (const j of n.all) { if (j.note) out.push(el("p", "", (n.all.length > 1 && j.who ? j.who + ": " : "") + j.note)); }
+    const about = [n.who.length && "Agents: " + n.who.join(", "), n.team && "Team: " + n.team, n.routine && "Routine: " + n.routine, n.all.some(j => j.status) && n.kind !== "stock" && "Board: " + n.all.map(j => j.id).join(", ")].filter(Boolean);
+    about.forEach(t => out.push(el("p", "soft", t)));
+    part("Needs", amounts(n.needs)); part("Takes", amounts(n.takes)); part("Makes", amounts(n.makes));
+    part("Comes after", n.after.map(a => shown.find(x => x.id === a)).filter(Boolean).map(a => link(a.state, a.title, () => pick(a.id))));
+    part("Is for", shown.filter(x => x.after.includes(n.id)).map(a => link(a.state, a.title, () => pick(a.id))));
+    const m = n.milestone && got.milestones.find(m => m.id === n.milestone);
+    if (m) part("On the route", [link(m.state, m.name, () => open_(m.phase, m.id))]);
+  } else {
+    if (n.times > 1) out.push(el("p", "", `${n.reached} of ${n.times} done`));
+    if (!n.posted && n.state !== "done") out.push(el("p", "soft", "Not on the job board now."));
+    const mine = got.jobs.filter(j => n.jobs.includes(j.id));
+    mine.filter(j => j.note).forEach(j => out.push(el("p", "", j.note)));
+    part("Needs", amounts(n.needs));
+    const goto_ = m => link(m.state, m.name + (m.phase === n.phase ? "" : ` (${m.phase})`), () => open_(m.phase, m.id));
+    part("Comes after", n.after.map(a => got.milestones.find(m => m.id === a)).map(goto_));
+    part("Opens", got.milestones.filter(m => m.after.includes(n.id)).map(goto_));
+    part("Jobs for it now", got.jobs.filter(j => !["done", "dropped"].includes(j.status) && (n.jobs.includes(j.id) || j.for.some(f => n.jobs.includes(f)))).map(j => link(OF[j.status], plain(j.name) + (j.who ? `, ${j.who}` : ""), () => { every = every || j.status === "open"; tab = "jobs"; draw(true); const g = shown.find(x => x.all.some(o => o.id === j.id)); if (g) show(g.id); })));
+    if (n.module) out.push(el("p", "soft", "Building module: " + n.module));
+    if (n.note) out.push(el("h3", "", "Route notes"), el("p", "soft", n.note));
+  }
+  s.replaceChildren(...out); s.scrollTop = 0;
+}
+function open_(t, id) { if (t !== tab) { tab = t; draw(true); } show(id); }
+function show(id) { pick(id); const p = placed.spots.get(id), v = $("view"); if (p) { pos.x = v.clientWidth / 2 - (p.x + W / 2) * pos.z; pos.y = v.clientHeight / 2 - (p.y + H / 2) * pos.z; move(); } }
+
+// ---- moving about
+function move() { $("all").style.transform = `translate(${pos.x}px,${pos.y}px) scale(${pos.z})`; }
+function fit(start) {
+  const v = $("view"), z = Math.min((v.clientWidth - 40) / placed.wide, (v.clientHeight - 40) / placed.high, 1);
+  // (At first big enough to read, about where the work is; the button shows all of it.)
+  pos.z = start ? Math.max(z, Math.min(.95, Math.max(.62, (v.clientHeight - 40) / placed.high))) : z;
+  const mid = (size, full) => full * pos.z + 40 <= size ? (size - full * pos.z) / 2 : 20;
+  pos.x = mid(v.clientWidth, placed.wide); pos.y = mid(v.clientHeight, placed.high);
+  if (start && pos.z > z) {
+    const on = shown.filter(n => ["doing", "build", "stuck"].includes(n.state)), to = (on.length ? on : shown.filter(n => n.state === "next")).map(n => placed.spots.get(n.id));
+    const hold = (want, size, full) => Math.min(20, Math.max(size - full * pos.z - 20, want));
+    if (to.length) {
+      const x = Math.min(...to.map(p => p.x)), ys = to.map(p => p.y).sort((a, b) => a - b), y = ys[ys.length >> 1];
+      if (placed.wide * pos.z + 40 > v.clientWidth) pos.x = hold(60 - x * pos.z, v.clientWidth, placed.wide);
+      if (placed.high * pos.z + 40 > v.clientHeight) pos.y = hold(v.clientHeight / 2 - y * pos.z, v.clientHeight, placed.high);
+    }
+  }
+  move();
+}
+function zoom(by, x, y) { const z = Math.min(2, Math.max(.1, pos.z * by)); pos.x = x - (x - pos.x) * z / pos.z; pos.y = y - (y - pos.y) * z / pos.z; pos.z = z; move(); }
+{
+  const v = $("view"), mid = by => zoom(by, v.clientWidth / 2, v.clientHeight / 2); let from = null;
+  v.addEventListener("wheel", e => { e.preventDefault(); const r = v.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0015)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  v.addEventListener("pointerdown", e => { if (e.button === 0) from = { x: e.clientX - pos.x, y: e.clientY - pos.y, sx: e.clientX, sy: e.clientY, far: false }; });
+  addEventListener("pointermove", e => { if (!from) return; if (!from.far && Math.hypot(e.clientX - from.sx, e.clientY - from.sy) < 5) return; from.far = true; v.classList.add("drag"); pos.x = e.clientX - from.x; pos.y = e.clientY - from.y; move(); });
+  // (Let go after a drag, it is no click on the box below.)
+  addEventListener("pointerup", () => { if (from?.far) { const no = e => { e.stopPropagation(); e.preventDefault(); }; v.addEventListener("click", no, { capture: true, once: true }); setTimeout(() => v.removeEventListener("click", no, { capture: true })); } from = null; v.classList.remove("drag"); });
+  addEventListener("pointercancel", () => { from = null; v.classList.remove("drag"); });
+  v.addEventListener("focusin", () => { v.scrollLeft = v.scrollTop = 0; });
+  $("in").onclick = () => mid(1.25); $("out").onclick = () => mid(.8); $("fit").onclick = () => fit(false);
+  $("more").onclick = () => { every = !every; chosen = null; draw(true); };
+  addEventListener("keydown", e => { if (e.key === "Escape") pick(null); });
+}
+
+// ---- asking (not while nobody looks)
+async function ask() {
+  if (document.hidden && got) return;
+  try {
+    const r = await fetch("/data"), a = await r.json();
+    if (!r.ok) throw Error(a.error);
+    const first = !got; got = a; draw(first);
+  } catch (e) { $("from").textContent = got ? "This page has lost progress.py: start it again. What you see is the last it knew." : "The page cannot read its data: " + e.message; }
+}
+ask(); setInterval(ask, 10000);
+document.addEventListener("visibilitychange", () => document.hidden || ask());
+</script>
+</html>
