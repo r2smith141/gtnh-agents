@@ -92,11 +92,11 @@ x,z,dry_percent,lowest,highest,level_spot,level_size,level_y,least_work_8x7,unse
 80,352,0,none,none,none,none,none,none,0,256,0,0,
 96,352,7,62,62,none,none,none,none,0,238,0,0,
 112,352,29,62,63,none,none,none,none,0,182,0,0,
-128,352,66,62,64,none,none,none,135 354 at y 62: 8,1,80,0,6,coke ovens 1 to 3 stand and 4 to 6 go up
-144,352,94,62,67,none,none,none,152 352 at y 64: 9,0,13,0,3,coke ovens 1 to 3 stand and 4 to 6 go up; iron vein by calculation
-160,352,97,62,71,none,none,none,168 354 at y 67: 14,0,0,0,8,camp: hut, chests and furnaces; iron vein by calculation
-176,352,93,63,70,none,none,none,183 355 at y 67: 3,0,0,0,18,camp: hut, chests and furnaces; iron patch dug or to be dug; iron vein by calculation
-192,352,100,60,73,none,none,none,200 356 at y 70: 24,0,0,0,0,camp: hut, chests and furnaces; iron patch dug or to be dug; iron vein by calculation
+128,352,66,62,64,none,none,none,135 354 at y 62: 8,1,80,0,6,coke ovens 1 to 3 stand and 4 to 6 are to come
+144,352,94,62,67,none,none,none,152 352 at y 64: 9,0,13,0,3,coke ovens 1 to 3 stand and 4 to 6 are to come; iron vein by calculation
+160,352,97,62,71,none,none,none,168 354 at y 67: 14,0,0,0,8,camp (hut and chests and furnaces); iron vein by calculation
+176,352,93,63,70,none,none,none,183 355 at y 67: 3,0,0,0,18,camp (hut and chests and furnaces); iron patch dug or to be dug; iron vein by calculation
+192,352,100,60,73,none,none,none,200 356 at y 70: 24,0,0,0,0,camp (hut and chests and furnaces); iron patch dug or to be dug; iron vein by calculation
 208,352,100,69,77,none,none,none,208 352 at y 72: 31,0,0,0,0,deep iron vein y 25 to 33 with lava near
 224,352,100,72,81,none,none,none,224 352 at y 77: 36,0,0,0,0,
 240,352,100,75,82,247 353,9 by 7,81,247 353 at y 81: 0,0,0,0,1,
@@ -106,9 +106,9 @@ x,z,dry_percent,lowest,highest,level_spot,level_size,level_y,least_work_8x7,unse
 112,368,0,none,none,none,none,none,none,0,256,0,0,
 128,368,0,none,none,none,none,none,none,0,256,0,0,
 144,368,16,62,63,none,none,none,none,0,214,0,0,iron vein by calculation
-160,368,44,60,65,none,none,none,162 368 at y 63: 31,0,112,0,32,camp: hut, chests and furnaces; iron vein by calculation
-176,368,53,49,67,none,none,none,none,0,11,0,109,camp: hut, chests and furnaces; iron vein by calculation
-192,368,99,55,69,none,none,none,200 368 at y 68: 32,0,0,0,2,camp: hut, chests and furnaces; iron vein by calculation
+160,368,44,60,65,none,none,none,162 368 at y 63: 31,0,112,0,32,camp (hut and chests and furnaces); iron vein by calculation
+176,368,53,49,67,none,none,none,none,0,11,0,109,camp (hut and chests and furnaces); iron vein by calculation
+192,368,99,55,69,none,none,none,200 368 at y 68: 32,0,0,0,2,camp (hut and chests and furnaces); iron vein by calculation
 208,368,100,60,73,none,none,none,208 368 at y 69: 13,0,0,0,0,
 224,368,100,67,74,none,none,none,225 375 at y 68: 20,0,0,0,0,
 240,368,100,70,78,none,none,none,244 372 at y 73: 10,1,0,0,0,
