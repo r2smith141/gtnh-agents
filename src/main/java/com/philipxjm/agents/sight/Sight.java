@@ -26,6 +26,7 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 /**
@@ -457,11 +458,9 @@ public final class Sight {
             boolean kept = i >= 0 && i < side && j >= 0 && j < side;
             Column c = kept ? columns[j * side + i] : null;
             if (c == null) {
-                c = w.getChunkProvider()
-                    .chunkExists(cx, cz) ? new Column(
-                        w.getChunkFromChunkCoords(cx, cz)
-                            .getBlockStorageArray())
-                        : NONE;
+                Chunk in = w.getChunkProvider()
+                    .chunkExists(cx, cz) ? w.getChunkFromChunkCoords(cx, cz) : null;
+                c = in == null ? NONE : new Column(in.getBlockStorageArray());
                 if (kept) columns[j * side + i] = c;
             }
             return c == NONE ? null : c;
