@@ -4,7 +4,7 @@
   ./smog.py                  the places of places.json, with 16, 24 and 32 agents
   ./smog.py --after 180      and three hours on, with every blast furnace, boiler and the EBF at work
   ./smog.py --first 100 -200    where each milestone builds, in blocks, when the first base has that block in its chunk
-  ./smog.py --middle 100 -200   and when the middle of it all has, where base_mv goes
+  ./smog.py --middle 100 -200   and when the middle of it all has, round which the MV base goes
 
 Every chunk has a count of its own. Over 550,000 whoever is in it gets slow, weak and tired at mining, over 750,000
 poisoned and blind as well. The rates are those of the pack's Pollution.cfg, and the rule by which it fades and spreads
@@ -23,7 +23,7 @@ SMOG, POISON = 550_000, 750_000
 # with several takes an equal share in each. What is not named stands with the first base.
 with open(os.path.join(HERE, 'places.json')) as f:
     PLACES = {id: [tuple(c) for c in chunks] for id, chunks in json.load(f)['places'].items()}
-FIRST, MV_WEST = PLACES['stone_kit'][0], PLACES['electric_blast_furnace'][0]
+FIRST = PLACES['stone_kit'][0]
 
 
 def sources(route, agents, places):

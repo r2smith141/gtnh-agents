@@ -113,7 +113,7 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Raw Chalcopyrite Ore | 565 | 833 |
 | Raw Brown Limonite Ore | 714 | 1,031 |
 | Sand | 576 | 704 |
-| Cobblestone | 370 | 682 |
+| Cobblestone | 385 | 727 |
 | Gravel | 247 | 357 |
 | Raw Cassiterite Sand Ore | 96 | 123 |
 | Raw Gypsum Ore | 120 | 360 |
@@ -201,7 +201,8 @@ wood frames, small springs and saw blades, was read in the sources.
 makes none (tried in the game). By the quest text the smeltery and a chisel do it without steel. No agent has used a
 chisel yet, and in the simulation it saves at most 15 minutes.
 
-**The pick levels of limonite and chalcopyrite.** The route digs both with level 1 (`level_unsure`), and nobody has tried it.
+**The pick levels of limonite and chalcopyrite.** Iron ore and magnetite want 2 in the live game. They smelt to an ingot each, as
+limonite and banded iron do. The route digs limonite and chalcopyrite with level 1 (`level_unsure`), and nobody has tried it.
 Do not count on it: should either want 2, the route has none before the bronze picks, which take copper and iron
 themselves. The way out is the quest Upgrade 2.0 right after the first coke oven, whose iron pickaxe head is level 2 when
 new, or small ores, which want one level less than the vein.

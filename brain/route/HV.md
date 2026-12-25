@@ -107,16 +107,16 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 |---|---|---|
 | Clay | 23,548 | 29,444 |
 | Raw Coal Ore | 2,070 | 12,898 |
-| Raw Chalcopyrite Ore | 2,801 | 6,278 |
+| Raw Chalcopyrite Ore | 3,077 | 6,554 |
 | Raw Brown Limonite Ore | 3,642 | 4,488 |
 | Sand | 2,720 | 3,856 |
-| Cobblestone | 2,104 | 2,140 |
+| Cobblestone | 2,310 | 2,346 |
 | Sticky Resin | 984 | 1,905 |
 | Logs | 778 | 1,454 |
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
 | Gravel | 1,034 | 1,350 |
-| Raw Cassiterite Sand Ore | 413 | 983 |
+| Raw Cassiterite Sand Ore | 459 | 1,029 |
 | Raw Redstone Ore | 468 | 981 |
 | Raw Sulfur Ore | 478 | 592 |
 | Raw Ruby Ore | 0 | 282 |
@@ -186,8 +186,8 @@ Per second, by the pack's settings:
 
 A chunk standing alone clears about 520 a second (a simulation of GregTech's rule, not measured). So:
 
-- **Build the 480 EU furnace by `base_hv`,** new and three chunks off, not in `base_mv`, whose western chunk has smog after an
-  hour of work. It takes two chunks: the furnace with its turbines in the one, both boilers with the water works in the other, 400
+- **Build the 480 EU furnace by `base_hv`,** new and three chunks off, not in the MV base, where it would add
+  to the smoke of thirty boilers. It takes two chunks: the furnace with its turbines in the one, both boilers with the water works in the other, 400
   a second in each. By simulation both stay clear for five hours at full work. The alloy line, the chip
   line and the plastic line stand beside them, and one lot stays free for machines that do not smoke.
 - **Of the furnace, the chip line and the plastic line of `base_hv` only one works at a time,** since they hang on one steam line. The
