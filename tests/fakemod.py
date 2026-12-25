@@ -38,7 +38,8 @@ class World:
         # (A smeltery: what is in it to melt, what is molten, lowest first; the casting table; is there fuel.)
         self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
         self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
-        self.seen.add((8, 65, 0))
+        self.blocks[(9, 65, 0)] = "TConstruct:LavaTank@0"
+        self.seen |= {(8, 65, 0), (9, 65, 0)}
         self.thief = None
         self.station = {}  # (What lies in the Tool Station: everybody's to take.)
         self.log, self.dug, self.wear, self.learns, self.homes, self.mends, self.shut = [], 0, 0, 100, [], True, set()
@@ -297,7 +298,8 @@ class World:
         for k in q.get("take", []):
             took.update(self.shift(self.smeltery, a["carries"], k, 1 << 30))
         for p in q.get("put", []):
-            put.update(self.shift(a["carries"], self.smeltery, p["what"], p["count"]))
+            for k, n in self.shift(a["carries"], self.smeltery, p["what"], p["count"]).items():
+                put[k] = put.get(k, 0) + n
         if put and self.fuel:
             async def melt():
                 await self.spend(10)
@@ -305,7 +307,8 @@ class World:
                 self.molten[:] = [m for m in self.molten if m[0] != "iron.molten"] + [["iron.molten", was + 144 * sum(self.smeltery.values())]]
                 self.smeltery.clear()
             self.melting = asyncio.create_task(melt())
-        return {"took": took, "put": put, "holds": []}
+        return {"took": took, "put": put, "holds": [{"id": k.split("@")[0], "meta": int(k.split("@")[1]), "count": 1, "slot": i}
+                                                    for i, k in enumerate(k for k, n in self.smeltery.items() for _ in range(n))]}
 
     # ---- orders over at once
 
@@ -363,6 +366,11 @@ class World:
         if order == "block":
             k = self.blocks.get(tuple(q["at"]))
             at = q["at"]
+            if at == [8, 65, 0]:
+                return {"seen": True, "id": "TConstruct:Smeltery", "meta": 0, "air": False, "keeps": {
+                    "ValidStructure": 1, "CurrentLiquid": sum(n for _, n in self.molten), "MaxLiquid": 4320, "UseTime": 80 if self.smeltery and self.fuel else 0}}
+            if at == [9, 65, 0]:
+                return {"seen": True, "id": "TConstruct:LavaTank", "meta": 0, "air": False, "tanks": [{"fluid": "lava", "amount": 4000 * self.fuel, "capacity": 4000}]}
             if at == [6, 65, 0]:
                 return {"seen": True, "id": "TConstruct:SearedBlock", "meta": 1, "air": False}
             if at == [7, 65, 0]:
