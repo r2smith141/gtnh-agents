@@ -8,7 +8,5 @@
   {"item": "minecraft:dirt@0", "what": "minecraft:dirt|minecraft:grass", "seconds": 2, "batch": 64},
   {"item": "minecraft:sand@0", "seconds": 2, "batch": 64},
   {"item": "minecraft:gravel@0", "seconds": 3, "batch": 32},
-  {"item": "minecraft:flint@0", "what": "minecraft:gravel", "seconds": 15, "batch": 8},
-  {"item": "minecraft:clay_ball@0", "what": "minecraft:clay", "seconds": 2, "batch": 32},
-  {"item": "minecraft:coal@0", "what": "minecraft:coal_ore", "seconds": 12, "batch": 16, "tools": ["TConstruct:pickaxe|minecraft:wooden_pickaxe|minecraft:stone_pickaxe|minecraft:iron_pickaxe"]}
+  {"item": "minecraft:clay_ball@0", "what": "minecraft:clay", "seconds": 2, "batch": 32}
 ]

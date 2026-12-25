@@ -194,6 +194,31 @@ class Planning(unittest.TestCase):
         self.assertFalse(plan.missing)
         self.assertEqual({"minecraft:log@0": 2, "minecraft:gravel@0": 6}, plan.gathered())
 
+    def test_what_the_pack_does_not_have_is_not_gathered(self):
+        """No vanilla ore (WorldGeneration.cfg: disableVanillaOres), no flint out of gravel (IguanaTinkerTweaks: removeFlintDrop). With
+        no coal to be found steel is made with charcoal, and flint is crafted."""
+        def read(*path):
+            with open(os.path.join(ROOT, *path), encoding="utf-8") as f:
+                return json.load(f)
+
+        b = Book()
+        for g in read("scheduler", "gather.json"):
+            self.assertNotRegex(g.get("what") or g["item"], r"^minecraft:\w+_ore")
+            b.add_source(g)
+        for f in "start.json", "lv.json":
+            kind = b.load_route(read("brain", "route", f))
+        coal = {r.key for r in b.sources if kind("raw_coal") in r.out}
+        stand = {"furnace": 4, "cokeoven": 4, "primitiveblastfurnace": 2, "pick level 1": 4}
+        for banned in set(), coal:
+            plan = Planner(b, stand, 8, banned).plan([Want("w", {kind("steel_ingot"): 8, kind("flint"): 2})], {"TConstruct:pickaxe@0": 1})
+            self.assertFalse(plan.missing)
+            # (Three gravel by hand, or one with a mortar, where there is one.)
+            self.assertEqual(2, Planner(b, stand, 8, banned).plan([Want("w", {kind("flint"): 2})], {kind("mortar"): 1}).gathered()["minecraft:gravel@0"])
+            made = {k for t in plan.steps.values() for k in t.recipe.out}
+            self.assertEqual(not banned, kind("coke") in made)
+            self.assertEqual(bool(banned), kind("charcoal") in made)
+            self.assertEqual(6, plan.gathered()["minecraft:gravel@0"])
+
     def test_what_is_missing_is_the_plain_thing(self):
         """No way to a hammer: for want of iron, not of a head of the first metal in the list, nor of one of the things that melt to iron."""
         plan = Planner(self.pack()).plan([Want("w", {"gt:pick@0": 1})], {})
@@ -487,6 +512,9 @@ class Playing(unittest.TestCase):
         with open(os.path.join(ROOT, "scheduler", "gather.json"), encoding="utf-8") as f:
             for g in json.load(f):
                 b.add_source(g)
+        # (The two are posted together. The first flint for a mortar is crafted by hand, by the recipe in start.json.)
+        with open(os.path.join(ROOT, "brain", "route", "start.json"), encoding="utf-8") as f:
+            b.load_route(json.load(f))
         kind = b.load_route(d)
         machines = {r["at"]: 1 for r in d["recipes"]} | {"nether": 1, "pick level 1": 8, "pick level 2": 3, "pick level 3": 3}
         for m in d["milestones"]:
