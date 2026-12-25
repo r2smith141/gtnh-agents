@@ -33,6 +33,8 @@ class Body:
     async def counts(self, kinds): return {k: 1 for k in kinds}
 
     async def attempt(self, o, **a):
+        if o == "find":
+            return await self.order(o, **a)
         self.pos = [a["to"][0], 64, a["to"][1]]
         return {"ok": True}
 
@@ -67,6 +69,12 @@ async def main():
     b = Body([], [20, 64, 5])
     await gather(b, "minecraft:stone", 32, store=HOME)
     check("  near it, about himself", b.went == [[20, 64, 5]], b.went)
+    for hits, stays, what in (at(310, 6), True, "a grove in sight far off is not left"), (at(310, 2), False, "two logs are"), (at(310, 6, built=True), False, "and so is what stands built"):
+        for h in hits:
+            h["at"][2] += 300
+        b = Body(hits, FAR)
+        await gather(b, "minecraft:log", 32, store=HOME)
+        check("  " + what, b.went == [FAR if stays else HOME], b.went)
     b = Body([], FAR)
     await gather(b, "minecraft:clay", 32, near=[40, 61, 9], store=HOME)
     check("a place under water of which he sees nothing: the same, from the water's top up", b.went == [[40, 62, 9]], b.went)
