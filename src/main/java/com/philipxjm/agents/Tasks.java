@@ -23,7 +23,8 @@ final class Tasks {
 
         private static final int FAR = 10, AIR = 60, SHUT_IN = 160;
         private java.util.List<int[]> way;
-        private int at, since;
+        /** When a way is looked for again, none having been found: each look may go through thousands of cells. */
+        private int at, since, next;
         private Unbury dig;
 
         Surface() {
@@ -96,10 +97,13 @@ final class Tasks {
                 // (What is over the head is being broken: from the ground, if it is in reach from there, for afloat it takes five times as long.)
                 a.forward = 0F;
                 a.jump = dig.cell != null && dig.cell[1] - p.posY - p.getEyeHeight() > 3.5D;
-                if (dig.tick(a) != null || dig.cell == null) dig = null;
+                Map<String, Object> dug = dig.tick(a);
+                // (What cannot be broken now cannot be in the next tick either.)
+                if (dug != null && !Boolean.TRUE.equals(dug.get("ok"))) next = since + 10;
+                if (dug != null || dig.cell == null) dig = null;
                 return null;
             }
-            if (way == null || at >= way.size() || since % 40 == 0) {
+            if (since >= next && (way == null || at >= way.size() || since % 40 == 0)) {
                 way = find(p);
                 at = 0;
                 if (way == null) {
@@ -117,12 +121,10 @@ final class Tasks {
                         a.look(x + 0.5D, y + 0.5D, z + 0.5D);
                         break;
                     }
-                    a.forward = 0F;
-                    a.jump = true;
-                    return null;
+                    if (dig == null) next = since + 10;
                 }
             }
-            if (way.isEmpty()) {
+            if (way == null || way.isEmpty()) {
                 a.forward = 0F;
                 a.jump = true;
                 return null;
