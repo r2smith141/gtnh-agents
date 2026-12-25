@@ -69,6 +69,9 @@ def went(job):
 LASTS = {"wooden": 59, "stone": 131, "iron": 250, "golden": 32, "diamond": 1561}
 KEPT = 10               # uses the mod's `gather` leaves in a tool, to get home with
 WORN, MEND = 14, 30     # with so few left nobody is sent out with it; with so few it is mended when its owner is free
+# How many things a hand tool makes before it breaks, for one that may be of flint: 12800 of wear in it (the pack's recipe list), 400 a
+# craft (GT5-Unofficial's ToolMortar). What the mod says of the chests does not tell how worn it is, nor of what it is made.
+WEARS = {"ore:craftingToolMortar": 32}
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
 
 
@@ -923,7 +926,7 @@ class Scheduler:
                 best = max((self.lasting(s, b, k) for b in s.free), default=0)
                 size = min(size, max(1, best - KEPT)) if best else size
         elif r.at in (HAND, FILL):
-            size, most = max(1, min(120, int(1200 / max(1, sum(solid.values()))))), total
+            size, most = max(1, min([120, int(1200 / max(1, sum(solid.values())))] + [WEARS[k] for k in r.tools if k in WEARS])), total
         elif r.at == FURNACE:
             # Those standing together are lit and emptied together (the mod shares a lot out among those near). A lot is no
             # more than three minutes' work, or something pressing would wait long for its turn.
@@ -938,11 +941,15 @@ class Scheduler:
             size = min(64, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
         rest = total
         while go > 0 and most > 0:
-            runs = min(go, size)
+            runs, things = min(go, size), solid
+            if r.at not in (GATHER, HAND, FILL, FURNACE, *CASTING):
+                runs, things = self.one_sort(s, solid, runs)
+                if not runs:
+                    break
             if r.at == GATHER and s.gets[r.args["what"]] >= share:
                 s.over.append((step, rank, rest, wants))
                 break
-            if r.at == GATHER and s.away >= len(s.bodies) - len(s.bodies) // 6 or not self.step(s, step, rank, wants, runs, solid, each):
+            if r.at == GATHER and s.away >= len(s.bodies) - len(s.bodies) // 6 or not self.step(s, step, rank, wants, runs, things, each):
                 break
             if r.at == GATHER:
                 s.away += 1
@@ -951,6 +958,20 @@ class Scheduler:
         # What there is of its things but cannot be used yet is kept for its next turn.
         for k, q in solid.items():
             s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+
+    @staticmethod
+    def one_sort(s, solid, runs):
+        """A machine's load of one sort of each thing: (how many runs, {item: how many a run}). Oak and birch are both logs, but
+        they do not lie in one slot, and a coke oven has only one."""
+        left, out = Pool(s.chest.kinds, s.chest), {}
+        for k in narrow_first(solid):
+            best = max((i for i, n in left.items() if n > 0 and left.kinds.match(k, i)), key=lambda i: left[i], default=None)
+            if best is None:
+                return 0, {}
+            runs = min(runs, int(left[best] / solid[k] + 1e-9))
+            left[best] -= math.ceil(runs * solid[k] - 1e-9)
+            out[best] = out.get(best, 0) + solid[k]
+        return runs, out
 
     def later(self, s, step, wants):
         """Whether nothing can be done yet with what a step gives: the goals it is for wait for others, or it goes into machines that
