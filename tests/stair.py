@@ -529,6 +529,24 @@ w.dark[(12, 53, 0)] = 3
 s = bore(w, hard=2000)["stopped"]
 check("  with lava behind it that shows only then: shut again", s and s["why"] == "lava" and s["shut"] and not w.open((12, 53, -1)), s)
 w = dug()
+w.put((12, 53, -1), "Tough Ore")
+w.put((12, 53, 0), "lava")
+w.dark[(12, 53, 0)] = 1000
+s = bore(w, hard=2000)["stopped"]
+check("  with something behind it that stays dark: shut again within a second, not left open till it shows", s and s["why"] == "what is beside it cannot be seen" and s["shut"] and not w.open((12, 53, -1)) and w.dark[(12, 53, 0)] > 980, (s, w.dark))
+w = dug()
+w.put((12, 53, -1), "Tough Ore")
+w.put((12, 53, 0), "lava")
+real, w.lit = w.attempt, False
+async def told(order, **q):
+    if order in ("break", "dig") and tuple(q["at"]) == (12, 53, -1) and not w.lit:
+        w.lit = True
+        w.seen.add((12, 53, 0))
+    return await real(order, **q)
+w.attempt = told
+s = bore(w, hard=2000)["stopped"]
+check("  with lava behind it that comes to be known after the step was begun: it is not broken at all", w.lit and s and s["why"] == "lava" and w.get((12, 53, -1)) == "Tough Ore", (s, w.get((12, 53, -1))))
+w = dug()
 for y in (54, 55):
     w.put((12, y, -1), "minecraft:gravel")
 r = bore(w)
