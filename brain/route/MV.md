@@ -20,11 +20,11 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All | All, with three set apart |
 |---|---|---|---|---|
-| 8 | 6 h 02 | 9 h 54 | 10 h 42 | 13 h 52 |
-| 12 | 5 h 01 | 7 h 34 | 8 h 10 | 9 h 06 |
-| 16 | 4 h 38 | 6 h 50 | 7 h 27 | 7 h 50 |
-| 24 | 4 h 14 | 6 h 10 | 6 h 46 | 6 h 52 |
-| 32 or 48 | 4 h 01 | 5 h 54 | 6 h 31 | 6 h 34 |
+| 8 | 6 h 02 | 9 h 54 | 10 h 43 | 13 h 51 |
+| 12 | 5 h 00 | 7 h 40 | 8 h 16 | 9 h 04 |
+| 16 | 4 h 36 | 6 h 59 | 7 h 36 | 7 h 55 |
+| 24 | 4 h 14 | 6 h 12 | 6 h 48 | 6 h 57 |
+| 32 or 48 | 4 h 00 | 5 h 54 | 6 h 31 | 6 h 34 |
 
 The three are two who go round the blast furnaces and one who stays in the middle, from the first pair on (see Smoke).
 
@@ -62,28 +62,28 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 
 | Bricked blast furnaces | 16 agents | 24 | 32 |
 |---|---|---|---|
-| 4 | 1130 | 1130 | 1130 |
-| 8 | 654 | 652 | 652 |
-| 12 | 511 | 502 | 498 |
-| 16 | 455 | 431 | 424 |
-| 20 | 441 | 406 | 398 |
-| **24** | 447 | 406 | 391 |
-| 28 | 449 | 410 | 396 |
-| 32 | 466 | 413 | 397 |
-| 48 | 572 | 452 | 402 |
+| 4 | 1132 | 1132 | 1132 |
+| 8 | 656 | 654 | 654 |
+| 12 | 513 | 504 | 500 |
+| 16 | 456 | 434 | 428 |
+| 20 | 450 | 416 | 406 |
+| **24** | 456 | 408 | 391 |
+| 28 | 456 | 415 | 396 |
+| 32 | 467 | 422 | 397 |
+| 48 | 579 | 454 | 403 |
 
-**Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
-for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 or 24 agents stop at twenty.
+**Twenty-four is where more stop helping,** and the last four save 8 to 15 minutes, and none with 16 agents. Later ones come too late to pay
+for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 12: 391 | 3: 1194; 6: 548; 9: 411 | 15: 391 |
-| Steam compressors, extractors, alloy smelters | 6, 4, 3: 391 | 3, 1, 1: 526; 6, 3, 3: 398 | 9, 6, 5: 383 |
-| Small boilers | 16: 391 | 6: 474; 10: 396; 12: 392 | 20: 392 |
-| Furnaces | 48: 391 | 32: 393 | 64: 391 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 391 | | one more: 390; 389; 384; 390 |
+| Coke ovens | 12: 391 | 3: 1195; 6: 550; 9: 413 | 15: 392 |
+| Steam compressors, extractors, alloy smelters | 6, 4, 3: 391 | 3, 1, 1: 532; 6, 3, 3: 398 | 9, 6, 5: 387 |
+| Small boilers | 16: 391 | 6: 482; 10: 396; 12: 392 | 20: 391 |
+| Furnaces | 48: 391 | 32: 392 | 64: 391 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 391 | | one more: 416; 390; 384; 392 |
 
-This second table is for 32 agents. A further LV machine saves six minutes at most, for its steel. One EBF is
+This second table is for 32 agents. A further LV machine saves seven minutes at most, for its steel. One EBF is
 enough: it works 16 minutes on this route.
 
 **Steel from the EBF does not hasten it.** By the time the EBF stands the last steel is made or nearly so, because
@@ -112,8 +112,8 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
   X Z. Nobody has seen the ground: within its own chunk a pair may stand anywhere.
 - **One body stays in the middle chunk from the first pair on.** A machine stands still when its chunk is not loaded, and at
   view-distance 6 a body keeps five chunks each way going, which is the whole plan. It can craft and serve the
-  workshop there, but not go away until another has come. If it did nothing else, it would cost 4 minutes with 16 agents and
-  2 with 24.
+  workshop there, but not go away until another has come. If it did nothing else, it would cost 2 minutes with 16 agents and
+  4 with 24.
 - **At view-distance 3 it takes four,** as a body then keeps only two chunks each way: one in each of the chunks -3 -3, 2 -3,
   -3 2 and 2 2 from the middle. With the two of the round that makes 6 h 38 with 32 agents and 8 h 18 with 16.
 - **Whoever builds a first base anew can do it at the world's spawn,** and needs nobody in the middle. In 1.7.10 the chunks up to 128 blocks
@@ -127,7 +127,7 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
   and only while its owner is on the server.
 - **Two agents do nothing but the round of the furnaces,** from the second pair on: iron and coke out, steel home. The
   round is about 600 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for
-  them, some five minutes. The two cost 2 minutes with 32 agents, 4 with 24, and 13 with 16.
+  them, some five minutes. The two cost 3 minutes with 32 agents, 6 with 24, and 12 with 16.
 - **The first base must be split too.** Its first 16 furnaces, `boiler_steam` and `brickworks` stay together. The second 16
   furnaces with the coke ovens, and the steam works with the last 16 furnaces, have chunks of their own. All in one chunk
   gives smog before the second hour is over.
