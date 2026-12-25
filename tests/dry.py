@@ -89,7 +89,7 @@ async def main():
             p.air = max(-20, p.air - 20 * timeout)
             p.lowest = min(p.lowest, p.air)
         return done
-    B.asyncio = type("A", (), {**{k: getattr(asyncio, k) for k in ("ensure_future", "CancelledError")}, "wait": staticmethod(wait)})
+    B.asyncio = type("A", (), {**{k: getattr(asyncio, k) for k in ("ensure_future", "gather", "CancelledError")}, "wait": staticmethod(wait)})
     floor = {(x, y, z): GRAVEL for x in range(1, 6) for z in range(5) for y in (67, 68)}
     water = {(x, y, z): WATER for x in range(1, 6) for z in range(5) for y in (69, 70, 71)}
     bank = {(x, 71, z): GRAVEL for x in range(12, 16) for z in range(4)}
@@ -121,6 +121,9 @@ async def main():
     p = Pond(heap)
     a = await dig(p, 4)
     check("a dry heap comes down from the top", [c[1] for c in p.broke] == [69, 68, 67, 66], p.broke)
+    p = Pond({**heap, **{(9, y, 9): GRAVEL for y in (90, 91)}})
+    a = await dig(p, 4)
+    check("one near by goes before one high up on a hill", all(c[0] == 3 for c in p.broke), p.broke)
     p = Pond(bank)
     a = await dig(p, 4, keep=lambda c: c[0] > 13)
     check("what is to be kept away from is", a["ok"] and all(c[0] > 13 for c in p.broke), p.broke)
