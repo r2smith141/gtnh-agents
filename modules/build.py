@@ -415,6 +415,11 @@ def cast(eye, to, reach, solid, target=None, box=None):
     return None if target else (None, to, cells)
 
 
+def in_view(eye, at, solid):
+    """Whether the mod tells a body what the block at `at` shows (Sight.inView: the same points)."""
+    return any(cast(eye, [at[0] + fx, at[1] + fy, at[2] + fz], math.inf, lambda c: c != at and solid(c)) for fx in VIEW for fy in VIEW for fz in VIEW)
+
+
 def sight(eye, at, box, want, solid):
     """Where the mod's own `sight` (Agent.java) would click a side of a block: the same points in the same order."""
     for fy in AT:
@@ -427,6 +432,7 @@ def sight(eye, at, box, want, solid):
     return None
 
 
+VIEW = 0.5, 0.05, 0.95
 FULL, THIN = ((0, 0, 0), (1, 1, 1)), ((0.375,) * 3, (0.625,) * 3)
 
 

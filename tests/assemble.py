@@ -410,11 +410,8 @@ class Field(fakemod.World):
         return "maintenance" not in build.BY_ID[f"{GT}@{self.cells[at]['mID']}"].get("hatches", []) or any(c.get("taped") for c in self.cells.values())
 
     def face_far(self, a, at):
-        for f in range(6):
-            p = [at[i] + .5 + F[f][i] * .5 for i in range(3)]
-            if self.ray(a, p, at, 48) == f:
-                return True
-        return False
+        """Whether what the block shows is told from here, by the mod's own points (Sight.inView)."""
+        return build.in_view(self.eye(a), at, self.solid)
 
     async def order(self, order, q):
         self.at_once_most = max(self.at_once_most, len({j.get("who") for j in self.jobs.values() if j["status"] == "taken" and j.get("routine") == "assemble"}))

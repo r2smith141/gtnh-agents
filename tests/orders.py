@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The jobs of a module done in every order that chance brings, by reckoning alone: whatever the other bodies have put down
-by then, each stand can be come to, and whoever is at one has a way home. Blocks only: how bodies stand in each other's way
+by then, each stand can be come to, what is clicked is in sight from it, and whoever is at one has a way home. Blocks only: how bodies stand in each other's way
 is for tests/assemble.py. Needs no server.
 
     tests/orders.py [-s SECONDS] [module ...]     (all unless given, each four ways round, for 6 and for 16 bodies;
@@ -59,6 +59,25 @@ def once(site, ground, jobs, hands, chance):
     return bad
 
 
+def crowded(site, ground, jobs):
+    """Each click with all standing that can stand by then: whether the body is told what the block shows. Chance alone seldom
+    comes upon the one order in which a view is shut."""
+    bad, waits = [], {}
+    for j in jobs:                  # (each comes after those it waits for)
+        waits[id(j)] = {id(a) for a in j.after}.union(*(waits[id(a)] for a in j.after))
+    for i, j in enumerate(jobs):
+        later = {id(o) for o in jobs if id(j) in waits[id(o)]}
+        there = {s.at for o in jobs if id(o) not in later and o is not j for s in o.steps if "place" in s.do}
+        for n, s in enumerate(j.steps):
+            if "place" in s.do:
+                there.add(s.at)
+            elif s.do.get("want"):
+                room = build.Room(site, ground, {c: site.blocks[c] for c in there})
+                if not all(build.in_view(eye, s.at, room.solid) for eye in room.eyes(s.do["stand"])):
+                    bad.append(f"part {i + 1}, step {n + 1}: {s.at} may be out of sight from {tuple(s.do['stand'])}")
+    return bad
+
+
 def tried(what):
     name, south, hands, seconds = what
     try:
@@ -66,7 +85,7 @@ def tried(what):
         jobs = build.shared(build.sequence(site, ground), hands)
     except build.Cannot as e:
         return what, 0, [str(e)]
-    end, runs, bad = time.time() + seconds, 0, set()
+    end, runs, bad = time.time() + seconds, 0, set(crowded(site, ground, jobs))
     while not runs or time.time() < end:
         runs += 1
         bad |= once(site, ground, jobs, hands, random.Random(runs))
