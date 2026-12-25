@@ -4,18 +4,19 @@
 'quiet': so many seconds at the place without one more of it, and he comes home with what he has: more for what breaks slowly.
 'avoid': [[x0, z0, x1, z1], ...], where nothing is gathered, nor within a few blocks of it: lava, an oil pool."""
 from gtnh import Failed
-from gtnh.body import POCKET, near as close
+from gtnh.body import LOOSE, POCKET, near as close
 
 LONG = True  # (Fed first, and with food along.)
 
-# What lies in lake beds: dug under two deep of water, three drowned in five minutes (2026-12-25). So only from the water's top up.
+# What lies in lake beds: dug under two deep of water, three drowned in five minutes (2026-12-25). So only from the lake's top up, and
+# (there are ponds higher up) none with water on it: `body.dry`.
 FEW = 4  # (So many in sight are worth staying for where he stands, far from the store.)
 CLIMB, SPARE = 8, 32  # (Blocks to climb trees with, fetched before going for logs if the store has so many.)
 
 BARE, OVER = 45, 5  # (Seconds without a log for one who has no blocks to climb with; how high over his feet he reaches without.)
 ABOUT = 32  # (So far about the place he is told of he looks for logs: from a poor one they strayed 60 blocks, to the edge of the oil.)
 
-WET, DRY = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}, [62, 255]
+DRY = [62, 255]
 
 
 NARROW = 8  # (No nearer than that to what is to be kept away from.)
@@ -30,7 +31,8 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
     got, gained, looked, lent, climbs = 0, {}, 0, {}, 0
     logs = any(k.split(":")[-1].startswith("log") for k in what.split("|"))
     raw = str(want).startswith("gregtech:gt.metaitem.03@")
-    if what.split("@")[0] in WET:
+    loose = any(k.split("@")[0] in LOOSE for k in what.split("|"))
+    if loose:
         y = y or DRY
         if near and near[1] < y[0]:
             # (The place he was given is under water: the dry one nearest to it, of those seen.)
@@ -111,8 +113,9 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 if gap(near, avoid) < NARROW:
                     raise Failed(f"{[round(v) for v in near]} is in ground to keep away from, or right by it", "args")
                 reach = min(radius, int(gap(near, avoid)))
-            a = await body.get(what=what, count=min(count - got, 48), want=want, near=near, radius=reach, y=low, quiet=quiet, bare=BARE if logs else None,
-                               heard=heard)
+            a = await body.dry(what, min(count - got, 48), want=want, near=near, radius=reach, y=y, heard=heard,
+                               keep=lambda c: gap(c, avoid) >= NARROW) if loose else await body.get(what=what, count=min(count - got, 48), want=want, near=near, radius=reach, y=low, quiet=quiet,
+                               bare=BARE if logs else None, heard=heard)
             got += a.get("got", 0)
             if not want and not a.get("broken") and "changed under the dig" in a.get("error", ""):
                 # (A plant that gives at a touch and stays standing, as wild cotton does: none broken, but what it gave is in the hand.)
@@ -128,6 +131,9 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 looked += 1
                 body.say(f"looking for {what}")
                 near = (await body.order("explore", what=what, far=scout, y=y))["nearest"][0]["at"]
+                continue
+            if a["kind"] == "full" and store and gained:
+                await body.stow(store, gained)
                 continue
             if a["kind"] == "time" and a.get("got"):
                 continue
