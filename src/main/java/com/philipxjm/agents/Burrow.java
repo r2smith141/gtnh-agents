@@ -257,6 +257,7 @@ final class Burrow {
             if (b.isAir(w, x, y, z)) v = OPEN;
             // (A portal with them: no way leads through one, and its frame is not broken from about it.)
             else if (m == Material.lava || m == Material.fire || m == Material.portal) v = LAVA;
+            else if (Mire.drags(w, b)) v = LAVA; // (no way leads through it either, nor is it let in)
             else if (m.isLiquid()) v = WATER;
             else if (Terrain.quicksand(b, Sight.meta(w, x, y, z))) v = THIN; // (dug out, and no floor)
             else if (!Sight.fresh(w, x, y, z)) v = m.blocksMovement() ? SOLID : OPEN; // (as it was; how it is, is seen there)

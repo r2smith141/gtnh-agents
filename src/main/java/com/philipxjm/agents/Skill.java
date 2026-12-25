@@ -36,6 +36,8 @@ abstract class Skill extends Routine {
     boolean built;
     /** The one block this order may break though it is part of what somebody built. */
     protected int[] grant;
+    /** Set for one who is in a fluid that drags down: it digs its way out though that comes in after it. */
+    boolean wading;
     /** Set while a scaffold is raised to put a block from: a pillar may then stand where somebody has built. */
     private boolean raising;
 
@@ -164,7 +166,7 @@ abstract class Skill extends Routine {
             Block b = Sight.block(w, x, y - k, z);
             if (b == null) return true;
             net.minecraft.block.material.Material m = b.getMaterial();
-            if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire) return false;
+            if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire || Mire.drags(w, b)) return false;
             if (m == net.minecraft.block.material.Material.water || firm(w, x, y - k, z)) return true;
         }
         return false;
@@ -234,7 +236,7 @@ abstract class Skill extends Routine {
         land();
     }
 
-    private static boolean firm(World w, int x, int y, int z) {
+    static boolean firm(World w, int x, int y, int z) {
         Block b = w.getBlock(x, y, z);
         return !b.isAir(w, x, y, z) && b.getCollisionBoundingBoxFromPool(w, x, y, z) != null;
     }
@@ -263,6 +265,7 @@ abstract class Skill extends Routine {
             // (Nor the block stood on, with nothing under it to land on.)
             if (on(x, y, z) && !caught(w, x, y, z, 9)) return r != null ? r : Agent.no("the agent stands on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " over a drop with no bottom near (or lava): it is not broken from on top of it");
             if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
+            if (!wading && Mire.by(w, x, y, z)) return r != null ? r : Agent.no("oil, or the like of it, lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let it out, and nobody swims in that)");
             Inv.Tool tool = Inv.best(p(), x, y, z);
             if (drops && !tool.harvests) throw new Failed(
                 "nothing carried gets the drops of " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " (it wants a " + b.getHarvestTool(w.getBlockMetadata(x, y, z)) + " of level "
