@@ -23,11 +23,11 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 36 | 15 h 02 | 18 h 04 | 18 h 33 |
-| 12 | 8 h 16 | 10 h 46 | 13 h 23 | 13 h 52 |
-| 16 | 7 h 07 | 9 h 06 | 11 h 29 | 11 h 58 |
-| 24 | 6 h 42 | 8 h 24 | 10 h 47 | 11 h 16 |
-| 32 | 6 h 35 | 8 h 07 | 10 h 30 | 10 h 59 |
+| 8 | 11 h 33 | 14 h 59 | 18 h 01 | 18 h 30 |
+| 12 | 8 h 05 | 10 h 36 | 13 h 14 | 13 h 43 |
+| 16 | 7 h 07 | 9 h 11 | 11 h 34 | 12 h 03 |
+| 24 | 6 h 41 | 8 h 27 | 10 h 50 | 11 h 19 |
+| 32 | 6 h 35 | 8 h 08 | 10 h 31 | 11 h 00 |
 
 So HV comes four and a half to five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
@@ -36,12 +36,12 @@ steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU
 
 1. **Search and dig during the MV route.** Beginning the searches and the coke ovens only when the steel of MV is done
    costs over two hours. None of it wants a new machine.
-2. **Steel is the first wait again,** 1,052 more ingots at two coke each. So keep the 24 blast furnaces at work without a
+2. **Steel is the first wait again,** 1,070 more ingots at two coke each. So keep the 24 blast furnaces at work without a
    break when the steel of MV is done, and build twelve more coke ovens in the first two hours. With only six more the route
-   takes 20 to 45 minutes longer; with eighteen nothing is gained.
+   takes 25 to 50 minutes longer; with eighteen nothing is gained.
 3. **Kanthal is the second long wait:** 128 ingots at 45 seconds each, 96 minutes. Sixteen coils take all of it, and only silicon
    for transistors needs them (2,273 K, where cupronickel reaches 1,801).
-4. **Make the boilers' bronze parts ahead,** bricks, casings and 48 huge pipes, as soon as the second bender stands
+4. **Make the boilers' bronze parts ahead,** bricks, casings and 50 huge pipes, as soon as the second bender stands
    (`hv_boiler_parts`). They want no steel and no circuit. Left until the circuits are done they hold 480 EU up by half an hour.
 5. **One electric furnace is enough.** See below.
 6. **The ender pearl is luck.** See below, and send somebody early.
@@ -52,16 +52,16 @@ Minutes until all is done, with 16, 24 and 32 agents:
 
 | | 16 | 24 | 32 |
 |---|---|---|---|
-| **The plan:** one EBF, two large boilers, twelve more coke ovens, steam lines of bronze | 718 | 676 | 659 |
-| The boilers' bronze parts not made ahead | 751 | 708 | 690 |
-| Steam lines of huge steel pipe, 288 steel | 780 | 726 | 724 |
-| A second EBF on 120 EU | 714 | 673 | 657 |
-| A second EBF on 480 EU, two large boilers | 711 | 663 | 659 |
-| A second EBF on 480 EU, three large boilers | 735 | 689 | 684 |
-| Six more coke ovens | 738 | 705 | 703 |
-| Searches and ovens only after the steel of MV | 849 | 816 | 812 |
+| **The plan:** one EBF, two large boilers, twelve more coke ovens, steam lines of bronze | 723 | 679 | 660 |
+| The boilers' bronze parts not made ahead | 757 | 712 | 695 |
+| Steam lines of huge steel pipe, 288 steel | 780 | 727 | 725 |
+| A second EBF on 120 EU | 718 | 676 | 658 |
+| A second EBF on 480 EU, two large boilers | 719 | 667 | 664 |
+| A second EBF on 480 EU, three large boilers | 748 | 695 | 693 |
+| Six more coke ovens | 746 | 712 | 710 |
+| Searches and ovens only after the steel of MV | 859 | 822 | 819 |
 
-The second EBF saves thirteen minutes at most, for its steel, wire and circuits, and gives another 400 of pollution a second. It pays after this
+The second EBF saves twelve minutes at most, for its steel, wire and circuits, and gives another 400 of pollution a second. It pays after this
 route, when titanium and the next coils want hours of furnace time.
 
 ## The ender pearl
@@ -103,17 +103,17 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Material | To MV | To HV |
 |---|---|---|
 | Clay | 23,548 | 30,452 |
-| Raw Coal Ore | 2,070 | 14,120 |
-| Raw Chalcopyrite Ore | 2,801 | 6,570 |
-| Raw Brown Limonite Ore | 3,636 | 5,058 |
+| Raw Coal Ore | 2,070 | 14,207 |
+| Raw Chalcopyrite Ore | 2,801 | 6,612 |
+| Raw Brown Limonite Ore | 3,636 | 5,084 |
 | Sand | 2,720 | 4,656 |
 | Cobblestone | 2,104 | 2,176 |
-| Sticky Resin | 984 | 1,931 |
+| Sticky Resin | 984 | 1,934 |
+| Logs | 815 | 1,627 |
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
-| Logs | 815 | 1,627 |
 | Gravel | 1,034 | 1,330 |
-| Raw Cassiterite Sand Ore | 413 | 1,012 |
+| Raw Cassiterite Sand Ore | 413 | 1,020 |
 | Raw Redstone Ore | 468 | 998 |
 | Raw Sulfur Ore | 478 | 582 |
 | Raw Ruby Ore | 0 | 282 |
@@ -139,7 +139,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Flawless Diamond | 0 | 1 |
 | Ender Pearl | 0 | 1 |
 | Raw Cobaltite Ore | 0 | 1 |
-| Steel Ingot | 967 | 2,019 |
+| Steel Ingot | 967 | 2,037 |
 
 Four fifths of the added coal is for the boilers. The electricity from the first MV turbine on comes to 133 million EU, two
 fifths of it for kanthal in the furnace, and that burns some 7,200 coal. The goals ask for a third more. Charcoal does as well.
@@ -151,10 +151,10 @@ fifths of it for kanthal in the furnace, and that burns some 7,200 coal. The goa
 - Four turbines drink 1,365 L of steam a tick. The thirty high pressure boilers make 450. **Two Large Bronze Boilers** make
   1,920 together, for 400 of pollution a second. That feeds the four turbines, the water pump (75) and one more MV turbine or
   four LV ones, so **the thirty may go out.** Kept beside one large boiler they would give 1,410, which is too little.
-- **Steam lines of huge bronze pipe,** 480 L a tick, one from an output hatch to each turbine: two output hatches a boiler,
-  48 pipes, 576 bronze. The boiler takes more than one output hatch by the source. One huge steel pipe would carry a whole
-  boiler, but 24 of them take 288 steel, 50 to 65 minutes of the route. **The module `base_hv` is still drawn with
-  steel pipe.**
+- **Steam lines of huge bronze pipe,** 480 L a tick, by `base_hv`: three output hatches a boiler, two with a line to a turbine each
+  and the third for its neighbour. That is 50 huge pipes, 600 bronze, and six medium ones for the water pump. By the source the
+  boiler fills the first hatch that has room and gives the rest to the next. One huge steel pipe would carry a whole boiler, but
+  24 of them take 288 steel, 45 to 65 minutes of the route.
 - **Water comes by itself** from `water_works`: a steam pump and a wooden tank of 400 buckets. The two boilers drink 240 L a second.
   Pour in 32 buckets by hand before the first fire, as the pump wants steam and the boiler water.
 - A large boiler gives about 38,000 L a coal by the source, a high pressure one 49,000 by the lab's measure. It takes its coal by a
@@ -183,8 +183,10 @@ A chunk standing alone clears about 520 a second (a simulation of GregTech's rul
 
 - **Build the 480 EU furnace by `base_hv`,** new and three chunks off, not in `base_mv`, whose western chunk has smog after an
   hour of work. It takes two chunks: the furnace with its turbines in the one, both boilers with the water works in the other, 400
-  a second in each. By simulation both stay clear for five hours at full work. Four lots are free for machines that do not smoke:
-  alloys, chips and plastic.
+  a second in each. By simulation both stay clear for five hours at full work. The alloy line and the chip
+  line stand beside them, and two lots stay free for machines that do not smoke.
+- **The chip line of `base_hv` works only while the furnace rests,** since both hang on one steam line. The first ultra low power chips
+  come before that base, so make them in the workshop of MV, whose turbine is free. So may the others be.
 - The pyrolyse oven gets a chunk of its own. The twelve new coke ovens stay out of the chunks of the blast furnaces.
 - Put the last blast furnaces out when the steel of this route is done. They smoke more than everything new together.
 - An MV muffler hatch takes one eighth off, each tier above another eighth; an LV one takes nothing. The quest *Cough Cough* shows a
@@ -227,7 +229,7 @@ quartz, diodes and resistors. Only Richie and one agent claim.
 1. The EBF with two MV hatches and four MV turbines: does it take a 480 EU recipe, stainless with 1,000 L of oxygen?
 2. Three cassiterite sand dust in an LV electrolyzer: 2,000 L of oxygen and a tin dust?
 3. A Large Bronze Boiler: does it form with 24 bricks, 8 fireboxes and 4 pipe casings, how long does it heat, how much steam
-   does a coal give? With two output hatches, does each give half the steam?
+   does a coal give? With three output hatches, does each get steam?
 4. Kanthal from dust to coil: 45 seconds in the furnace, the bath with coolant, the coil with 12 mica foil and molten cupronickel.
 5. The pyrolyse oven: its blocks, and 16 logs to 1,500 L of wood gas with circuit 5; then wood gas to ethylene in a
    distillery with circuit 2.
