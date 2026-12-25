@@ -23,13 +23,13 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 26 | 14 h 56 | 17 h 58 | 18 h 27 |
-| 12 | 7 h 52 | 10 h 27 | 13 h 04 | 13 h 33 |
-| 16 | 7 h 06 | 9 h 39 | 12 h 02 | 12 h 31 |
-| 24 | 6 h 40 | 8 h 56 | 11 h 19 | 11 h 48 |
-| 32 | 6 h 36 | 8 h 38 | 11 h 01 | 11 h 30 |
+| 8 | 11 h 36 | 15 h 02 | 18 h 04 | 18 h 33 |
+| 12 | 8 h 16 | 10 h 46 | 13 h 23 | 13 h 52 |
+| 16 | 7 h 07 | 9 h 06 | 11 h 29 | 11 h 58 |
+| 24 | 6 h 42 | 8 h 24 | 10 h 47 | 11 h 16 |
+| 32 | 6 h 35 | 8 h 07 | 10 h 30 | 10 h 59 |
 
-So HV comes about five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
+So HV comes four and a half to five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
 
 steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU > stainless > kanthal > coils > transistors > HV circuits
@@ -41,8 +41,10 @@ steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU
    takes 20 to 45 minutes longer; with eighteen nothing is gained.
 3. **Kanthal is the second long wait:** 128 ingots at 45 seconds each, 96 minutes. Sixteen coils take all of it, and only silicon
    for transistors needs them (2,273 K, where cupronickel reaches 1,801).
-4. **One electric furnace is enough.** See below.
-5. **The ender pearl is luck.** See below, and send somebody early.
+4. **Make the boilers' bronze parts ahead,** bricks, casings and 48 huge pipes, as soon as the second bender stands
+   (`hv_boiler_parts`). They want no steel and no circuit. Left until the circuits are done they hold 480 EU up by half an hour.
+5. **One electric furnace is enough.** See below.
+6. **The ender pearl is luck.** See below, and send somebody early.
 
 ### More furnaces and boilers
 
@@ -50,14 +52,16 @@ Minutes until all is done, with 16, 24 and 32 agents:
 
 | | 16 | 24 | 32 |
 |---|---|---|---|
-| **The plan:** one EBF, two large boilers, twelve more coke ovens, steam lines of bronze | 751 | 708 | 690 |
-| Steam lines of huge steel pipe, 288 steel | 797 | 744 | 742 |
-| A second EBF on 120 EU | 747 | 706 | 689 |
-| A second EBF on 480 EU, three large boilers | 766 | 720 | 718 |
-| Six more coke ovens | 774 | 741 | 739 |
-| Searches and ovens only after the steel of MV | 885 | 851 | 848 |
+| **The plan:** one EBF, two large boilers, twelve more coke ovens, steam lines of bronze | 718 | 676 | 659 |
+| The boilers' bronze parts not made ahead | 751 | 708 | 690 |
+| Steam lines of huge steel pipe, 288 steel | 780 | 726 | 724 |
+| A second EBF on 120 EU | 714 | 673 | 657 |
+| A second EBF on 480 EU, two large boilers | 711 | 663 | 659 |
+| A second EBF on 480 EU, three large boilers | 735 | 689 | 684 |
+| Six more coke ovens | 738 | 705 | 703 |
+| Searches and ovens only after the steel of MV | 849 | 816 | 812 |
 
-The second EBF saves a few minutes at most, for its steel, wire and circuits, and gives another 400 of pollution a second. It pays after this
+The second EBF saves thirteen minutes at most, for its steel, wire and circuits, and gives another 400 of pollution a second. It pays after this
 route, when titanium and the next coils want hours of furnace time.
 
 ## The ender pearl
@@ -81,7 +85,7 @@ already made. So there are three ways, by the pack's files:
 | Sixteen blast furnaces stand | Rubies, cassiterite sand, clay, gold, resin, coal; salt, manganese, sphalerite, mica, asbestos and lapis | up to 24 | everything of the MV route |
 | The same | An ender pearl, diamonds, certus quartz and saltpeter from the Nether | 14 | |
 | Twilight Forest open | Small emerald, ruby and green sapphire ore; nickel, silver, cryolite, one cobaltite | 24 | |
-| MV steel done | A second wiremill, bender and centrifuge; gallium arsenide | 5 | more steel |
+| MV steel done | A second wiremill, bender and centrifuge; gallium arsenide | 5 | more steel; then the bronze parts of the large boilers |
 | MV extruder stands | A shape for rods, two MV circuits by hand, the circuit assembler, then 20 circuits in it | 6 | the first half of the aluminium, silicon |
 | Circuits and aluminium | Cutting machine, lathe, MV assembler, LV laser engraver | 16 | the water pump, two large boilers, four turbines |
 | Those stand | Silicon boule, wafers, emerald lens, low power chips, then two MV energy hatches | 3 | mixer, chemical bath, distillery |
@@ -149,7 +153,7 @@ fifths of it for kanthal in the furnace, and that burns some 7,200 coal. The goa
   four LV ones, so **the thirty may go out.** Kept beside one large boiler they would give 1,410, which is too little.
 - **Steam lines of huge bronze pipe,** 480 L a tick, one from an output hatch to each turbine: two output hatches a boiler,
   48 pipes, 576 bronze. The boiler takes more than one output hatch by the source. One huge steel pipe would carry a whole
-  boiler, but 24 of them take 288 steel, 35 to 50 minutes of the route. **The module `base_hv` is still drawn with
+  boiler, but 24 of them take 288 steel, 50 to 65 minutes of the route. **The module `base_hv` is still drawn with
   steel pipe.**
 - **Water comes by itself** from `water_works`: a steam pump and a wooden tank of 400 buckets. The two boilers drink 240 L a second.
   Pour in 32 buckets by hand before the first fire, as the pump wants steam and the boiler water.
