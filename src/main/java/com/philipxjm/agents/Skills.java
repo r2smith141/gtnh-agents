@@ -676,6 +676,8 @@ final class Skills {
             String ended = null, lastWhy = null;
             boolean treed = false;
             int tooFar = 0;
+            // Where blocks were broken: what lies against such a place needs no ground dug through to come at it.
+            Set<Long> opened = new HashSet<>();
             // What stands where somebody has built is left, unless the order says the player asked for it.
             int left = 0;
             String leftWhy = null;
@@ -745,6 +747,8 @@ final class Skills {
                     // (Under a roof, the Nether, all lies under ground by that count: there what shows a side is in the open.)
                     // (And a trunk under its own leaves: from the top down it would have to be climbed.)
                     double cover = w.provider.hasNoSky || c.block.isWood(w, c.x, c.y, c.z) ? (Scan.exposed(w, c.x, c.y, c.z) ? 0 : 3) : Math.max(0, Scan.top(w, c.x, c.z) - c.y);
+                    if (cover > 0 && (opened.contains(Burrow.key(c.x, c.y, c.z)) || opened.contains(Burrow.key(c.x + 1, c.y, c.z)) || opened.contains(Burrow.key(c.x - 1, c.y, c.z))
+                        || opened.contains(Burrow.key(c.x, c.y + 1, c.z)) || opened.contains(Burrow.key(c.x, c.y - 1, c.z)) || opened.contains(Burrow.key(c.x, c.y, c.z + 1)) || opened.contains(Burrow.key(c.x, c.y, c.z - 1)))) cover = 0;
                     d += 3D * Math.min(cover, d) + shared(w, c) + (c.block.isWood(w, c.x, c.y, c.z) ? high(w, c) : 0);
                     if (d < best) {
                         best = d;
@@ -816,6 +820,7 @@ final class Skills {
                     continue;
                 }
                 broken++;
+                opened.add(Burrow.key(h.x, h.y, h.z));
                 fresh = false;
                 tooFar = 0;
                 collect(h.x + 0.5D, h.y + 0.5D, h.z + 0.5D, 4.5D, null, 200);
