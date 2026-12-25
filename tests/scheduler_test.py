@@ -1259,6 +1259,22 @@ class Playing(unittest.TestCase):
             self.assertNotIn(None, at)
             self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
 
+    def test_standing_trees_go_before_tops_left_hanging(self):
+        """Tops by the chests, trees farther off: to the trees. With nothing but tops left, to those."""
+        tops = [[x, 71, z] for x in range(4) for z in range(4)]
+        trees = [[70 + 4 * i, 64 + y, 4 * k] for i in range(2) for k in range(2) for y in range(8)]
+        for sights, far in (tops + trees, True), (tops + trees[:4], True), (tops, False):
+            fake = Fake(3)
+            fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+            fake.sights = {"ore:logWood": sights}
+            self.goal(fake, {"ore:logWood": 90})
+            s = self.sched(fake, self.world(levels={}))
+            for _ in range(3):
+                s.tick()
+            at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+            self.assertTrue(at and None not in at)
+            self.assertEqual({far}, {p[0] > 40 for p in at}, at)
+
     def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
         """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
         fake = Fake(12)
