@@ -278,6 +278,13 @@ public final class Sight {
     }
 
     private static final Map<UUID, Eye> EYES = new HashMap<>();
+    /** How many lines all the agents have cast far out: how much looking the time given to it comes to. */
+    private static long lines;
+
+    public static long lines() {
+        return lines;
+    }
+
     private static final java.util.Random DICE = new java.util.Random();
 
     /** An agent looks about: called for each one alive, each tick. */
@@ -326,6 +333,7 @@ public final class Sight {
             int j = e.next * 0x9E3779B1 & LINES - 1;
             e.next = e.next + 1 & LINES - 1;
             e.still = Math.min(e.still + 1, 2 * LINES);
+            lines++;
             double up = 1D - 2D * (j + e.tilt) / LINES, flat = Math.sqrt(Math.max(0D, 1D - up * up)), turn = j * GOLDEN + e.turn;
             cast(at, x, y, z, Math.cos(turn) * flat, up, Math.sin(turn) * flat, range, null);
         }

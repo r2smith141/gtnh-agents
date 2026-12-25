@@ -131,7 +131,7 @@ def count(n, setting):
         f.write(json.dumps(r) + '\n')
     m = lambda k: r[k]['mean']
     print(f"{n:>3} {setting or '-':<18} tps {r['tps']:5.2f}  tick {m('tick'):6.1f} p95 {r['tick']['p95']:6.1f} max {r['tick']['max']:6.0f} |"
-          f" agents {m('agents'):5.1f}: eyes {m('eyes'):5.1f} search {m('search'):5.1f} other tasks {m('tasks') - m('search'):5.1f} bodies {m('bodies'):5.1f}"
+          f" agents {m('agents'):5.1f}: eyes {m('eyes'):5.1f} (lines each {r.get('linesEach', 0):.0f}) search {m('search'):5.1f} other tasks {m('tasks') - m('search'):5.1f} bodies {m('bodies'):5.1f}"
           f" (chunks {m('chunks'):4.1f}) asked {m('asked'):4.1f} | {r['loadedChunks']} chunks |"
           f" heap {r['heapMB']}/{r['heapMaxMB']} gc {r['collectingMs']} ms | orders {done['orders']} failed {done['failed']} broken {done['broken']}", flush=True)
     return r['tps']

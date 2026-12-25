@@ -152,7 +152,7 @@ final class Load {
     private static final float[][] parts = new float[PARTS.length][KEPT];
     private static final float[] whole = new float[KEPT];
     private static final long[] now = new long[PARTS.length];
-    private static long ticks, since, sinceAt, gcAt;
+    private static long ticks, since, sinceAt, gcAt, linesAt;
 
     static void add(int part, long nanos) {
         now[part] += nanos;
@@ -175,6 +175,7 @@ final class Load {
         since = ticks;
         sinceAt = at;
         gcAt = collecting();
+        linesAt = Sight.lines();
     }
 
     private static long collecting() {
@@ -212,6 +213,8 @@ final class Load {
         int k = (int) Math.min(KEPT - 1, n);
         m.put("tick", told(whole, k));
         for (int p = 0; p < PARTS.length; p++) m.put(PARTS[p], told(parts[p], k));
+        // (How much each has looked: a tick that costs less because less was looked at is no saving.)
+        m.put("linesEach", n <= 0 || Agents.INSTANCE.all().isEmpty() ? 0D : hundredths((Sight.lines() - linesAt) / (double) n / Agents.INSTANCE.all().size()));
         Runtime r = Runtime.getRuntime();
         m.put("heapMB", (r.totalMemory() - r.freeMemory()) >> 20);
         m.put("heapMaxMB", r.maxMemory() >> 20);
@@ -223,7 +226,7 @@ final class Load {
                 .getLoadedChunkCount();
         }
         m.put("loadedChunks", chunks);
-        m.put("note", "milliseconds of a tick of 50; search is part of tasks, and eyes, tasks, bodies and chunks of agents");
+        m.put("note", "milliseconds of a tick of 50; search is part of tasks, and eyes, tasks, bodies and chunks of agents; linesEach: lines of sight cast far out, an agent a tick");
         if (anew) reset(at);
         return m;
     }

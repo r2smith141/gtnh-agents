@@ -25,6 +25,20 @@ each, so small differences mean nothing. Times are ms of a 50 ms tick.
 - Not measured: with a game client running, longer than half a minute, the bounds `agents.look` and `agents.think` as they
   are now (they leave room for the eyes and bodies), a big base.
 
+## Cheaper looks and searches, for 32
+
+Not measured in the game yet. With `tests/sight_same.sh` (a made-up world, no game) the look within an arm's length took
+0.27 ms where it took 0.7, a line far out 1.0 us where it took 1.6, and what was known after them was the same cell by
+cell. The far lines have a time, not a number: that they cost less shows as more of them (`linesEach` in `/load`), not as
+a shorter tick, until `agents.look` is set lower. So of two settings that are compared, `linesEach` is to be told too.
+
+To try at 32 agents, each against the one before:
+
+    tests/load.py --steps 16,24,32 --settle 15 --count 55 --try "look=10; look=7; look=5; look=7 view=6"
+
+`agents.look` leaves the look within an arm's length out: that comes on top. `sight.range` 96 is six chunks, so with
+view-distance 6 all of it is loaded, but for what lies at the very end while a body is on its way into the next chunk.
+
 ## The time for ways
 
 24 agents that only walk, view-distance 6, three counts of 20 to 25 s each in turns, other programs running. How far
