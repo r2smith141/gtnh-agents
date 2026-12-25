@@ -45,7 +45,7 @@ final class Scan {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("at", new int[] { x, y, z });
             m.put("id", Agent.blockName(block));
-            ItemStack st = Sight.fresh(w, x, y, z) ? Spec.stack(w, x, y, z, block) : Spec.stack(block, meta);
+            ItemStack st = Looks.stack(w, x, y, z, block, meta);
             m.put("meta", st != null ? st.getItemDamage() : meta);
             // (The number the block itself has, where the thing in a hand has another: how far a crop has grown.)
             if (st != null && st.getItemDamage() != meta) m.put("blockMeta", meta);
@@ -121,7 +121,7 @@ final class Scan {
                 if (v != null && v == 1) return;
                 if (v == null || v == 3) {
                     // (What is no longer as it was seen is told of as it was seen.)
-                    boolean fresh = Sight.fresh(w, x, y, z), match = fresh ? spec.matches(w, x, y, z, b, meta) : spec.matches(b, meta);
+                    boolean fresh = Sight.fresh(w, x, y, z), match = spec.seen(w, x, y, z, b, meta);
                     if (v == null && fresh) verdict.put(key, b.hasTileEntity(meta) && !byName ? (byte) 3 : match ? (byte) 2 : (byte) 1);
                     if (!match) return;
                 }

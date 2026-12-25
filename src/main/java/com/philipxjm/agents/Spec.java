@@ -125,6 +125,11 @@ final class Spec {
         return matches(b, meta, () -> stack(b, meta));
     }
 
+    /** A block as it was last seen there, whether it still stands or not ({@link Looks}). */
+    boolean seen(World w, int x, int y, int z, Block b, int meta) {
+        return matches(b, meta, () -> Looks.stack(w, x, y, z, b, meta));
+    }
+
     static ItemStack stack(Block b, int meta) {
         try {
             Item item = Item.getItemFromBlock(b);

@@ -145,7 +145,22 @@ console("setblock %d %d %d minecraft:stone" % (X + 1, Y + 2, Z), "setblock %d %d
 time.sleep(2)
 check("region: it is remembered as it was seen", cell(*ore).startswith(ORE), cell(*ore))
 check("find: the change is not known", near(TREASURE) == 0)
-console("setblock %d %d %d %s" % (*ore, ORE))
+# (Lapis has another number in a hand than among what falls out of it. An answer that was another one now would tell of the change.)
+LAPIS = "minecraft:lapis_ore"
+told = lambda: [me("block", at=list(ore)), [{k: v for k, v in h.items() if k != "distance"} for h in me("find", what=LAPIS, radius=12, y=[Y - 6, Y + 12]).get("nearest", ())]]
+console("setblock %d %d %d %s" % (*ore, LAPIS), "setblock %d %d %d minecraft:air" % (X + 1, Y + 2, Z))
+time.sleep(2)
+before = told()
+console("setblock %d %d %d minecraft:stone" % (X + 1, Y + 2, Z))
+time.sleep(2)
+console("setblock %d %d %d minecraft:gold_block" % ore)
+time.sleep(2)
+check("block and find: they answer as before the change, to the last number", before[0].get("id") == LAPIS and len(before[1]) == 1 and told() == before, [before, told()])
+# (The ore again, and seen once more: it is remembered below.)
+console("setblock %d %d %d %s" % (*ore, ORE), "setblock %d %d %d minecraft:air" % (X + 1, Y + 2, Z))
+time.sleep(2)
+console("setblock %d %d %d minecraft:stone" % (X + 1, Y + 2, Z))
+time.sleep(2)
 
 print("-- a way dug on through what is not seen")
 # (A Tinkers one: no other digs in this pack.)
