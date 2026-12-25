@@ -89,8 +89,9 @@ LASTS = {"wooden": 59, "stone": 131, "iron": 250, "golden": 32, "diamond": 1561}
 KEPT = 10               # uses the mod's `gather` leaves in a tool, to get home with
 WORN, MEND = 14, 30     # with so few left nobody is sent out with it; with so few it is mended when its owner is free
 # How many things a hand tool makes before it breaks, for one that may be of flint: 12800 of wear in it (the pack's recipe list), 400 a
-# craft (GT5-Unofficial's ToolMortar). What the mod says of the chests does not tell how worn it is, nor of what it is made.
-WEARS = {"ore:craftingToolMortar": 32, "ore:craftingToolHardHammer": 64, "ore:craftingToolFile": 64, "ore:craftingToolSaw": 128,
+# craft (GT5-Unofficial's ToolMortar); and for a hammer that may be of bronze: 19200, one of iron does 64. What the mod says of the chests
+# does not tell how worn it is, nor of what it is made.
+WEARS = {"ore:craftingToolMortar": 32, "ore:craftingToolHardHammer": 48, "ore:craftingToolFile": 64, "ore:craftingToolSaw": 128,
          "ore:craftingToolWrench": 32, "ore:craftingToolScrewdriver": 64, "ore:craftingToolWireCutter": 64}
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
 
