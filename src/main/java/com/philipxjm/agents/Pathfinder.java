@@ -217,7 +217,7 @@ final class Pathfinder {
         Node at = null;
         double least = Double.MAX_VALUE;
         // (In water over what is lower than a block, soul sand or mud, the feet are in its cell and the body swims in the one above.)
-        for (int dy : p.isInWater() ? WADING : DRY) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+        for (int dy : Terrain.afloat(p) ? WADING : DRY) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             Node n = node(x + dx, y + dy, z + dz);
             if (n == null || at != null && at.y != n.y) continue;
             double ox = n.x + 0.5D - p.posX, oz = n.z + 0.5D - p.posZ, d = ox * ox + oz * oz;

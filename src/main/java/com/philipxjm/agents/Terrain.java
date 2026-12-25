@@ -126,6 +126,18 @@ final class Terrain {
         this.portals = portals;
     }
 
+    /**
+     * Whether water bears a body: it is in it, or held up at its face. This pack has columns of bubbles over soul sand
+     * (Et Futurum's), and one lifts a body till its feet are at the water's top, where the game says it is in no
+     * water: it neither lands there nor sinks back.
+     */
+    static boolean afloat(EntityPlayerMP p) {
+        if (p.isInWater()) return true;
+        if (p.onGround) return false;
+        int x = floor(p.posX), y = floor(p.boundingBox.minY - 0.3D), z = floor(p.posZ);
+        return p.worldObj.blockExists(x, y, z) && p.worldObj.getBlock(x, y, z).getMaterial() == Material.water;
+    }
+
     /** Whether any part of a body is in a portal. */
     static boolean inPortal(EntityPlayerMP p) {
         World w = p.worldObj;

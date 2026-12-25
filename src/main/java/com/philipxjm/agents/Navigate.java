@@ -76,7 +76,7 @@ final class Navigate extends Task {
         if (path == null) {
             still(a);
             if (search == null) {
-                if (!p.onGround && !p.isInWater() && !p.isOnLadder()) return null; // in the air: wait to land
+                if (!p.onGround && !Terrain.afloat(p) && !p.isOnLadder()) return null; // in the air: wait to land
                 if (looking > 0) { // (come to the edge of what is seen: a look, before the way on is reckoned)
                     looking--;
                     return null;
@@ -159,7 +159,7 @@ final class Navigate extends Task {
         Node to = path.get(at), next = at + 1 < path.size() ? path.get(at + 1) : null;
         int move = at == 0 ? Pathfinder.WALK : to.move;
         double dx = to.x + 0.5D - p.posX, dz = to.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dz * dz), feet = p.boundingBox.minY;
-        boolean wet = p.isInWater(), last = next == null && !partial;
+        boolean wet = Terrain.afloat(p), last = next == null && !partial;
         // Stop on the mark: at the end, on a ladder, and before a drop that must be made from a standstill.
         boolean exact = next == null || to.kind == Pathfinder.CLING || next.move == Pathfinder.DROP && next.careful || next.move == Pathfinder.UP || next.move == Pathfinder.DOWN;
         double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
