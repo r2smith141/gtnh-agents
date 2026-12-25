@@ -709,6 +709,25 @@ class Playing(unittest.TestCase):
         # (Not for a goal that can wait.)
         self.assertIn("iron", first([({steel: 40}, 5), ({coal: 40}, 0)], 3, 40))
 
+    def test_what_comes_in_slowly_is_not_ordered_again_and_again(self):
+        """Iron that came in at 30 an hour was told to take 4 s a piece: 400 to 800 were sent for where 145 were wanted."""
+        fake, came, begun = Fake(16), [], 1e9
+
+        def slow(body, run, a):
+            # (One piece in 100 s, whoever is there for it.)
+            if len(came) < (fake.now - begun) // 100:
+                came.append(body)
+                fake.carried[body]["minecraft:cobblestone@0"] += 1
+                run["n"] = run.get("n", 0) + 1
+            if run.get("n") == a["count"]:
+                fake.end(body)
+        fake.at_gather = slow
+        self.goal(fake, {"minecraft:cobblestone@0": 128})
+        s = self.sched(fake, self.world())
+        self.play(fake, s, lambda: len(came) >= 90)
+        ordered = sum(j["args"]["count"] for j in fake.all.values() if j.get("routine") == "gather" and j["status"] != "dropped")
+        self.assertLessEqual(ordered, 160)
+
     def test_a_chest_nobody_has_opened_is_looked_into(self):
         """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
         fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []
