@@ -28,6 +28,8 @@ WALK = 2.3              # blocks a second, pauses for doors and trees and all (1
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
 TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
+NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
+RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -61,6 +63,11 @@ def tree(block):
     return any(k.split(":")[-1].startswith("log") for k in block.split("|"))
 
 
+def raw(want):
+    """Whether what is wanted is raw ore, which only a vein gives: small ore gives crushed ore or dust."""
+    return str(want).startswith("gregtech:gt.metaitem.03@")
+
+
 def went(job):
     """Which way a scout was sent and how far, as `searched` keeps it. (512 is the routine's own.)"""
     return "%s %d" % (job["args"].get("heading") or "about", job["args"].get("far") or 512)
@@ -70,6 +77,9 @@ def went(job):
 LASTS = {"wooden": 59, "stone": 131, "iron": 250, "golden": 32, "diamond": 1561}
 KEPT = 10               # uses the mod's `gather` leaves in a tool, to get home with
 WORN, MEND = 14, 30     # with so few left nobody is sent out with it; with so few it is mended when its owner is free
+# How many things a hand tool makes before it breaks, for one that may be of flint: 12800 of wear in it (the pack's recipe list), 400 a
+# craft (GT5-Unofficial's ToolMortar). What the mod says of the chests does not tell how worn it is, nor of what it is made.
+WEARS = {"ore:craftingToolMortar": 32}
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
 
 
@@ -333,6 +343,11 @@ class Scheduler:
         # (Two failures in a row for being shut in: one more try now and then.)
         s.free = [n for n in s.free if self.shut.get(n, [0])[0] < 2 or s.now - self.shut[n][1] > REST]
         s.bodies = [a["name"] for a in bodies if a["name"] not in s.config["reserved"]]
+        # Who is kept by the base: those named so, and who alone has the best pickaxe there is. (Three times within minutes the one
+        # with the iron pickaxe was sent far off for what anybody can do. With him it would have been gone for good.)
+        s.homely, best = set(s.config["home"]), max(s.level.values(), default=0)
+        if best and len(bodies) > 3 and len(only := [b for b, n in s.level.items() if n == best]) == 1:
+            s.homely |= set(only)
         s.machines, s.places = self.machines(s, bodies[0]["name"])
         for level in range(1, 1 + max(s.level.values(), default=0)):
             s.machines[pick(level)] = sum(s.level.get(b, 0) >= level for b in s.bodies)
@@ -656,7 +671,7 @@ class Scheduler:
         gone = set(self.world.searched(what)) | {went(o) for o in going}
         left = [(h, far) for far in (256, 512) for h in HEADINGS if "%s %d" % (h, far) not in gone]
         idle, y = IDLE in (d.get("step") or ""), j["args"].get("y")
-        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
+        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {}), **({"veins": True} if raw(j["args"].get("want")) else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
                for h, far in left[:2 - len(going)]]
         new = [o["id"] for o in new if o]
         by.update({i: {"id": i, "status": "open", "routine": "scout", "args": {"what": what, "far": far, "heading": h}} for i, (h, far) in zip(new, left)})
@@ -945,7 +960,7 @@ class Scheduler:
                 best = max((self.lasting(s, b, k) for b in s.free), default=0)
                 size = min(size, max(1, best - KEPT)) if best else size
         elif r.at in (HAND, FILL):
-            size, most = max(1, min(120, int(1200 / max(1, sum(solid.values()))))), total
+            size, most = max(1, min([120, int(1200 / max(1, sum(solid.values())))] + [WEARS[k] for k in r.tools if k in WEARS])), total
         elif r.at == FURNACE:
             # Those standing together are lit and emptied together (the mod shares a lot out among those near). A lot is no
             # more than three minutes' work, or something pressing would wait long for its turn.
@@ -960,11 +975,15 @@ class Scheduler:
             size = min(64, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
         rest = total
         while go > 0 and most > 0:
-            runs = min(go, size)
+            runs, things = min(go, size), solid
+            if r.at not in (GATHER, HAND, FILL, FURNACE, *CASTING):
+                runs, things = self.one_sort(s, solid, runs)
+                if not runs:
+                    break
             if r.at == GATHER and s.gets[r.args["what"]] >= share:
                 s.over.append((step, rank, rest, wants))
                 break
-            if r.at == GATHER and s.away >= len(s.bodies) - len(s.bodies) // 6 or not self.step(s, step, rank, wants, runs, solid, each):
+            if r.at == GATHER and s.away >= len(s.bodies) - len(s.bodies) // 6 or not self.step(s, step, rank, wants, runs, things, each):
                 break
             if r.at == GATHER:
                 s.away += 1
@@ -973,6 +992,20 @@ class Scheduler:
         # What there is of its things but cannot be used yet is kept for its next turn.
         for k, q in solid.items():
             s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+
+    @staticmethod
+    def one_sort(s, solid, runs):
+        """A machine's load of one sort of each thing: (how many runs, {item: how many a run}). Oak and birch are both logs, but
+        they do not lie in one slot, and a coke oven has only one."""
+        left, out = Pool(s.chest.kinds, s.chest), {}
+        for k in narrow_first(solid):
+            best = max((i for i, n in left.items() if n > 0 and left.kinds.match(k, i)), key=lambda i: left[i], default=None)
+            if best is None:
+                return 0, {}
+            runs = min(runs, int(left[best] / solid[k] + 1e-9))
+            left[best] -= math.ceil(runs * solid[k] - 1e-9)
+            out[best] = out.get(best, 0) + solid[k]
+        return runs, out
 
     def later(self, s, step, wants):
         """Whether nothing can be done yet with what a step gives: the goals it is for wait for others, or it goes into machines that
@@ -1020,7 +1053,7 @@ class Scheduler:
         """One job of a step: posted, and given to a body if one is free. False when no more of it is to be posted now."""
         r = step.recipe
         old, tools = s.left.get(step.key) or [], s.planner.tools(r)
-        if not s.free and s.posted >= self.ahead:
+        if not set(s.free) - s.homely and s.posted >= self.ahead:
             return False
         level = next((n for n in range(9, 0, -1) if r.gate == pick(n)), 0)
         bodies = [b for b in s.free if s.level.get(b, 0) >= level]
@@ -1063,7 +1096,7 @@ class Scheduler:
                     # (By its number: told the kind alone, he would go with the worn one that he has, or take one from the chests.)
                     args["worn"] = {k: sorted(i for i in s.spent if self.book.kinds.match(k, i)) for k in r.tools}
                     args["fresh"] = {k: i for k in r.tools if (i := self.freshest(s, k))}
-            place = self.spot(s, args["what"], d["tries"], args.get("y")) if s.free else s.config["found"].get(args["what"])
+            place = self.spot(s, args["what"], d["tries"], args.get("y"), args.get("want")) if s.free else s.config["found"].get(args["what"])
             if place is FULL:
                 return False
             if place:
@@ -1121,7 +1154,7 @@ class Scheduler:
         if d.get("machine"):
             s.using[r.at] += 1
             s.used.append((r.at, d["at"]))
-        if self.assign(s, j, bodies) and j["id"] not in self.drew:
+        if self.assign(s, j, bodies, level) and j["id"] not in self.drew:
             # (Once somebody is at it, and once for all: not each round that it waits, nor when it is tried again.)
             self.drew.add(j["id"])
             self.drawn(s, wants, takes)
@@ -1140,8 +1173,29 @@ class Scheduler:
         """The tool of a kind in the chests that breaks the most blocks yet."""
         return max((item for item in s.lasts[None] if s.chest[item] > 0 and self.book.kinds.match(kind, item)), key=s.lasts[None].get, default=None)
 
-    def assign(self, s, j, bodies=None):
+    def by_the_base(self, s, j):
+        """Whether a job is done near the base, as far as it says: one that names no place to dig may lead anywhere."""
+        args, base = j.get("args") or {}, s.config["base"]
+        if j.get("routine") in RISKY or j.get("routine") in ("gather", "harvest") and not args.get("near"):
+            return False
+        at = [args[k] for k in ("near", "at", "from", "to", "store") if args.get(k)] + [args["box"][i:i + 3] for i in range(0, len(args.get("box") or ()), 3)] + [j.get("at")]
+        at = [p for p in at if isinstance(p, (list, tuple)) and len(p) == 3 and all(isinstance(v, (int, float)) for v in p)]
+        return all(math.dist(p[::2], base[::2]) <= NEARBY and p[1] >= base[1] - DEEP for p in at)
+
+    def may(self, s, j, body, level=0):
+        """Whether this one is to be given that job: `not` names those who are not; and who is kept by the base goes far only for what
+        nobody without a pickaxe like his can dig."""
+        if body in (data(j).get("not") or ()):
+            return False
+        return body not in s.homely or level and not any(s.level.get(b, 0) >= level for b in s.bodies if b not in s.homely) or self.by_the_base(s, j)
+
+    def assign(self, s, j, bodies=None, level=0):
         """Give an open job to a free body; it stays open, for the next one free, when there is none."""
+        some = s.free if bodies is None else bodies
+        if (bodies := [b for b in some if self.may(s, j, b, level)]) != list(some) and not bodies:
+            s.posted += 1
+            s.waiting += IDLE not in (data(j).get("step") or "") and not data(j).get("idle")
+            return False
         if data(j).get("without"):
             # (One for each agent, a pickaxe say: not for those who have theirs.)
             bodies = [b for b in (s.free if bodies is None else bodies) if not s.owns[b].have(data(j)["without"])]
@@ -1183,7 +1237,7 @@ class Scheduler:
         s.waiting += not (s.free or IDLE in (data(j).get("step") or "") or data(j).get("idle"))
         return False
 
-    def spot(self, s, what, tries=0, y=None):
+    def spot(self, s, what, tries=0, y=None, want=None):
         """A place where some of it has been seen and where few are at work: the one with the shortest way there and to the chests.
         FULL if there are enough hands at every one, None if none is known (then he goes and sees). Tried in vain, the next one."""
         base, told = s.config["base"], s.config["found"].get(what)
@@ -1204,7 +1258,7 @@ class Scheduler:
                     if not who and len(asked) < 6:
                         who += [b for b in s.pos if b in s.bodies and all(math.dist(s.pos[b], s.pos[c]) > SPOT for c in asked)][:1]
                 # (A house is not dug up, and dead trees are left standing.)
-                fit = lambda h: what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"]))
+                fit = lambda h: not (raw(want) and str(h.get("label")).startswith("Small ")) and (what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"])))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
             hits = sorted({tuple(p) for p in hits}, key=lambda p: math.dist(p, base))
             if tree(what):
@@ -1237,12 +1291,14 @@ class Scheduler:
         them, if there are no others."""
         low, later = [], []
         grove = lambda of: [p for p in of if sum(math.dist(p, q) <= SPOT for q in of) >= GROVE]
-        asked = 0
+        asked, rich = 0, False
         for x, y, z in logs:
             square = x // SPOT, z // SPOT
             when, land = self.lands.get(square, (0, None))
             if land is None or s.now - when > 600:
-                if s.pos and (asked < MAPS or asked < MOST and not grove(low)):
+                # (Asked but till there is one: to look through hundreds of logs for each log took longer than the maps.)
+                rich = rich or MAPS <= asked < MOST and bool(grove(low))
+                if s.pos and asked < (MAPS if rich else MOST):
                     asked += 1
                     middle = [c * SPOT + SPOT // 2 for c in square]
                     a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)

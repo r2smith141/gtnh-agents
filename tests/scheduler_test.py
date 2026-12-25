@@ -512,6 +512,23 @@ class Playing(unittest.TestCase):
         self.assertEqual([cast[0]] * first, cast[:first])
         self.assertNotEqual(cast[0], cast[first])
 
+    def test_a_machine_gets_one_sort_of_each_thing(self):
+        """Coal and charcoal do not lie in one slot: a load takes one of them, and no more than there is of it."""
+        fake = Fake(6, {"minecraft:iron_ingot@0": 6, "minecraft:coal@0": 9, "minecraft:coal@1": 17})
+        id = self.goal(fake, {"gt:steel@0": 6})
+        self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
+        loads = [p for j in fake.all.values() if j.get("routine") == "machine" for p in j["args"]["put"]]
+        self.assertTrue(loads)
+        self.assertLessEqual({p["what"] for p in loads}, {"minecraft:iron_ingot@0", "minecraft:coal@0", "minecraft:coal@1"})
+        self.assertEqual([], self.failures(fake))
+
+    def test_no_more_in_one_job_than_a_tool_lasts_for(self):
+        fake = Fake(6, {"minecraft:iron_ingot@0": 100, "gt:hammer@0": 1})
+        self.goal(fake, {"gt:plate@32": 40})
+        with unittest.mock.patch.dict("scheduler.dispatch.WEARS", {"ore:craftingToolHardHammer": 8}):
+            self.sched(fake).tick()
+        self.assertEqual([8], [j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["status"] == "taken"])
+
     def test_warped_time(self):
         """The game at twenty times its pace: what takes 6 minutes an ingot is fetched when it is done, not by the clock."""
         fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
@@ -543,7 +560,7 @@ class Playing(unittest.TestCase):
             for f in ("start.json", "lv.json"):
                 with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
                     b.load_route(json.load(file))
-            banned = {r.key for r in b.sources if r.args["what"] == "~limonite"}
+            banned = {r.key for r in b.sources if r.args["what"] == "~brown limonite"}
             plan = Planner(b, {"furnace": 2, "pick level 1": 1, "pick level 2": 1}, banned=banned).plan([Want("w", {"minecraft:iron_ingot@0": 5})], {"minecraft:coal@0": 64, **stock}, {"TConstruct:pickaxe@0": 1})
             self.assertEqual({}, plan.missing)
             dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
@@ -1190,6 +1207,55 @@ class Playing(unittest.TestCase):
             self.assertTrue(at and None not in at)
             self.assertEqual({far}, {p[0] > 40 for p in at}, at)
 
+    def picks(self, fake, level):
+        """The first body has a pickaxe of this level, the others of level 1."""
+        agents = fake.do_agents
+
+        def do_agents():
+            a = agents()
+            for b in a["agents"][:1]:
+                b["inventory"].append({"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 9, "label": "Iron Pickaxe", "tool": {"HarvestLevel": level}})
+            return a
+        fake.do_agents = do_agents
+
+    def test_who_alone_has_the_best_pickaxe_stays_by_the_base(self):
+        def sent(level, needs=None, **job):
+            fake = Fake(5)
+            fake.pos = {n: [100 if i else 60, 64, 0] for i, n in enumerate(fake.names)}
+            self.picks(fake, level)
+            s = self.sched(fake, self.world(levels={}, gather=[*GATHER, {"item": "gt:deep@0", "what": "gt:deepore", "seconds": 5, "tool_level": 2}]))
+            ids = [fake.do_job(status="open", team="scouting", data={}, **job)["job"]["id"] for _ in range(5)]
+            s.tick()
+            return {fake.all[i].get("who") for i in ids if fake.all[i]["status"] == "taken"}
+        far, by, below = ({"goal": "g", "routine": "gather", "args": {"what": "x", "near": p}} for p in ([90, 64, 0], [20, 64, 0], [20, 34, 0]))
+        self.assertEqual(4, len(sent(2, **far)))
+        self.assertNotIn("Body00", sent(2, **far))
+        self.assertNotIn("Body00", sent(2, **below))
+        self.assertNotIn("Body00", sent(2, goal="g", routine="gather", args={"what": "x"}))
+        self.assertNotIn("Body00", sent(2, goal="g", routine="scout", args={"what": "x"}))
+        self.assertIn("Body00", sent(2, **by))
+        self.assertIn("Body00", sent(1, **far))     # (All have one as good.)
+
+    def test_what_only_the_best_pickaxe_digs_is_given_to_him(self):
+        fake = Fake(5)
+        self.picks(fake, 2)
+        s = self.sched(fake)
+        seen = s.look()
+        j = {"id": "x", "routine": "gather", "args": {"near": [900, 20, 0]}, "data": {}}
+        self.assertEqual({"Body00"}, seen.homely)
+        self.assertTrue(s.may(seen, j, "Body00", 2))
+        self.assertFalse(s.may(seen, j, "Body00", 1))
+        self.assertTrue(s.may(seen, j, "Body01", 1))
+
+    def test_named_agents_are_left_out_or_kept_by_the_base(self):
+        fake, world = Fake(4), self.world(levels={})
+        world.change(lambda c: c.update(home=["Body02"]))
+        s = self.sched(fake, world)
+        ids = [fake.do_job(goal="g%d" % i, routine="gather", args={"what": "x", "near": [90, 64, 0]}, status="open", team="scouting", data={"not": ["Body01"]})["job"]["id"] for i in range(4)]
+        s.tick()
+        self.assertEqual({"Body00", "Body03"}, {fake.all[i].get("who") for i in ids if fake.all[i]["status"] == "taken"})
+        self.assertEqual(2, sum(fake.all[i]["status"] == "open" for i in ids))
+
     def test_a_post_beside_a_top_does_not_make_it_a_tree(self):
         """Of the ground about a hut little is known: one high spot beside a top is not the ground under it."""
         tops = [[x, 72, z] for x in range(4) for z in range(4)]
@@ -1305,6 +1371,23 @@ class Playing(unittest.TestCase):
         self.sched(fake, self.world(gather=self.CLAY)).tick()
         near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertTrue(near and all(p and p[1] == 64 for p in near), near)
+
+    def test_raw_ore_is_dug_in_veins(self):
+        """Small ore gives none, so nobody is sent to it, however near it is."""
+        fake, find = Fake(4), Fake.do_find
+        small, vein, RAW = [[10 + i, 64, 0] for i in range(9)], [[70 + i, 64, 0] for i in range(9)], "gregtech:gt.metaitem.03@5855"
+
+        def labelled(**q):
+            a = find(fake, **q)
+            for h in a.get("nearest", ()):
+                h.update(id="gt:ore", meta=0, label="Small Chalcopyrite Ore" if h["at"] in small else "Chalcopyrite Ore")
+            return a
+        fake.do_find, fake.pos = labelled, {n: [0, 64, 0] for n in fake.names}
+        fake.sights = {"~chalcopyrite": small + vein}
+        self.goal(fake, {RAW: 40})
+        self.sched(fake, self.world(gather=[*GATHER, {"item": RAW, "what": "~chalcopyrite", "seconds": 4}])).tick()
+        near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(near and all(p and p[0] >= 70 for p in near), near)
 
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
