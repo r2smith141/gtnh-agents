@@ -144,6 +144,58 @@ class Planning(unittest.TestCase):
         self.assertEqual(1, told.count("some of this and that"))
         self.assertIn("a recipe for gt:plate@1 was left out", told)
 
+    def pack(self):
+        """A book with a few pages as the pack has them: {kind: [(how many, [cells])]}."""
+        pages = {
+            "minecraft:planks@0": [(64, ["Giant Log [tf:giant_log@0]"]), (2, ["Oak Wood [minecraft:log@0]"])],
+            "minecraft:stick@0": [(2, ["Oak Twig [carts:parts@73]"]), (2, ["Oak Wood Planks [minecraft:planks@0]"] * 2)],
+            "minecraft:flint@0": [(1, ["Flaming Arrow [bg:arrow@4]"]), (1, ["Gravel [minecraft:gravel@0]"] * 3)],
+            # (Fifty metals nobody has, and the one in reach last.)
+            "ore:craftingToolHardHammer": [(1, ["ore:toolHeadHammerOdd%d (Odd Hammer Head [gt:head@%d])" % (i, i), "Stick [minecraft:stick@0]"]) for i in range(50)] + [(1, ["ore:ingotIron (Iron Ingot [minecraft:iron_ingot@0])"] * 6 + ["Stick [minecraft:stick@0]"])],
+            "ore:ingotIron": [(1, ["Iron Thing %d [gt:thing@%d]" % (i, i)]) for i in range(9)],
+            "gt:pick@0": [(1, ["Stick [minecraft:stick@0]", "ore:craftingToolHardHammer (Hammer [gt:hammer@0] or 4 more)"])]}
+        made = {"ore:ingotIron": "minecraft:iron_ingot@0", "ore:craftingToolHardHammer": "gt:hammer@0"}
+
+        def ask(order, **q):
+            if order == "items":
+                return {"ok": True, "items": [{"kind": made[q["what"]], "label": "it"}] if q["what"] in made else []}
+            id, _, meta = made.get(q["what"], q["what"]).partition("@")
+            return {"ok": True, "crafting": [{"makes": {"id": id, "meta": meta or 0, "count": n, "label": id}, "takes": cells} for n, cells in pages.get(q["what"], ())][:q["limit"]]}
+
+        b = Book(ask)
+        for item, seconds, what in ("minecraft:log@0", 6, None), ("minecraft:gravel@0", 3, None), ("minecraft:flint@0", 15, "minecraft:gravel"):
+            b.add_source({"item": item, "seconds": seconds, "what": what})
+        return b
+
+    def test_what_can_be_had_goes_before_the_first_in_the_list(self):
+        """64 planks of a giant's log, sticks of twigs, and flint dug for: each stands before the way that can be gone."""
+        plan = Planner(self.pack()).plan([Want("w", {"minecraft:stick@0": 4, "minecraft:flint@0": 2})], {})
+        self.assertFalse(plan.missing)
+        self.assertEqual({"minecraft:log@0": 2, "minecraft:gravel@0": 6}, plan.gathered())
+
+    def test_what_is_missing_is_the_plain_thing(self):
+        """No way to a hammer: for want of iron, not of a head of the first metal in the list, nor of one of the things that melt to iron."""
+        plan = Planner(self.pack()).plan([Want("w", {"gt:pick@0": 1})], {})
+        self.assertEqual(["ore:ingotIron"], list(plan.missing["w"]))
+        b = self.pack()
+        b.add_source({"item": "minecraft:iron_ingot@0", "seconds": 5})
+        plan = Planner(b).plan([Want("w", {"gt:pick@0": 1})], {})
+        self.assertFalse(plan.missing)
+        self.assertEqual(6, plan.gathered()["minecraft:iron_ingot@0"])
+
+    def test_nobody_digs_for_what_may_be_crafted(self):
+        """Till the book has told how flint is made, only the logs are gathered."""
+        b = self.pack()
+
+        def late(key, how):
+            b.late += 1
+
+        b._get = late
+        plan = Planner(b).plan([Want("w", {"minecraft:flint@0": 2}), Want("logs", {"minecraft:log@0": 2})], {})
+        self.assertTrue(plan.reading)
+        self.assertEqual({"minecraft:log@0": 2}, plan.gathered())
+        self.assertIn("still being read", plan.missing["w"]["minecraft:flint@0"])
+
     def test_a_worn_tool_is_that_tool(self):
         self.assertEqual("gregtech:gt.metatool.01@12", whole("gregtech:gt.metatool.01@13"))
         self.assertEqual("gregtech:gt.metaitem.01@13", whole("gregtech:gt.metaitem.01@13"))
@@ -203,9 +255,9 @@ class Reading(unittest.TestCase):
             b.hurry(0)
             for i in range(4):
                 b._answer("gt:thing@%d" % i)
-            time.sleep(4 * (slow + rest) + 0.3)
+            time.sleep(5 * (slow + rest) + 0.3)
             b.close()
-            self.assertEqual(4, len(at))
+            self.assertEqual(5, len(at))        # (And first how that is made which is not gathered as itself.)
             for one, two in zip(at, at[1:]):
                 (self.assertGreater if rest else self.assertLess)(two - one, slow + rest if rest else 0.09)
 
