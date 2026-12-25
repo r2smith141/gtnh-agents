@@ -153,6 +153,11 @@ def _milestones(sched, d, kind, team, only):
     return new
 
 
+def unread(sched):
+    if sched.aside and sched.book.late:
+        print("(The scheduler has not read all of the recipe book yet: some ways are left out.)")
+
+
 def show(sched, plan):
     print("to gather: %s" % (sched.some(plan.gathered()) or "nothing"))
     for i, t in enumerate(plan.order(), 1):
@@ -175,12 +180,18 @@ def limits(sched, s, plan):
         print("%-24s %d stand, %d to come; work for %s" % (m, s.machines.get(m, 0), s.planner.coming.get(m, 0), span(load / s.planner.many(m))))
 
 
+BESIDE = 300    # seconds since a scheduler began a round here, till it counts as one that does not run
+
+
 def main():
     a = arguments()
     world = World(a.dir or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain", "worlds", "%s-%d" % (a.host, a.port)))
     sched = Scheduler(Mod(a.port, a.host, a.token), world)
     find = lambda id: next((j for j in sched.jobs() if j["id"] == id), None) or sys.exit("no job " + id)
     c = a.command
+    # (A `plan` beside the scheduler asked for thousands of recipes, and the server came down to 3 ticks a second.)
+    silent = world.silent()
+    sched.aside = c in ("plan", "limits") and silent is not None and silent < BESIDE
     new = [{"name": m[0], "at": [int(v) for v in m[1:]]} for m in getattr(a, "machine", ())]
     if c == "base":
         world.change(lambda f: f.update(base=a.at, radius=a.radius))
@@ -232,11 +243,13 @@ def main():
             s.config["levels"], s.jobs = {}, [j for j in s.jobs if j["status"] != "open" and j.get("routine") or "step" in data(j)]
             s.jobs.append({"id": "this", "status": "open", "updated": 0, "data": {"needs": pairs(a.things)}})
         show(sched, sched.think(s))
-        sched.book.save()
+        unread(sched)
+        sched.book.save(0)
     elif c == "limits":
         s = sched.look() or sys.exit("no agent is in the world")
         plan = sched.think(s)
         limits(sched, s, plan)
+        unread(sched)
     elif c == "extras":
         world.change(lambda f: f.update(extras=a.n))
     elif c == "level":

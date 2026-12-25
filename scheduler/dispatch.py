@@ -20,6 +20,7 @@ PATIENCE = 600          # seconds till what failed so often is tried once more; 
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
 PICK = "TConstruct:pickaxe"
+MINES = PICK, "TConstruct:hammer"   # what ore is broken with: a hatchet or a shovel has a level too, and it says nothing of ore
 STATION = "tool station"
 BOILER = 5              # litres of steam a tick that are counted on: a small coal boiler makes 6 when hot
 TANK = 32000            # litres of steam that a bronze machine holds (GregTech counts 16000, each of them two litres)
@@ -27,6 +28,7 @@ APART = 24              # furnaces farther from each other are lit and emptied b
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
+TALL, GROVE, MAPS = 5, 8, 8         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -34,6 +36,7 @@ SMALL = 54              # slots of a store that is no more than a chest or two
 FIRST = {"minecraft:flint@0": 2, "ore:logWood": 7}      # what a new chest there takes, with its share of the first crafting table: 4 logs and 4 planks at 2 a log
 WHILE = 300             # seconds that others keep out of the way of whoever puts the first chests up
 ENOUGH, AFAR = 8, 600   # so many blocks in sight are a find worth a plan (or all that is needed, if less), and so many blocks from the base at most
+GROWS = re.compile(r"garden|crop|flower|sapling|bush|berr|reed|cactus|pumpkin|melon|mushroom|cotton|flax|web$", re.I)    # what stands singly: one of it is a find
 CLIMB = 8               # dirt or cobblestone left with everybody while trees are to be felled: to climb with
 FULLY = 60              # seconds till somebody who found the chests full tries to put his things away again
 BLAST = "primitiveblastfurnace"
@@ -158,9 +161,13 @@ class Scheduler:
         self.unlevelled = None      # since when nobody has had a pickaxe of level 1, though there was one
         self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
         self.mended = {}            # {who: when he was last sent to mend his tool}
+        self.groves = set()         # the logs lately seen that stand low, a good few together
+        self.lands = {}             # {a square of the map: (when, {(x, z): the ground's top block there})}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
+        self.pause = 0              # seconds between one question for a recipe and the next
+        self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
@@ -272,6 +279,7 @@ class Scheduler:
             if self.book:
                 self.book.close()
             book = Book(self.mod, "%s/recipes.json" % self.world.dir, **({"fuels": c["fuels"]} if c.get("fuels") else {}))
+            book.kept_only, book.pause = self.aside, self.pause
             for g in c["gather"]:
                 book.add_source(g)
             for path in c["routes"]:
@@ -327,7 +335,8 @@ class Scheduler:
                         s.spent.add(item)
                         continue
                     s.lasts[a["name"]][item] = left(item, tool)
-                    s.level[a["name"]] = max(s.level.get(a["name"], 0), int((tool or {}).get("HarvestLevel") or 0))
+                    if tool and st["id"] in MINES:
+                        s.level[a["name"]] = max(s.level.get(a["name"], 0), int(tool.get("HarvestLevel") or 0))
                     (s.tools if tool else s.carried)[a["name"]][item] += st["count"]
         busy = {j.get("who") for j in s.jobs if j["status"] == "taken"} | set(s.config["reserved"])
         s.free = [a["name"] for a in bodies if a["name"] not in busy and not a.get("task")]
@@ -768,7 +777,7 @@ class Scheduler:
             return
         out = [by[i] for i in d.get("scouts") or () if i in by]
         # (One block of it in the farthest corner turned the whole plan over. Such a find is kept in mind, and the search goes on.)
-        need, poor = min(ENOUGH, max(self.short.get(what, 0), j["args"].get("count") or 1)), []
+        need, poor = 1 if GROWS.search(what) else min(ENOUGH, max(self.short.get(what, 0), j["args"].get("count") or 1)), []
         for o in out:
             place, many = self.runner.found(o["id"]).get(what) or (None, None) if self.runner and o["status"] == "done" else (None, None)
             if place and (many is not None and many < need or self.afar(place)):
@@ -777,7 +786,13 @@ class Scheduler:
             elif place:
                 d = {**d, "near": place}
         out = [o for o in out if o not in poor]
-        if any(o["status"] == "done" for o in out):
+        last = self.world.config()["poor"].get(what)
+        # (One kept as too little that is enough by now: for each job that waited then, so long as it is not dug out.)
+        kept = bool(last) and (last["many"] or 0) >= need and not self.afar(last["at"]) and j["updated"] / 1000 <= last.get("taken", math.inf)
+        if kept and not d.get("near"):
+            d = {**d, "near": last["at"]}
+            self.world.change(lambda c: c["poor"][what].setdefault("taken", self.clock()))
+        if kept or any(o["status"] == "done" for o in out):
             for o in out:
                 if o["status"] == "open":
                     self.post(id=o["id"], status="dropped", expect="open", note="found elsewhere")
@@ -793,12 +808,11 @@ class Scheduler:
         going = [o for o in out if o["status"] in ("open", "taken")]
         gone = set(self.world.searched(what)) | {went(o) for o in going}
         left = [(h, far) for far in (256, 512) for h in HEADINGS if "%s %d" % (h, far) not in gone]
-        idle = IDLE in (d.get("step") or "")
-        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
+        idle, y = IDLE in (d.get("step") or ""), j["args"].get("y")
+        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
                for h, far in left[:2 - len(going)]]
         new = [o["id"] for o in new if o]
         by.update({i: {"id": i, "status": "open", "routine": "scout", "args": {"what": what, "far": far, "heading": h}} for i, (h, far) in zip(new, left)})
-        last = self.world.config()["poor"].get(what)
         # (Once for each job that waits by then. When it is dug out, it is looked for as ever.)
         if last and not going and not new and j["updated"] / 1000 <= last.get("taken", math.inf) and self.lost & set(d.get("for") or ()):
             # (Nowhere left to look, and the goal has no other way: then it is the best there is.)
@@ -828,6 +842,7 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ handing out
 
     def act(self, s, plan):
+        s.waiting = 0                       # jobs nobody was free for (counted anew below: what is stowed waits for one body, and no other can do it)
         s.awaited = set()      # the jobs handed out this round; the bodies a job waits for
         s.left, s.plan, s.steps, s.shared = {}, plan, list(plan.steps.values()), True
         # (For the scouts of the next rounds: how much of each block all want, and the goals to which there is no way.)
@@ -1242,7 +1257,7 @@ class Scheduler:
                     # (By its number: told the kind alone, he would go with the worn one that he has, or take one from the chests.)
                     args["worn"] = {k: sorted(i for i in s.spent if self.book.kinds.match(k, i)) for k in r.tools}
                     args["fresh"] = {k: i for k in r.tools if (i := self.freshest(s, k))}
-            place = self.spot(s, args["what"], d["tries"]) if s.free else s.config["found"].get(args["what"])
+            place = self.spot(s, args["what"], d["tries"], args.get("y")) if s.free else s.config["found"].get(args["what"])
             if place is FULL:
                 return False
             if place:
@@ -1373,7 +1388,7 @@ class Scheduler:
         s.waiting += not (s.free or IDLE in (data(j).get("step") or "") or data(j).get("idle"))
         return False
 
-    def spot(self, s, what, tries=0):
+    def spot(self, s, what, tries=0, y=None):
         """A place where some of it has been seen and where few are at work: the one with the shortest way there and to the chests.
         FULL if there are enough hands at every one, None if none is known (then he goes and sees). Tried in vain, the next one."""
         base, told = s.config["base"], s.config["found"].get(what)
@@ -1386,7 +1401,7 @@ class Scheduler:
             while who:
                 name = who.pop(0)
                 asked.append(name)
-                a = self.mod("find", name=name, what=what, radius=96, limit=200, **({} if what in self.book.kinds.fit else {"apart": SPOT + 1}))
+                a = self.mod("find", name=name, what=what, radius=96, limit=200, **({} if what in self.book.kinds.fit or tree(what) else {"apart": SPOT + 1}), **({"y": y} if y else {}))
                 known = known or bool(a.get("ok"))
                 # (A mod that knows `apart` tells of each place once, and so of all of them.)
                 if len(a.get("nearest") or ()) >= 200 if a.get("apart") else a.get("count", 0) > len(a.get("nearest") or ()):
@@ -1397,7 +1412,10 @@ class Scheduler:
                 # (A house is not dug up, and dead trees are left standing.)
                 fit = lambda h: what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"]))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
-            hits = thin(sorted(hits, key=lambda p: math.dist(p, base))) if known else None
+            hits = sorted({tuple(p) for p in hits}, key=lambda p: math.dist(p, base))
+            if tree(what):
+                hits = self.standing(s, hits)
+            hits = thin([list(p) for p in hits]) if known else None
             self.spots[what] = s.now, hits, more
         if hits is None:
             return told
@@ -1413,8 +1431,37 @@ class Scheduler:
             free = [Beside(p) for p in thin(ring) if not crowded(p) and all(math.dist(p, q) > SPOT for q in barren)]
         if not free:
             return FULL if places else None
-        free.sort(key=lambda p: math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
+        # (A single log left low is not worth the way while there are trees: thin() has the trees first.)
+        poor = lambda p: tree(what) and bool(self.groves) and tuple(p) not in self.groves
+        free.sort(key=lambda p: 1000 * poor(p) + math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
         return free[min(tries, len(free) - 1)]
+
+    def standing(self, s, logs):
+        """Of the logs seen, those of trees that stand: where a good few can be got from the ground. (Of trees felled near the
+        chests the tops are left hanging. Those are the nearest, and to each a way has to be reckoned and built: 32 of them took
+        up to twenty minutes, 32 of standing trees two to five.) If there are none, those whose ground was not looked at yet; all of
+        them, if there are no others."""
+        low, later = [], []
+        asked = 0
+        for x, y, z in logs:
+            square = x // SPOT, z // SPOT
+            when, land = self.lands.get(square, (0, None))
+            if land is None or s.now - when > 600:
+                if asked < MAPS and s.pos:
+                    asked += 1
+                    middle = [c * SPOT + SPOT // 2 for c in square]
+                    a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
+                    land = {(a["west"] + i, a["north"] + k): a["low"] + FIGURES.index(c) for k, row in enumerate(a["rows"]) for i, c in enumerate(row) if c in FIGURES} if a.get("ok") and a.get("rows") else {}
+                    self.lands[square] = s.now, land
+                elif land is None:
+                    later.append((x, y, z))     # (Farther off than all those: next time.)
+                    continue
+            about = sorted(land[p] for p in ((x + i, z + k) for i in (-3, 0, 3) for k in (-3, 0, 3)) if p in land)
+            if about and y - about[len(about) // 2] <= TALL:
+                low.append((x, y, z))
+        groves = [p for p in low if sum(math.dist(p, q) <= SPOT for q in low) >= GROVE]
+        self.groves = set(groves)
+        return groves + [p for p in low if p not in self.groves] or later or logs
 
     def near(self, s, j, bodies):
         """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of
@@ -1501,7 +1548,8 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ for good
 
     def run(self, rest=2):
-        down, self.patience = None, 3
+        # (Without a pause a long book took 5 to 30 ms of each tick, and those are the agents'.)
+        down, self.patience, self.pause = None, 3, 0.15
         while True:
             try:
                 self.world.beat()
@@ -1519,6 +1567,9 @@ class Scheduler:
                 down = repr(e)
             # (With time warped more happens in a second.)
             time.sleep(max(0.25, rest * min(1, 20 / self.pace)) if down is None else 5)
+
+
+FIGURES = "0123456789abcdefghijklmnopqrstuvwxyz"     # a height on the mod's map of the ground
 
 
 def thin(places):

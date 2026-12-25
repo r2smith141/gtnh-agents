@@ -131,7 +131,7 @@ items = data['items']
 _, mv = check_route('mv.json', 'MV.md')
 _, hv = check_route('hv.json', 'HV.md')
 
-# Nobody is poisoned by the smoke, and only the chunk of the electric furnace has smog, once all its boilers stand.
+# The smoke makes nobody sick, not to the end of the route nor in the hour after it.
 import smog
 whole = route.Route(route.load(os.path.join(ROUTE, 'mv.json')))
 check(set(smog.PLACES) <= set(whole.milestones), f'smog.py places what is not on the route: {set(smog.PLACES) - set(whole.milestones)}')
@@ -142,8 +142,8 @@ check(len(pairs) == 12 and all(max(abs(c[0] - d[0]), abs(c[1] - d[1])) >= 3 for 
       f'a pair of blast furnaces near something else: {sorted(pairs)}')
 for n in (16, 32):
     at, last = smog.sources(whole, n, smog.PLACES)
-    _, over = smog.smog(at, last)
-    check(all(limit == smog.SMOG and c == smog.MV_WEST and minute > last - 40 for (c, limit), minute in over.items()),
+    _, over = smog.smog(at, last + 60)
+    check(not over,
           f'{n} agents: smog {over}')
 
 if '--modules' in sys.argv:

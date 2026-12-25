@@ -393,6 +393,9 @@ class World:
         if order == "find":
             h = self.found(a, q["what"], q.get("radius") or 32)
             return {"count": len(h), "nearest": h[:q.get("limit") or 16]}
+        if order == "ground":
+            n = 2 * q.get("radius", 8) + 1  # (Flat all over: the blocks here stand on it, and none is told of.)
+            return {"west": q["at"][0] - n // 2, "north": q["at"][-1] - n // 2, "low": 63, "high": 63, "rows": ["0" * n] * n}
         if order == "count":
             r = {"carried": {w: self.has(a["carries"], w) for w in q["what"]}}
             if q.get("store"):

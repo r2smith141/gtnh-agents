@@ -79,10 +79,14 @@ class Fake:
             out.append({"name": n, "alive": True, "task": "at it" if n in self.runs else None, "inventory": inv, **({"pos": self.pos[n]} if n in self.pos else {})})
         return {"ok": True, "agents": out}
 
-    def do_find(self, name, what, radius=32, limit=16, apart=0):
+    def do_ground(self, name, at, radius=8):
+        n = 2 * radius + 1
+        return {"ok": True, "west": at[0] - radius, "north": at[1] - radius, "low": 63, "high": 63, "rows": ["0" * n] * n}
+
+    def do_find(self, name, what, radius=32, limit=16, apart=0, y=None):
         if what not in self.sights:
             return {"ok": False, "error": "nothing is told of places here"}
-        hits = sorted((p for p in self.sights[what] if math.dist(p, self.pos[name]) <= radius), key=lambda p: math.dist(p, self.pos[name]))
+        hits = sorted((p for p in self.sights[what] if math.dist(p, self.pos[name]) <= radius and (not y or y[0] <= p[1] <= y[1])), key=lambda p: math.dist(p, self.pos[name]))
         if not apart or self.old:
             return {"ok": True, "count": len(hits), "nearest": [{"at": p} for p in hits[:limit]]}
         kept = []

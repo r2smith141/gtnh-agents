@@ -21,6 +21,8 @@ class World:
         self.high, self.cells, self.seen = high, {}, set()
         self.pos, self.left, self.cobble, self.flint, self.chest = (-20, 65, 0), 113, 16, 0, {PICK: 2, "minecraft:flint": 3, COBBLE: 64}
         self.log, self.result, self.trips, self.hang, self.gone, self.name = [], {}, 0, None, None, "Ada"
+        self.kept, self.late = {}, None  # (late: gravel that slides into a cell once the next one is out.)
+        self.stuck = False  # (No way out of a cave, by a pillar neither.)
 
     def get(self, c):
         return self.cells.get(c) or ("air" if c[1] > self.high else "minecraft:stone")
@@ -65,6 +67,9 @@ class World:
 
     def say(self, *_):
         pass
+
+    def memory(self, name):
+        return self.kept.setdefault(name, {})
 
     def got(self, **k):
         self.result.update(k)
@@ -137,15 +142,26 @@ class World:
         if o == "goto":
             to = q["to"] if len(q["to"]) == 3 else [q["to"][0], self.high + 1, q["to"][1]]
             to = tuple(int(v // 1) for v in to)
-            if q.get("walk") and not self.way(self.pos, to, True):
+            if (q.get("walk") or self.stuck and self.pos[1] < to[1] < self.high) and not self.way(self.pos, to, True):
                 return {"ok": False, "error": f"no way to {to}", "kind": "unreachable"}
+            if not q.get("walk") and self.pos[1] < to[1] < self.high:
+                # (Out of a cave under a step: the mod breaks its way through the step's floor.)
+                self.cells[(to[0], to[1] - 1, to[2])] = "air"
             self.pos = to
             self.see(to)
             self.see((to[0], to[1] + 1, to[2]))
             return {"ok": True}
-        if o == "break":
+        if o == "equip":
+            return {"ok": True}
+        if o in ("break", "dig"):
             c = tuple(q["at"])
             assert c in self.seen and not self.open(c), f"nothing to break at {c}"
+            if self.late and c == (5, 60, 4):
+                # (It hides the one below.)
+                (up, into), self.late = self.late, None
+                self.cells[into], self.cells[up] = "minecraft:gravel", "air"
+                self.see(into)
+                return {"ok": False, "error": f"the block at {c} is not in sight: minecraft:gravel is in the way", "kind": "other"}
             assert abs(c[0] - self.pos[0]) + abs(c[2] - self.pos[2]) <= 1, f"{c} is out of reach of {self.pos}"
             assert c != (self.pos[0], self.pos[1] - 1, self.pos[2]), "the block it stands on"
             if self.get(c) in ("hard", "Small Hard Ore") and not q.get("anyhow"):
@@ -159,10 +175,23 @@ class World:
                 self.cells[(up[0], up[1] - 1, up[2])], self.cells[up] = "minecraft:gravel", "air"
                 up = (up[0], up[1] + 1, up[2])
             self.see(c)
+            if o == "dig":
+                return {"ok": self.gone != c, "error": "", "kind": "other"}
             if self.open(c) and self.open((c[0], c[1] + 1, c[2])) and self.get((c[0], c[1] - 1, c[2])) not in ("air", "lava", "flowing_water"):
                 self.pos = c  # (After what it dropped.)
+            elif self.get((c[0], c[1] - 1, c[2])) == "air":
+                while self.get((c[0], c[1] - 1, c[2])) == "air":  # (And down into the cave it opened on.)
+                    c = (c[0], c[1] - 1, c[2])
+                self.pos = c
+                self.see(c)
+                return {"ok": True}
             if self.gone == c:
                 return {"ok": False, "error": "could not come to what fell of it", "kind": "unreachable"}
+            if c[1] >= self.pos[1] and not self.open(up) and self.hang != c:
+                # (What it dropped lies in a hole one block high: the mod digs its way in, through the block over it.)
+                self.cells[up] = "air"
+                self.see(up)
+                self.pos = c
             if self.hang == c:
                 await asyncio.sleep(3600)
             return {"ok": True}
@@ -212,7 +241,7 @@ def shape(w, r):
 w = World()
 r = go(w)
 check("down 21 steps and back up on foot", r["steps"] == r["of"] == 21 and r["walked_up"] and r["stopped"] is None and w.pos == tuple(STORE) and w.log[-1][0] == "stowed", r)
-check("  nothing is dug but the stair", shape(w, r) == (set(), set()), shape(w, r))
+check("  nothing is dug but the stair, though the mod digs its way to what a block dropped", shape(w, r) == (set(), set()), shape(w, r))
 check("  the edge of [212, 358, 220, 360] from 212 360 is the way scouting went", stair.edge([212, 358, 220, 360])[:12] == [(x, 360) for x in range(212, 221)] + [(220, 359), (220, 358), (219, 358)])
 w = World()
 r = go(w, bottom=10)
@@ -240,9 +269,31 @@ for what, block, why in (("lava", "lava", "lava"), ("flowing water", "flowing_wa
         s = r["stopped"]
         opened = [x for x in stair.opened((5, 60, 4)) if w.open(x) and x != c]
         check(f"{what} {where} a step: stops before it, says where, shuts it, walks up", s and s["why"] == why and s["shut"] and s["step"] in (4, 5) and r["walked_up"] and not (opened and s["step"] == 5), (s, opened))
-        before = len([1 for o in w.log if o[0] == "break"])
+        before = len([1 for o in w.log if o[0] in ("break", "dig")])
         s2 = go(w)["stopped"]
-        check("  a second time it stops there again, and opens nothing", s2 and s2["at"] == s["at"] and len([1 for o in w.log if o[0] == "break"]) == before, (s, s2))
+        check("  a second time it stops there again, and opens nothing", s2 and s2["at"] == s["at"] and len([1 for o in w.log if o[0] in ("break", "dig")]) == before, (s, s2))
+for roof in "minecraft:stone", "Big Ore":
+    w = World()
+    for y in (56, 57, 58, 59):
+        w.put((5, y, 4), "air")
+    w.put((5, 60, 4), roof)
+    r = go(w)
+    s = r["stopped"]
+    check(f"the last cell of a step ({roof}) is the roof of a deep cave: he stays on his step, shuts it, and walks up", s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)) and "open" not in r and not [c for c in w.log if c[0] == "goto" and c[1]], s)
+for stuck in (False, True):
+    # (In the game at 216 33 346 the digger went down into a cave after the cobblestone. The cell in the middle may still be such a roof.)
+    w = World()
+    for y in (56, 57, 58, 59, 60):
+        w.put((5, y, 4), "air")
+    w.stuck = stuck
+    r = go(w)
+    s = r["stopped"]
+    if stuck:
+        check("  with no way out but some other: the hole is not shut over his head, the answer says so, and it is no failure, which would send the next one there",
+              s["shut"] is False and w.open((5, 61, 4)) and r["walked_up"] is False and "not on the stair any more" in r["note"] and w.pos == tuple(STORE), (r, w.pos))
+    else:
+        check("  the cell before it is the roof, and he goes down after what it dropped: he climbs out, shuts it and the floor he came through, and walks up",
+              s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 61, 4)) and not w.open((4, 60, 4)) and "open" not in r, (s, w.pos, r.get("open")))
 for c, by in ((5, 61, 4), (5, 61, 5)), ((5, 60, 4), (5, 60, 5)):
     w = World()
     w.put(by, "flowing_water")
@@ -259,11 +310,36 @@ except Failed as f:
 w = World()
 w.put((5, 61, 5), "air")
 check("a hollow told of is no cave", go(w, old=[[5, 61, 5, 5, 61, 5]])["steps"] == 21)
+for top in (62, 63, 64):
+    w = World()
+    for y in range(62, top + 1):
+        w.put((5, y, 4), "minecraft:gravel")
+    r = go(w)
+    check(f"{top - 61} gravel that comes down is dug away, and what it leaves is no cave", r["steps"] == 21 and r["stopped"] is None, r)
+for into in ((5, 61, 4), (5, 62, 4)):
+    w = World()
+    w.put((5, 63, 4), "minecraft:gravel")
+    w.late = ((5, 63, 4), into)
+    w.cells[(5, 63, 4)] = "loose"   # (It comes down only when the lowest cell is to be dug.)
+    r = go(w)
+    check(f"gravel that slides in at {into} before the last cell is dug: it is dug away, and the stair goes on", r["steps"] == 21 and r["stopped"] is None and w.late is None and r["gaps"] == [[5, 63, 4, 5, 63, 4]], r)
 w = World()
-for y in range(62, 65):
+for y in (62, 63, 64):
     w.put((5, y, 4), "minecraft:gravel")
+w.put((6, 64, 4), "lava")
+w.seen.add((6, 64, 4))
+s = go(w)["stopped"]
+check("lava beside the room that gravel left: stops there, and shuts the step", s and s["why"] == "lava" and s["at"] == [6, 64, 4] and s["shut"], s)
+w = World()
+for y in (62, 63, 64):
+    w.put((5, y, 4), "minecraft:gravel")
+w.put((5, 60, 4), "hard")
 r = go(w)
-check("gravel that comes down is dug away, and what it leaves is no cave", r["steps"] == 21 and r["stopped"] is None, r)
+check("a run that stops under the room gravel left names it", "level 2" in r["stopped"]["why"] and r["gaps"], r)
+kept, w.kept = w.kept, {}
+check("  which the next one would call a cave", go(w)["stopped"]["why"] == "a cave", w.result)
+w.kept = kept
+check("  and does not, as it is kept in mind", "level 2" in go(w)["stopped"]["why"], w.result)
 w = World()
 w.put((5, 61, 4), "hard")
 r = go(w)
@@ -282,8 +358,8 @@ w = World()
 r = go(w, bottom=55)
 n = len(w.log)
 r = go(w, bottom=44, top=65)
-again = [c for o, c in w.log[n:] if o == "break"]
-check("given again it goes on where it ended", r["steps"] == 21 and len(again) == 33 and max(c[1] for c in again) <= 56, (r, len(again)))
+again = [c for o, c in w.log[n:] if o in ("break", "dig")]
+check("given again it goes on where it ended", r["steps"] == 21 and 22 <= len(again) <= 33 and max(c[1] for c in again) <= 56, (r, len(again)))
 w = World()
 w.high = 64
 w.put((3, 61, 4), "air")

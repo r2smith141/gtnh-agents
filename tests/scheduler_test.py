@@ -350,6 +350,56 @@ class Reading(unittest.TestCase):
                 self.assertEqual(foreign, "are not this server's" in told.getvalue())
                 self.assertFalse(any("other:mud@0" in r.takes for r in ways))
 
+    def test_a_kept_book_with_machines_by_name(self):
+        """What was asked for one machine is held against the answer for that machine: the mod knows no thing called "x@1<tab>wiremill"."""
+        with tempfile.TemporaryDirectory() as d:
+            path, asked = os.path.join(d, "recipes.json"), []
+
+            def ask(order, what, limit=8, machine=None):
+                asked.append((what, machine))
+                return {"ok": False, "error": "after @ a number"} if "\t" in what else {"ok": True, "crafting": [{"makes": [what], "takes": [machine or "nothing"]}]}
+            with open(path, "w") as f:
+                json.dump({"gt:a@%d\twiremill" % i: {"crafting": [{"makes": ["gt:a@%d" % i], "takes": ["wiremill"]}]} for i in range(8)}, f)
+            told = io.StringIO()
+            with contextlib.redirect_stderr(told):
+                b = Book(ask, path)
+                for _ in range(20):
+                    b.hurry(1)
+                    time.sleep(0.01)
+                b.close()
+            self.assertNotIn("are not this server's", told.getvalue())
+            self.assertEqual({"wiremill"}, {m for _, m in asked})
+
+    def test_a_kept_book_that_was_cut_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "recipes.json")
+            with open(path, "w") as f:
+                f.write('{"gt:a@1": {"crafting": [{"ma')
+            with contextlib.redirect_stderr(io.StringIO()) as told:
+                b = Book(Fake(), path)
+            self.assertIn("read anew", told.getvalue())
+            self.assertTrue(b.ways("gt:hull@0"))
+
+    def test_a_long_book_is_read_with_pauses(self):
+        asked = []
+        b = book(self.slow(0, asked))
+        b.pause = 0.1
+        b.hurry(0.25)
+        for k in ("gt:hull@0", "gt:steel@0", "gt:ash@0", "gt:head@0", "gt:hammer@0"):
+            b.ways(k)
+        self.assertIn(len(asked), (2, 3))
+
+    def test_a_long_book_is_not_written_down_each_round(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "recipes.json")
+            b = Book(Fake(), path)
+            b.ways("gt:hull@0"), b.save()
+            first = os.path.getsize(path)
+            b.ways("gt:steel@0"), b.save()
+            self.assertEqual(first, os.path.getsize(path))
+            b.close()
+            self.assertGreater(os.path.getsize(path), first)
+
     def test_an_answer_that_was_cut(self):
         ores = [{"makes": {"id": "gt:ingot", "meta": 1, "count": 1}, "of": "Ore %d [gt:ore@%d]" % (i, i)} for i in range(90)]
         for most, there in (1000, 90), (40, 40):
@@ -517,7 +567,19 @@ class Playing(unittest.TestCase):
             plan = Planner(b, {"furnace": 2, "pick level 1": 1, "pick level 2": 1}, banned=banned).plan([Want("w", {"minecraft:iron_ingot@0": 5})], {"minecraft:coal@0": 64, **stock}, {"TConstruct:pickaxe@0": 1})
             self.assertEqual({}, plan.missing)
             dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
-            self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870}, dug)
+            self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870, ore % 5917}, dug)
+
+    def test_fences_want_no_oak(self):
+        """Three planks make the piston's fence only if they are oak: it is made of Carpenter's Blocks, with neither steel nor screws of its own."""
+        b = Book()
+        for f in ("start.json", "lv.json"):
+            with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                b.load_route(json.load(file))
+        ways = [r for r in b.ways("minecraft:fence@0", ()) if r.at == "hand"]
+        self.assertEqual([{"CarpentersBlocks:blockCarpentersBlock@0": 2, "minecraft:stick@0": 4}], [r.takes for r in ways])
+        plan = Planner(b, {"furnace": 2, "pick level 1": 1, "alloysmelter": 1}).plan([Want("w", {"minecraft:piston@0": 6})], {"minecraft:redstone@0": 64}, {"TConstruct:pickaxe@0": 1})
+        self.assertEqual({}, plan.missing)
+        self.assertFalse([k for t in plan.steps.values() for k in (*t.recipe.takes, *t.recipe.out) if k.startswith("gregtech:gt.metaitem.01@") and k.endswith("305")])
 
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
@@ -925,6 +987,34 @@ class Playing(unittest.TestCase):
             s.tick()
         self.assertLessEqual(sum(l[2] == "gather" and "Iron Ore" in l[3] for l in fake.log) - tried, 2)
 
+    def test_one_plant_is_a_find(self):
+        """Gardens stand singly: the first one seen is gone to, and nobody looks for eight in one place."""
+        what = "~Garden"
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "gt:herb@0", "what": what, "seconds": 10, "batch": 16}])
+        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([99, 73, 497], 1)}
+        goal = self.goal(fake, {"gt:herb@0": 16})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[goal]["status"] == "done", hours=1)
+        self.assertEqual([99, 73, 497], world.config()["found"][what])
+        self.assertEqual({}, world.config()["poor"])
+        self.assertEqual({1}, {j["args"]["least"] for j in fake.all.values() if j.get("routine") == "scout"})
+
+    def test_a_find_kept_as_too_little_is_taken_once_it_is_enough(self):
+        """A garden passed over before one of them counted: gone to at once, with nobody sent to look."""
+        what = "~Garden"
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "gt:herb@0", "what": what, "seconds": 10, "batch": 16}], poor={what: {"at": [99, 73, 497], "many": 1}})
+        fake.unseen, fake.where, fake.finds = {what}, {what: "nowhere"}, {}
+        goal = self.goal(fake, {"gt:herb@0": 16})
+        s = self.sched(fake, world)
+        for _ in range(12):
+            fake.now += 5
+            fake.work()
+            s.tick()
+            near = [j["args"]["near"] for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == what and j["args"].get("near")]
+            if near:
+                break
+        self.assertEqual({(99, 73, 497)}, {tuple(p) for p in near})
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout"])
+
     def test_a_few_are_enough_for_a_small_need(self):
         fake, world = Fake(4), self.world()
         what = "minecraft:iron_ore"
@@ -1247,6 +1337,39 @@ class Playing(unittest.TestCase):
             self.assertNotIn(None, at)
             self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
 
+    def test_standing_trees_go_before_tops_left_hanging(self):
+        """Tops by the chests, trees farther off: to the trees. With nothing but tops left, to those."""
+        tops = [[x, 71, z] for x in range(4) for z in range(4)]
+        trees = [[70 + 4 * i, 64 + y, 4 * k] for i in range(2) for k in range(2) for y in range(8)]
+        for sights, far in (tops + trees, True), (tops + trees[:4], True), (tops, False), (tops + [[20, 64, 0]] + trees, True):
+            fake = Fake(3)
+            fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+            fake.sights = {"ore:logWood": sights}
+            self.goal(fake, {"ore:logWood": 90})
+            s = self.sched(fake, self.world(levels={}))
+            for _ in range(3):
+                s.tick()
+            at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+            self.assertTrue(at and None not in at)
+            self.assertEqual({far}, {p[0] > 40 for p in at}, at)
+
+    def test_trees_beyond_the_ground_looked_at_go_before_tops(self):
+        """So many tops about the chests that no map of the ground was asked for of the trees yet: nobody is sent to a top."""
+        tops = [[16 * i + 8 + k, 71, 8] for i in range(5) for k in range(3)]
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": tops + [[8, 64 + y, 90 + k] for k in range(3) for y in range(5)]}
+        self.goal(fake, {"ore:logWood": 90})
+        s = self.sched(fake, self.world(levels={}))
+        dispatch = sys.modules[type(s).__module__]
+        most, dispatch.MAPS = dispatch.MAPS, 2
+        try:
+            s.tick()
+        finally:
+            dispatch.MAPS = most
+        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+        self.assertTrue(at and all(p and tuple(p) not in {tuple(t) for t in tops[:6]} for p in at), at)
+
     def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
         """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
         fake = Fake(12)
@@ -1288,6 +1411,24 @@ class Playing(unittest.TestCase):
             made = {k for t in plan.steps.values() for k in t.recipe.out}
             self.assertEqual((found, not found), (kind("coke") in made, kind("charcoal") in made))
             self.assertFalse(plan.missing)
+
+    def test_clay_is_looked_for_where_it_may_be_dug(self):
+        """Clay on a lake's bed is no place to send anybody, and scouts are sent for what lies higher up."""
+        fake = Fake(4)
+        fake.sights = {"minecraft:clay": [[20 + i, 58, 0] for i in range(9)]}
+        fake.pos = {n: [0, 64, 0] for n in fake.names}
+        self.goal(fake, {"minecraft:clay_ball@0": 40})
+        s = self.sched(fake, self.world(gather=self.CLAY))
+        s.tick()
+        jobs = [j for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(jobs)
+        self.assertTrue(all(j["args"]["y"] == [62, 255] and "near" not in j["args"] for j in jobs), jobs)
+        fake, seen = Fake(4), [[20 + i, y, 0] for i in range(9) for y in (58, 64)]
+        fake.sights, fake.pos = {"minecraft:clay": seen}, {n: [0, 64, 0] for n in fake.names}
+        self.goal(fake, {"minecraft:clay_ball@0": 40})
+        self.sched(fake, self.world(gather=self.CLAY)).tick()
+        near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(near and all(p and p[1] == 64 for p in near), near)
 
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
@@ -1817,12 +1958,59 @@ class Playing(unittest.TestCase):
         world.change(lambda c: c.update(gather=GATHER))
         self.play(fake, s, lambda: fake.all[id]["status"] == "done")
 
+    def test_a_plan_beside_the_scheduler_asks_for_no_recipe(self):
+        fake, world = Fake(3), self.world()
+        self.goal(fake, {"gt:hull@0": 1})
+        s, asked, recipes = self.sched(fake, world), [], fake.do_recipes
+        fake.do_recipes = lambda **q: asked.append(q["what"]) or recipes(**q)
+        s.aside = True
+        path = os.path.join(world.dir, "recipes.json")
+        self.assertTrue(s.think(s.look()).reading)      # (Nothing is kept yet: it says so.)
+        s.book.save(0)
+        self.assertFalse(asked or os.path.exists(path))
+        s = self.sched(fake, world)
+        whole = s.think(s.look())
+        s.book.save(0)
+        self.assertTrue(asked)
+        asked.clear()
+        s, was = self.sched(fake, world), os.path.getmtime(path)
+        s.aside = True
+        plan = s.think(s.look())
+        s.book.save(0)
+        self.assertEqual(sorted(whole.steps), sorted(plan.steps))
+        self.assertFalse(asked or plan.reading or os.path.getmtime(path) != was)
+
+    def test_a_body_that_is_busy_after_all_when_it_is_to_put_things_away(self):
+        """The round goes on: it broke off there, once in the game."""
+        fake = Fake(3)
+        fake.carried["Body01"]["minecraft:planks@0"] = 8
+        s = self.sched(fake)
+        start = s.runner.start
+        s.runner.start = lambda body, id: {"ok": False, "kind": "busy"} if fake.all[id].get("routine") in ("stow", "rounds") else start(body, id)
+        self.goal(fake, {"minecraft:chest@0": 1})
+        s.tick()
+        self.assertTrue(any(j.get("routine") in ("stow", "rounds") for j in fake.all.values()))
+
     def test_what_a_free_body_carries_is_put_away(self):
         fake = Fake(3)
         fake.carried["Body01"]["minecraft:planks@0"] = 8
         id = self.goal(fake, {"minecraft:chest@0": 1})
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual({"rounds", "craft"}, {l[2] for l in fake.log})
+
+    def test_only_what_mines_has_a_level(self):
+        """An iron hatchet reads level 3: who carries it breaks no ore with it."""
+        fake, agents = Fake(3), Fake.do_agents
+
+        def do_agents():
+            a = agents(fake)
+            for b, more in zip(a["agents"], ("hatchet", "hammer", "shovel")):
+                b["inventory"].append({"id": "TConstruct:" + more, "meta": 0, "count": 1, "slot": 9, "label": more, "tool": {"HarvestLevel": 3}})
+            return a
+        fake.do_agents = do_agents
+        s = self.sched(fake, self.world(levels={})).look()
+        self.assertEqual({"Body00": 1, "Body01": 3, "Body02": 1}, s.level)
+        self.assertEqual([3, 1, 1], [s.machines["pick level %d" % n] for n in (1, 2, 3)])
 
     def test_the_pickaxes_made_for_all_go_in_the_chests(self):
         """Who made them and found no room has them in hand: he keeps one, and one that has learnt something is not touched."""
@@ -1843,6 +2031,16 @@ class Playing(unittest.TestCase):
         s.tick()
         job, = [j for j in fake.all.values() if j.get("routine") == "rounds"]
         self.assertEqual(("Body00", ["stow", "fetch"], 1), (job["who"], [o["order"] for o in job["args"]["orders"]], job["args"]["orders"][1]["count"]))
+
+    def test_all_busy_after_all_when_things_are_put_away(self):
+        """The runner says that he is at something: he was the last one free, and the round goes on."""
+        fake = Fake(1)
+        fake.carried["Body00"]["minecraft:planks@0"] = 8
+        self.goal(fake, {"minecraft:chest@0": 1})
+        s = self.sched(fake)
+        s.runner.start = lambda *a: {"ok": False, "kind": "busy", "error": "at something"}
+        s.tick()
+        self.assertEqual(["open"], [j["status"] for j in fake.all.values() if (j.get("data") or {}).get("step") == "stow Body00"])
 
     def test_a_body_that_is_gone(self):
         fake = Fake(2)

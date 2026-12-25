@@ -20,11 +20,11 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All | All, with three set apart |
 |---|---|---|---|---|
-| 8 | 5 h 48 | 9 h 36 | 10 h 24 | 13 h 32 |
-| 12 | 4 h 48 | 7 h 16 | 7 h 53 | 8 h 44 |
-| 16 | 4 h 28 | 6 h 36 | 7 h 12 | 7 h 34 |
-| 24 | 4 h 13 | 6 h 12 | 6 h 48 | 6 h 52 |
-| 32 or 48 | 4 h 04 | 5 h 58 | 6 h 34 | 6 h 36 |
+| 8 | 6 h 02 | 9 h 54 | 10 h 43 | 13 h 51 |
+| 12 | 5 h 00 | 7 h 40 | 8 h 16 | 9 h 04 |
+| 16 | 4 h 36 | 6 h 59 | 7 h 36 | 7 h 55 |
+| 24 | 4 h 14 | 6 h 12 | 6 h 48 | 6 h 57 |
+| 32 or 48 | 4 h 00 | 5 h 54 | 6 h 31 | 6 h 34 |
 
 The three are two who go round the blast furnaces and one who stays in the middle, from the first pair on (see Smoke).
 
@@ -33,11 +33,15 @@ steel > assembler > more steel > the other LV machines > still more steel > hatc
 Differences of ten minutes are within the guesses. No carrying between machines and no tending of boilers is counted,
 so 24 to 32 agents have more to do than this shows.
 
+**The scheduler's own simulation takes about twice as long:** 12 to 13 hours to the first MV machines with 32 agents, 14 with
+24, 17 with 16, several sets of guessed times each. It counts trips. Also, hands stand idle in the hour before the turbine, and
+once the whole of `mv.json` is up they dig coal for the coke of its last goals before the clay of the next blast furnaces.
+
 1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 967 steel at
    four minutes each, and the first 100 minutes are a narrow chain (smeltery, bronze pick, diamonds, stone dust) that
-   three or four agents walk. The others dig the clay, sand, gypsum and calcite of ten more pairs meanwhile, which
+   three or four agents walk. The others dig the clay, sand, gypsum and calcite of eleven more pairs meanwhile, which
    takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
-   costs half an hour with 32 agents.
+   costs 50 minutes with 32 agents.
 2. **Build twenty-four blast furnaces and no more.** See the table below.
 3. **Add steam machines first.** Three compressors, three extractors, two alloy smelters and ten boilers cost bronze, no steel, and
    save two hours. In one extractor the rubber of the first assembler alone takes an hour. The compressors do not wait
@@ -58,28 +62,28 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 
 | Bricked blast furnaces | 16 agents | 24 | 32 |
 |---|---|---|---|
-| 4 | 1130 | 1130 | 1130 |
-| 8 | 652 | 652 | 652 |
-| 12 | 506 | 500 | 500 |
-| 16 | 446 | 430 | 428 |
-| 20 | 432 | 408 | 402 |
-| **24** | 431 | 408 | 394 |
-| 28 | 440 | 409 | 398 |
-| 32 | 442 | 416 | 400 |
-| 48 | 560 | 450 | 400 |
+| 4 | 1132 | 1132 | 1132 |
+| 8 | 656 | 654 | 654 |
+| 12 | 513 | 504 | 500 |
+| 16 | 456 | 434 | 428 |
+| 20 | 450 | 416 | 406 |
+| **24** | 456 | 408 | 391 |
+| 28 | 456 | 415 | 396 |
+| 32 | 467 | 422 | 397 |
+| 48 | 579 | 454 | 403 |
 
-**Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
-for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 or 24 agents stop at twenty.
+**Twenty-four is where more stop helping,** and the last four save 8 to 15 minutes, and none with 16 agents. Later ones come too late to pay
+for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 12: 394 | 3: 1194; 6: 548; 9: 411 | 15: 394 |
-| Steam compressors, extractors, alloy smelters | 6, 4, 3: 394 | 3, 1, 1: 531; 6, 3, 3: 401 | 9, 6, 5: 384 |
-| Small boilers | 16: 394 | 6: 480; 10: 400; 12: 396 | 20: 395 |
-| Furnaces | 48: 394 | 32: 394 | 64: 394 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 394 | | one more: 394; 392; 388; 392 |
+| Coke ovens | 12: 391 | 3: 1195; 6: 550; 9: 413 | 15: 392 |
+| Steam compressors, extractors, alloy smelters | 6, 4, 3: 391 | 3, 1, 1: 532; 6, 3, 3: 398 | 9, 6, 5: 387 |
+| Small boilers | 16: 391 | 6: 482; 10: 396; 12: 392 | 20: 391 |
+| Furnaces | 48: 391 | 32: 392 | 64: 391 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 391 | | one more: 416; 390; 384; 392 |
 
-This second table is for 32 agents. A further LV machine saves six minutes at most, for its steel. One EBF is
+This second table is for 32 agents. A further LV machine saves seven minutes at most, for its steel. One EBF is
 enough: it works 16 minutes on this route.
 
 **Steel from the EBF does not hasten it.** By the time the EBF stands the last steel is made or nearly so, because
@@ -102,16 +106,16 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 | Every second chunk each way | smog in the last hour and a half |
 | **Every third chunk each way** | none, nor three hours later |
 
-- **`places.json` is the one list of where all of this stands,** in chunks from a middle one. `base_mv` is in the middle, the
+- **`places.json` is the one list of where all of this stands,** in chunks from a middle one. The MV base is in the middle, the
   first base, the second bank of furnaces and the steam works on three sides of it, and the twelve pairs of blast furnaces in
   a ring about them, each a `blast_furnace_outpost`. `smog.py --first X Z` tells it in blocks for a first base that stands at
   X Z. Nobody has seen the ground: within its own chunk a pair may stand anywhere.
 - **One body stays in the middle chunk from the first pair on.** A machine stands still when its chunk is not loaded, and at
   view-distance 6 a body keeps five chunks each way going, which is the whole plan. It can craft and serve the
-  workshop there, but not go away until another has come. If it did nothing else, it would cost 5 minutes with 16 agents and
-  none with 24 or more.
+  workshop there, but not go away until another has come. If it did nothing else, it would cost 2 minutes with 16 agents and
+  4 with 24.
 - **At view-distance 3 it takes four,** as a body then keeps only two chunks each way: one in each of the chunks -3 -3, 2 -3,
-  -3 2 and 2 2 from the middle. With the two of the round that makes 6 h 40 with 32 agents and 8 h 04 with 16.
+  -3 2 and 2 2 from the middle. With the two of the round that makes 6 h 38 with 32 agents and 8 h 18 with 16.
 - **Whoever builds a first base anew can do it at the world's spawn,** and needs nobody in the middle. In 1.7.10 the chunks up to 128 blocks
   from the overworld's spawn are kept loaded with nobody near, at any view-distance, and the pack leaves that on (`archaicfix.cfg`,
   `disableSpawnChunks=false`). Seven chunks each way are sure, so the middle may be two chunks off it. Not tried on our server.
@@ -123,14 +127,22 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
   and only while its owner is on the server.
 - **Two agents do nothing but the round of the furnaces,** from the second pair on: iron and coke out, steel home. The
   round is about 600 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for
-  them, some five minutes. The two cost 2 minutes with 32 agents, 3 with 24, and 17 with 16.
+  them, some five minutes. The two cost 3 minutes with 32 agents, 6 with 24, and 12 with 16.
 - **The first base must be split too.** Its first 16 furnaces, `boiler_steam` and `brickworks` stay together. The second 16
   furnaces with the coke ovens, and the steam works with the last 16 furnaces, have chunks of their own. All in one chunk
   gives smog before the second hour is over.
-- **`base_mv` does for the route, but not for long after.** Its western chunk, with twenty high pressure boilers and the EBF, has smog in
-  the last half hour. If the EBF then works without a stop, there is poison an hour and a half later. Before that, let
-  it rest, or build anew: the EBF with its turbines in a chunk of its own three chunks off, and each ten boilers in a chunk of
-  their own two apart, which stays clear. One chunk alone bears about 520 a second for good.
+- **Ten boilers to a chunk, and none beside the EBF.** The module `base_mv` puts twenty high pressure boilers and the EBF, 1,000 a
+  second, in one chunk and ten boilers in the next. That is not safe: smog four minutes after the EBF is lit, and poison 80 minutes
+  after it at full work, about three hours at half. Moving only the third ten boilers puts the poison off by one to three hours and the
+  smog hardly at all, because the first ten and the EBF make 700 by themselves.
+- **So the four stand in the corners round the middle chunk:** the first ten boilers with the workshop in -1 1, the EBF with its
+  turbines in 1 1, the second ten in 1 -1 and the third in -1 -1. All stays clear to the end of the route and nearly two hours on with
+  everything at full work, two and a half with the EBF at half, and there is no poison in eight hours. After that, let boilers go out
+  when nothing wants their steam. In the middle chunk the pipes meet and the MV machines stand. Each ten boilers bring 150 L a tick by a
+  bronze pipe of their own, and only where they meet are the pipes of steel. By a rough count that is 46 bronze pipes more than in
+  `base_mv`, 276 bronze. **No module is drawn that way yet,** nor has so long a pipe been tried.
+- **The first base may stand a chunk nearer.** With it in -1 -2, and even with the starter camp's furnaces in 3 1, the MV base has no
+  smog until an hour and a half after the route. Leave the steam works in -2 1, away from it.
 - *Pollution What....?* takes 64 rubber sheets for a whole hazmat suit, which keeps its wearer from all of it. By Richie's
   decision on rewards it can dress two at most: Richie and Ada.
 
@@ -138,14 +150,14 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 
 | When | What | Agents | Can go on beside it |
 |---|---|---|---|
-| Iron pick has gypsum | Stock for the third to sixth pair of blast furnaces, then for the seventh to twelfth | up to 32 | everything of the LV route |
+| Iron pick has gypsum | Stock for the fourth to sixth pair of blast furnaces, beside that for the third, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Nine more coke ovens (`coke_ovens`, three times) | 8 | the rest of the LV route |
 | Iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
 | Bronze picks levelled | Gold | 2 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
 | First extractor stands | Three more extractors | 3 | |
-| Then, five times | Fire the bricks of two pairs and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
+| Then, five times | Fire the bricks of two pairs, the first time of one, and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
@@ -163,19 +175,19 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,968 | 23,548 |
-| Raw Brown Limonite Ore | 917 | 3,636 |
-| Raw Chalcopyrite Ore | 833 | 2,801 |
-| Sand | 644 | 2,720 |
-| Cobblestone | 574 | 2,104 |
+| Clay | 5,648 | 23,548 |
+| Raw Brown Limonite Ore | 1,031 | 3,642 |
+| Raw Chalcopyrite Ore | 833 | 3,077 |
+| Sand | 704 | 2,720 |
+| Cobblestone | 727 | 2,310 |
 | Raw Coal Ore | 212 | 2,070 |
-| Raw Gypsum Ore | 240 | 1,440 |
-| Raw Calcite Ore | 240 | 1,440 |
+| Raw Gypsum Ore | 360 | 1,440 |
+| Raw Calcite Ore | 360 | 1,440 |
 | Sticky Resin | 130 | 984 |
-| Gravel | 330 | 1,034 |
-| Raw Cassiterite Sand Ore | 123 | 413 |
+| Gravel | 357 | 1,034 |
+| Raw Cassiterite Sand Ore | 123 | 459 |
 | Raw Sulfur Ore | 98 | 478 |
-| Logs | 287 | 815 |
+| Logs | 275 | 778 |
 | Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
@@ -208,9 +220,9 @@ high pressure one 22 by the measure below. That is two hours of digging for one 
   the last ten boilers stand.
 - **Lead each ten boilers to two of the turbines through a pipe of its own.** That is 150 L a tick, and a large bronze
   pipe carries 240. One pipe for all four needs large steel pipes, six steel each, and 21 of them are 126 steel, over
-  twenty minutes of every blast furnace. `base_mv` is laid out that way.
-- **Build `base_mv` from the start:** NW and the workshop's cable, the workshop a machine at a time, SW2 and NE, and SE
-  last. Then only the wiremill and bender move once, from the LV turbine. LV pumps as covers on the reactor, the
+  twenty minutes of every blast furnace.
+- **Build the MV base where it stays from the start:** the first ten boilers and the workshop's cable, the workshop a machine at a
+  time, the second ten and the EBF, and the third ten last (their places are under Smoke). Then only the wiremill and bender move once, from the LV turbine. LV pumps as covers on the reactor, the
   distillery and the fluid extractor push the fluid into the assembler beside each. They go on only with a sneaking click, before
   the assembler hides that side.
 - The MV turbine takes 341 L for 128 EU, so 23 of the thirty boilers keep it. It takes turns with the EBF, which wants 299 of
@@ -222,6 +234,18 @@ high pressure one 22 by the measure below. That is two hours of digging for one 
   It wants six batteries, for which this route fetches no lead, antimony or filling, and works at half the speed.
   Three `lv_power` through up to twelve blocks of cable would do too.
 - A Railcraft boiler was left out: a big one takes about 100 minutes and nearly 1,000 coal to heat.
+
+## Roofs
+
+**Every electric machine wants a roof.** In rain one that is wet takes fire or blows up, and in a thunderstorm it blows up: the pack
+leaves GregTech's `machineRainExplosions`, `machineThunderExplosions` and `machineFireExplosions` on. By the source it is wet
+when rain reaches the block over it or the one beside it on any side, so the roof reaches one block past the machine all round.
+That goes for turbines, energy hatches and battery buffers too. Steam machines, boilers, coke ovens and bricked blast furnaces hold
+no EU and want none.
+
+Any block does that stops rain. Take cobblestone, because wood burns, and a fire beside a machine blows it up as well. The route
+counts 206: 15 each for the first turbine, wiremill and bender, 21 at the first ten boilers, 56 over the workshop, 49 over the EBF
+and 35 over the MV machines, posts not counted. **The muffler hatch of the EBF must have air above it,** so leave a block free there.
 
 ## Choices
 

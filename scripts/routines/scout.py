@@ -27,6 +27,11 @@ async def run(body, what, far=512, heading=None, pin=False, y=None, least=1):
         for kind in list(left):
             a = await body.order("find", what=kind, radius=96, limit=1, y=y)
             hits, n = a["nearest"], a.get("count", 1)
+            if hits and (least > 1 or hits[0].get("built")):
+                # (What stands in a base or by it is not dug: it is no find. Of so many the mod tells the nearest only.)
+                every = (await body.order("find", what=kind, radius=96, limit=200, y=y))["nearest"]
+                hits = [h for h in every if not h.get("built")]
+                n -= len(every) - len(hits)
             if hits and n < least:
                 few[kind] = max(few.get(kind, (0, None)), (n, hits[0]["at"]), key=lambda f: f[0])
             elif hits:

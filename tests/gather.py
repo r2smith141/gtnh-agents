@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Where scripts/routines/gather.py and scout.py look, against a pretend body: python tests/gather.py   Nothing here is shown to work in the game."""
+import asyncio, importlib.util, math, pathlib, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+HOME, FAR = [0, 64, 0], [300.5, 70, 300.5]
+
+
+def routine(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / "routines" / (name + ".py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+class Body:
+    name = "Ada"
+
+    def __init__(self, blocks, pos):
+        self.blocks, self.pos, self.kept, self.went, self.result = blocks, pos, {}, [], {}
+
+    def say(self, *_): pass
+    def got(self, **k): self.result.update(k)
+    def memory(self, name): return self.kept.setdefault(name, {})
+    async def view(self): return None
+    async def state(self): return {"pos": self.pos}
+    async def pulse(self): return {"pos": self.pos, "carries": {}}
+    async def sleep(self, *_): pass
+    async def stow(self, *_): pass
+    async def free_slots(self): return 30
+    async def counts(self, kinds): return {k: 1 for k in kinds}
+
+    async def attempt(self, o, **a):
+        if o == "find":
+            return await self.order(o, **a)
+        self.pos = [a["to"][0], 64, a["to"][1]]
+        return {"ok": True}
+
+    async def order(self, o, what, radius, limit, y=None):
+        hits = sorted((h for h in self.blocks if math.dist(h["at"], self.pos) <= radius and (not y or y[0] <= h["at"][1] <= y[1])), key=lambda h: math.dist(h["at"], self.pos))
+        return {"ok": True, "count": len(hits), "nearest": hits[:limit]}
+
+    async def get(self, count, near, **a):
+        self.went.append(near)
+        return {"ok": True, "got": count}
+
+
+failed = 0
+
+
+def check(what, ok, told=""):
+    global failed
+    failed += not ok
+    print(("ok   " if ok else "FAIL ") + what + ("" if ok else " " + str(told)))
+
+
+def at(x, n, y=64, **more):
+    return [{"at": [x + i % 5, y, i // 5], **more} for i in range(n)]
+
+
+async def main():
+    gather, scout = routine("gather").run, routine("scout").run
+    scout.__globals__["LOOK"] = 0
+    b = Body([], FAR)
+    await gather(b, "minecraft:stone", 32, store=HOME)
+    check("told of no place he gathers about the store, however far off he stands", b.went == [HOME], b.went)
+    b = Body([], [20, 64, 5])
+    await gather(b, "minecraft:stone", 32, store=HOME)
+    check("  near it, about himself", b.went == [[20, 64, 5]], b.went)
+    for hits, stays, what in (at(310, 6), True, "a grove in sight far off is not left"), (at(310, 2), False, "two logs are"), (at(310, 6, built=True), False, "and so is what stands built"):
+        for h in hits:
+            h["at"][2] += 300
+        b = Body(hits, FAR)
+        await gather(b, "minecraft:log", 32, store=HOME)
+        check("  " + what, b.went == [FAR if stays else HOME], b.went)
+    b = Body([], FAR)
+    await gather(b, "minecraft:clay", 32, near=[40, 61, 9], store=HOME)
+    check("a place under water of which he sees nothing: the same, from the water's top up", b.went == [[40, 62, 9]], b.went)
+    b = Body(at(0, 40, built=True), [0, 64, 0])
+    a = await outcome(scout(b, "minecraft:clay", far=256, least=8))
+    check("what stands in the base is no find", a == "unseen", a)
+    b = Body(at(0, 40, built=True) + at(30, 5), [0, 64, 0])
+    a = await scout(b, "minecraft:clay", far=256, least=8)
+    check("  a few free ones by it are too few, and told of in the end", a["many"] == {"minecraft:clay": 5} and a["found"]["minecraft:clay"][0] >= 30, a)
+    b = Body(at(0, 40, built=True) + at(30, 12), [0, 64, 0])
+    a = await scout(b, "minecraft:clay", far=256, least=8)
+    check("  enough of them are a find at once", a["many"] == {"minecraft:clay": 12} and b.result["looked"] == 0, a)
+    print("all well" if not failed else "%d failed" % failed)
+    return failed
+
+
+async def outcome(run):
+    from gtnh import Failed
+    try:
+        return await run
+    except Failed as f:
+        return f.kind
+
+if __name__ == "__main__":
+    sys.exit(bool(asyncio.run(main())))
