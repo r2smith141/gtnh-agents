@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The routes in brain/route: that lv.json and mv.json hold together, and that README.md and MV.md say what they come
-to. Needs no server.
+"""The routes in brain/route: that lv.json, mv.json and hv.json hold together, and that README.md, MV.md and HV.md say
+what they come to. Needs no server.
 
   ./route.py             all checks
   ./route.py --modules DIR   also that its milestones build what the building modules in DIR (modules/lab) hold
@@ -106,14 +106,15 @@ def check_route(file, page, until=None):
 
     # The tables of the page are what the data comes to: "| Clay | 2,008 | 3,940 |".
     text = open(os.path.join(ROUTE, page)).read()
-    one, _ = r.totals(until) if until else route.Route(route.load(os.path.join(ROUTE, own['follows']))).totals()
+    before = r if until else route.Route(route.load(os.path.join(ROUTE, own['follows'])))
+    one, _ = before.totals(until)
     rows = {n: (int(a.replace(',', '')), int(b.replace(',', ''))) for n, a, b in re.findall(r'^\| ([^|]+?) \| ([\d,]+) \| ([\d,]+) \|$', text, re.M)}
     names = {items.get(k, {}).get('name', k): k for k in raw}
     names['Logs'] = names.pop('ore:logWood')
     check(len(rows) > 10, f'no table of materials in {page}')
     for n, (a, b) in rows.items():
         if n == 'Steel Ingot':
-            got = (r.steel(until or list(route.load()['milestones'])[-1]['id']), r.steel())
+            got = (before.steel(until), r.steel())
         else:
             k = names.get(n)
             check(k, f'{page}: what is {n}?')
@@ -128,6 +129,7 @@ r, lv = check_route('lv.json', 'README.md', until='steam_turbine')
 data = route.load()
 items = data['items']
 _, mv = check_route('mv.json', 'MV.md')
+_, hv = check_route('hv.json', 'HV.md')
 
 # Nobody is poisoned by the smoke, and only the chunk of the electric furnace has smog, once all its boilers stand.
 import smog
@@ -159,5 +161,5 @@ if '--modules' in sys.argv:
             have = blocks.count(f'"{items[k]["id"]}"') or blocks.count(f'"{items[k]["id"].split("@0")[0]}"')
             print(f'  {name:20} {k:22} route {n:3}  module {have:3}' + ('' if n == have else '   DIFFERENT'))
 
-print('\n'.join(bad) or f'ok: {lv}; {mv}')
+print('\n'.join(bad) or f'ok: {lv}; {mv}; {hv}')
 sys.exit(1 if bad else 0)

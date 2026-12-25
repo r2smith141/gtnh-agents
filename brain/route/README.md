@@ -221,6 +221,7 @@ By source a Tinkers shovel of any level gets zinc gravel too.
     ./route.py --until steam_turbine
     ./route.py lv_bender             # one item, from nothing
     ./route.py --route mv            # this route and the one to MV
+    ./route.py --route hv            # and the one from there to HV
     ./route.py --agents 8 16 32      # how long it takes so many agents, who share the machines
 
 `mv.json` has the same form, and says for the scheduler which machine each milestone brings: `machines` names the item
