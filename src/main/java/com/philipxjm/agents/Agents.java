@@ -321,6 +321,7 @@ public final class Agents {
         if (agents.remove(key(a.name)) == null) return;
         // (Sent away, it is of the roster no more; the server stopping under it, it comes back with the server.)
         if (!stopping && roster.remove(a.name)) writeRoster();
+        if (a.reflex != null) a.reflex.stop(a);
         a.fail("left: " + why);
         AgentLog.info(a.name + " left: " + why);
         try {
