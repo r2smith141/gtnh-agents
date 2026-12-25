@@ -101,6 +101,7 @@ kinds:
   # ---- water without hands
   wooden_casing: {id: "gregtech:gt.blockcasings9@2", role: casing, source: GT5U BlockCasings9.java}
   planks: {id: "minecraft:planks", role: casing, source: "a block for another to stand on"}
+  cobblestone: {id: "minecraft:cobblestone", role: casing, source: "the roof over powered machines: GT5U BaseMetaTileEntity.java isRainExposed"}
   bronze_frame: {id: "gregtech:gt.blockframes@300", role: casing, source: "GT5U BlockFrameBox.java; 300 is bronze"}
   steam_hatch: {id: "gregtech:gt.blockmachines@31040", role: hatch, hatch: steam in, source: "GT5U GregtechCustomHatches.java; it holds 64000 L and takes only steam"}
   water_pump:

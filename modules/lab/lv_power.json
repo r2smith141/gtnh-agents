@@ -22,6 +22,15 @@
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["down", "south"], "at": [15, 2, 15]},
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["north", "south"], "at": [15, 2, 16]},
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["north"], "at": [15, 2, 17]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [15, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [13, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [17, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 16]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 16]},
   {"put": "gregtech:gt.metaitem.01@32518", "count": 1, "at": [15, 1, 15], "slot": 0},
   {"put": "gregtech:gt.metaitem.01@32518", "count": 1, "at": [15, 1, 15], "slot": 1},
   {"put": "gregtech:gt.metaitem.01@32518", "count": 1, "at": [15, 1, 15], "slot": 2},
@@ -106,4 +115,11 @@
     {"take": "gregtech:gt.metaitem.01@32518", "at": [15, 1, 15]}],
    "expect": [
     {"field": "getStoredEU", "at": [14, 1, 15], "min": 1000},
-    {"field": "getStoredEU", "at": [15, 1, 15], "max": 200}]}]}
+    {"field": "getStoredEU", "at": [15, 1, 15], "max": 200}]},
+  {"name": "in_the_rain", "about": "Ten minutes of rain, in which each machine that it reached would take fire or burst about twelve times. All stand.", "ticks": 12000,
+   "steps": [
+    {"rain": true}],
+   "expect": [
+    {"block": "gregtech:gt.blockmachines@1120", "at": [14, 1, 15]},
+    {"block": "gregtech:gt.blockmachines@171", "at": [15, 1, 15]},
+    {"block": "gregtech:gt.blockmachines@1120", "at": [16, 1, 15]}]}]}

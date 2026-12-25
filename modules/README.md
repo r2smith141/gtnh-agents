@@ -7,6 +7,9 @@ All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power`, `base_
 `untested` until its lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
+The roofs over powered machines came after those tests. **No module has been in the lab with its roof on, nor in the rain.**
+Four have a test for it, `in_the_rain`: `lv_machines`, `lv_power`, `workshop` and `electric_blast_furnace_steam`.
+
 | Module | Size (x, y, z) | What it does |
 |---|---|---|
 | `boiler_steam` | 4 x 2 x 5 | 3 small coal boilers, 18 L of steam a tick, with an alloy smelter, a forge hammer and an extractor |
@@ -125,6 +128,13 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
   round a base whose north-west corner is at X Z, with 2 for a base of two chunks. It knows nothing of the ground there, nor of
   other smoke outside those chunks. For the route to MV the places of outposts, first base and `base_mv` are all in
   `brain/route/places.json`, so ask `brain/route/smog.py --first X Z` there. Five is for a view-distance of 6 (`within`: the setting less one).
+- **Rain burns and bursts what holds power.** The pack has GregTech's rain, thunder and fire explosions on. In a land where it
+  rains, about every 50 seconds of rain each turbine, battery buffer, energy hatch and electric machine that the rain reaches
+  bursts one time in ten and sets fire about itself otherwise, and fire beside it may burst it as well. It need not be at work,
+  nor hold any power. The rain reaches it by its top, unless a block is somewhere above it, and by each of its four sides,
+  unless in the column beside it there is a block no lower than itself. Any block that stops a body counts, at any height:
+  glass, pipes, cables and machines too. A torch does not. (`BaseMetaTileEntity.isRainExposed`; a GregTech cover on that side does as well.)
+  So a block straight on top is not enough. Cables, pipes, boilers and steam machines have nothing to fear.
 - **A battery buffer gives an amp for each battery in it**, and without any does nothing.
 
 ## The format
@@ -138,6 +148,7 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
 | `layers` | maps seen from above, the floor first, north on top; `.` is air |
 | `ports` | `type` (steam, item, fluid, power), `way` (in, out, both), the cells (`at`, `to`), the `face`, who serves it (`by`: pipe, hopper, hand), `rate` in L a tick for steam and in EU for power |
 | `keep_clear` | cells where nothing may stand, and why |
+| `roof` | what the roof `is` of and its height (`at`). Every module with powered machines needs one, or `modules.py` refuses it |
 | `runs` | which recipe runs where and how much of the time: the steam rates are reckoned from it |
 | `setup` | what is put in, or used on a machine, once when it is built |
 | `finish` | what is used on it straight after the last block, which a saved build does not keep |
@@ -150,6 +161,11 @@ A multiblock whose controller says `layout` in `facts.yaml` is set in the lab by
 after. Its first test, `as_drawn`, then holds that against the map, which is what agents build from.
 
 Pipes and cables hold to their own kind and to what they `join`, and to nothing else. The orders say so for each pipe.
+
+Nobody draws a roof: `modules.py` reckons the cells where rain would come in, and the few more that hold these up. It lies at
+height 2, so that a body walks and works under it, and is open at the sides for light. It may reach one cell out of the module.
+In a base a line or a neighbour that keeps the rain off as well takes its place.
+**Where `build.py` builds, the roof goes up with the rest. By hand, put it up before the first power comes, best before the machines.**
 
 ## Lots
 

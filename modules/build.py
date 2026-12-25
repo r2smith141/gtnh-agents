@@ -505,7 +505,11 @@ class Room:
         while c:
             free |= {c, step(c, "up")}
             on.add(step(c, "down"))
-            c = self.stands()[c]
+            last, c = c, self.stands()[c]
+            # (A step up or down wants room for the head over the lower of the two.)
+            if c and c[1] != last[1]:
+                low = min(c, last, key=lambda s: s[1])
+                free.add((low[0], low[1] + 2, low[2]))
         return free, on
 
     def about(self, at):

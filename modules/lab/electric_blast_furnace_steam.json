@@ -20,7 +20,15 @@
   {"place": "gregtech:gt.blockmachines@5123", "connect": ["down", "east"], "at": [13, 1, 17]},
   {"place": "gregtech:gt.blockmachines@5123", "connect": ["down", "west", "east"], "at": [14, 1, 17]},
   {"place": "gregtech:gt.blockmachines@5123", "connect": ["down", "west"], "at": [15, 1, 17]},
-  {"place": "gregtech:gt.blockmachines@91", "facing": "up", "at": [15, 3, 15]}],
+  {"place": "gregtech:gt.blockmachines@91", "facing": "up", "at": [15, 3, 15]},
+  {"place": "minecraft:cobblestone", "at": [17, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [17, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [18, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [13, 2, 16]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 17]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 18]},
+  {"place": "minecraft:cobblestone", "at": [15, 2, 18]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 18]}],
  "finish": [
   {"use": "gregtech:gt.metaitem.01@32764", "side": "west", "at": [14, 0, 15]}],
  "tests": [
@@ -81,4 +89,12 @@
    "expect": [
     {"field": "mMachine", "at": [15, 0, 14]},
     {"field": "isAllowedToWork", "at": [15, 0, 14], "max": 0},
-    {"item": "gregtech:gt.metaitem.01@2697", "min": 10, "at": [14, 0, 14]}]}]}
+    {"item": "gregtech:gt.metaitem.01@2697", "min": 10, "at": [14, 0, 14]}]},
+  {"name": "in_the_rain", "about": "Ten minutes of rain, in which each machine that it reached would take fire or burst about twelve times. All stand.", "ticks": 12000,
+   "steps": [
+    {"rain": true}],
+   "expect": [
+    {"block": "gregtech:gt.blockmachines@1120", "at": [17, 0, 15]},
+    {"block": "gregtech:gt.blockmachines@1120", "at": [14, 0, 17]},
+    {"block": "gregtech:gt.blockmachines@1120", "at": [15, 0, 17]},
+    {"block": "gregtech:gt.blockmachines@1120", "at": [16, 0, 17]}]}]}

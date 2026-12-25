@@ -27,6 +27,9 @@ scheduler.
 4. **Check**: the last of those jobs looks at everything. If it is blocked, its note names the first faults: give the same
    `post` again and only those are mended. What it says is "not for the agents" is yours to settle.
 5. **Around it**: keep vents free, and the cells the module lists under `keep_clear`.
+   **Never take cobblestone off a powered module: it is the roof.** Rain sets turbines, batteries and electric machines on
+   fire or bursts them, by the top and by all four sides, at work or not. For a machine that you place by itself, cover
+   its own column and the four beside it. `modules/README.md` has the rule.
 6. **Name it**: `python -m scheduler --port 25660 machine NAME --at X Y Z`, for each machine, as soon as the look is done. What is to be
    made in it waits for this.
 7. **Let go**: goals given with `--held` are released already. Any other: `python -m scheduler --port 25660 release ID`, at once, since what

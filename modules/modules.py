@@ -71,6 +71,29 @@ def flat(steps):
     return out
 
 
+def heights(cells):
+    """The highest block of each column. All that a module is made of keeps the rain off what is under it, pipes and cables too:
+    they are of materials that block movement."""
+    out = {}
+    for x, y, z in cells:
+        out[x, z] = max(y, out.get((x, z), y))
+    return out
+
+
+def sheltered(cells):
+    """How high a block has to stand in each column to keep these cells out of the rain, by BaseMetaTileEntity.isRainExposed:
+    one over it, and on each of the four sides one no lower than itself."""
+    out = {}
+    for x, y, z in cells:
+        for c, high in (((x, z), y + 1), ((x + 1, z), y), ((x - 1, z), y), ((x, z + 1), y), ((x, z - 1), y)):
+            out[c] = max(high, out.get(c, 0))
+    return out
+
+
+def rained_on(at, tops):
+    return any(tops.get(c, -1) < high for c, high in sheltered([at]).items())
+
+
 def turned(side):
     return side if side in ("up", "down") else OTHER[side]
 
@@ -136,6 +159,7 @@ class Module:
         for at in self.cells:
             getattr(self, "check_" + self.role(at), lambda at: None)(at)
         self.check_clear()
+        self.check_roof()
         self.check_ports()
         self.check_steam()
         self.check_power()
@@ -636,14 +660,64 @@ class Module:
         # A controller looks at its walls when it is placed, so it comes after them; a faucet after the tank it hangs on.
         return sorted(out, key=lambda o: (o[1]["place"] in CONTROLLERS or o[1]["place"] == KINDS["seared_faucet"]["id"], o[0][1], o[0][2], o[0][0]))
 
+    def powered(self):
+        """What GregTech lets burn or burst in the rain: whatever has room for power in it. A cable has none, nor has another mod's machine."""
+        return [a for a in self.cells if self.kind(a)["id"].startswith("gregtech:") and (self.role(a) in ("turbine", "buffer", "electric_machine") or self.kind(a).get("hatch") == "energy")]
+
+    def roof(self):
+        """The roof over what is powered, no larger than the rain asks: {cell: how high its column has to be,
+        or -1 for one that only holds others up}. It may reach one
+        cell out of the module, for a machine at the edge is rained on from beside it too."""
+        if not self.raw.get("roof"):
+            return {}
+        tops, high = heights(self.cells), self.raw["roof"]["at"]
+        out = {(x, high, z): y for (x, z), y in sheltered(self.powered()).items() if tops.get((x, z), -1) < y}
+        # (Each part of it is put against something. One that touches nothing gets the few blocks that lead to what does.)
+        todo, firm = set(out), set(self.cells)
+        while todo:
+            part, more = set(), [min(todo)]
+            while more:
+                c = more.pop()
+                if c in todo:
+                    todo.discard(c)
+                    part.add(c)
+                    more += [step(c, s) for s in SIDES]
+            came, more = dict.fromkeys(sorted(part)), deque(sorted(part))
+            while more:
+                c = more.popleft()
+                if any(step(c, s) in firm for s in SIDES):
+                    while c not in part:
+                        out[c] = -1
+                        firm.add(c)
+                        c = came[c]
+                    break
+                for n in (step(c, s) for s in SIDES):
+                    if n not in came and n not in out and self.inside((n[0], 0, n[2])) and 0 < n[1] <= high and n not in self.clear():
+                        came[n] = c
+                        more.append(n)
+            else:
+                self.bad("the roof at %s has nothing to be put against" % list(min(part)))
+            firm |= part
+        return out
+
+    def check_roof(self):
+        roof = self.roof()
+        for at in self.powered():
+            if rained_on(at, heights([*self.cells, *roof])):
+                self.bad("the %s at %s stands under the open sky, and burns or bursts in the rain: give the module a roof" % (self.legend[self.cells[at]]["is"], list(at)))
+        for c in sorted(roof):
+            if c in self.cells or c in self.clear():
+                self.bad("the roof at %s is in the way" % list(c))
+
     def spot(self, at, about=False):
         x, y, z = at
         return (self.size[0] - 1 - x, y, self.size[2] - 1 - z) if about else (x, y, z)
 
-    def orders(self, off, about=False):
-        """What to build and what to put in, in the plot's cells."""
+    def orders(self, off, about=False, roof=True):
+        """What to build and what to put in, in the plot's cells. A base sets the roofs of its modules itself."""
         put = lambda at: [a + b for a, b in zip(self.spot(at, about), off)]
         do = [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in self.blocks(about)]
+        do += [{"place": self.tile(), "at": put(c)} for c in sorted(self.roof(), key=lambda c: (c[1], c[2], c[0]))] if roof else []
         planned = [b for b in do if CONTROLLERS.get(b["place"], {}).get("layout")]
         if planned:
             # (The mod's own plan sets the walls, and what it does not know of goes in their place after.)
@@ -656,8 +730,11 @@ class Module:
                 do.append({"use": s["use"], "side": way(s["side"]), "sneak": s.get("sneak", False), "at": put(s["at"])})
         return do
 
+    def tile(self):
+        return KINDS[self.raw["roof"]["is"]]["id"]
+
     def materials(self):
-        return Counter(b["place"] for _, b in self.blocks())
+        return Counter(b["place"] for _, b in self.blocks()) + Counter(self.tile() for _ in self.roof())
 
 
     def drawn(self):
@@ -828,6 +905,7 @@ class Base:
                 self.wrong.append("two modules stand on %s" % sorted(taken & cells))
             taken |= cells
         self.lines()
+        self.check_roof()
         for t in self.raw["tests"]:
             self.check_test(t)
         return self.wrong
@@ -849,13 +927,44 @@ class Base:
         lot, *cell = at
         return [a + o for a, o in zip(self.lots[lot].spot(cell, self.about(lot)), self.off(lot))]
 
+    def placed(self):
+        """All blocks but the roofs: {cell: lot}, and None for the lines."""
+        out = dict.fromkeys(self.lines())
+        for lot, m in self.lots.items():
+            out.update({tuple(a + o for a, o in zip(at, self.off(lot))): lot for at, _ in m.blocks(self.about(lot))})
+        return out
+
+    def roof(self):
+        """The roofs of its modules: {cell: (lot, block)}. Where a line or a neighbour keeps the rain off as well, they have a gap."""
+        tops, out = heights(self.placed()), {}
+        for lot, m in self.lots.items():
+            for c, high in m.roof().items():
+                at = tuple(self.spot([lot, *c]))
+                if high < 0 or tops.get((at[0], at[2]), -1) < high:
+                    out.setdefault(at, (lot, m.tile()))
+        return out
+
+    def check_roof(self):
+        placed, roof = self.placed(), self.roof()
+        tops = heights([*placed, *roof])
+        for lot, m in self.lots.items():
+            for at in m.powered():
+                if rained_on(self.spot([lot, *at]), tops):
+                    self.wrong.append("%s: what stands at %s is under the open sky in the base" % (lot, list(at)))
+            for c in m.clear():
+                if tuple(self.spot([lot, *c])) in roof:
+                    self.wrong.append("%s: a roof is in the way at %s" % (lot, list(c)))
+        if set(placed) & set(roof):
+            self.wrong.append("a roof is in the way of what stands at %s" % sorted(set(placed) & set(roof)))
+
     def materials(self):
-        return sum((m.materials() for m in self.lots.values()), Counter()) + Counter(b["place"] for b in self.lines().values())
+        roofs = Counter(tile for _, tile in self.roof().values())
+        return sum((Counter(b["place"] for _, b in m.blocks()) for m in self.lots.values()), roofs) + Counter(b["place"] for b in self.lines().values())
 
     def orders(self, off):
         do = []
         for lot, m in self.lots.items():
-            do += m.orders([a + b for a, b in zip(self.off(lot), off)], self.about(lot))
+            do += m.orders([a + b for a, b in zip(self.off(lot), off)], self.about(lot), roof=False)
         lines = self.lines()
         for at, side in getattr(self, "ends", {}).items():
             spot = [a + o for a, o in zip(at, off)]
@@ -864,7 +973,8 @@ class Base:
                     b["connect"] = b["connect"] + [side]
         # (All blocks first: a pipe takes hold only of what already stands.)
         first = lambda b: "place" in b or "layout" in b
-        do = [b for b in do if first(b)] + [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in sorted(lines.items())] + [b for b in do if not first(b)]
+        lines = [*sorted(lines.items()), *((at, {"place": tile}) for at, (_, tile) in sorted(self.roof().items(), key=lambda r: (r[0][1], r[0][2], r[0][0])))]
+        do = [b for b in do if first(b)] + [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in lines] + [b for b in do if not first(b)]
         return do
 
 
@@ -887,7 +997,9 @@ def compiled(m):
     tests = [dict({"name": t["name"], "about": t["about"]}, **part(t), **({"loss": True} if t.get("loss") else {}), **({"first": part(t["first"])} if "first" in t else {})) for t in m.raw["tests"]]
     if isinstance(m, Module) and m.drawn():
         tests.insert(0, {"name": "as_drawn", "about": "The mod's own plan sets each wall where the map has it.", "ticks": 20, "steps": [], "expect": [cells(e) for e in m.drawn()]})
-    return {"name": m.name, "about": m.raw["about"], "status": m.raw["status"], "corner": off, "do": m.orders(off), **({"finish": [cells(s) for s in m.raw["finish"]]} if "finish" in m.raw else {}), "tests": tests}
+    # (A plot is 32 wide. What a base of that width has hanging over its edge is left out there.)
+    do = [b for b in m.orders(off) if all(0 <= c < PLOT for c in b["at"])]
+    return {"name": m.name, "about": m.raw["about"], "status": m.raw["status"], "corner": off, "do": do, **({"finish": [cells(s) for s in m.raw["finish"]]} if "finish" in m.raw else {}), "tests": tests}
 
 
 def everything():

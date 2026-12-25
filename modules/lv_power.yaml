@@ -1,6 +1,6 @@
 name: lv_power
 about: Ten high pressure coal boilers, two steam turbines and a battery buffer. 64 EU a tick without a stop, and 4 amps while the batteries last.
-status: passed          # every test green in the lab, on the full pack, 2026-12-24
+status: passed          # every test green in the lab, on the full pack, 2026-12-24, before it had its roof
 size: [5, 3, 5]
 
 legend:
@@ -28,6 +28,8 @@ layers:
     - "..w.."
     - "..w.."
     - "..w.."
+
+roof: {is: cobblestone, at: 2}      # against the rain; modules.py reckons which cells
 
 ports:
   - {name: power, type: power, way: out, at: [2, 2, 4], face: south, by: pipe, rate: 64}
@@ -103,3 +105,12 @@ tests:
     expect:
       - {field: getStoredEU, at: [1, 1, 2], min: 1000}
       - {field: getStoredEU, at: [2, 1, 2], max: 200}
+  - name: in_the_rain
+    about: Ten minutes of rain, in which each machine that it reached would take fire or burst about twelve times. All stand.
+    ticks: 12000
+    steps:
+      - {rain: true}
+    expect:
+      - {block: "gregtech:gt.blockmachines@1120", at: [1, 1, 2]}
+      - {block: "gregtech:gt.blockmachines@171", at: [2, 1, 2]}
+      - {block: "gregtech:gt.blockmachines@1120", at: [3, 1, 2]}

@@ -62,6 +62,8 @@ layers:
     - "......"
     - "......"
 
+roof: {is: cobblestone, at: 2}      # against the rain; modules.py reckons which cells
+
 ports:
   # a line for each turbine, since a huge bronze pipe carries 480 L a tick and one turbine drinks 341
   - {name: steam_a, type: steam, way: in, at: [1, 1, 6], face: south, by: pipe, high: true, rate: 341.3333333333333}
