@@ -26,7 +26,6 @@ import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 /**
@@ -119,9 +118,15 @@ public final class Sight {
             return s == null ? UNSEEN : s.get((y & 15) << 8 | (z & 15) << 4 | x & 15);
         }
 
+        /** A chunk to write in, begun if nothing was known of it. */
+        Section[] open(int cx, int cz) {
+            Section[] c = chunk(cx, cz);
+            if (c == null) chunks.put((long) cx << 32 | cz & 0xFFFFFFFFL, c = new Section[16]);
+            return c;
+        }
+
         void put(int x, int y, int z, char v) {
-            Section[] c = chunk(x >> 4, z >> 4);
-            if (c == null) chunks.put((long) (x >> 4) << 32 | (z >> 4) & 0xFFFFFFFFL, c = new Section[16]);
+            Section[] c = open(x >> 4, z >> 4);
             Section s = c[y >> 4];
             if (s == null) c[y >> 4] = s = new Section();
             s.put((y & 15) << 8 | (z & 15) << 4 | x & 15, v);
@@ -134,6 +139,8 @@ public final class Sight {
     private static final Map<Long, Character> NUMBERS = new HashMap<>();
     private static volatile Block[] blocks = new Block[1024];
     private static volatile int[] metas = new int[1024];
+    /** What a line of sight meets in each ({@link #lets}); 0: not asked yet. */
+    private static byte[] let = new byte[1024];
     private static int kinds = 2;
 
     private static char number(Block b, int meta) {
@@ -146,6 +153,7 @@ public final class Sight {
             int[] m = java.util.Arrays.copyOf(metas, metas.length * 2);
             blocks = java.util.Arrays.copyOf(blocks, blocks.length * 2);
             metas = m;
+            let = java.util.Arrays.copyOf(let, let.length * 2);
         }
         blocks[kinds] = b;
         metas[kinds] = meta;
@@ -273,8 +281,9 @@ public final class Sight {
         // is in another with every tick.)
         e.since++;
         int cx = floor(x), cy = floor(y), cz = floor(z);
+        Look at = new Look(p.worldObj, cx, cy, cz);
         if (moved ? cx != e.cx || cy != e.cy || cz != e.cz || e.since >= 5 : e.ticks++ % 10 == 0) {
-            near(p);
+            near(p, at);
             e.cx = cx;
             e.cy = cy;
             e.cz = cz;
@@ -283,7 +292,6 @@ public final class Sight {
         // (One who has stood long in a place has seen what there is from it: only what changes is new.)
         if (e.still >= 2 * LINES) nanos /= 8;
         long end = System.nanoTime() + nanos;
-        World w = p.worldObj;
         for (int i = 0; i < LINES; i++) {
             if ((i & 15) == 15 && System.nanoTime() > end) break;
             if (e.next == 0) {
@@ -295,12 +303,16 @@ public final class Sight {
             e.next = e.next + 1 & LINES - 1;
             e.still = Math.min(e.still + 1, 2 * LINES);
             double up = 1D - 2D * (j + e.tilt) / LINES, flat = Math.sqrt(Math.max(0D, 1D - up * up)), turn = j * GOLDEN + e.turn;
-            cast(w, x, y, z, Math.cos(turn) * flat, up, Math.sin(turn) * flat, range, null);
+            cast(at, x, y, z, Math.cos(turn) * flat, up, Math.sin(turn) * flat, range, null);
         }
     }
 
     /** What is about the body, cell by cell: what touches it is felt, and the rest within an arm's length looked at. */
     public static void near(EntityPlayerMP p) {
+        near(p, new Look(p.worldObj, floor(p.posX), floor(p.posY + p.getEyeHeight()), floor(p.posZ)));
+    }
+
+    private static void near(EntityPlayerMP p, Look at) {
         World w = p.worldObj;
         AxisAlignedBB b = p.boundingBox;
         for (int x = floor(b.minX - 0.05D); x <= floor(b.maxX + 0.05D); x++) for (int z = floor(b.minZ - 0.05D); z <= floor(b.maxZ + 0.05D); z++)
@@ -311,12 +323,12 @@ public final class Sight {
             double dx = x + 0.5D - ex, dy = y + 0.5D - ey, dz = z + 0.5D - ez;
             if (dx * dx + dy * dy + dz * dz > NEAR * NEAR) continue;
             // The middle of each side of it that is turned to the eye.
-            if (x != cx) to(w, ex, ey, ez, dx > 0D ? x + 0.01D : x + 0.99D, y + 0.5D, z + 0.5D);
-            if (y != cy) to(w, ex, ey, ez, x + 0.5D, dy > 0D ? y + 0.01D : y + 0.99D, z + 0.5D);
-            if (z != cz) to(w, ex, ey, ez, x + 0.5D, y + 0.5D, dz > 0D ? z + 0.01D : z + 0.99D);
+            if (x != cx) to(at, ex, ey, ez, dx > 0D ? x + 0.01D : x + 0.99D, y + 0.5D, z + 0.5D);
+            if (y != cy) to(at, ex, ey, ez, x + 0.5D, dy > 0D ? y + 0.01D : y + 0.99D, z + 0.5D);
+            if (z != cz) to(at, ex, ey, ez, x + 0.5D, y + 0.5D, dz > 0D ? z + 0.01D : z + 0.99D);
         }
         // Straight up, for whether there is a sky.
-        cast(w, ex, ey, ez, 0D, 1D, 0D, range, null);
+        cast(at, ex, ey, ez, 0D, 1D, 0D, range, null);
     }
 
     private static void feel(World w, int x, int y, int z) {
@@ -324,20 +336,21 @@ public final class Sight {
         of(w).put(x, y, z, number(w.getBlock(x, y, z), w.getBlockMetadata(x, y, z)));
     }
 
-    private static void to(World w, double ex, double ey, double ez, double x, double y, double z) {
+    private static void to(Look at, double ex, double ey, double ez, double x, double y, double z) {
         double dx = x - ex, dy = y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > 1e-6D) cast(w, ex, ey, ez, dx / d, dy / d, dz / d, d, null);
+        if (d > 1e-6D) cast(at, ex, ey, ez, dx / d, dy / d, dz / d, d, null);
     }
 
     /** Whether a block is in an agent's sight as it stands now. */
     public static boolean inView(EntityPlayerMP p, int x, int y, int z) {
         double ex = p.posX, ey = p.posY + p.getEyeHeight(), ez = p.posZ;
         int[] want = { x, y, z };
+        Look from = new Look(p.worldObj, floor(ex), floor(ey), floor(ez));
         double[] at = { 0.5D, 0.05D, 0.95D };
         for (double fx : at) for (double fy : at) for (double fz : at) {
             double dx = x + fx - ex, dy = y + fy - ey, dz = z + fz - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (d > range) continue;
-            if (d < 1e-6D || cast(p.worldObj, ex, ey, ez, dx / d, dy / d, dz / d, d, want)) return true;
+            if (d < 1e-6D || cast(from, ex, ey, ez, dx / d, dy / d, dz / d, d, want)) return true;
         }
         return false;
     }
@@ -365,38 +378,125 @@ public final class Sight {
         return v;
     }
 
+    /** A chunk as it is while an agent looks: the world's part of it, and what is known of it (null till something is). */
+    private static final class Column {
+
+        final ExtendedBlockStorage[] world;
+        Section[] known;
+
+        Column(ExtendedBlockStorage[] world) {
+            this.world = world;
+        }
+    }
+
+    /**
+     * One agent's look in one tick, thrown away after it: the world stands still meanwhile, so what a line has met with
+     * and written down need not be asked or written again for the next. It holds nothing that a line did not come to.
+     */
+    private static final class Look {
+
+        private static final Column NONE = new Column(null);
+
+        final World w;
+        final Known seen;
+        /** The chunks come to, about the eye's own; NONE: not loaded. */
+        private final Column[] columns;
+        private final int side, west, north;
+        /** The cells about the eye (sixteen cubed, from this corner) that a line has come to, each by what it is to a line; 0: none has yet. */
+        final byte[] met = new byte[4096];
+        final int x0, y0, z0;
+
+        Look(World w, int x, int y, int z) {
+            this.w = w;
+            seen = of(w);
+            int far = (range >> 4) + 2;
+            side = 2 * far + 1;
+            west = (x >> 4) - far;
+            north = (z >> 4) - far;
+            columns = new Column[side * side];
+            x0 = x - NEAR - 1;
+            y0 = y - NEAR - 1;
+            z0 = z - NEAR - 1;
+        }
+
+        /** A chunk by its place; null if it is not loaded. */
+        Column column(int cx, int cz) {
+            int i = cx - west, j = cz - north;
+            boolean kept = i >= 0 && i < side && j >= 0 && j < side;
+            Column c = kept ? columns[j * side + i] : null;
+            if (c == null) {
+                c = w.getChunkProvider()
+                    .chunkExists(cx, cz) ? new Column(
+                        w.getChunkFromChunkCoords(cx, cz)
+                            .getBlockStorageArray())
+                        : NONE;
+                if (kept) columns[j * side + i] = c;
+            }
+            return c == NONE ? null : c;
+        }
+
+        /** Write down what stands in a cell; what it is to a line. */
+        byte see(Column c, int x, int y, int z, ExtendedBlockStorage s, Block b) {
+            Section[] all = c.known;
+            if (all == null) all = c.known = seen.open(x >> 4, z >> 4);
+            Section k = all[y >> 4];
+            if (k == null) all[y >> 4] = k = new Section();
+            int i = (y & 15) << 8 | (z & 15) << 4 | x & 15;
+            if (b == Blocks.air) {
+                k.put(i, AIR);
+                return CLEAR;
+            }
+            int meta = s.getExtBlockMetadata(x & 15, y & 15, z & 15);
+            char n = k.get(i);
+            // (Mostly it stands there as it was seen before.)
+            if (n <= AIR || blocks[n] != b || metas[n] != meta) {
+                n = number(b, meta);
+                k.put(i, n);
+                // (With no numbers left, one stands for many: each is asked for itself.)
+                if (n <= AIR || blocks[n] != b) return lets(b);
+            }
+            byte v = let[n];
+            return v != 0 ? v : (let[n] = lets(b));
+        }
+    }
+
     /**
      * One line from an eye: each cell it comes to is seen, till something stops it. With 'want', nothing is written
      * down: whether the line came to that cell.
      */
-    private static boolean cast(World w, double ex, double ey, double ez, double dx, double dy, double dz, double far, int[] want) {
+    private static boolean cast(Look at, double ex, double ey, double ez, double dx, double dy, double dz, double far, int[] want) {
         int x = floor(ex), y = floor(ey), z = floor(ez);
         int sx = dx > 0D ? 1 : -1, sy = dy > 0D ? 1 : -1, sz = dz > 0D ? 1 : -1;
         double tx = dx == 0D ? Double.MAX_VALUE : ((dx > 0D ? x + 1 : x) - ex) / dx, ty = dy == 0D ? Double.MAX_VALUE : ((dy > 0D ? y + 1 : y) - ey) / dy,
             tz = dz == 0D ? Double.MAX_VALUE : ((dz > 0D ? z + 1 : z) - ez) / dz;
         double ax = dx == 0D ? Double.MAX_VALUE : Math.abs(1D / dx), ay = dy == 0D ? Double.MAX_VALUE : Math.abs(1D / dy), az = dz == 0D ? Double.MAX_VALUE : Math.abs(1D / dz);
-        Known seen = of(w);
-        Chunk chunk = null;
+        Column c = null;
         int ccx = 0, ccz = 0, murk = MURK;
         while (y >= 0 && y <= 255) {
-            if (chunk == null || ccx != x >> 4 || ccz != z >> 4) {
-                ccx = x >> 4;
-                ccz = z >> 4;
-                if (!w.getChunkProvider()
-                    .chunkExists(ccx, ccz)) return false;
-                chunk = w.getChunkFromChunkCoords(ccx, ccz);
+            // (What another line of this look has come to already is written down, and known for what it is.)
+            int i = x - at.x0, j = y - at.y0, k = z - at.z0;
+            i = want == null && ((i | j | k) & ~15) == 0 ? j << 8 | k << 4 | i : -1;
+            byte lets = i < 0 ? 0 : at.met[i];
+            if (lets == 0 || lets == SHAPE) {
+                if (c == null || ccx != x >> 4 || ccz != z >> 4) {
+                    ccx = x >> 4;
+                    ccz = z >> 4;
+                    c = at.column(ccx, ccz);
+                    if (c == null) return false;
+                }
+                ExtendedBlockStorage s = c.world[y >> 4];
+                Block b = s == null ? Blocks.air : s.getBlockByExtId(x & 15, y & 15, z & 15);
+                if (lets == 0) {
+                    if (want == null) lets = at.see(c, x, y, z, s, b);
+                    else if (x == want[0] && y == want[1] && z == want[2]) return true;
+                    else lets = b == Blocks.air ? CLEAR : lets(b);
+                    if (i >= 0) at.met[i] = lets;
+                }
+                if (lets == SHAPE && struck(at.w, b, x, y, z, ex, ey, ez, dx, dy, dz, far)) return false;
             }
-            ExtendedBlockStorage s = chunk.getBlockStorageArray()[y >> 4];
-            Block b = s == null ? Blocks.air : s.getBlockByExtId(x & 15, y & 15, z & 15);
-            if (want == null) seen.put(x, y, z, b == Blocks.air ? AIR : number(b, s.getExtBlockMetadata(x & 15, y & 15, z & 15)));
-            else if (x == want[0] && y == want[1] && z == want[2]) return true;
-            if (b != Blocks.air) {
-                byte lets = lets(b);
-                if (lets == STOP) return false;
-                if (lets == SHAPE && struck(w, b, x, y, z, ex, ey, ez, dx, dy, dz, far)) return false;
-                if (lets == LEAVES && (murk -= 6) <= 0) return false;
-                if (lets == WATER && (murk -= 1) <= 0) return false;
-            }
+            if (lets == STOP) return false;
+            if (lets == LEAVES && (murk -= 6) <= 0) return false;
+            if (lets == WATER && (murk -= 1) <= 0) return false;
             double t;
             if (tx <= ty && tx <= tz) {
                 t = tx;
@@ -444,6 +544,7 @@ public final class Sight {
         LETS.clear();
         blocks = new Block[1024];
         metas = new int[1024];
+        let = new byte[1024];
         kinds = 2;
         file = world == null ? null : new File(world, "gtnhagents-seen.dat");
         if (file == null || !file.isFile()) return;
