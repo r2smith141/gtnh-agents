@@ -65,6 +65,10 @@ A run, as `wait` and `runs` tell it and as the event `run` brings it when it sta
 | `stuck` | `kind` `still`: nothing moved for 90 seconds (place, things carried, what it says it does). `kind` `bug`: the script itself broke | `still`: another try, as a rule by another body, and after three an LLM. `bug`: ask an LLM; do not start it again unchanged |
 | `stopped` | somebody called it off | nothing, or start it later |
 
+Who has had nothing to do for 5 seconds and stands within 20 blocks of the store, no deeper than 3 under it, is sent by the runner
+to a free spot of his own a few blocks off (`scripts/gtnh/aside.py`); one whom a team has reserved after a minute, one who had an order
+from outside a run after five. He counts as free on the way, and a run given him ends the walk.
+
 | `kind` of a failure | Means | Helps |
 |---|---|---|
 | `missing` | things lacking to go on; `lacks`: {kind in the mod's words: how many} where it is known | jobs for those |

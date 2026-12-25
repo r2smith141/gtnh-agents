@@ -13,6 +13,7 @@ import traceback
 import types
 
 from . import body as body_module
+from .aside import Aside
 from .line import Broken, Line
 from .outcome import Failed
 
@@ -144,6 +145,7 @@ class Runner:
         self.larder = None  # the store last named, for food; not kept: another world may be on this port next
         self.deaths = {}    # body -> [when, ...]
         self.beat = time.monotonic()
+        self.aside = Aside(self)
         self.log = open(log, "a", encoding="utf-8") if log else None
         self.kept = pathlib.Path(str(log) + ".memory") if log else None
         self.memory = json.loads(self.kept.read_text(encoding="utf-8")) if self.kept and self.kept.exists() else {}
@@ -200,6 +202,7 @@ class Runner:
                     self.end(r, "stuck", "still", f"nothing moved for {self.STUCK} s; it was at: {b['doing'] or b['task'] or r.doing or 'nothing the mod knows of'}")
                 if time.time() - r.began > r.minutes * 60:
                     self.end(r, "failed", "time", f"the {r.minutes} minutes given were up")
+            self.aside.look(self.pulse)
             await asyncio.wait({self.line.closed}, timeout=self.LOOK)
 
     async def revive(self, name, now):
@@ -259,6 +262,7 @@ class Runner:
                 self.pulse = (await self.line.order("pulse"))["agents"]
                 if not self.pulse.get(body, {}).get("alive", True):
                     raise No(f"{body} is dead; it is brought back in a while", "busy")
+            await self.aside.drop(body)
             now = await self.line.order("next", after=1 << 52, wait=0)
             if body in now["busy"]:
                 raise No(f"{body} is at an order of somebody else's: {now['busy'][body]}", "busy")
@@ -399,7 +403,7 @@ class Runner:
             if not self.line:
                 raise No("the mod is not there", "other")
             self.pulse = (await self.line.order("pulse"))["agents"]
-            return {"ok": True, "bodies": {n: {**b, "slots": b["free"], "free": n not in self.holds and not b["task"] and b["alive"], "run": self.holds[n].id if n in self.holds else None} for n, b in self.pulse.items()}}
+            return {"ok": True, "bodies": {n: {**b, "slots": b["free"], "free": n not in self.holds and (not b["task"] or n in self.aside.walks) and b["alive"], "run": self.holds[n].id if n in self.holds else None} for n, b in self.pulse.items()}}
         if order == "routines":
             return {"ok": True, "routines": self.routines.told()}
         raise No(f"no such order: {order} (start, wait, runs, stop, bodies, routines, hear)")
