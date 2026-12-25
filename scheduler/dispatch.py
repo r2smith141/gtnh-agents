@@ -1301,7 +1301,7 @@ class Scheduler:
             args = j.get("args") or {}
             if j.get("routine") in ("gather", "harvest"):
                 places = [args.get("near"), *(args.get("at") or ())] if j["routine"] == "harvest" else [args.get("near")]
-                if bad := next((p for p in places if p and gap(p, zones) < (NARROW if j["routine"] == "gather" else 1)), None):
+                if bad := next((p for p in places if isinstance(p, (list, tuple)) and len(p) == 3 and gap(p, zones) < (NARROW if j["routine"] == "gather" else 1)), None):
                     self.log("%s is not given out: %s is in ground that is kept away from" % (j["id"], bad))
                     self.post(id=j["id"], status="blocked", expect="open", note="args: %s is in ground that is kept away from, or right by it" % (bad,))
                     return False
