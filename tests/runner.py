@@ -331,6 +331,18 @@ async def main():
     check("more_chests: two made and put up", r["state"] == "done" and len(stand) == 2 and all(w.blocks.get(tuple(c)) == "minecraft:chest@0" for c in stand), r)
     check("  on the ground, and not before the door", all(c[1] == 64 and max(map(abs, (c[0], c[2]))) <= 2 and abs(c[0] - 1) + abs(c[2]) > 1 for c in stand), stand)
     await crowded_store(w, line, go)
+    for n in (3, 1):
+        gather, tries = w.do_gather, []
+
+        async def none(a, q):
+            tries.append(q)
+            if len(tries) < n:
+                return {"ok": False, "error": "24 minecraft:gravel broken and no minecraft:flint came of them: they do not drop it here (or too seldom to be got so)", "got": 0, "broken": 24, "gained": {"minecraft:gravel@0": 24}}
+            return {"got": 1, "broken": 5, "gained": {"minecraft:flint@0": 1}} if n == 3 else {"ok": False, "error": "24 x broken and no y came of them", "got": 0, "broken": 24, "gained": {}}
+        w.do_gather = none
+        r = await go("Ada", "gather", what="minecraft:gravel", want="minecraft:flint", count=1)
+        check("gather: gravel without flint is dug on for, " + ("and it comes" if n == 3 else "up to 72"), r["state"] == ("done" if n == 3 else "failed") and len(tries) == 3, (r, tries))
+        w.do_gather = gather
     for x in (4, 6):
         w.blocks[(x, 64, 40)] = "Natura:N Crops@8"
         w.seen.add((x, 64, 40))

@@ -1144,6 +1144,37 @@ class Playing(unittest.TestCase):
             self.assertIsNotNone(crafted, how)
             self.assertTrue(290 <= crafted <= 330, (how, crafted))
 
+    def test_who_is_shut_in_gets_no_more_jobs(self):
+        """On a block over a cave every order fails at once: that is no try of the job, and he is left out, tried now and then."""
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        out, gather = [False], fake.at_gather
+
+        def at_gather(body, run, a):
+            if body == "Body00" and not out[0]:
+                return fake.end(body, "unreachable: no way to the block at 9 9 9, even breaking through (3 cells looked at)")
+            gather(body, run, a)
+        fake.at_gather = at_gather
+        self.goal(fake, {"ore:logWood": 900})
+        s = self.sched(fake, self.world(levels={}))
+        told = lambda: [j for j in fake.all.values() if data(j).get("shut in")]
+        begun = fake.now
+        while fake.now < begun + 1200:
+            fake.now += 2
+            fake.work()
+            s.tick()
+        self.assertIn(sum(l[1:3] == ("Body00", "FAILED") for l in fake.log), range(3, 7))
+        self.assertEqual([("director", "blocked")], [(j["team"], j["status"]) for j in told()])
+        self.assertIn("0 64 0", told()[0]["goal"])
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather" and (j["status"] == "blocked" or data(j)["tries"])])
+        out[0] = True
+        while fake.now < begun + 2400:
+            fake.now += 2
+            fake.work()
+            s.tick()
+        self.assertEqual(["done"], [j["status"] for j in told()])
+        self.assertFalse(s.shut)
+
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
         store, slots = fake.do_store, lambda: sum(-(-n // 64) for n in fake.chest.values())

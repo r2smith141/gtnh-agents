@@ -42,7 +42,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         while got < count:
             body.say(f"gathering {want or what}: {got} of {count}")
             # (By the half hundred, so that full hands are emptied in time.)
-            a = await body.attempt("gather", what=what, count=min(count - got, 48), want=want, near=near, radius=radius, y=y)
+            a = await body.get(what=what, count=min(count - got, 48), want=want, near=near, radius=radius, y=y)
             got += a.get("got", 0)
             if not want and not a.get("broken") and "changed under the dig" in a.get("error", ""):
                 # (A plant that gives at a touch and stays standing, as wild cotton does: none broken, but what it gave is in the hand.)

@@ -68,6 +68,8 @@ def left(item, tool=None):
     return math.inf
 
 
+WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
+FEW, REST = 12, 300         # so few cells to look at: he is shut in himself, whatever he was sent for; seconds that he is left out then
 NOROOM = "there was no room"
 FULL = object()             # (no place for one more)
 
@@ -113,6 +115,7 @@ class Scheduler:
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
         self.tidied = 0
+        self.shut = {}              # {who cannot get away from where he stands: [how often in a row, when last]}
         self.crammed = -math.inf    # when it was last said that the board is full
         self.unlevelled = None      # since when nobody has had a pickaxe of level 1, though there was one
         self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
@@ -277,6 +280,8 @@ class Scheduler:
             free = self.runner.free()
             if free is not None:
                 s.free = [n for n in s.free if n in free]
+        # (Two failures in a row for being shut in: one more try now and then.)
+        s.free = [n for n in s.free if self.shut.get(n, [0])[0] < 2 or s.now - self.shut[n][1] > REST]
         s.bodies = [a["name"] for a in bodies if a["name"] not in s.config["reserved"]]
         s.machines, s.places = self.machines(s, bodies[0]["name"])
         for level in range(1, 1 + max(s.level.values(), default=0)):
@@ -481,7 +486,9 @@ class Scheduler:
                     self.post(id=j["id"], data={**d, "noted": True}, **({"status": "dropped", "note": "none there"} if j["status"] == "blocked" else {}))
             elif j["status"] == "blocked" and (ours or j.get("routine")):
                 kind, words = why(j)
-                if d.get("beside") and kind in ("unseen", "unreachable"):
+                if (m := WALLED.search(words)) and int(m.group(1)) <= FEW and j.get("who") and not d.get("claim"):
+                    self.shut_in(j, words, alive, jobs)
+                elif d.get("beside") and kind in ("unseen", "unreachable"):
                     # (It was a guess that there is some there. Nothing is wrong with the way, and nobody need look for it.)
                     self.barren.setdefault(j["args"]["what"], []).append((now, j["args"]["near"]))
                     self.post(id=j["id"], status="dropped", expect="blocked", note="none to be had there")
@@ -499,6 +506,12 @@ class Scheduler:
                 elif kind in AGAIN - {"died"} | {"other", "unseen"} and not d.get("claim") and idle > (60 if j.get("routine") == "more_chests" else min(3, max(1, d.get("tries", 0) + 2 - TRIES)) * PATIENCE):
                     # (By then somebody else goes, the thing in the way is gone, or what was short is there.)
                     self.again(j, "%s: %s" % (kind, words), "blocked")
+            elif j["status"] == "done" and j.get("routine") and j.get("who") in self.shut and j["updated"] / 1000 > self.shut[j["who"]][1]:
+                # (He got somewhere.)
+                del self.shut[j["who"]]
+                for k in jobs:
+                    if data(k).get("shut in") == j["who"] and k["status"] in GOING:
+                        self.post(id=k["id"], status="done", note="he is out")
             elif j["status"] == "done" and d.get("machine_new"):
                 new = d.pop("machine_new")
                 self.world.change(lambda c: stand(c, new if isinstance(new, list) else [new]))
@@ -517,6 +530,20 @@ class Scheduler:
                                 data={k: v for k, v in {**d, "of": j["id"], "phase": "collect", "step": "collect " + d["step"], "ready": late, "takes": {}, "tools": [], "tries": 0}.items() if k != "wait"})
                 if new:
                     self.post(id=j["id"], data={**d, "next": new["id"]})
+
+    def shut_in(self, j, words, alive, jobs):
+        """He cannot get away from where he is: that is not the job's fault, and no try of it. Twice in a row, and he is given nothing
+        for some minutes, and the director is told where he stands."""
+        who = j["who"]
+        n = self.shut.get(who, [0])[0] + 1
+        self.shut[who] = [n, self.clock()]
+        self.log("%s again: %s cannot get away from where he is" % (j["id"], who))
+        self.post(id=j["id"], status="open", expect="blocked", note=("%s could not get away: %s" % (who, words))[:300])
+        if n >= 2 and not any(data(k).get("shut in") == who and k["status"] in GOING for k in jobs):
+            at = " ".join(str(round(v)) for v in (alive.get(who) or {}).get("pos") or ()) or "a place nobody knows"
+            self.log("%s is shut in at %s: he is left out for %s" % (who, at, span(REST)))
+            jobs.append(self.add(goal="Get %s out: he is shut in at %s" % (who, at), team="director", status="blocked", data={"shut in": who},
+                                 note=("unreachable: he gets no jobs, but for one every %s to see whether he is out: %s" % (span(REST), words))[:300]) or {"id": None, "status": "dropped", "updated": 0})
 
     def again(self, j, note, was, team=None):
         d = {**data(j), "tries": data(j).get("tries", 0) + 1}
