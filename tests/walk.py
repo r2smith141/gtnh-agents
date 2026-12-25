@@ -43,6 +43,13 @@ def pools():
     x0, _, z0 = (int(v) for v in ask("state", name=name)["pos"])
     # (Soul sand is lower than a block, as mud is: feet are in its own cell, not in the one above.)
     kinds, y, z = (("soul_sand", 1), ("stone", 2), ("soul_sand", 2)), 200, z0
+    # (Where nobody has looked yet: in a world that has been used, further on.)
+    for z in range(z0, z0 - 200, -20):
+        if all(ask("region", box=[x0 + 12 * n, y - 1, z] * 2)["kinds"] == ["unseen"] for n in range(len(kinds))):
+            break
+    else:
+        check("pools: a place nobody has looked at yet (this test wants a fresh world)", False, None)
+        return ask("despawn", name=name)
     # (All put up before the first is gone to: from there the places of the others are in sight.)
     lines = []
     for n, (bed, deep) in enumerate(kinds):
@@ -124,6 +131,19 @@ def quicksand():
     r = ask("goto", name=name, to=[x0, y, z0 + 63], wait=60)
     s = ask("state", name=name)
     check("quicksand: out of the middle of it, unhurt", r.get("arrived") is True and s["health"] >= 19, [r, s["pos"], s["health"]])
+    ask("stop", name=name)
+    # A pool of it put up where only open air has been seen: what is under it is remembered as air still.
+    console("gamemode 1 " + name, "tp %s %.1f %d %.1f" % (name, x0 + 3.5, y - 1, z0 + 83.5))
+    time.sleep(2)
+    console("tp %s %.1f %d %.1f" % (name, x0 + 0.5, y + 1, z0 + 21.5))
+    time.sleep(1)
+    slab(x0, z0 + 80, 7, 7, 2, lambda dx, dz: 1 <= dx <= 5 and 1 <= dz <= 5)
+    time.sleep(2)
+    under = [ask("region", box=[x0 + 3 + dx, y - 3, z0 + 83 + dz] * 2)["kinds"] for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+    put(x0 + 3, z0 + 83)
+    r = ask("goto", name=name, to=[x0, y, z0 + 83], wait=60)
+    s = ask("state", name=name)
+    check("quicksand: out of it where the ground is remembered as air", r.get("arrived") is True and s["health"] >= 19 and under == [["air"]] * 4, [r, s["pos"], s["health"], under])
     ask("despawn", name=name)
 
 

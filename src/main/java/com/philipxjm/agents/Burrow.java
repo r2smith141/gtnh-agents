@@ -219,6 +219,11 @@ final class Burrow {
     /** Whether a pillar may be raised where somebody has built (a scaffold, taken down again by who raised it). */
     private boolean raise;
     /**
+     * Whether air remembered close by, that is out of sight now, is doubted: ground may have been put there since, under
+     * what the body has sunk into, say. It is taken for rock then, as what was never seen is, and found out on the way.
+     */
+    private boolean doubt;
+    /**
      * Called now and then in a long search, by one who can let the server go on meanwhile (a routine, which waits a
      * tick when it has reckoned its share of this one): a search of many thousand cells is seconds long, and the
      * server stands still for whoever does not.
@@ -256,7 +261,7 @@ final class Burrow {
             // (By what was last seen there, whether or not it is there still: that is found out on the way.)
             Material m = b.getMaterial();
             int meta = Sight.meta(w, x, y, z);
-            if (m == Material.air) v = OPEN;
+            if (m == Material.air) v = doubt && close(x, y, z) && !Sight.inView(p, x, y, z) ? SOLID : OPEN;
             // (A portal with them: no way leads through one, and its frame is not broken from about it.)
             else if (m == Material.lava || m == Material.fire || m == Material.portal) v = LAVA;
             else if (Mire.drags(w, b)) v = LAVA; // (no way leads through it either, nor is it let in)
@@ -282,6 +287,10 @@ final class Burrow {
         }
         kinds.put(k, v);
         return v;
+    }
+
+    private boolean close(int x, int y, int z) {
+        return Math.abs(x + 0.5D - p.posX) < 5D && Math.abs(y + 0.5D - p.posY) < 5D && Math.abs(z + 0.5D - p.posZ) < 5D;
     }
 
     /** What is not broken to get by, though it could be: what somebody made and uses. */
@@ -447,12 +456,17 @@ final class Burrow {
 
     /** The same, with a breath taken now and then (see {@link #breath}). */
     static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise, Runnable breath) {
+        return plan(p, sx, sy, sz, goal, spare, limit, fall, raise, false, breath);
+    }
+
+    /** The same; with 'doubt', old memories of air close by are not relied on (see {@link #doubt}): for one that found no way at all by them. */
+    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise, boolean doubt, Runnable breath) {
         // A way not found within the cells that may be looked at is looked for again more straight at the goal (a
         // way out from deep under, or round a lode that cannot be broken, is else a ball of every way as long).
         Plan best = null;
         int looked = 0;
         for (float keen = 1F; keen <= 9F; keen *= 3F) {
-            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise, breath);
+            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise, doubt, breath);
             looked += plan.looked;
             if (best == null || plan.found || plan.left < best.left) best = plan;
             if (plan.found) break;
@@ -461,10 +475,11 @@ final class Burrow {
         return best;
     }
 
-    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise, Runnable breath) {
+    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise, boolean doubt, Runnable breath) {
         Burrow s = new Burrow(p, goal, spare);
         s.fall = fall;
         s.raise = raise;
+        s.doubt = doubt;
         s.breath = breath;
         Plan plan = new Plan();
         Node start = s.node(sx, sy, sz);

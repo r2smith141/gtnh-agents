@@ -786,6 +786,8 @@ abstract class Skill extends Routine {
                 Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising, this::breathe);
                 if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
             }
+            // (Not one step anywhere: what is remembered about it, and out of sight, may be long out of date.)
+            if (!plan.found && plan.steps.isEmpty()) plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, true, this::breathe);
             Load.thought(System.nanoTime() - reckoning);
             if (plan.steps.isEmpty()) {
                 why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)"
