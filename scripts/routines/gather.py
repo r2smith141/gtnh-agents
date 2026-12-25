@@ -97,6 +97,10 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             raise Failed("no tool for it: " + ", ".join(lack), "missing", lack)
     if store and logs and close((await body.pulse())["pos"], store, 48):
         await body.pocket(store, count=CLIMB, spare=SPARE)
+    def heard(n):
+        body.got(got=got + n)
+        body.say(f"gathering {want or what}: {got + n} of {count}")
+
     try:
         await there()
         while got < count:
@@ -115,7 +119,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                     raise Failed(f"{[round(v) for v in near]} is in ground to keep away from, or right by it", "args")
                 reach = min(radius, int(gap(near, avoid)))
             a = await body.get(what=what, count=min(count - got, 48), want=want, near=near, radius=reach, y=low, quiet=quiet, bare=BARE if logs else None,
-                               heard=lambda n: body.got(got=got + n))
+                               heard=heard)
             got += a.get("got", 0)
             if not want and not a.get("broken") and "changed under the dig" in a.get("error", ""):
                 # (A plant that gives at a touch and stays standing, as wild cotton does: none broken, but what it gave is in the hand.)
