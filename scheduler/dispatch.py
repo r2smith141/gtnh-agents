@@ -808,8 +808,8 @@ class Scheduler:
         going = [o for o in out if o["status"] in ("open", "taken")]
         gone = set(self.world.searched(what)) | {went(o) for o in going}
         left = [(h, far) for far in (256, 512) for h in HEADINGS if "%s %d" % (h, far) not in gone]
-        idle = IDLE in (d.get("step") or "")
-        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
+        idle, y = IDLE in (d.get("step") or ""), j["args"].get("y")
+        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
                for h, far in left[:2 - len(going)]]
         new = [o["id"] for o in new if o]
         by.update({i: {"id": i, "status": "open", "routine": "scout", "args": {"what": what, "far": far, "heading": h}} for i, (h, far) in zip(new, left)})
@@ -1257,7 +1257,7 @@ class Scheduler:
                     # (By its number: told the kind alone, he would go with the worn one that he has, or take one from the chests.)
                     args["worn"] = {k: sorted(i for i in s.spent if self.book.kinds.match(k, i)) for k in r.tools}
                     args["fresh"] = {k: i for k in r.tools if (i := self.freshest(s, k))}
-            place = self.spot(s, args["what"], d["tries"]) if s.free else s.config["found"].get(args["what"])
+            place = self.spot(s, args["what"], d["tries"], args.get("y")) if s.free else s.config["found"].get(args["what"])
             if place is FULL:
                 return False
             if place:
@@ -1388,7 +1388,7 @@ class Scheduler:
         s.waiting += not (s.free or IDLE in (data(j).get("step") or "") or data(j).get("idle"))
         return False
 
-    def spot(self, s, what, tries=0):
+    def spot(self, s, what, tries=0, y=None):
         """A place where some of it has been seen and where few are at work: the one with the shortest way there and to the chests.
         FULL if there are enough hands at every one, None if none is known (then he goes and sees). Tried in vain, the next one."""
         base, told = s.config["base"], s.config["found"].get(what)
@@ -1401,7 +1401,7 @@ class Scheduler:
             while who:
                 name = who.pop(0)
                 asked.append(name)
-                a = self.mod("find", name=name, what=what, radius=96, limit=200, **({} if what in self.book.kinds.fit or tree(what) else {"apart": SPOT + 1}))
+                a = self.mod("find", name=name, what=what, radius=96, limit=200, **({} if what in self.book.kinds.fit or tree(what) else {"apart": SPOT + 1}), **({"y": y} if y else {}))
                 known = known or bool(a.get("ok"))
                 # (A mod that knows `apart` tells of each place once, and so of all of them.)
                 if len(a.get("nearest") or ()) >= 200 if a.get("apart") else a.get("count", 0) > len(a.get("nearest") or ()):

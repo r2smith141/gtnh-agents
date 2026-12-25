@@ -32,6 +32,8 @@ QUICK = 0.07            # seconds: a question that took longer is followed by a 
 # What is gathered so quickly (ticks each) is not made of anything else. To ask how, the answers led from cobblestone by way of dyes
 # and flowers through half the pack's book: a thousand questions before the first job.
 QUICKLY = 200
+# What lies in lake beds too, and the heights where it is dug, as scripts/routines/gather.py has them: seen and looked for only there.
+WET, DRY = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}, [62, 255]
 IN_BRACKETS = re.compile(r"\[([^\[\]]+)\]")
 
 
@@ -301,6 +303,8 @@ class Book:
         args = {"what": what}
         if what != item:
             args["want"] = item
+        if what.split("@")[0] in WET:
+            args["y"] = DRY
         args.update(s.get("args") or {})
         self.sources.append(Recipe(GATHER, {item: 1}, tools=tuple(tidy(t) for t in s.get("tools", ())),
                                    ticks=20 * float(s.get("seconds", 10)), args=args, batch=int(s.get("batch", 32)),

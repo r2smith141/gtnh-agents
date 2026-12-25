@@ -1412,6 +1412,24 @@ class Playing(unittest.TestCase):
             self.assertEqual((found, not found), (kind("coke") in made, kind("charcoal") in made))
             self.assertFalse(plan.missing)
 
+    def test_clay_is_looked_for_where_it_may_be_dug(self):
+        """Clay on a lake's bed is no place to send anybody, and scouts are sent for what lies higher up."""
+        fake = Fake(4)
+        fake.sights = {"minecraft:clay": [[20 + i, 58, 0] for i in range(9)]}
+        fake.pos = {n: [0, 64, 0] for n in fake.names}
+        self.goal(fake, {"minecraft:clay_ball@0": 40})
+        s = self.sched(fake, self.world(gather=self.CLAY))
+        s.tick()
+        jobs = [j for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(jobs)
+        self.assertTrue(all(j["args"]["y"] == [62, 255] and "near" not in j["args"] for j in jobs), jobs)
+        fake, seen = Fake(4), [[20 + i, y, 0] for i in range(9) for y in (58, 64)]
+        fake.sights, fake.pos = {"minecraft:clay": seen}, {n: [0, 64, 0] for n in fake.names}
+        self.goal(fake, {"minecraft:clay_ball@0": 40})
+        self.sched(fake, self.world(gather=self.CLAY)).tick()
+        near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(near and all(p and p[1] == 64 for p in near), near)
+
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
         agents = fake.do_agents
