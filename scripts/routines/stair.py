@@ -291,11 +291,16 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
                     open_now.append(o)
                     dug_here.setdefault(o, 1)
             # (What came down has left as much room above.)
-            if fell := sum(dug_here.values()) - sum(bool(now[o].get("air")) for o in dug_here):
+            if (fell := sum(dug_here.values()) - sum(bool(now[o].get("air")) for o in dug_here if o not in mine_now)) > 0:
                 mine.update((c[0], new[0][1] + k, c[2]) for k in range(1, fell + 1))
                 gap = [c[0], new[0][1] + 1, c[2], c[0], new[0][1] + fell, c[2]]
                 gaps[:] = [g for g in gaps if g[:3] != gap[:3]] + [gap]
                 body.got(gaps=gaps)
+                # (And what the gravel held back up there comes down to the stair now.)
+                room = {(c[0], new[0][1] + k, c[2]) for k in range(1, fell + 1)}
+                wet = [w for w in {tuple(p + d for p, d in zip(r, s)) for r in room for s in SIDES} | room if w not in new]
+                if found := next(((b["id"], w) for w, b in (await blocks(wet)).items() if LIQUID.search(b.get("id") or "")), None):
+                    return await stop_at(("lava" if "lava" in found[0].lower() else "water" if "water" in found[0].lower() else found[0], found[1]), i)
             if found := await danger(new, {*mine_now, *open_now}):
                 return await stop_at(found, i)
         b = await body.block(list(floor))
