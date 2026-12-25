@@ -128,6 +128,7 @@ def left(item, tool=None):
 
 
 WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
+LAPSE = 600             # seconds that a reserved one may stand about before he is given back
 FEW, REST = 12, 300         # so few cells to look at: he is shut in himself, whatever he was sent for; seconds that he is left out then
 NOROOM = "there was no room"
 STAY = {"craft", "smelt", "collect", "machine", "cast"}     # routines that keep a body where the job is
@@ -171,6 +172,7 @@ class Scheduler:
     def __init__(self, mod, world, runner=None, ahead=8, clock=time.time, log=print):
         """`runner` None: bodies are only written on the board (`who`), for whoever carries the jobs out."""
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
+        self.stood = {}         # {who is reserved and at nothing: (since when, where)}
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
@@ -379,13 +381,15 @@ class Scheduler:
                     if tool and st["id"] in MINES:
                         s.level[a["name"]] = max(s.level.get(a["name"], 0), int(tool.get("HarvestLevel") or 0))
                     (s.tools if tool else s.carried)[a["name"]][item] += st["count"]
-        busy = {j.get("who") for j in s.jobs if j["status"] == "taken"} | set(s.config["reserved"])
+        busy = {j.get("who") for j in s.jobs if j["status"] == "taken"}
         # (The runner sends the idle out of the way: they walk, and are free all the same. It is asked who is.)
-        s.free = [a["name"] for a in bodies if a["name"] not in busy and (self.runner or not a.get("task"))]
-        if self.runner and s.free:
-            free = self.runner.free()
-            if free is not None:
-                s.free = [n for n in s.free if n in free]
+        idle = [a for a in bodies if a["name"] not in busy and (self.runner or not a.get("task"))]
+        free = self.runner.free() if self.runner and idle else None
+        if free is not None:
+            idle = [a for a in idle if a["name"] in free]
+        if s.config["reserved"] and (free is not None or not idle):
+            self.lapse(s, idle)
+        s.free = [a["name"] for a in idle if a["name"] not in s.config["reserved"]]
         # (Two failures in a row for being shut in: one more try now and then.)
         s.free = [n for n in s.free if self.shut.get(n, [0])[0] < 2 or s.now - self.shut[n][1] > REST]
         s.bodies = [a["name"] for a in bodies if a["name"] not in s.config["reserved"]]
@@ -497,6 +501,43 @@ class Scheduler:
             j = self.post(id=old[0]["id"], expect="open", **q) if old else self.add(**q)
             if j:
                 self.assign(s, j)
+
+    def lapse(self, s, idle):
+        """Who was reserved and has done nothing for ten minutes is given back. (Ten of sixteen stood about so, most of them forgotten.)
+        Not one below ground: he would be sent off from wherever he was left. `reserve` said again counts from then on."""
+        was, self.stood = self.stood, {}
+        for a in idle:
+            n, pos = a["name"], a.get("pos")
+            if n not in s.config["reserved"]:
+                continue
+            since, at = was.get(n, (s.now, pos))
+            if pos and at and math.dist(pos, at) > 1:
+                since = s.now       # (Somebody walks him about, order by order.)
+            since = max(since, s.config["since"].get(n, 0))
+            self.stood[n] = since, pos
+            if s.now - since < LAPSE or not pos or not self.outdoors(a):
+                continue
+            def back(c):
+                if c.get("since", {}).get(n, 0) <= since:
+                    c.update(reserved=[b for b in c["reserved"] if b != n])
+            self.world.change(back)
+            s.config = self.world.config()
+            if n not in s.config["reserved"]:
+                self.log("%s was reserved and did nothing for %d minutes: free again" % (n, (s.now - since) // 60))
+                del self.stood[n]
+
+    def outdoors(self, a):
+        """Whether he stands on top of the ground, as far as is known: no more than a few blocks under what is about him."""
+        if a.get("dimension", 0):
+            return False
+        x, y, z = (math.floor(v) for v in a["pos"])
+        g = self.mod("ground", name=a["name"], at=[x, z], radius=2)
+        if not g.get("ok"):
+            return False
+        cells = [c for row in g["rows"] for c in row]
+        # (What is marked as water, a chest or built on has no figure of its own.)
+        tops = [g["low"] + int(c, 36) for c in cells if c.isalnum()] or [g["low"]] * (set(cells) != {"?"})
+        return 2 * cells.count("?") < len(cells) and 2 * sum(t > y + 2 for t in tops) < len(tops)
 
     def good_picks(self, s, bodies, holds):
         """The pickaxes in the chests that break more than copper and iron ore, {item: level}: left there by whoever is sent for stone,

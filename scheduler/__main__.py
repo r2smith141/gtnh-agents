@@ -22,7 +22,8 @@
                                       plan goes by other ways where there are any. on: they go again, where nobody has been yet
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
-  reserve NAME | free NAME            keep an agent for yourself, and give it back
+  reserve NAME | free NAME            keep an agent for yourself, and give it back; after ten minutes at nothing above ground it is given back
+                                      by itself, unless `reserve` is said again
   avoid [X0 Z0 X1 Z1 | --clear]       a stretch of ground nobody is sent to nor looks for anything in, an oil pool say: give it with
                                       some blocks to spare. Alone it tells those there are
   home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
@@ -307,7 +308,8 @@ def main():
             known(sched, [a.name])
         # (What it is at now it brings to an end first.)
         put = lambda f, key, on: [n for n in f.get(key, []) if n != a.name] + [a.name] * on
-        world.change(lambda f: f.update(reserved=put(f, "reserved", c == "reserve"), home=put(f, "home", c == "home")))
+        world.change(lambda f: f.update(reserved=put(f, "reserved", c == "reserve"), home=put(f, "home", c == "home"),
+                                        since={n: t for n, t in {**f.get("since", {}), a.name: sched.clock()}.items() if n in f.get("reserved", []) or n == a.name}))
     elif c == "stuck":
         with world.lock():
             for j in sched.jobs():

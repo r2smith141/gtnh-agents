@@ -617,6 +617,30 @@ class Playing(unittest.TestCase):
             self.sched(fake, self.world(levels={})).tick()
         self.assertIn("minecraft:flint@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"])
 
+    def test_who_is_reserved_and_does_nothing_is_given_back(self):
+        """Ten of sixteen were reserved, and most of them stood about."""
+        fake, world, top = Fake(4), self.world(reserved=["Body00", "Body01", "Body02", "Body03"]), {"Body01": "9"}
+        fake.pos, low = {n: [i * 9.5, 64, 0.5] for i, n in enumerate(fake.names)}, 63
+        fake.do_ground = lambda name, at, radius: {"ok": True, "low": low, "high": low + 9, "rows": [top.get(name, "0") * 5] * 5}
+        fake.runs["Body02"] = {}
+        s = self.sched(fake, world)
+        s.tick()
+        fake.now += 500
+        world.change(lambda c: c.update(since={"Body03": fake.now}))
+        s.tick()
+        self.assertEqual(4, len(world.config()["reserved"]))
+        fake.now += 150
+        s.tick()
+        # (One is below ground, one at a run, and one was asked for again.)
+        self.assertEqual(["Body01", "Body02", "Body03"], world.config()["reserved"])
+        del fake.runs["Body02"]
+        top.clear()
+        s.tick()
+        self.assertEqual(["Body02", "Body03"], world.config()["reserved"])
+        fake.now += 599
+        s.tick()
+        self.assertEqual(["Body02"], world.config()["reserved"])
+
     def test_later_goals_get_their_plates_when_it_is_their_turn(self):
         fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": 1})
         first = self.goal(fake, {"ore:logWood": 30})
