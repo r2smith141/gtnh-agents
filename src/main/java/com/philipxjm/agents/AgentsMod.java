@@ -105,6 +105,7 @@ public class AgentsMod {
             .register(new LabWorld.Client());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Inbox.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Built.INSTANCE);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Drops.INSTANCE);
         // (Agents hears the server's ticks on one bus and what hurts an agent on the other.)
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Agents.INSTANCE);
         FMLCommonHandler.instance()
