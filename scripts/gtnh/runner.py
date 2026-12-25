@@ -202,7 +202,10 @@ class Runner:
                     self.end(r, "stuck", "still", f"nothing moved for {self.STUCK} s; it was at: {b['doing'] or b['task'] or r.doing or 'nothing the mod knows of'}")
                 if time.time() - r.began > r.minutes * 60:
                     self.end(r, "failed", "time", f"the {r.minutes} minutes given were up")
-            self.aside.look(self.pulse)
+            try:
+                self.aside.look(self.pulse)
+            except Exception:   # (Never a reason to let go of the line, and of all the runs with it.)
+                traceback.print_exc()
             await asyncio.wait({self.line.closed}, timeout=self.LOOK)
 
     async def revive(self, name, now):
@@ -228,6 +231,8 @@ class Runner:
                 self.pulse[name]["alive"] = False
         if e["event"] in ("died", "left") and e["name"] in self.holds:
             self.end(self.holds[e["name"]], "failed", "died", "died" + (f" ({e['by']})" if e.get("by") else "") if e["event"] == "died" else "left the world")
+        if e["event"] == "ended":
+            self.aside.heard(name)
         if e["event"] not in ("seen", "ended"):
             self.tell(e, team=team)
 

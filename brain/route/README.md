@@ -92,10 +92,10 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
 | The first bronze pick ready | 2 diamonds and redstone at once; two more heads | 3 | rubber trees |
 | First tools and that pick | `boiler_steam` with one boiler and the alloy smelter alone; red alloy for the pistons | 5 | |
 | Diamonds, red alloy and cauldron in | One macerator on the steam of that boiler; stone dust at once | 2 | two more diamonds |
-| Next | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | the other two boilers of `boiler_steam`, for which there may be no copper before |
-| Next | The forge hammer of `boiler_steam` | 2 | |
+| The same | One compressor (`first_compressor`) on that boiler; the first 216 firebricks | 2 | the macerator, turn about |
 | When there is copper | `ore_line`: the second macerator, 2 steam furnaces | 4 | |
 | 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | the stock is laid by for the first alone; the second's 24 casings follow |
+| Blast furnace 1 lit, iron at hand | `brickworks`: 3 boilers, the other 2 compressors, 3 furnaces; then the forge hammer of `boiler_steam` | 5 | the other two boilers of `boiler_steam` |
 | Five steel | Flint and steel, portal, sulfur | 3 | the furnaces make 4 steel for the block mould, then 4 for the ball mould |
 | Block mould cast | Glass in the alloy smelter, the extractor of `boiler_steam` | 2 | raw rubber, which needs no sulfur |
 | Sulfur back | Cables, circuit, hull, turbine | 4 | stock for blast furnaces 3 and 4 |
@@ -110,12 +110,12 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
 | Clay | 2,232 | 3,960 |
-| Raw Chalcopyrite Ore | 417 | 833 |
+| Raw Chalcopyrite Ore | 429 | 845 |
 | Raw Brown Limonite Ore | 516 | 899 |
 | Sand | 576 | 644 |
 | Cobblestone | 342 | 574 |
 | Gravel | 225 | 327 |
-| Raw Cassiterite Sand Ore | 72 | 123 |
+| Raw Cassiterite Sand Ore | 74 | 125 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
 | Raw Coal Ore | 66 | 212 |
@@ -151,6 +151,41 @@ at once it would be 139.
    released. In two simulated runs that brought the first furnace 18 and 49 minutes sooner; posted any earlier, it was gone again.
 6. `release` what is there in another form than the goal asks for, such as the first pickaxe head when it is on a pickaxe already.
 7. Drop the holds of step 2, and start `run`.
+
+## While iron is short
+
+Up to the first blast furnace the route now takes 151 iron, everything counted. With the `brickworks` first it was 295. A boiler takes 14 (seven
+plates in its little blast furnace), a compressor or macerator 18, a hopper 22, the blast furnace's controller 56.
+
+- **One boiler does,** with the machines in turn. The first furnace wants some 360,000 L of steam: 280,000 for the firebricks, 56,000 for
+  the stone dust, 26,000 for red alloy. That is 50 minutes of one small coal boiler,
+  and 13 more if the controller's iron is macerated (below). A second one saves 20 of them at the most and costs 14 iron, so it pays only when
+  iron comes in at some 40 an hour or more. Do not load the alloy smelter while compressor or macerator drink (see Steam).
+- **Post only what leads to the first blast furnace** until that stands, as what is posted takes iron too:
+  `--only stone_kit earthworks first_hammer first_tools cauldron more_furnaces coke_oven coke_ovens_more smeltery casting_table first_bronze_pick
+  better_pick zinc diamonds alloy_smelter first_compressor first_macerator stone_dust gypsum_calcite firebricks blast_furnace_1`.
+  With iron plentiful, only the three of step 5 above need to wait.
+- **Hammers of bronze:** `pin gregtech:gt.metatool.01@12 gt.metaitem.01@11300`. Six bronze ingots make one that is good for 48 things (one of iron: 64).
+  The 72 crushed gypsum and 72 crushed calcite are hammered to impure dust by hand, three such hammers, as the forge hammer comes only after the
+  first blast furnace: so no pin to a machine on the impure dusts (`@3934`, `@3823`) till it stands. A macerator would do it without wear, but
+  takes 40 s and 3,200 L of steam for each, an hour and a half and an hour's steam of one boiler. Crushing the raw ore (`@5934`, `@5823`) is worth
+  its while: `pin gregtech:gt.metaitem.01@5934 macerator`, and the same for `@5823`, give two for one.
+- **Once the macerator stands, iron ore goes through it:** `pin minecraft:iron_ingot@0 gt.metaitem.01@`. Raw brown limonite and raw magnetite then
+  give two ingots each, not one, at 40 seconds a piece, so the controller takes 28 ore in place of 56. Raw iron ore is left out by that pin: smelt it by hand. `unpin` when
+  there is iron enough. For copper from chalcopyrite: `pin gregtech:gt.metaitem.01@11035 gt.metaitem.01@5855`.
+- **Concrete is mixed in clay buckets.** With iron ones the scheduler had up to 16 made at once, 96 iron.
+
+Simulated with 16 agents, two runs each, from about the live stock of 2026-12-25, 16:30, with 15 iron ore an hour, and 15 or 45 once a bronze pickaxe is there.
+Minutes from then to the first blast furnace; only what leads to it is posted:
+
+| | 15 an hour | 45 an hour |
+|---|---|---|
+| Four boilers, three compressors (`brickworks` first) | 1086, 1130 | 434, 449 |
+| Two boilers, one compressor, ore macerated | 430, 439 | 228, 233 |
+| One boiler, one compressor | 486, 486 | 236, 243 |
+| **The same, ore macerated** | 382, 382 | 206, 213 |
+
+With iron as free as the rest of the route takes it to be, the new order costs 12 minutes by `route.py` up to the bender.
 
 ## How many blast furnaces
 

@@ -9,7 +9,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
-from scheduler.__main__ import milestones
+from scheduler.__main__ import milestones, pinned
 from scheduler.book import BACK, Book, tidy, whole
 from scheduler.dispatch import Scheduler, data
 from scheduler.plan import Planner, Want
@@ -583,6 +583,129 @@ class Playing(unittest.TestCase):
             self.sched(fake, self.world(levels={})).tick()
         self.assertIn("minecraft:flint@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"])
 
+    BREAD = "minecraft:bread@0"
+    food = unittest.mock.patch.dict("pretend.ORES", {"any:food": (BREAD,)}), unittest.mock.patch.dict("pretend.NAMES", {BREAD: "Bread"})
+
+    def test_who_of_the_idle_is_not_sent_below_ground(self):
+        """Not without food, nor with a pickaxe that is nearly worn, nor into ground that is kept away from."""
+        way = {"way": [[40, 30, 0], [60, 30, 0]], "stairs": [{"at": [36, 0], "top": 64}], "ores": [{"ore": [50, 31, 1], "stand": [50, 30, 0]}]}
+        def sent(args, avoid=(), chest=1, uses=200, idle=True):
+            fake = Fake(4, {self.BREAD: chest})
+            agents = fake.do_agents
+            def worn():
+                a = agents()
+                for b in a["agents"]:
+                    b["inventory"][-1]["tool"].update(TotalDurability=200, Damage=200 - uses)
+                return a
+            fake.do_agents, fake.at_vein = worn, lambda body, run, a: None
+            j = fake.do_job(goal="ore", routine="vein", args=args, data={"idle": True, "urgency": -2000} if idle else {})["job"]["id"]
+            self.sched(fake, self.world(levels={}, avoid=[list(b) for b in avoid])).tick()
+            return fake.all[j]["status"], fake.all[j].get("note") or ""
+        with self.food[0], self.food[1]:
+            self.assertEqual("taken", sent(way)[0])
+            for bad in ({"chest": 0}, {"uses": 40}):
+                self.assertEqual(("open", True), (lambda st, note: (st, "with food" in note))(*sent(way, **bad)), bad)
+            # (The tunnel goes under it, the stair begins in it, the ore lies in it, or it is right beside.)
+            for zone, ok in (([48, -9, 52, 9], False), ([20, -9, 33, 9], False), ([50, 1, 50, 1], False), ([48, 2, 52, 9], True)):
+                status, note = sent(way, avoid=[zone])
+                self.assertEqual(("taken" if ok else "blocked", not ok), (status, "kept away" in note), zone)
+            # (What a team puts up for now is its own affair.)
+            self.assertEqual("taken", sent(way, avoid=[[48, -9, 52, 9]], chest=0, idle=False)[0])
+
+    @food[0]
+    @food[1]
+    def test_free_hands_dig_at_the_places_that_are_listed(self):
+        """Eleven of sixteen stood about beside ore places that were found and approved."""
+        fake, chest = Fake(6, {"minecraft:coal@0": 10, self.BREAD: 4}), "minecraft:coal@0"
+        s = self.sched(fake, self.world(levels={}))
+        begun = lambda: sorted(l[1] for l in fake.log if l[2] == "vein")
+        place = lambda **d: fake.do_job(goal="ore", routine="vein", args={}, data={"idle": True, "urgency": -2000, **d})["job"]["id"]
+        fake.at_vein = lambda body, run, a: None
+        a, b, c = place(level=1), place(level=3), place(upto={chest: 10})
+        s.tick()
+        self.assertEqual(["taken", "open", "open"], [fake.all[i]["status"] for i in (a, b, c)])
+        self.assertIn("level 3", fake.all[b]["note"])
+        # (A goal has what hands there are. Nobody is called out of the mine for it.)
+        d = place()
+        goals = [fake.do_job(goal="more", routine="hold", args={}, data={})["job"]["id"] for _ in range(6)]
+        fake.at_hold = lambda body, run, a: None
+        s.tick()
+        self.assertEqual(("open", "taken"), (fake.all[d]["status"], fake.all[a]["status"]))
+        self.assertEqual(5, sum(fake.all[g]["status"] == "taken" for g in goals))
+        self.assertNotIn(a, s.called)
+
+    def test_idle_hands_load_what_no_goal_has_work_for(self):
+        """Three coke ovens stood empty, and nobody fetched wood for them, as there was a goal."""
+        r = lambda at, **takes: types.SimpleNamespace(recipe=types.SimpleNamespace(at=at, takes=takes))
+        s = self.sched(Fake(1))
+        s.book = types.SimpleNamespace(ways=lambda k: [types.SimpleNamespace(at="gather")] if k == "log" else [])
+        for step, at, ok in ((r("gather"), {"gather"}, True), (r("cokeoven", log=16), {"furnace"}, True), (r("cokeoven", log=16), {"cokeoven"}, False),
+                             (r("cokeoven", log=16, iron=1), set(), False), (r("hand", log=1), set(), False)):
+            self.assertEqual(ok, s.spares(step, at))
+        fake = Fake(4)
+        s = self.sched(fake, self.world(levels={"minecraft:coal@1": 16}))
+        stuck = self.goal(fake, {"gt:orphan@0": 1})
+        self.play(fake, s, lambda: fake.chest["minecraft:coal@1"] >= 16, hours=1)
+        self.assertNotEqual("done", fake.all[stuck]["status"])
+
+    def test_a_chest_nobody_has_opened_is_looked_into(self):
+        """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
+        fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []
+        def store(name, near, radius):
+            free = {"at": [9, 64, 9], "seen": False} if dark else {"at": [9, 64, 9], "free": 20, "holds": {"minecraft:iron_ingot@0": 11}}
+            return {"ok": True, "notOpenedYet": len(dark), "freeSlots": 30 + free.get("free", 0), "holds": {"gt:crushed": 3, **free.get("holds", {})}, "each": [{"at": [1, 64, 1], "free": 30, "holds": {"gt:crushed": 3}}, free]}
+        fake.do_store = store
+        fake.at_rounds = lambda body, run, a: (looks.append((fake.now, a["orders"])), fake.end(body))
+        s = self.sched(fake, self.world())
+        iron = lambda seen: (seen.chest.have("minecraft:iron_ingot@0"), seen.room)
+        self.assertEqual((11, 50), iron(s.look()))
+        dark.append(1)
+        begun = fake.now
+        s.tick()
+        self.assertEqual([], looks)         # (Somebody may have it open just now.)
+        self.assertEqual((11, 50), iron(s.look()))
+        def on(seconds):
+            for _ in range(seconds // 5):
+                fake.now += 5
+                fake.work()
+                s.tick()
+        on(60)
+        self.assertEqual([[{"order": "store", "near": BASE, "radius": 16, "look": "new"}]], [o for _, o in looks])
+        # (It does not open. What it held is not counted on for long, and it is tried less and less often.)
+        on(600)
+        self.assertEqual((0, 30), iron(s.look()))
+        on(3000)
+        self.assertEqual(3, len(looks))
+        dark.clear()
+        s.tick()
+        dark.append(1)
+        on(60)
+        self.assertEqual(4, len(looks))
+
+    def test_who_is_reserved_and_does_nothing_is_given_back(self):
+        """Ten of sixteen were reserved, and most of them stood about."""
+        fake, world, top = Fake(4), self.world(reserved=["Body00", "Body01", "Body02", "Body03"]), {"Body01": "9"}
+        fake.pos, low = {n: [i * 9.5, 64, 0.5] for i, n in enumerate(fake.names)}, 63
+        fake.do_ground = lambda name, at, radius: {"ok": True, "low": low, "high": low + 9, "rows": [top.get(name, "0") * 5] * 5}
+        fake.runs["Body02"] = {}
+        s = self.sched(fake, world)
+        s.tick()
+        fake.now += 500
+        world.change(lambda c: c.update(since={"Body03": fake.now}))
+        s.tick()
+        self.assertEqual(4, len(world.config()["reserved"]))
+        fake.now += 150
+        s.tick()
+        # (One is below ground, one at a run, and one was asked for again.)
+        self.assertEqual(["Body01", "Body02", "Body03"], world.config()["reserved"])
+        del fake.runs["Body02"]
+        top.clear()
+        s.tick()
+        self.assertEqual(["Body02", "Body03"], world.config()["reserved"])
+        fake.now += 599
+        s.tick()
+        self.assertEqual(["Body02"], world.config()["reserved"])
+
     def test_later_goals_get_their_plates_when_it_is_their_turn(self):
         fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": 1})
         first = self.goal(fake, {"ore:logWood": 30})
@@ -668,6 +791,59 @@ class Playing(unittest.TestCase):
             plan = Planner(b, {**standing, **more}, pins=pins).plan([Want("w", {dust: 72}), Want("later", {}, gives={"hammer": 1})], {raw: 100}, tools)
             steps = [t for t in plan.steps.values() if {crushed, kind("gypsum_impure_dust")} & set(t.recipe.out)]
             self.assertEqual((at, ore), ({t.recipe.at for t in steps}, sum(t.runs for t in steps if raw in t.recipe.takes)), (more, pins))
+
+    def test_what_is_pinned_is_not_made_in_another_way(self):
+        """Ten gypsum were hammered by hand while the macerator that they were pinned to was still to come, and the hammer broke."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        b = Book()
+        kind = b.load_route(d)
+        raw, crushed, dust = kind("raw_gypsum"), kind("gypsum_crushed"), kind("gypsum_dust")
+        standing, stock, tools = {"cauldron": 1, "pick level 1": 1, "pick level 2": 1}, {raw: 100}, {kind("hammer"): 1}
+        makes = lambda plan: {t.recipe.at for t in plan.steps.values() if crushed in t.recipe.out}
+        self.assertEqual({"hand"}, makes(Planner(b, standing).plan([Want("w", {dust: 8})], stock, tools)))
+        plan = Planner(b, standing, pins={crushed: "macerator"}).plan([Want("w", {dust: 8})], stock, tools)
+        self.assertEqual(set(), makes(plan))
+        self.assertEqual("it is pinned to 'macerator', and there is no macerator yet", plan.missing["w"][crushed])
+        # (One that is to come is waited for.)
+        plan = Planner(b, standing, pins={crushed: "macerator"}).plan([Want("w", {dust: 8}), Want("later", {}, gives={"macerator": 1})], stock, tools)
+        self.assertEqual(({"macerator"}, {}), (makes(plan), plan.missing))
+        plan = Planner(b, standing, pins={crushed: "mazerator"}).plan([Want("w", {dust: 8})], stock, tools)
+        self.assertEqual("it is pinned to 'mazerator', and no recipe is called that", plan.missing["w"][crushed])
+
+    def test_a_pin_by_another_name_and_one_that_is_blocked(self):
+        ways = {next(iter(r.out)): r for r in book(Fake()).ways("ore:plankWood")}
+        pins = {"minecraft:planks@0": "no such"}
+        plan = Planner(book(Fake()), {}, pins=pins).plan([Want("w", {"ore:plankWood": 2})], {"minecraft:log@0": 1, "minecraft:log@2": 1})
+        self.assertNotIn("minecraft:planks@0", [k for t in plan.steps.values() for k in t.recipe.out])
+        key = ways["minecraft:planks@2"].key
+        plan = Planner(book(Fake()), {}, pins={"minecraft:planks@2": "planks"}, banned=[key]).plan([Want("w", {"minecraft:planks@2": 2})], {"minecraft:log@2": 4})
+        self.assertIn("blocked", plan.missing["w"]["minecraft:planks@2"])
+
+    def test_a_pin_that_no_recipe_answers_to_is_refused(self):
+        b = Book()
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            crushed = b.load_route(json.load(f))("gypsum_crushed")
+        sched = types.SimpleNamespace(book=b, rules=lambda: {"machines": {"hammer": {}}})
+        self.assertEqual("pinned", pinned(sched, crushed, "hammer"))
+        self.assertIn("no macerator", pinned(sched, crushed, "macerator"))
+        with self.assertRaisesRegex(SystemExit, "not pinned.*(.|\n)*hammer"):
+            pinned(sched, crushed, "mazerator")
+
+    def test_the_first_blast_furnace_while_iron_is_short(self):
+        """Concrete in clay buckets, not sixteen of iron; and with a pin the macerator makes two ingots of each raw ore."""
+        b = Book()
+        for f in ("start.json", "lv.json"):
+            with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                kind = b.load_route(json.load(file))
+        iron, raw = "minecraft:iron_ingot@0", kind("raw_iron")
+        stock = {kind(k): n for k, n in dict(firebrick=216, gypsum_dust=72, calcite_dust=72, stone_dust=36, clay_dust=400, quartz_sand_dust=36, furnace=4, brick=64).items()} | {raw: 200, "minecraft:stick@0": 64}
+        tools = {kind("hammer"): 1, kind("wrench"): 1, "TConstruct:shovel@0": 1}
+        for pins, ore in ({}, 56), ({iron: "gt.metaitem.01@"}, 28):
+            plan = Planner(b, {"furnace": 16, "macerator": 1, "pick level 1": 1}, pins=pins).plan([Want("w", {kind("firebrick_casing"): 32, kind("bbf_controller"): 1})], stock, tools)
+            self.assertEqual({}, plan.missing)
+            self.assertFalse([t.id for t in plan.steps.values() if "minecraft:bucket@0" in t.recipe.out])
+            self.assertEqual(ore, sum(t.runs * n for t in plan.steps.values() for k, n in t.recipe.takes.items() if raw in k.split("|")))
 
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
@@ -1936,6 +2112,40 @@ class Playing(unittest.TestCase):
         id = self.goal(fake, {"gt:steel@0": 4})
         self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
         self.assertEqual(1, sum(l[2] == "machine" for l in fake.log))
+
+    def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
+        """A job to bring what a machine has made, as the scheduler posts it."""
+        return fake("job", goal="Collect", routine="collect", args={"what": makes, "count": n, "from": at, "store": BASE}, status=more.pop("status", "open"), note=more.pop("note", None),
+                    data={"step": "collect x", "phase": "collect", "machine": machine, "at": at, "makes": {makes: n}, "takes": {}, "tools": [], "ready": more.pop("ready", 1e12), "tries": 0, **more})["job"]["id"]
+
+    def test_who_is_to_empty_a_machine_that_was_loaded_again_is_not_needed(self):
+        """Seventeen such jobs stood on the board, and what they were to bring was counted as on its way."""
+        fake = Fake(2, {})
+        jobs = []
+        for at, of in ([9, 64, 9], "j901"), ([19, 64, 9], "j901"), ([9, 64, 9], "j902"), ([9, 64, 9], "j902"):
+            jobs.append(self.collecting(fake, at, of=of))
+            fake.now += 60
+        self.sched(fake).tick()
+        # (Two who share the last load are both needed.)
+        self.assertEqual(["dropped", "open", "open", "open"], [fake.all[i]["status"] for i in jobs])
+
+    def test_what_was_brought_of_a_load_is_not_sent_for_again(self):
+        fake = Fake(2, {})
+        id = self.collecting(fake, [9, 64, 9], 14, "cokeoven", status="blocked", note="time: 6 of 14 minecraft:coal@1 were done after 120 s")
+        self.sched(fake).tick()
+        j = fake.all[id]
+        self.assertEqual(("open", 8, {"minecraft:coal@1": 8}, 1), (j["status"], j["args"]["count"], data(j)["makes"], data(j)["tries"]))
+
+    def test_what_nobody_got_out_is_made_anew(self):
+        """Counted as on its way for hours, so nobody lit the furnaces again."""
+        note = "time: 0 of 8 minecraft:coal@1 were done after 120 s"
+        for machine, was in ("furnace", "dropped"), ("cokeoven", "open"):
+            fake = Fake(3, {"minecraft:log@0": 30, "minecraft:coal@0": 8})
+            id = self.collecting(fake, [9, 64, 9], 8, machine, status="blocked", note=note, tries=2)
+            self.goal(fake, {"minecraft:coal@1": 8})
+            self.sched(fake).tick()
+            self.assertEqual(was, fake.all[id]["status"])
+            self.assertTrue([j for j in fake.all.values() if j.get("routine") == "smelt"], machine)
 
     def test_what_is_stuck_in_a_machine_is_not_counted_on(self):
         fake = Fake(3, {"minecraft:iron_ingot@0": 8, "minecraft:coal@0": 32})

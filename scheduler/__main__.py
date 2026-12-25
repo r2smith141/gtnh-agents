@@ -4,13 +4,15 @@
   machine NAME [--at X Y Z] [--label L] [--count N]
                                       a machine that stands; NAME as the mod's `recipes` gives it
   gather ITEM --what BLOCK --seconds S    how a thing is had that no recipe makes
-  pin KIND PART | unpin KIND          make KIND only by the recipe whose id has PART (`plan` shows the ids)
+  pin KIND PART | unpin KIND          make KIND only by the recipe whose id has PART (`plan` shows the ids); it waits for the machine for that
   route FILE [--post [--only ID ...] [--team T]]
                                       use a route file's recipes; with --post put its milestones on the board as goals
   want KIND N [KIND N ...]            a goal: so many in the chests (--keep: held till `release`)
   task ROUTINE ARGS_JSON [--needs KIND N ...]    a job of your own, begun when what it needs is there
                                       (--not NAME ...: whom it is never given to; --in S: not before; --every S: again each time, so long after it was done;
-                                      seconds of the game's time, 20 ticks each)
+                                      seconds of the game's time, 20 ticks each; --level N: only for one whose pickaxe has it; --idle: for hands that
+                                      nothing else has work for, an ore place that was found and approved, say, with --upto KIND N only while the
+                                      chests have fewer to spare)
   begin ID ROUTINE ARGS_JSON [--machine NAME X Y Z ...]
                                       build with what a goal holds: the goal becomes that job, and its things stay kept for it
   level KIND N                        what idle hands lay in, up to so many for every eight agents (0: none)
@@ -18,7 +20,8 @@
   searched                            what ground has been gone over for what
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
-  reserve NAME | free NAME            keep an agent for yourself, and give it back
+  reserve NAME | free NAME            keep an agent for yourself, and give it back; after ten minutes at nothing above ground it is given back
+                                      by itself, unless `reserve` is said again
   avoid [X0 Z0 X1 Z1 | --clear]       a stretch of ground nobody is sent to nor looks for anything in, an oil pool say: give it with
                                       some blocks to spare. Alone it tells those there are
   home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
@@ -29,8 +32,8 @@
 """
 import argparse, json, os, sys
 
-from .book import Book, tidy
-from .dispatch import Scheduler, data, span
+from .book import FILL, GATHER, HAND, Book, tidy
+from .dispatch import LATER, Scheduler, data, span
 from .world import Down, Mod, Runner, World
 
 TEAMS = ("director", "scouting", "production", "building", "engineering")
@@ -69,7 +72,8 @@ def arguments():
     cmd("route", A("file"), A("--post", action="store_true"), A("--only", nargs="+"), A("--team", choices=TEAMS))
     cmd("want", A("things", nargs="+"), A("--keep", action="store_true"), *goal)
     cmd("task", A("routine"), A("args", type=json.loads), A("--needs", nargs="+", default=[]), stands,
-        A("--in", type=float, dest="wait", default=0), A("--every", type=float), *goal)
+        A("--in", type=float, dest="wait", default=0), A("--every", type=float), A("--idle", action="store_true"), A("--level", type=int),
+        A("--upto", nargs=2, metavar=("KIND", "N")), *goal)
     cmd("plan", A("things", nargs="*"))
     cmd("level", A("kind"), A("n", type=int))
     cmd("begin", A("id"), A("routine"), A("args", type=json.loads), stands)
@@ -187,6 +191,19 @@ def limits(sched, s, plan):
         print("%-24s %d stand, %d to come; work for %s" % (m, s.machines.get(m, 0), s.planner.coming.get(m, 0), span(load / s.planner.many(m))))
 
 
+def pinned(sched, kind, part):
+    """What to say of a pin; one that no recipe answers to is refused, since nothing would be made till it is taken off."""
+    machines = sched.rules()["machines"]
+    ways = sched.book.ways(kind, tuple({*machines, part.split(":")[0].strip()}))
+    fits = [r for r in ways if part in r.id and not r.sorts]
+    if not fits:
+        raise SystemExit("not pinned: no recipe for %s has '%s' in its id. There are:\n%s" % (kind, part, "\n".join(sorted({"  " + r.id for r in ways})) or "  none"))
+    lack = {r.at for r in fits} - {HAND, FILL, GATHER, *machines}
+    if len(lack) < len({r.at for r in fits}):
+        return "pinned"
+    return "pinned; no %s is among the scheduler's machines, and till one is, %s is not made at all" % (" or ".join(sorted(lack)), kind)
+
+
 BESIDE = 300    # seconds since a scheduler began a round here, till it counts as one that does not run
 
 
@@ -213,6 +230,10 @@ def main():
         s = {"item": tidy(a.item), "what": tidy(a.what or a.item), "seconds": a.seconds, "batch": a.batch, **({"tools": [a.tool]} if a.tool else {})}
         world.change(lambda f: f.update(gather=[g for g in f.get("gather", []) if g["item"] != s["item"]] + [s]))
     elif c == "pin":
+        try:
+            print(pinned(sched, tidy(a.kind), a.part))
+        except Down as e:
+            print("not checked against the recipes, as the server does not answer: %s" % e, file=sys.stderr)
         world.change(lambda f: f.setdefault("pins", {}).update({tidy(a.kind): a.part}))
     elif c == "unpin":
         world.change(lambda f: f.get("pins", {}).pop(tidy(a.kind), None))
@@ -234,6 +255,14 @@ def main():
         d = {"needs": pairs(a.needs) if a.needs else {}, "urgency": a.urgency, "after": a.after}
         if a.but:
             d["not"] = known(sched, a.but)
+        if a.idle:
+            d.update(idle=True, urgency=2 * LATER + a.urgency)
+        if a.level:
+            d["level"] = a.level
+        if a.upto:
+            if not a.idle:
+                raise SystemExit("--upto is for a job with --idle")
+            d["upto"] = pairs(a.upto)
         if a.wait:
             d["ready"] = round(sched.ticks()[0] + 20 * a.wait)
         if a.every:
@@ -274,7 +303,8 @@ def main():
             known(sched, [a.name])
         # (What it is at now it brings to an end first.)
         put = lambda f, key, on: [n for n in f.get(key, []) if n != a.name] + [a.name] * on
-        world.change(lambda f: f.update(reserved=put(f, "reserved", c == "reserve"), home=put(f, "home", c == "home")))
+        world.change(lambda f: f.update(reserved=put(f, "reserved", c == "reserve"), home=put(f, "home", c == "home"),
+                                        since={n: t for n, t in {**f.get("since", {}), a.name: sched.clock()}.items() if n in f.get("reserved", []) or n == a.name}))
     elif c == "stuck":
         with world.lock():
             for j in sched.jobs():

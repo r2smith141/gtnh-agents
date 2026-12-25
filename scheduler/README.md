@@ -40,8 +40,9 @@ it does not start, or it might be the test server's that answers. The way it tal
   quarter if it is for later only: for goals that wait for others, or for machines that do not stand. What places the others
   leave go to it all the same.
 - **Trees**: while logs are to be got everybody may keep 8 dirt or cobblestone to climb with, and who goes for logs fetches them.
-- **Stock comes last.** `level`s are kept apart from the goals' steps, take nothing from the chests while there is a goal,
-  and whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
+- **Stock comes last.** `level`s are kept apart from the goals' steps and take nothing from the chests while there is a goal, but to
+  load a machine that no goal has work for with what idle hands can gather again (logs into a coke oven). A place that was found
+  and approved is given to them by `task vein ARGS --idle --level 2 --upto KIND N`. Whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
 - **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots (a fifth, where there are few)
   nothing is dug but what all wait for. A goal for more chests goes to the building team, but not while a goal is open
   whose own things still fit.
@@ -97,7 +98,7 @@ does not stand yet; `unless` that machine stands: not put up at all. A milestone
 `shortcut`, a quest that can save some of it, is not scheduled: whoever does it puts what it gives in the chests.
 
 `limits` tells what all of it waits for, link by link, and which machines are the busiest. `reserve NAME` keeps an agent
-for yourself, `free NAME` gives it back. `home NAME` keeps it near the base, and `--not NAME` leaves it out of a job. Who alone
+for yourself, `free NAME` gives it back; one that does nothing for ten minutes, other than below ground, is given back by itself. `home NAME` keeps it near the base, and `--not NAME` leaves it out of a job. Who alone
 has the best pickaxe, in a swarm of more than three, is kept near the base unasked: he digs only what nobody else can.
 
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds

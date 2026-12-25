@@ -123,7 +123,8 @@ keep one agent for yourself. It ends what it is at first. Give it back after:
     python -m scheduler --port 25660 reserve Cleo
     python -m scheduler --port 25660 free Cleo
 
-Say so in your notes. One agent a team at the most.
+Say so in your notes. One agent a team at the most. After ten minutes at nothing it is given back by itself, unless it is
+below ground: say `reserve` again if you still need it.
 
 ## Rules for all
 
