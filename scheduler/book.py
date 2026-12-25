@@ -6,7 +6,7 @@ several with | between, and here also "fluid:water" (in mB).
 import functools, hashlib, json, math, os, queue, random, re, sys, threading, time
 from dataclasses import dataclass, field, replace
 
-from .world import Down
+from .world import Down, patient, read_json
 
 HAND, FURNACE, GATHER, FILL = "hand", "furnace", "gather", "fill"
 # Where a casting is poured. One smeltery feeds them, one item at a time.
@@ -48,6 +48,7 @@ class Recipe:
     spill: float = 0                            # a casting: mB melted for it and not poured
     table: bool = False                         # wants a crafting table
     sorts: tuple = ()                           # one for any sort of a thing: ((the sort, its recipe), ...)
+    steam: float = 0                            # litres a run draws out of the boilers
     gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
 
     @functools.cached_property
@@ -230,9 +231,8 @@ class Book:
         self.reader, self.until, self.late = None, 0, 0     # `late`: how often an answer was not there in time
         self.stubborn = 0       # how often in a row the mod gave no more than its first recipes
         if cache and os.path.exists(cache):
-            with open(cache, encoding="utf-8") as f:
-                # (What was cut short is asked for anew: the mod may tell all of it by now.)
-                self.answers = {k: a for k, a in json.load(f).items() if not self._cut(k, a)}
+            # (What was cut short is asked for anew: the mod may tell all of it by now.)
+            self.answers = {k: a for k, a in read_json(cache).items() if not self._cut(k, a)}
         for kind, answer in self.answers.items():
             if not kind.startswith("items\t"):
                 self._names(kind.split("\t")[0], answer)
@@ -302,7 +302,7 @@ class Book:
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
         made = self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
-                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
+                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")), steam=r.get("steam") or 0,
                                     table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
         self.route += made
         if r.get("each"):
@@ -520,7 +520,10 @@ class Book:
             tmp = "%s.%d" % (self.cachef, os.getpid())
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.answers, f)
-            os.replace(tmp, self.cachef)
+            try:
+                patient(lambda: os.replace(tmp, self.cachef))
+            except PermissionError:
+                return      # (Somebody has it open all the while: it is written after the next round.)
             self.dirty = False
 
     def _names(self, kind, answer):

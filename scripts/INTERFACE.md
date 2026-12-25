@@ -62,7 +62,7 @@ A run, as `wait` and `runs` tell it and as the event `run` brings it when it sta
 | `running` | at it; `doing` says at what in words; `waiting` is there while it waits on purpose (a crop, a furnace) | nothing |
 | `done` | what was asked is so; `result` says what came of it | go on |
 | `failed` | the world stood in the way; `kind` says how, `why` in words, `result` what was got all the same | re-plan by `kind` |
-| `stuck` | `kind` `still`: nothing moved for 90 seconds (place, things carried, what it says it does). `kind` `bug`: the script itself broke | ask an LLM; do not start it again unchanged |
+| `stuck` | `kind` `still`: nothing moved for 90 seconds (place, things carried, what it says it does). `kind` `bug`: the script itself broke | `still`: another try, as a rule by another body, and after three an LLM. `bug`: ask an LLM; do not start it again unchanged |
 | `stopped` | somebody called it off | nothing, or start it later |
 
 | `kind` of a failure | Means | Helps |
@@ -111,7 +111,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `craft` | `what`, `count`, `store`? (take what is lacking, or what it is made of; put the thing made and borrowed tools back), `table`?, `using`?, `keep`?, `parts`? ({kind: how many} in all that it is to be made of, when the store has them) | `made` |
 | `smelt` | `what`, `count`, `store`?, `furnaces`? (place), `fuel`?, `leave`? | `made`; with `leave`: `loaded`, `ready_in` (seconds, reckoned) |
 | `collect` | `what`, `count`, `from` (furnace or machine), `store`?, `wait`? (120 s) | `got` |
-| `machine` | `at`, `put`: [{what, count, slot?}], `machine`? (a name, for the log), `take`?, `store`?, `leave`?, `wait`? | `made`; with `leave`: `ready_in`, `running` |
+| `machine` | `at`, `put`: [{what, count, slot?}], `machine`? (a name, for the log), `take`?, `store`?, `leave`?, `wait`?, `steam`? (litres it is to hold before it is loaded) | `made`; with `leave`: `ready_in`, `running` |
 | `cast` | `what`, `metal` (the item melted), `count` (how many of it), `mb`, `at` (table or basin), `into`?, `cast`? (laid on it, and put back), `store`?, `smeltery`? (the controller; the nearest seen), `wait`? (300 s) | `made` |
 | `flint_tools` | `what`? ("pickaxe", "shovel", "hatchet", or several: {"pickaxe": 16, "shovel": 2}), `count`? (of a single `what`; 1), `store`?, `at`? (where the tables stand or are to stand, looked for within 16 blocks; the store unless given), `gather`? | `made`, `tables`; chests full: done all the same, tools put away first, `in_hand`: what found no room; short of raw things: `missing` with all of them in `lacks`, before anything is made |
 | `haul` | `take`: [{what, count}], `from`, `to` | `moved` |

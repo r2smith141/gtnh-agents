@@ -88,6 +88,12 @@ def rules():
     broken("electric_blast_furnace", "a stopped smoke hatch is found", "is shut by", lambda r: cell(r, 2, 4, 2, "F"))
     broken("electric_blast_furnace_steam", "a turbine turned from its hatch is found", "no power comes to the front of the energy hatch", lambda r: r["legend"]["u"].update(facing="east"))
     broken("electric_blast_furnace_steam", "a turbine off the steam is found", "no steam comes to the turbine", lambda r: cell(r, 4, 0, 3, "."))
+    broken("mv_power", "an LV machine on a cable of 128 volts is found", "blows up the lower", lambda r: r["legend"]["X"].update({"is": "wiremill"}))
+    broken("electric_blast_furnace_mv", "a turbine of MV on an energy hatch of LV is found", "blows up the lower", lambda r: r["legend"]["e"].update({"is": "energy_hatch"}))
+    broken("electric_blast_furnace_mv", "a pump against an input hatch that looks elsewhere is found", "a pump goes on the side", lambda r: r["legend"]["q"].update(facing="up"))
+    broken("electric_blast_furnace_mv", "steel of iron without a hatch for its gas is found", "no hatch for fluid out", lambda r: (cell(r, 1, 0, 3, "F"), r["legend"].pop("g")))
+    line = [b["place"] for at, b in sorted(m.Base("base_mv_power").lines().items()) if at[1] == 0 and at[2] == 7 and at[0] in (15, 16, 24)]
+    check("a line's wide stretch has its own pipe, and only there", [p[-4:] for p in line] == ["5123", "5133", "5133"], line)
     late = copy.deepcopy(m.read("base_lv"))
     late["tests"][1]["steps"].append({"put": "minecraft:iron_ingot", "slot": 5, "at": ["NE", 3, 0, 1], "tick": 7000})
     wrong = m.Base("base_lv", late).check()
@@ -96,6 +102,12 @@ def rules():
     far.check()
     far.check_volts((0, 0, 1), 14)
     check("a machine too far down a cable is found", any("too few" in w for w in far.wrong), far.wrong)
+
+    out, chunk = m.sites(100, -200, 2), lambda s: (s[0] - 6, s[1] + 13)
+    check("a base of two chunks has room for twelve outposts, none in reach of another's smoke or its own",
+          len(out) >= 12 and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 3 for a in out for b in out if a != b)
+          and all(max(-x, x - 1, abs(z)) >= 4 and max(abs(x), abs(x - 1), abs(z)) <= 5 for x, z in map(chunk, out)), out)
+    broken("blast_furnace_outpost", "an outpost that smokes too much for its chunk is found", "too much for one chunk", lambda r: r["site"].update(to_a_chunk=2))
 
     first, made = m.boiler(64, 20000)
     check("a cold boiler gives its first steam between tick 1200 and 1400", 1200 < first < 1400, first)

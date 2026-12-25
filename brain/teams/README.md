@@ -94,6 +94,7 @@ itself. Do not poll `state`, `jobs` or `runs`.
 | `unseen` | scouting's; scouts go by themselves. **Never work round it**: what nobody has seen is not known |
 | `bug`, a script that does not load | engineering's |
 | `args` on a job of your own | mend it: `python -m scheduler --port 25660 retry ID`, with the new `args` set by `job {id, args}` first |
+| "the way to it is blocked" and a step of the scheduler's (Gather, Craft, Smelt) is stuck | `retry ID` first, for all others wait for it too; then look for the cause |
 | `still`, `other`, or failed three times | read the note, change something, then `retry ID`; or `drop ID` and go another way (not a milestone, see below) |
 
 - Never retry a thing unchanged twice.

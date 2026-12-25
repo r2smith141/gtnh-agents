@@ -48,7 +48,7 @@ FIRM_TOO = ("gregtech:gt.blockcasings", "gregtech:gt.blockconcretes", "gregtech:
 # What looks like ground on a map and holds nobody up: BiomesOPlenty's mud (its other sort, @1, is quicksand) and what flows.
 LOOSE = ("BiomesOPlenty:mud", "minecraft:water", "minecraft:flowing_water", "minecraft:lava", "minecraft:flowing_lava", "minecraft:web", "minecraft:fire")
 FAUCET = "TConstruct:SearedBlock@1"
-HOLDS = ("TConstruct:LavaTank", "TConstruct:SearedBlock")      # what has a tank or an inventory, besides GregTech's
+HOLDS = ("TConstruct:LavaTank", "TConstruct:SearedBlock", "minecraft:torch")      # what has a tank or an inventory, besides GregTech's, or is no wall
 EYE, ARM = 1.62, 4.5
 SLACK = 0.2             # how far from the middle of its cell a body may come to stand
 STEEP = 60              # degrees; from 65 on a machine takes it for looking up or down

@@ -135,6 +135,8 @@ class Module:
         self.check_power()
         self.check_overflow()
         self.check_setup()
+        if "site" in self.raw and self.smoke() * self.raw["site"]["to_a_chunk"] > FACTS["smoke"]["clear"]:
+            self.bad("site: %d to a chunk give %d a second, too much for one chunk" % (self.raw["site"]["to_a_chunk"], self.smoke() * self.raw["site"]["to_a_chunk"]))
         for t in self.raw.get("tests", []):
             self.check_test(t)
         if not self.raw.get("tests"):
@@ -209,6 +211,8 @@ class Module:
         if k["hatch"] == "energy":
             if not self.fed(at):
                 self.bad("no power comes to the front of the energy hatch at %s" % list(at))
+        elif self.lets_in(at, e["facing"]) and any(s.get("use") == PUMP and tuple(s["at"]) == front and s["side"] == OTHER[e["facing"]] for s in self.raw.get("setup", [])):
+            pass            # what stands there pumps into it
         elif front in self.cells:
             self.bad("the hatch at %s is shut by what stands at %s" % (list(at), list(front)))
         elif front not in self.clear():
@@ -363,15 +367,23 @@ class Module:
             out.append(one)
         return out
 
+    def smoke(self):
+        """The pollution of a second with all of it at work."""
+        return sum(self.kind(a).get("pollution", 0) for a in self.cells)
+
     def steam(self):
         """Steam made and used, in L a tick, with what runs now and then left out."""
         made = sum(self.kind(a)["steam"] for a in self.cells if self.role(a) == "boiler")
         return made, sum(use(RECIPES[r["recipe"]])[0] * r["duty"] for r in self.raw.get("runs", []) if on_steam(r["recipe"]) and not r.get("instead"))
 
-    def power(self):
-        """Power made and used, in EU a tick, the same way."""
-        runs = [(RECIPES[r["recipe"]], r["duty"]) for r in self.raw.get("runs", [])]
-        return sum(r["gives_eu"] * d for r, d in runs if "gives_eu" in r), sum(r["eu"] * d for r, d in runs if KINDS[r["at"]].get("volts"))
+    def power(self, line=False):
+        """Power made and used, in EU a tick, the same way. On the line only: without a turbine that feeds a multiblock straight."""
+        runs = [(RECIPES[r["recipe"]], r["duty"]) for r in self.raw.get("runs", []) if not line or not self.straight(tuple(r["at"]))]
+        return sum(r["gives_eu"] * d for r, d in runs if "gives_eu" in r), sum(r["eu"] * d for r, d in runs if KINDS[r["at"]].get("volts") and "gives_eu" not in r)
+
+    def straight(self, at):
+        fed = [a for a in self.cells if self.role(a) == "turbine" and self.role(step(a, self.legend[self.cells[a]]["facing"])) == "hatch"]
+        return at in fed or bool(fed) and self.role(at) == "controller"
 
     def check_rates(self, what, made, used):
         for way, want in (("out", made - used), ("in", used - made)):
@@ -402,26 +414,34 @@ class Module:
         self.check_rates("steam", made, used)
 
     def check_power(self):
-        self.check_rates("power", *self.power())
+        self.check_rates("power", *self.power(line=True))
         ins = {tuple(p["at"]) for p in self.raw["ports"] if p["type"] == "power" and p["way"] == "in"}
         for net in self.nets("power"):
             if not net & ins and not any(self.sends(step(a, s), OTHER[s]) for a in net for s in self.holds(a)):
                 self.bad("the cable at %s is fed by nothing" % list(min(net)))
         for at, v in self.volts().items():
             self.check_volts(at, v)
+        # (What is joined by a cable, or stands front to side, has to be made for the same volts.)
+        electric = lambda a: self.role(a) in ("turbine", "buffer", "electric_machine", "hatch")
+        wired = [{step(a, s) for a in net for s in self.holds(a)} for net in self.nets("power")]
+        wired += [{a, step(a, self.legend[self.cells[a]]["facing"])} for a in self.cells if self.role(a) in ("turbine", "buffer")]
+        for one in wired:
+            tiers = {self.kind(a)["volts"] for a in one if electric(a) and self.kind(a).get("volts")}
+            if len(tiers) > 1:
+                self.bad("things for %s volts are joined at %s, and the higher blows up the lower" % (" and ".join(map(str, sorted(tiers))), list(min(one))))
 
     def check_volts(self, at, v, where=""):
         """A machine takes so many amps, and by its recipe needs so much: too long a cable leaves it short."""
         for r in self.raw.get("runs", []):
             rec = RECIPES[r["recipe"]]
-            if tuple(r["at"]) == at and self.role(at) == "electric_machine" and v * (rec["eu"] * 2 // 32 + 1) < rec["eu"]:
+            if tuple(r["at"]) == at and self.role(at) == "electric_machine" and v * (rec["eu"] * 2 // self.kind(at)["volts"] + 1) < rec["eu"]:
                 self.bad("%s%s at %s gets %d volts, too few for its %d EU a tick" % (where, r["recipe"], list(at), v, rec["eu"]))
 
     def sends(self, at, side):
         return self.role(at) in ("turbine", "buffer") and self.legend[self.cells[at]]["facing"] == side
 
     def volts(self, comes=32):
-        """What a volt of the 32 is left of at each thing on a cable: every block of cable takes its loss."""
+        """What is left of the volts, 32 or a turbine's own, at each thing on a cable: every block of cable takes its loss."""
         out, todo = {}, deque()
         for p in self.raw["ports"]:
             if p["type"] == "power" and p["way"] == "in":
@@ -429,7 +449,7 @@ class Module:
         for a in self.cells:
             to = step(a, self.legend[self.cells[a]].get("facing", "up"))
             if self.role(a) in ("turbine", "buffer") and self.role(to) == "pipe":
-                todo.append((to, 32))
+                todo.append((to, self.kind(a).get("volts", 32)))
         best = {}
         while todo:
             at, v = todo.popleft()
@@ -486,6 +506,10 @@ class Module:
             if len(by) > 1:
                 self.bad("setup: %d pumps push into %s at once, which holds one fluid" % (len(by), list(to)))
 
+    def lets_in(self, at, side):
+        """An input hatch takes a fluid by its front."""
+        return self.role(at) == "hatch" and self.kind(at)["hatch"] == "fluid in" and self.legend[self.cells[at]]["facing"] == side
+
     def check_setup(self):
         self.check_pumps()
         pumped = set()
@@ -500,7 +524,7 @@ class Module:
                     # (A pump on a machine's side puts out what fluid it has made, into what stands there.)
                     if not s.get("sneak"):
                         self.bad("setup: a pump goes on %s only with a sneaking click: say sneak" % s["at"])
-                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) not in ("electric_machine", "tank"):
+                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) not in ("electric_machine", "tank") and not self.lets_in(step(at, s["side"]), OTHER[s["side"]]):
                         self.bad("setup: a pump goes on the side by which a machine gives, with another machine or a tank against it: %s of %s is none" % (s["side"], s["at"]))
                 elif self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
                     self.bad("setup: %s is to be used on the front of a machine, and %s of %s is none" % (s["use"], s["side"], s["at"]))
@@ -661,6 +685,13 @@ class Base:
     def wide(self):
         return 32 if any(LOTS[lot][0] >= 16 for lot in self.lots) else 16
 
+    def smoke(self):
+        """The pollution of a second in each chunk."""
+        out = Counter()
+        for lot, m in self.lots.items():
+            out[LOTS[lot][0] // 16] += m.smoke()
+        return [out[i] for i in range(self.wide() // 16)]
+
     def about(self, lot):
         return LOTS[lot][1] == "south"
 
@@ -692,7 +723,10 @@ class Base:
                 self.wrong.append("two lines cross at %s" % sorted(cells & set(out)))
             for c in cells:
                 hold = [s for s in SIDES if step(c, s) in cells or step(c, s) in ends]
-                out[c] = {"place": KINDS[j["pipe"]]["id"], "connect": hold}
+                # ("wide" is a stretch of the line that has more to carry, and a pipe of its own.)
+                wide = j.get("wide")
+                pipe = wide["pipe"] if wide and wide["from"] <= c[0] <= wide["to"] and c[2] == row or wide and wide["from"] < c[0] <= wide["to"] else j["pipe"]
+                out[c] = {"place": KINDS[pipe]["id"], "connect": hold}
             made = sum(p["rate"] for _, p, _ in ports if p["way"] == "out")
             used = sum(p["rate"] for _, p, _ in ports if p["way"] == "in")
             # (A few hundredths short is made up by what the machines hold: hours of it.)
@@ -819,7 +853,27 @@ def text(c):
     return '{"name": %s, "status": %s, "corner": %s,\n "about": %s,\n "do": [\n  %s],\n%s "tests": [\n%s]}\n' % (row(c["name"]), row(c["status"]), row(c["corner"]), row(c["about"]), ",\n  ".join(map(row, c["do"])), finish, tests)
 
 
+def sites(x, z, wide=1, rule=None):
+    """The chunks where a blast furnace outpost may stand round a base whose north-west chunk holds x, z, and which is so many
+    chunks wide to the east: as many as the rule allows, the nearest to a grid of its own first. [(chunk x, chunk z, how far)]"""
+    rule = rule or read("blast_furnace_outpost")["site"]
+    cx, cz, step_, near, far = x // 16, z // 16, rule["apart"], rule["from_base"], rule["within"]
+    away = lambda i, j: max(-i, i - wide + 1, 0, abs(j))
+    # (Seen from every chunk of the base, so that whoever stands in any of them keeps it loaded.)
+    most = lambda i, j: max(abs(i), abs(i - wide + 1), abs(j))
+    best = []
+    for a in range(step_):
+        for b in range(step_):
+            grid = [(i, j) for i in range(-far, far + wide) for j in range(-far, far + 1) if i % step_ == a and j % step_ == b]
+            best = max(best, [(cx + i, cz + j, away(i, j)) for i, j in grid if away(i, j) >= near and most(i, j) <= far], key=len)
+    return sorted(best, key=lambda s: (s[2], s))
+
+
 def main(args):
+    if args[:1] == ["sites"]:
+        for i, j, far in sites(int(args[1]), int(args[2]), int(args[3]) if args[3:] else 1):
+            print("chunk %d %d, x %d to %d, z %d to %d, %d chunks from the base" % (i, j, i * 16, i * 16 + 15, j * 16, j * 16 + 15, far))
+        return 0
     if args[:1] == ["show"]:
         m = Base(args[1]) if args[1].startswith("base") else Module(args[1])
         print(text(compiled(m)))
@@ -835,6 +889,9 @@ def main(args):
         if isinstance(m, Module) and not wrong:
             made, used = m.steam()
             print("        %s, %d blocks, steam made %g and used %g L a tick" % (" by ".join(map(str, m.size)), len(m.cells), made, used) + ("; power made %g and used %g EU" % m.power() if any(m.power()) else ""))
+        smoke = m.smoke() if isinstance(m, Base) else [m.smoke()]
+        if any(smoke) and not wrong:
+            print("        smoke %s a second" % " and ".join(map(str, smoke)) + (", which makes smog in time" if max(smoke) > FACTS["smoke"]["clear"] else ""))
         if getattr(m, "left", None):
             print("        volts left at the ports: " + ", ".join("%s %d" % v for v in m.left.items()))
     if args[:1] == ["write"] and not bad:

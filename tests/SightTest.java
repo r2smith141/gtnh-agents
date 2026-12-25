@@ -79,11 +79,26 @@ public final class SightTest {
         for (String words : WORDS) for (int limit : new int[] { 1, 8, 200, 3000 }) {
             int radius = 4 + dice.nextInt(93), y0 = dice.nextInt(3) == 0 ? 50 : 0, y1 = dice.nextInt(3) == 0 ? 64 : 255;
             boolean open = dice.nextInt(3) == 0;
-            Scan.Found f = Scan.find(p, new Spec(words), radius, y0, y1, limit, open);
-            long sum = 17L;
-            for (Scan.Hit h : f.hits) sum = sum * 1000003L + (((h.x * 31L + h.y) * 31L + h.z) * 31L + h.block.id) * 31L + h.meta;
-            out.println("find " + words + " " + radius + " " + limit + " " + open + ": " + f.count + " in " + f.chunks + " " + f.unloaded + ", " + f.hits.size() + " " + sum);
+            // (And places so far apart, by turns; 0: every block.)
+            for (int apart : new int[] { 0, 5 + dice.nextInt(20) }) {
+                Scan.Found f = Scan.find(p, new Spec(words), radius, y0, y1, limit, open, apart);
+                long sum = 17L;
+                for (Scan.Hit h : f.hits) sum = sum * 1000003L + (((h.x * 31L + h.y) * 31L + h.z) * 31L + h.block.id) * 31L + h.meta;
+                out.println("find " + words + " " + radius + " " + limit + " " + open + " " + apart + ": " + f.count + " in " + f.chunks + " " + f.unloaded + ", " + f.hits.size() + " " + sum);
+            }
         }
+    }
+
+    /** Places apart from each other, from many points: a nearer one that comes later puts others out, and makes room for one farther off. */
+    private static void apart(EntityPlayerMP p, Random dice, PrintStream out) {
+        double x = p.posX, y = p.posY, z = p.posZ;
+        for (int i = 0; i < 80; i++) {
+            p.to(dice.nextInt(100) - 50, 40 + dice.nextInt(30), dice.nextInt(100) - 50);
+            Scan.Found f = Scan.find(p, new Spec(i % 2 == 0 ? "ore" : "~chest|machine"), 60, 0, 255, 1 + dice.nextInt(12), false, 3 + dice.nextInt(30));
+            for (Scan.Hit h : f.hits) out.print(h.x + "," + h.y + "," + h.z + " ");
+            out.println("of " + f.count);
+        }
+        p.to(x, y, z);
     }
 
     private static long known(World w, PrintStream out, String when) {
@@ -112,6 +127,14 @@ public final class SightTest {
             World w = world(dice, (int) seed % 3);
             List<EntityPlayerMP> all = new ArrayList<>();
             for (int i = 0; i < 3; i++) all.add(new EntityPlayerMP(w, i));
+            // Looks over an edge by themselves, where nothing else has looked yet.
+            for (int i = 0; i < 600; i++) {
+                EntityPlayerMP p = all.get(i % 3);
+                int x = dice.nextInt(160) - 80, z = dice.nextInt(160) - 80, y = dice.nextInt(4) == 0 ? 6 + dice.nextInt(50) : ground(w, x, z) + 1;
+                p.to(x + dice.nextDouble(), y, z + dice.nextDouble());
+                Sight.glance(p, x + dice.nextInt(5) - 2, y - 1 - dice.nextInt(12), z + dice.nextInt(5) - 2);
+            }
+            known(w, out, "glances");
             for (int t = 0; t < 400; t++) {
                 for (EntityPlayerMP p : all) {
                     if (t % 80 == 0) {
@@ -122,6 +145,7 @@ public final class SightTest {
                     // (All the lines of a round, now and then; else as many as go before the clock is asked: sixteen.)
                     look(p, t % 40 == 7 ? Long.MAX_VALUE / 4L : -1_000_000_000L);
                     if (t % 13 == 0) Sight.near(p);
+                    if (t % 7 == 0) Sight.glance(p, (int) Math.floor(p.posX) + dice.nextInt(5) - 2, (int) Math.floor(p.posY) - 1 - dice.nextInt(12), (int) Math.floor(p.posZ) + dice.nextInt(5) - 2);
                     looks++;
                     if (t % 10 == 0) for (int i = 0; i < 20; i++) {
                         int x = (int) p.posX + dice.nextInt(17) - 8, y = (int) p.posY + dice.nextInt(9) - 4, z = (int) p.posZ + dice.nextInt(17) - 8;
@@ -141,6 +165,7 @@ public final class SightTest {
                     out.println();
                     cells = known(w, out, "tick " + t);
                     find(w, all.get(0), dice, out);
+                    apart(all.get(0), dice, out);
                 }
                 if (t == 250) { // (Kept, and read again.)
                     Sight.save(true);

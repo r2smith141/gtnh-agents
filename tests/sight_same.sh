@@ -2,7 +2,7 @@
 # Vision and the searches for blocks, this version against an older one, in made-up worlds without the game: what is known
 # after each walk must be the same cell by cell. ./sight_same.sh [the older commit] [worlds] (JAVA_HOME: a JDK)
 # It shows nothing of how fast either is in the game, nor of blocks that other mods bring.
-old=${1:-31d787f} n=${2:-6}
+old=${1:-60b6d8d} n=${2:-6}
 cd "$(dirname "$0")/.." && out=$(mktemp -d) && at=src/main/java/com/philipxjm/agents && trap 'rm -rf "$out"' EXIT || exit 1
 mkdir -p "$out/src/old/sight" "$out/src/new/sight" && cp $at/Scan.java "$out/src/new/" && cp $at/sight/Sight.java "$out/src/new/sight/" \
     && git show "$old:$at/Scan.java" > "$out/src/old/Scan.java" && git show "$old:$at/sight/Sight.java" > "$out/src/old/sight/Sight.java" || exit 1

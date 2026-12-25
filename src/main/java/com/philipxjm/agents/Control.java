@@ -437,9 +437,11 @@ final class Control {
             Spec what = new Spec(str(q, "what"));
             int radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue())), limit = Math.max(1, Math.min(200, num(q, "limit", 16).intValue()));
             int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };
-            Scan.Found f = Scan.find(a.player, what, radius, y[0], y[1], limit, flag(q, "exposed"));
+            int apart = Math.max(0, Math.min(96, num(q, "apart", 0).intValue()));
+            Scan.Found f = Scan.find(a.player, what, radius, y[0], y[1], limit, flag(q, "exposed"), apart);
             Map<String, Object> m = Agent.yes();
             m.put("count", f.count);
+            if (apart > 0) m.put("apart", apart);
             List<Object> hits = new ArrayList<>();
             for (Scan.Hit h : f.hits) hits.add(h.json(a.player.worldObj));
             m.put("nearest", hits);

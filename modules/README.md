@@ -3,7 +3,7 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-All but `steam_works` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
+All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power` and `base_mv_power` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
 `untested` until its lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
@@ -12,6 +12,7 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `boiler_steam` | 4 x 2 x 5 | 3 small coal boilers, 18 L of steam a tick, with an alloy smelter, a forge hammer and an extractor |
 | `steam_works` | 6 x 2 x 7 | 10 small coal boilers, 60 L of steam a tick, with 2 alloy smelters, 3 compressors and a coal chest: both smelters run without a stop while the compressors rest |
 | `twin_blast_furnace` | 5 x 5 x 4 | 2 Bricked Blast Furnaces with a wall in common: 52 firebricks for 64, 20 steel an hour with coal, 30 with coke |
+| `blast_furnace_outpost` | 7 x 5 x 6 | the same pair standing alone, for its smoke: a chest each for iron, fuel and steel, torches and a yard. One visit every four hours |
 | `brickworks` | 4 x 4 x 4 | 3 small coal boilers, and 3 lanes of compressor and furnace: fireclay dust to firebricks, 360 in about 21 minutes |
 | `storage` | 7 x 4 x 3 | 10 drawers for 20 kinds, filled by a pipe that sorts, and a chest for the rest |
 | `ore_line` | 5 x 4 x 5 | 2 lanes of macerator and furnace: 180 raw copper ore an hour to 400 ingots' worth of nuggets, where a furnace makes 180; or cobblestone to stone dust |
@@ -29,6 +30,9 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `workshop` | 7 x 3 x 5 | the 14 LV machines of the way to MV on one cable; pumps and faucets bring rubber, tin, lubricant and the rest into them |
 | `storage_wall`, `storage_parts` | 8 x 5 x 3 | 18 drawers for 36 kinds each, one for raw materials and one for parts, sorted as `storage` is |
 | `base_mv` | two chunks | 30 boilers on one steam line, so that furnace and workshop run together, and the two walls. One lot is free |
+| `electric_blast_furnace_mv` | 6 x 5 x 5 | the electric furnace on one MV turbine, with hatches for gas in and out and an electrolyzer that pumps its oxygen: a steel in 5 s of cast iron dust |
+| `mv_power` | 3 x 2 x 5 | the first MV power: a steam turbine of 128 EU a tick, an electrolyzer that takes alumina out of clay, and an extruder |
+| `base_mv_power` | two chunks | `base_mv` with `mv_power` on its free lot. The furnace and the MV machines take turns |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
@@ -98,10 +102,21 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
 - **A vent must stay free**, or the machine stops after one recipe.
 - **Hot and dry, then watered, a boiler explodes.**
 - **A tin cable takes a volt of the 32 from each amp for every block.** The great users stand nearest the turbines.
+- **128 volts blow up what is made for 32.** No cable of `mv_power` ever meets a tin one, and it has no port for power.
 - **An electric blast furnace draws more than its line brings**, so it works in bursts from batteries that touch its energy
   hatches. Short of power in the middle of a recipe it loses the recipe and turns itself off.
 - **It must be whole and in repair 5 seconds after its controller is placed**, or it turns itself off and wants a soft
   mallet. So the controller goes in last, and what `finish` says comes straight after.
+- **Smoke gathers by the chunk, and hurts.** The pack has GregTech's pollution on. Over 550,000 in a chunk everybody there
+  is slow, weak and mines slowly, over 750,000 poisoned and blind too, and over a million its plants die. A Bricked Blast
+  Furnace gives 200 a second, the electric one 400, a high pressure boiler 30, a small boiler and a burning furnace 20.
+  `modules/modules.py` tells what each module and each chunk of a base gives. A lone chunk stays clear up to about 520.
+  **So blast furnaces past the first pair are each a `blast_furnace_outpost`**, by the rule on its page (`site`): one pair in
+  a chunk, three chunks (48 blocks) to the next, four or five chunks from the base. Then twelve of them stay clear for six
+  hours. Four pairs in each chunk bring smog within half an hour, and poison after it. This is a simulation of the source's
+  own rule, and was not measured in the game. `modules/modules.py sites X Z [wide]` lists the chunks that keep the rule
+  round a base whose north-west corner is at X Z, with 2 for a base of two chunks. It knows nothing of the ground there, nor of
+  other smoke outside those chunks. Five is for a view-distance of 6 (`within`: the setting less one).
 - **A battery buffer gives an amp for each battery in it**, and without any does nothing.
 
 ## The format

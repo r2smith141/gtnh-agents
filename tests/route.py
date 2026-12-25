@@ -129,6 +129,16 @@ data = route.load()
 items = data['items']
 _, mv = check_route('mv.json', 'MV.md')
 
+# Nobody is poisoned by the smoke, and only the chunk of the electric furnace has smog, once all its boilers stand.
+import smog
+whole = route.Route(route.load(os.path.join(ROUTE, 'mv.json')))
+check(set(smog.PLACES) <= set(whole.milestones), f'smog.py places what is not on the route: {set(smog.PLACES) - set(whole.milestones)}')
+for n in (16, 32):
+    at, last = smog.sources(whole, n, smog.PLACES)
+    _, over = smog.smog(at, last)
+    check(all(limit == smog.SMOG and c == smog.MV_WEST and minute > last - 40 for (c, limit), minute in over.items()),
+          f'{n} agents: smog {over}')
+
 if '--modules' in sys.argv:
     where = sys.argv[sys.argv.index('--modules') + 1]
     keys = {v['id']: k for k, v in items.items()}

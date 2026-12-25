@@ -59,6 +59,7 @@ class Fake:
         self.unseen, self.where, self.breaks = set(), {}, {}     # kinds nobody has seen; {kind: the heading it lies in}; {routine: failures still to come (kind, why)}
         self.asked = Counter()
         self.table, self.pos = True, {}      # a crafting table stands; {body: where it is}
+        self.old = False                # a mod whose `find` knows no `apart`
         self.sights = {}                # {what: places where it has been seen}
         self.warp, self.held, self.clogs = 1, False, None     # so many times the usual pace; the metal left in the smeltery
 
@@ -77,11 +78,17 @@ class Fake:
             out.append({"name": n, "alive": True, "task": "at it" if n in self.runs else None, "inventory": inv, **({"pos": self.pos[n]} if n in self.pos else {})})
         return {"ok": True, "agents": out}
 
-    def do_find(self, name, what, radius=32, limit=16):
+    def do_find(self, name, what, radius=32, limit=16, apart=0):
         if what not in self.sights:
             return {"ok": False, "error": "nothing is told of places here"}
         hits = sorted((p for p in self.sights[what] if math.dist(p, self.pos[name]) <= radius), key=lambda p: math.dist(p, self.pos[name]))
-        return {"ok": True, "count": len(hits), "nearest": [{"at": p} for p in hits[:limit]]}
+        if not apart or self.old:
+            return {"ok": True, "count": len(hits), "nearest": [{"at": p} for p in hits[:limit]]}
+        kept = []
+        for p in hits:
+            if all(math.dist(p, k) >= apart for k in kept):
+                kept.append(p)
+        return {"ok": True, "count": len(hits), "apart": apart, "nearest": [{"at": p} for p in kept[:limit]]}
 
     def do_store(self, name, near, radius):
         return {"ok": True, "holds": {k: n for k, n in self.chest.items() if n > 0}}
