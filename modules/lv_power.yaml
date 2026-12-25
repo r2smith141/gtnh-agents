@@ -1,0 +1,105 @@
+name: lv_power
+about: Ten high pressure coal boilers, two steam turbines and a battery buffer. 64 EU a tick without a stop, and 4 amps while the batteries last.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [5, 3, 5]
+
+legend:
+  N: {is: high_pressure_boiler, facing: north}
+  S: {is: high_pressure_boiler, facing: south}
+  p: {is: bronze_pipe, joins: [N, S, t, u]}
+  t: {is: steam_turbine, facing: east}
+  u: {is: steam_turbine, facing: west}
+  b: {is: battery_buffer, facing: up}
+  w: {is: tin_cable_4, joins: [b]}
+
+layers:
+  - - "....."
+    - "NNNNN"
+    - "ppppp"
+    - "SSSSS"
+    - "....."
+  - - "....."
+    - "....."
+    - ".tbu."
+    - "....."
+    - "....."
+  - - "....."
+    - "....."
+    - "..w.."
+    - "..w.."
+    - "..w.."
+
+ports:
+  - {name: power, type: power, way: out, at: [2, 2, 4], face: south, by: pipe, rate: 64}
+  - {name: fuel_a, type: item, way: in, at: [0, 0, 1], to: [4, 0, 1], face: north, by: hand, takes: coal or charcoal}
+  - {name: fuel_b, type: item, way: in, at: [0, 0, 3], to: [4, 0, 3], face: south, by: hand, takes: coal or charcoal}
+  - {name: water_a, type: fluid, way: in, at: [0, 0, 1], to: [4, 0, 1], face: north, by: hand, takes: water buckets}
+  - {name: water_b, type: fluid, way: in, at: [0, 0, 3], to: [4, 0, 3], face: south, by: hand, takes: water buckets}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [4, 1, 0], why: a body stands here to stoke and water}
+  - {at: [0, 0, 4], to: [4, 1, 4], why: "the same, under the cable"}
+
+runs:
+  - {at: [1, 1, 2], recipe: spin, duty: 1}
+  - {at: [3, 1, 2], recipe: spin, duty: 1}
+
+setup:                  # lithium; cadmium holds 75000 and sodium 50000 in place of its 100000 EU
+  - {put: ["gregtech:gt.metaitem.01@32518", "gregtech:gt.metaitem.01@32518", "gregtech:gt.metaitem.01@32518", "gregtech:gt.metaitem.01@32518"], at: [2, 1, 2]}
+
+tend:
+  - Five boilers keep one turbine going, so build it by halves. The north row, one turbine and the buffer are the first 32 EU a tick.
+  - Water first, then fuel. 32 buckets fill a boiler and last it 4 h 44 min, so a bucket is 9 minutes. Never water one that has run dry while it is hot.
+  - A boiler eats a coal in 48 s while it heats up to 1000 degrees, and in 2 min 44 s after that, whether its steam is used or let off. A stack lasts it almost 3 hours.
+  - The buffer gives an amp for each battery in it. Without batteries it gives nothing at all.
+  - Every block of tin cable takes a volt of the 32 from each amp. Put what uses the most nearest.
+
+tests:
+  - name: lights_up
+    about: Lit cold, the boilers bring both turbines up and the buffer fills, all inside 4000 ticks.
+    ticks: 4000
+    steps: &light
+      - {fluid: water, count: 32000, at: [0, 0, 1]}
+      - {fluid: water, count: 32000, at: [1, 0, 1]}
+      - {fluid: water, count: 32000, at: [2, 0, 1]}
+      - {fluid: water, count: 32000, at: [3, 0, 1]}
+      - {fluid: water, count: 32000, at: [4, 0, 1]}
+      - {fluid: water, count: 32000, at: [0, 0, 3]}
+      - {fluid: water, count: 32000, at: [1, 0, 3]}
+      - {fluid: water, count: 32000, at: [2, 0, 3]}
+      - {fluid: water, count: 32000, at: [3, 0, 3]}
+      - {fluid: water, count: 32000, at: [4, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [3, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [4, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [3, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [4, 0, 3]}
+    expect:
+      - {field: mTemperature, at: [0, 0, 1], min: 101}
+      - {field: mTemperature, at: [4, 0, 3], min: 101}
+      - {field: getStoredEU, at: [1, 1, 2], min: 32}
+      - {field: getStoredEU, at: [3, 1, 2], min: 32}
+      - {field: getStoredEU, at: [2, 1, 2], min: 5000}
+  - name: half_built
+    about: With the north row of boilers and one turbine alone it works too.
+    ticks: 4000
+    steps:
+      - *light
+      - {place: air, at: [0, 0, 3], to: [4, 0, 3], tick: 1}
+      - {place: air, at: [3, 1, 2], tick: 1}
+    expect:
+      - {field: getStoredEU, at: [2, 1, 2], min: 5000}
+  - name: no_batteries
+    about: Without batteries the buffer takes in nothing, however much the turbines have.
+    ticks: 4000
+    steps:
+      - *light
+      - {take: "gregtech:gt.metaitem.01@32518", at: [2, 1, 2]}
+    expect:
+      - {field: getStoredEU, at: [1, 1, 2], min: 1000}
+      - {field: getStoredEU, at: [2, 1, 2], max: 200}

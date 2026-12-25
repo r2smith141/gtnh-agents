@@ -17,7 +17,7 @@ import net.minecraft.util.StatCollector;
 /**
  * The pack's quest book (BetterQuesting), read as it stands on this server: what the game itself says to do next,
  * and what each quest wants. For a planner asked to "help with the next quest", or wondering what early game is
- * for. Read only: nothing is handed in or claimed here.
+ * for. Read only: what is done in the book is done by {@link Claims}.
  */
 final class Quests {
 
@@ -75,11 +75,32 @@ final class Quests {
     }
 
     /** A quest's id as it is told: its number in hex, short (this pack's ids are small numbers written as UUIDs). */
-    private static String id(UUID u) {
+    static String id(UUID u) {
         String hex = u.toString()
             .replace("-", "")
             .replaceFirst("^0+", "");
         return hex.isEmpty() ? "0" : hex;
+    }
+
+    /** Every quest of the book, or null where there is none. */
+    static Map<UUID, Object> all() {
+        bind();
+        return failed == null ? quests : null;
+    }
+
+    static String title(Object quest) throws Exception {
+        return prop(quest, nameProp);
+    }
+
+    /** The quest with an id as it is told. */
+    static Map.Entry<UUID, Object> find(String id) {
+        if (all() == null) throw new IllegalStateException(failed);
+        if (id == null) throw new IllegalArgumentException("id: the quest's, as 'quests' tells it");
+        String want = id.toLowerCase(Locale.ROOT)
+            .replace("-", "")
+            .replaceFirst("^0+", "");
+        for (Map.Entry<UUID, Object> q : quests.entrySet()) if (id(q.getKey()).equals(want.isEmpty() ? "0" : want)) return q;
+        throw new IllegalArgumentException("no quest with the id " + id);
     }
 
     /** What a quest's tasks want, in words. */
@@ -148,6 +169,7 @@ final class Quests {
                         if (rq != null) needs.add(id(r) + " " + prop(rq, nameProp) + ((Boolean) isComplete.invoke(rq, who) ? " (done)" : " (not done)"));
                     }
                     m.put("after", needs);
+                    m.put("rewards", Claims.rewards(q.getValue()));
                     return m;
                 }
                 return Agent.no("no quest with the id " + id);

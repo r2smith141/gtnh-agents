@@ -1,0 +1,119 @@
+name: ore_line
+about: Two lanes, each a macerator and a furnace joined by hoppers. One raw copper ore gives 20 nuggets, where a furnace alone gives an ingot.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [5, 4, 5]
+
+legend:
+  I: {is: chest, facing: west}
+  h: {is: hopper, to: east}
+  M: {is: steam_macerator, facing: north, vent: up}
+  S: {is: steam_furnace, facing: north, vent: up}
+  m: {is: steam_macerator, facing: south, vent: up}
+  s: {is: steam_furnace, facing: south, vent: up}
+  O: {is: chest, facing: east}
+  p: {is: bronze_pipe, joins: [M, S, m, s]}
+
+layers:
+  - - "....."
+    - "..hO."
+    - ".p..."
+    - ".phO."
+    - ".p..."
+  - - "....."
+    - ".hS.."
+    - ".pp.."
+    - ".hs.."
+    - "....."
+  - - "....."
+    - "hM..."
+    - ".p..."
+    - "hm..."
+    - "....."
+  - - "....."
+    - "I...."
+    - "....."
+    - "I...."
+    - "....."
+
+ports:
+  - {name: steam, type: steam, way: in, at: [1, 0, 4], face: south, by: pipe, rate: 18.24}
+  - {name: ore_a, type: item, way: in, at: [0, 3, 1], face: west, by: hand, takes: raw ore}
+  - {name: ore_b, type: item, way: in, at: [0, 3, 3], face: west, by: hand, takes: raw ore}
+  - {name: metal_a, type: item, way: out, at: [3, 0, 1], face: east, by: hand}
+  - {name: metal_b, type: item, way: out, at: [3, 0, 3], face: east, by: hand}
+  - {name: stone_a, type: item, way: out, at: [1, 1, 1], face: north, by: hand, gives: stone dust}
+  - {name: stone_b, type: item, way: out, at: [1, 1, 3], face: south, by: hand, gives: stone dust}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [4, 3, 0], why: the way round to both ends}
+  - {at: [4, 0, 1], to: [4, 1, 4], why: a body stands here to empty the chests}
+  - {at: [1, 3, 1], why: the first macerator vents here}
+  - {at: [1, 3, 3], why: the second macerator vents here}
+  - {at: [2, 2, 1], why: the first furnace vents here}
+  - {at: [2, 2, 3], why: the second furnace vents here}
+  - {at: [3, 1, 1], why: a chest does not open under a block}
+  - {at: [3, 1, 3], why: a chest does not open under a block}
+
+runs:                   # a furnace does its two crushed ores in 512 of the macerator's 800 ticks
+  - {at: [1, 2, 1], recipe: crush_ore, duty: 1}
+  - {at: [2, 1, 1], recipe: smelt_crushed, duty: 0.64}
+  - {at: [1, 2, 3], recipe: crush_ore, duty: 1}
+  - {at: [2, 1, 3], recipe: smelt_crushed, duty: 0.64}
+
+steps:                  # what an agent does by hand and in this order, for each furnace
+  - Stand straight in front of where the furnace goes, in its lane's walkway, and place it from there. Its front then looks at you.
+  - With the screwdriver in hand click that same front with "use" and "sneak". Only the front and the output side answer, and the click toggles.
+  - Look whether the filter holds before the hopper over it is filled. The click is answered in chat, and a gravel put in that hopper must stay there. If the furnace takes it, take it out and click once more.
+
+tend:
+  - A lane does 90 raw ore an hour. Load both evenly.
+  - Put the first ore in once the machines hold 8000 L each. A furnace that starts on less runs short and loses the steam it burnt.
+  - It takes all the steam three small coal boilers make. Do not run the alloy smelter off the same three meanwhile.
+  - Cobblestone in place of ore gives stone dust, one in 196 ticks at 8 L a tick; gravel does too, one in 800 ticks. It waits in the hopper under the macerator. Take it out there; what is left does not hold up the ore.
+  - That wants both furnaces' filters on (see setup). A second click turns a filter off again. With no screwdriver yet, make the dust before the hopper under the macerator is placed, and take it out of the macerator.
+
+setup:                  # a furnace takes anything from a hopper until its filter is turned on, and stone dust would stop it up
+  - {use: "gregtech:gt.metatool.01@22", side: north, sneak: true, at: [2, 1, 1]}   # a screwdriver
+  - {use: "gregtech:gt.metatool.01@22", side: south, sneak: true, at: [2, 1, 3]}
+
+tests:
+  - name: doubles_copper
+    about: Four raw copper ore in each lane come out as 80 nuggets a lane, on what three boilers give.
+    ticks: 5200
+    steps: &feed
+      - {fluid: steam, count: 18, at: [1, 0, 4], every: 1}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 4, at: [0, 3, 1]}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 4, at: [0, 3, 3]}
+    expect:
+      - {item: "ore:nuggetCopper", min: 80, max: 80, at: [3, 0, 1]}
+      - {item: "ore:nuggetCopper", min: 80, max: 80, at: [3, 0, 3]}
+  - name: vent_blocked
+    about: With a stone on its vent a macerator does one ore and no more. The other lane does not mind.
+    ticks: 5200
+    steps:
+      - *feed
+      - {place: "minecraft:stone", at: [1, 3, 1]}
+    expect:
+      - {item: "ore:nuggetCopper", min: 20, max: 20, at: [3, 0, 1]}
+      - {item: "ore:nuggetCopper", min: 80, max: 80, at: [3, 0, 3]}
+  - name: steam_cut
+    about: With the steam cut the line stops, breaks nothing and does not finish.
+    ticks: 5200
+    steps:
+      - {fluid: steam, count: 18, at: [1, 0, 4], every: 1, until: 600}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 4, at: [0, 3, 1]}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 4, at: [0, 3, 3]}
+    expect:
+      - {item: "ore:nuggetCopper", max: 40}
+  - name: stone_dust
+    about: Three gravel in one lane and three cobblestone in the other come out as stone dust in the hopper under the macerator, and ore that follows gets by it.
+    ticks: 6000
+    steps:
+      - {fluid: steam, count: 18, at: [1, 0, 4], every: 1}
+      - {put: "minecraft:gravel", count: 3, at: [0, 3, 1]}
+      - {put: "minecraft:cobblestone", count: 3, at: [0, 3, 3]}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 2, at: [0, 3, 1], tick: 2800}
+    expect:
+      - {item: "ore:dustStone", min: 3, max: 3, at: [1, 1, 1]}
+      - {item: "ore:dustStone", min: 3, max: 3, at: [1, 1, 3]}
+      - {item: "ore:nuggetCopper", min: 40, max: 40, at: [3, 0, 1]}

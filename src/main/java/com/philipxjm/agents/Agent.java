@@ -57,6 +57,8 @@ final class Agent {
     int hitDelay;
     /** The doors and gates it opened on its way and has not yet shut behind it ({@link Navigate#shutBehind}). */
     final List<Navigate.Door> doors = new ArrayList<>();
+    /** Its part of the time to think. */
+    final Load.Think think = new Load.Think();
     /** Ticks with nothing to do. */
     private int idle;
     int deaths;
@@ -83,14 +85,22 @@ final class Agent {
         if (wasAlive && !alive) {
             deaths++;
             AgentLog.info(name + " died at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + " in dimension " + player.dimension + (hurtBy == null ? "" : " (" + hurtBy + ")"));
+            Line.tell("died", "name", name, "by", hurtBy, "dimension", player.dimension, "pos", new double[] { r(player.posX), r(player.posY), r(player.posZ) });
             fail("died");
         }
         wasAlive = alive;
+        long at = System.nanoTime();
         if (alive) Sight.look(player);
+        Load.add(Load.EYES, -at + (at = System.nanoTime()));
         // A body's own care for its head: what comes down on it is dug away before anything else is gone on with.
         if (alive && reflex == null && Tasks.Unbury.cell(player) != null) {
             reflex = new Tasks.Unbury();
-            AgentLog.info(name + " is buried at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + ": digging its head out");
+            boolean sunk = Terrain.caught(player) != null;
+            if (sunk) { // (not a step further into it)
+                forward = strafe = 0F;
+                jump = false;
+            }
+            AgentLog.info(name + (sunk ? " is in quicksand at " : " is buried at ") + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + (sunk ? ": digging itself free" : ": digging its head out"));
         }
         // And for its breath: under water with the air nearly out and none straight above (a bank's overhang, a
         // hole dug into a lake's bed), a way to air is found and swum, or dug.
@@ -110,7 +120,7 @@ final class Agent {
             if (over != null) {
                 String bad = Boolean.TRUE.equals(over.get("ok")) ? "" : ": " + over.get("error");
                 if (reflex instanceof Tasks.Unbury) {
-                    AgentLog.info(name + " dug " + ((Tasks.Unbury) reflex).dug + " blocks off its head" + bad);
+                    AgentLog.info(name + " dug " + ((Tasks.Unbury) reflex).dug + " blocks off itself" + bad);
                     unburied += ((Tasks.Unbury) reflex).dug;
                 } else {
                     AgentLog.info(name + " came up for air at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + bad);
@@ -144,7 +154,9 @@ final class Agent {
             && Navigate.byDoor(player.worldObj, Terrain.floor(player.posX), Terrain.floor(player.boundingBox.minY + 0.01D), Terrain.floor(player.posZ))) task = Navigate.aside(player);
         // (With nothing to do: the door it came in by is not left standing open.)
         if (alive && task == null && reflex == null && !doors.isEmpty() && player.openContainer == player.inventoryContainer) Navigate.shutBehind(this);
+        Load.add(Load.TASKS, -at + (at = System.nanoTime()));
         body();
+        Load.add(Load.BODIES, System.nanoTime() - at);
         // The handler's own tick: its counters against spam run down, and an idle player is kicked if the server says so.
         handler.onNetworkTick();
     }
@@ -196,9 +208,11 @@ final class Agent {
         // Where it is, told each tick as a client's every movement packet tells it: the chunks about it are loaded
         // for where it is told to be, and a body set down elsewhere (by a command, by its own respawn) and standing
         // still was never told of. (Nothing is done by it till the body is eight blocks from where it was last told.)
+        long at = System.nanoTime();
         MinecraftServer.getServer()
             .getConfigurationManager()
             .updatePlayerPertinentChunks(p);
+        Load.add(Load.CHUNKS, System.nanoTime() - at);
         // (The world itself ticks a player only with all loaded for two chunks round it; one it leaves out stands
         // outside time, which mods that count a player's ticks take badly: said once, for whoever wonders.)
         if (p.ticksExisted != lived) {

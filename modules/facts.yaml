@@ -1,0 +1,237 @@
+# What the modules' blocks are and do, read from source at the versions GTNH 2.9.0 ships
+# (DreamAssemblerXXL releases/manifests/2.9.0.json). The lab has borne out what the passed modules use.
+#
+#   GT5U   GTNewHorizons/GT5-Unofficial   5.09.54.265   (src/main/java/gregtech/...)
+#   SD     GTNewHorizons/StorageDrawers   2.2.31-GTNH
+#   PACK   GTNewHorizons/GT-New-Horizons-Modpack   2.9.0   (config/...)
+#   CORE   GTNewHorizons/NewHorizonsCoreMod   2.9.99
+#
+# Units: L is mB. Steam and time are per tick (20 a second) unless a name says otherwise. 1 EU is 2 L of steam
+# (GT5U MetaTileEntity.fill halves what comes in; SteamOverclockDescriber.convertEUToSteam).
+
+kinds:
+  # ---- steam
+  small_coal_boiler:
+    id: gregtech:gt.blockmachines@100
+    role: boiler
+    steam: 6            # 120 L/s whenever it is above 100 degrees and has water, burning or not
+    water: 16000        # its tank; 160 L of steam from 1 L of water, so a full one lasts 21333 s
+    tank: 16000         # of steam; over that it vents down to 12000
+    max_heat: 500
+    heat_every: 12      # ticks a degree while it burns; it loses one every 46
+    cool_every: 46
+    fuel_slot: 2
+    hand_only: true     # fuel and buckets by hand: PACK GregTech/GregTech.cfg allowSmallBoilerAutomation=false
+    pollution: 20       # a second
+    source: GT5U MTEBoiler.java, MTEBoilerBronze.java; GTValues.STEAM_PER_WATER; PACK GregTech/Pollution.cfg
+    traps:
+      - Watered while hot and dry it explodes (canNotCreateSteam, onDangerousWaterLack).
+      - Steam goes out by every side but the front and the bottom, into any pipe there, an empty water pipe too.
+  high_pressure_boiler:
+    id: gregtech:gt.blockmachines@101
+    role: boiler
+    steam: 15           # 300 L/s, as above
+    water: 32000        # lasts it 4 h 44 min
+    tank: 32000
+    max_heat: 1000
+    heat_every: 12
+    cool_every: 41
+    fuel_a_degree: 2    # so a coal is 80 degrees
+    fuel_slot: 2
+    hand_only: true     # the same setting
+    pollution: 30
+    source: GT5U MTEBoiler.java, MTEBoilerSteel.java
+  steam_turbine:
+    id: gregtech:gt.blockmachines@1120
+    role: turbine
+    tank: 24000
+    source: GT5U MTESteamTurbine.java, MTEBasicGenerator.java
+    traps:
+      - It gives its power by its front only, and takes steam by any other side.
+  steam_alloy_smelter: {id: "gregtech:gt.blockmachines@118", role: steam_machine, slots: 2, source: GT5U MTESteamAlloySmelterBronze.java}
+  steam_forge_hammer: {id: "gregtech:gt.blockmachines@112", role: steam_machine, slots: 1, source: GT5U MTESteamForgeHammerBronze.java}
+  steam_extractor: {id: "gregtech:gt.blockmachines@109", role: steam_machine, slots: 1, source: GT5U MTESteamExtractorBronze.java}
+  steam_macerator: {id: "gregtech:gt.blockmachines@106", role: steam_machine, slots: 1, source: GT5U MTESteamMaceratorBronze.java}
+  steam_furnace: {id: "gregtech:gt.blockmachines@103", role: steam_machine, slots: 1, source: GT5U MTESteamFurnaceBronze.java}
+  steam_compressor: {id: "gregtech:gt.blockmachines@115", role: steam_machine, slots: 1, source: GT5U MTESteamCompressorBronze.java}
+  bronze_pipe:
+    id: gregtech:gt.blockmachines@5122
+    role: pipe
+    net: steam
+    flow: 120           # L a tick; holds 20 times that. Gas proof, as every metal pipe is (wooden ones leak)
+    source: GT5U LoaderMetaPipeEntities.java (startId 5120, baseCapacity 120)
+  large_bronze_pipe: {id: "gregtech:gt.blockmachines@5123", role: pipe, net: steam, flow: 240, source: the same}
+
+  # ---- items
+  hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
+  furnace: {id: "minecraft:furnace", role: furnace, source: "vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
+  chest: {id: "minecraft:chest", role: store, source: vanilla}
+  drawers_2:
+    id: StorageDrawers:fullDrawers2
+    role: drawers
+    kinds: 2
+    holds: 2048         # of each kind: 32 stacks (PACK StorageDrawers.cfg fulldrawers2 baseStorage)
+    source: SD ItemDrawers.java, StorageInventory.java; pipes fill it by any side, hands reach it only from the front
+  tin_item_pipe:
+    id: gregtech:gt.blockmachines@5592
+    role: pipe
+    net: item
+    step: 32768         # what it counts for in the way: a pipe serves the nearest place first
+    source: GT5U LoaderMetaPipeEntities.java (Tin, startId 5589, the large one), MTEItemPipe.java
+
+  # ---- power: 32 volts, and as many amps as each takes
+  battery_buffer:
+    id: gregtech:gt.blockmachines@171   # 2 by 2 batteries, LV
+    role: buffer
+    source: GT5U MTEBasicBatteryBuffer.java
+    traps:
+      - It gives by its front one amp for each battery in it, and takes two by its other sides. With none it does neither.
+      - It gives nothing until it holds 2048 EU of its own.
+  tin_cable_4:
+    id: gregtech:gt.blockmachines@1248
+    role: pipe
+    net: power
+    amps: 4             # more burns it
+    loss: 1             # a volt a block, from every amp
+    source: GT5U LoaderMetaPipeEntities.java (Tin, startId 1240), MTECable.java
+  wiremill: {id: "gregtech:gt.blockmachines@351", role: electric_machine, volts: 32, source: "GT5U MTEBasicMachine.java: power by any side but the front; slot 4 the circuit, 5 the first that goes in"}
+  bender: {id: "gregtech:gt.blockmachines@221", role: electric_machine, volts: 32, source: the same}
+  assembler: {id: "gregtech:gt.blockmachines@211", role: electric_machine, volts: 32, source: the same}
+  fluid_extractor: {id: "gregtech:gt.blockmachines@511", role: electric_machine, volts: 32, source: the same}
+  electrolyzer: {id: "gregtech:gt.blockmachines@371", role: electric_machine, volts: 32, source: the same}
+  chemical_reactor: {id: "gregtech:gt.blockmachines@421", role: electric_machine, volts: 32, source: the same}
+  centrifuge: {id: "gregtech:gt.blockmachines@361", role: electric_machine, volts: 32, source: the same}
+  mixer: {id: "gregtech:gt.blockmachines@581", role: electric_machine, volts: 32, source: the same}
+  forming_press: {id: "gregtech:gt.blockmachines@601", role: electric_machine, volts: 32, source: the same}
+  distillery: {id: "gregtech:gt.blockmachines@531", role: electric_machine, volts: 32, source: the same}
+  polarizer: {id: "gregtech:gt.blockmachines@551", role: electric_machine, volts: 32, source: the same}
+  electric_alloy_smelter: {id: "gregtech:gt.blockmachines@201", role: electric_machine, volts: 32, source: the same}
+
+  # ---- the blast furnace
+  firebricks: {id: "gregtech:gt.blockcasings4@15", role: casing, source: GT5U MTEBrickedBlastFurnace.java}
+  bricked_blast_furnace:
+    id: gregtech:gt.blockmachines@140
+    role: controller
+    in_slots: [0, 1, 2]
+    out_slots: [3, 4, 5]
+    hand_only: true     # allowPutStack and allowPullStack are false for every side; its own tooltip says so too
+    pollution: 200      # a second
+    source: GT5U MTEBrickedBlastFurnace.java; PACK GregTech/Pollution.cfg
+    traps:
+      - Its lava stands under an open top. Keep wood and other things that burn away from above it.
+    walls: {F: [firebricks]}
+    # Layers from the bottom up, rows from the front back. F firebricks, C controller, . air or lava, o air.
+    structure:
+      - [FFF, FFF, FFF]
+      - [FCF, F.F, FFF]
+      - [FFF, F.F, FFF]
+      - [FFF, FoF, FFF]
+
+  # ---- the coke oven, which is GregTech's own and not Railcraft's
+  coke_oven_bricks: {id: "gregtech:gt.blockcasings12@0", role: casing, source: GT5U MTECokeOven.java}
+  coke_oven:
+    id: gregtech:gt.blockmachines@236
+    role: controller
+    called: coke oven
+    layout: true        # the lab builds it by the mod's own plan
+    in_slots: [0]
+    out_slots: [1]
+    tank: 64000         # of creosote. Full, it takes up no more coal
+    hand_only: true     # but for a Coke Oven Hatch (@237) in place of a brick, which no module uses yet
+    pollution: 10
+    source: GT5U MTECokeOven.java
+    walls: {F: [coke_oven_bricks]}
+    structure:
+      - [FFF, FFF, FFF]
+      - [FCF, F.F, FFF]
+      - [FFF, FFF, FFF]
+
+  # ---- the electric blast furnace
+  heatproof_casing: {id: "gregtech:gt.blockcasings@11", role: casing, source: GT5U MTEElectricBlastFurnace.java}
+  cupronickel_coil: {id: "gregtech:gt.blockcasings5@0", role: casing, source: GT5U BlockCasings5.java; 1801 degrees}
+  input_bus: {id: "gregtech:gt.blockmachines@71", role: hatch, hatch: items in, source: GT5U MTEHatchInputBus.java}
+  output_bus: {id: "gregtech:gt.blockmachines@81", role: hatch, hatch: items out, source: GT5U MTEHatchOutputBus.java}
+  input_hatch: {id: "gregtech:gt.blockmachines@51", role: hatch, hatch: fluid in, source: "GT5U MTEHatchInput.java; it empties cells put in it"}
+  energy_hatch: {id: "gregtech:gt.blockmachines@41", role: hatch, hatch: energy, amps: 2, source: GT5U MTEHatchEnergy.java}
+  maintenance_hatch:
+    id: gregtech:gt.blockmachines@90
+    role: hatch
+    hatch: maintenance
+    source: GT5U MTEHatchMaintenance.java, MTEMultiBlockBase.java
+    traps:
+      - The duct tape used on it is held only until the furnace next looks, and is not kept when the world is saved. Once the furnace has seen it the repair is kept.
+  muffler_hatch: {id: "gregtech:gt.blockmachines@91", role: hatch, hatch: smoke, source: "GT5U MTEHatchMuffler.java; it wants air in front"}
+  electric_blast_furnace:
+    id: gregtech:gt.blockmachines@1000
+    role: controller
+    called: electric furnace
+    layout: true
+    volts: 32
+    pollution: 400
+    source: GT5U MTEElectricBlastFurnace.java, MTEMultiBlockBase.java
+    traps:
+      - 100 ticks after it is placed or loaded it looks at itself, and turns itself off if a block is missing or it is out of repair. A soft mallet turns it on again, and a second click off.
+      - Short of power in the middle of a recipe it loses the recipe and turns itself off.
+      - It takes up no recipe with a fluid to give when it has no output hatch (its void protection is on).
+    hatches: [items in, items out, energy, maintenance, smoke]
+    walls:
+      F: [heatproof_casing, input_bus, output_bus, input_hatch, energy_hatch, maintenance_hatch]
+      T: [heatproof_casing]
+      M: [muffler_hatch]
+      K: [cupronickel_coil]
+    structure:
+      - [FCF, FFF, FFF]
+      - [KKK, K.K, KKK]
+      - [KKK, K.K, KKK]
+      - [TTT, TMT, TTT]
+
+steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBronze.java, MTEBasicMachine.java)
+  tank: 32000           # L
+  start: 1000           # L in it before it takes up a recipe
+  slow: 2               # a recipe takes twice its ticks, at the recipe's own EU
+  traps:
+    - Its front takes and gives nothing, neither items nor steam.
+    - After each recipe it lets steam off by its vent, and works no more while a block with a body stands there.
+    - Short of steam in the middle of a recipe it starts that recipe over, 100 ticks later, and what it burnt is lost.
+    - It takes whatever a hopper or a pipe brings, a thing it has no recipe for too, and is then stopped up (mDisableFilter is true to begin with; seen in the lab with stone dust in a furnace). A screwdriver used on its front or its output side while sneaking turns its filter on, and the next such click off again.
+    - It gives nothing out by itself. A hopper under it takes what it made.
+
+recipes:                # eu and ticks as the recipe says, before "slow"; "fixed" ones are set by the machine
+  bronze: {at: steam_alloy_smelter, takes: {copper ingot: 3, tin ingot: 1}, gives: {bronze ingot: 4}, eu: 15, ticks: 200, source: GT5U AlloySmelterRecipes.java}
+  iron_plate: {at: steam_forge_hammer, takes: {iron ingot: 3}, gives: {iron plate: 2}, eu: 16, ticks: 56, source: "GT5U ProcessingIngot.java; the ticks are the mass, 56 for iron (Element.java)"}
+  raw_rubber: {at: steam_extractor, takes: {rubber wood: 1}, gives: {raw rubber dust: 1}, eu: 2, ticks: 300, source: GT5U ExtractorRecipes.java}
+  crush_ore: {at: steam_macerator, takes: {raw ore: 1}, gives: {crushed ore: 2}, eu: 2, ticks: 400, source: GT5U ProcessingRawOre.java}
+  smelt_crushed: {at: steam_furnace, takes: {crushed copper ore: 1}, gives: {copper nugget: 10}, eu: 4, ticks: 256, fixed: true, source: GT5U ProcessingOreSmelting.java and MTESteamFurnaceBronze.java}
+  crush_gravel: {at: steam_macerator, takes: {gravel: 1}, gives: {stone dust: 1}, eu: 2, ticks: 400, source: GT5U LoaderGTBlockFluid.java}
+  crush_cobble: {at: steam_macerator, takes: {cobblestone: 1}, gives: {stone dust: 1}, eu: 4, ticks: 98, source: the lab thread's reading of the running pack's recipes; not found in GT5U's source}
+  press_fireclay: {at: steam_compressor, takes: {fireclay dust: 1}, gives: {compressed fireclay: 1}, eu: 4, ticks: 80, source: GT5U CompressorRecipes.java}
+  steel_coal: {at: bricked_blast_furnace, takes: {iron ingot: 1, coal: 4}, gives: {steel ingot: 1}, eu: 0, ticks: 7200, fixed: true, source: GT5U BlastFurnaceRecipes.java and RecipeMaps.primitiveBlastRecipes}
+  steel_coke: {at: bricked_blast_furnace, takes: {iron ingot: 1, coal coke: 2}, gives: {steel ingot: 1}, eu: 0, ticks: 4800, fixed: true, source: the same (coke halves the fuel and takes a third off the time)}
+  coke: {at: coke_oven, takes: {coal: 1}, gives: {coal coke: 1, creosote: 500}, eu: 0, ticks: 1800, fixed: true, source: GT5U RecipeMaps.cokeOvenRecipes}
+  spin: {at: steam_turbine, steam: 74.66666666666667, gives_eu: 32, ticks: 1, source: "GT5U MTESteamTurbine.java: 7 L are 3 EU"}
+
+  # At the electric machines, and the tier's own speed. "circuit" is the number on the integrated circuit in slot 4.
+  draw_wire: {at: wiremill, circuit: 1, takes: {copper ingot: 1}, gives: {copper wire: 2}, eu: 4, ticks: 100, source: GT5U GTRecipeRegistrator.registerWiremillRecipes}
+  bend_plate: {at: bender, circuit: 1, takes: {iron ingot: 1}, gives: {iron plate: 1}, eu: 24, ticks: 56, source: GT5U ProcessingIngot.java}
+  heatproof: {at: assembler, takes: {invar plate: 6, invar frame: 1}, gives: {heatproof casing: 1}, eu: 15, ticks: 50, source: GT5U AssemblerRecipes.java}
+  coil: {at: assembler, circuit: 3, takes: {2x cupronickel wire: 8, aluminosilicate wool: 12, molten tin: 288}, gives: {cupronickel coil: 1}, eu: 7, ticks: 100, source: CORE AssemblerRecipes.java makeCoilRecipes}
+  melt_tin: {at: fluid_extractor, takes: {tin ingot: 1}, gives: {molten tin: 144}, eu: 30, ticks: 24, source: "GT5U GTRecipeRegistrator.java: the root of twice the melting heat, 30 at most"}
+  split_water: {at: electrolyzer, takes: {water cell: 1, empty cell: 2}, gives: {hydrogen cell: 2, oxygen cell: 1}, eu: 30, ticks: 2000, source: GT5U ElectrolyzerRecipes.java}
+  steel_electric: {at: electric_blast_furnace, circuit: 11, takes: {cast iron dust: 1, oxygen: 1000}, gives: {steel ingot: 1}, eu: 120, ticks: 100, source: CORE BlastFurnaceRecipes.java}
+  aluminium: {at: electric_blast_furnace, takes: {alumina dust: 10, cryolite dust: 5}, gives: {aluminium ingot: 4}, eu: 120, ticks: 1600, source: "CORE BlastFurnaceRecipes.java: 963 degrees, no circuit and no gas"}
+  mix_rubber: {at: chemical_reactor, takes: {raw rubber dust: 9, sulfur dust: 1}, gives: {molten rubber: 1296}, eu: 16, ticks: 600, source: GT5U ChemicalRecipes.java}
+  coat_cable: {at: assembler, circuit: 24, takes: {tin wire: 1, molten rubber: 144}, gives: {tin cable: 1}, eu: 7, ticks: 100, source: GT5U ProcessingWire.java}
+  hatch: {at: assembler, circuit: 4, takes: {hull: 1, tin cable: 2, circuit: 1, coil: 2, pump: 1, lubricant: 2000}, gives: {energy hatch: 1}, eu: 30, ticks: 200, source: CORE AssemblerRecipes.java}
+  split_brick: {at: electrolyzer, takes: {brick dust: 17}, gives: {alumina dust: 5, silicon dioxide dust: 12}, eu: 10, ticks: 1092, source: CORE ElectrolyzerRecipes.java}
+  spin_resin: {at: centrifuge, takes: {resin: 1}, gives: {raw rubber dust: 3, glue: 100}, eu: 5, ticks: 300, source: GT5U CentrifugeRecipes.java}
+  mix_mica: {at: mixer, circuit: 2, takes: {mica dust: 3, resin: 1}, gives: {mica pulp: 4}, eu: 7, ticks: 400, source: CORE MixerRecipes.java}
+  press_mica: {at: forming_press, circuit: 1, takes: {mica pulp: 4, asbestos dust: 1}, gives: {mica sheet: 4}, eu: 28, ticks: 400, source: CORE FormingPressRecipes.java}
+  lubricant: {at: distillery, circuit: 24, takes: {creosote: 25}, gives: {lubricant: 8}, eu: 30, ticks: 60, source: GT5U DistilleryRecipes.java}
+  magnetize: {at: polarizer, takes: {steel rod: 1}, gives: {magnetic steel rod: 1}, eu: 15, ticks: 64, source: GT5U ProcessingTransforming.java}
+  invar: {at: electric_alloy_smelter, takes: {iron ingot: 2, nickel ingot: 1}, gives: {invar ingot: 3}, eu: 16, ticks: 150, source: "GT5U AlloySmelterRecipes.java, by the MV route's reading"}
+
+# What of the above is a fluid (all of it in L), so that a multiblock wants a hatch for it.
+fluids: [oxygen, creosote, molten tin, molten rubber, lubricant, glue]
+
+fuel:                   # a boiler gets a tenth of a thing's furnace ticks as heat, a degree each (MTEBoilerBronze.updateFuel)
+  coal: {item: "minecraft:coal", heat: 160}

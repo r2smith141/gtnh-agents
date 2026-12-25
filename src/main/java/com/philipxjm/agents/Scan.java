@@ -47,6 +47,8 @@ final class Scan {
             m.put("id", Agent.blockName(block));
             ItemStack st = Sight.fresh(w, x, y, z) ? Spec.stack(w, x, y, z, block) : Spec.stack(block, meta);
             m.put("meta", st != null ? st.getItemDamage() : meta);
+            // (The number the block itself has, where the thing in a hand has another: how far a crop has grown.)
+            if (st != null && st.getItemDamage() != meta) m.put("blockMeta", meta);
             if (st != null) m.put("label", Spec.label(st));
             m.put("distance", Agent.r(far));
             // (Part of what somebody built: not for the taking.)
@@ -172,7 +174,7 @@ final class Scan {
      * The lie of the land about a place, as one sees it looking over it: for each column the height of the ground
      * (the topmost block that is not air, leaves, a trunk or a plant), drawn as a map of rows from north to south, each
      * a string from west to east of how far the ground stands above the lowest ('0'-'9', then 'a'-'z'); '~' where
-     * water lies on top, '!' where lava does, '^' where something made stands (a block with a tile entity), '#' where
+     * water lies on top, '!' where lava does, '%' where the ground is quicksand, '^' where something made stands (a block with a tile entity), '#' where
      * the ground is part of what somebody built, '?' where no ground has been seen. Under a roof (the Nether) the
      * ground is what lies under a height ('near': the floor of the cavern one stands in), not the roof's top.
      */
@@ -202,7 +204,8 @@ final class Scan {
                     break;
                 }
                 if (!m.blocksMovement() || m == net.minecraft.block.material.Material.plants || m == net.minecraft.block.material.Material.vine) continue;
-                if (b.hasTileEntity(Sight.meta(w, x, y, z))) mark[dz][dx] = '^';
+                if (Terrain.quicksand(b, Sight.meta(w, x, y, z))) mark[dz][dx] = '%';
+                else if (b.hasTileEntity(Sight.meta(w, x, y, z))) mark[dz][dx] = '^';
                 else if (Built.kept(w, x, y, z)) mark[dz][dx] = '#';
                 h[dz][dx] = y;
                 break;

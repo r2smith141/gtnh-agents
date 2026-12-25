@@ -1,0 +1,83 @@
+name: lv_power_split
+about: Ten high pressure coal boilers and two steam turbines, each with a cable of its own. 32 EU a tick on each line, so that batteries on one cannot starve the machines on the other.
+status: untested
+size: [5, 3, 5]
+
+legend:
+  N: {is: high_pressure_boiler, facing: north}
+  S: {is: high_pressure_boiler, facing: south}
+  p: {is: bronze_pipe, joins: [N, S, t, u]}
+  t: {is: steam_turbine, facing: east}
+  u: {is: steam_turbine, facing: east}
+  w: {is: tin_cable_4, joins: [t]}
+  v: {is: tin_cable_4, joins: [u]}
+
+layers:
+  - - "....."
+    - "NNNNN"
+    - "ppppp"
+    - "SSSSS"
+    - "....."
+  - - "....."
+    - "....."
+    - ".twuv"
+    - "....."
+    - "....."
+  - - "....."
+    - "....."
+    - "..w.v"
+    - "..w.v"
+    - "..w.v"
+
+ports:
+  - {name: power_a, type: power, way: out, at: [2, 2, 4], face: south, by: pipe, rate: 32}
+  - {name: power_b, type: power, way: out, at: [4, 2, 4], face: south, by: pipe, rate: 32}
+  - {name: fuel_a, type: item, way: in, at: [0, 0, 1], to: [4, 0, 1], face: north, by: hand, takes: coal or charcoal}
+  - {name: fuel_b, type: item, way: in, at: [0, 0, 3], to: [4, 0, 3], face: south, by: hand, takes: coal or charcoal}
+  - {name: water_a, type: fluid, way: in, at: [0, 0, 1], to: [4, 0, 1], face: north, by: hand, takes: water buckets}
+  - {name: water_b, type: fluid, way: in, at: [0, 0, 3], to: [4, 0, 3], face: south, by: hand, takes: water buckets}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [4, 1, 0], why: a body stands here to stoke and water}
+  - {at: [0, 0, 4], to: [4, 1, 4], why: "the same, under the cable"}
+
+runs:
+  - {at: [1, 1, 2], recipe: spin, duty: 1}
+  - {at: [3, 1, 2], recipe: spin, duty: 1}
+
+tend:
+  - Never join the two cables. The first runs behind the second turbine and must not take hold of it either.
+  - What one line does not use is not lent to the other. Its turbine then stops taking steam.
+  - Water first, then fuel. 32 buckets fill a boiler and last it 4 h 44 min, so a bucket is 9 minutes. Never water one that has run dry while it is hot.
+  - A boiler eats a coal in 48 s while it heats up to 1000 degrees, and in 2 min 44 s after that, whether its steam is used or let off.
+
+tests:
+  - name: lights_up
+    about: Lit cold, both turbines have power inside 3000 ticks.
+    ticks: 3000
+    steps:
+      - {fluid: water, count: 32000, at: [0, 0, 1]}
+      - {fluid: water, count: 32000, at: [1, 0, 1]}
+      - {fluid: water, count: 32000, at: [2, 0, 1]}
+      - {fluid: water, count: 32000, at: [3, 0, 1]}
+      - {fluid: water, count: 32000, at: [4, 0, 1]}
+      - {fluid: water, count: 32000, at: [0, 0, 3]}
+      - {fluid: water, count: 32000, at: [1, 0, 3]}
+      - {fluid: water, count: 32000, at: [2, 0, 3]}
+      - {fluid: water, count: 32000, at: [3, 0, 3]}
+      - {fluid: water, count: 32000, at: [4, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [3, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [4, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [3, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [4, 0, 3]}
+    expect:
+      - {field: mTemperature, at: [0, 0, 1], min: 101}
+      - {field: mTemperature, at: [4, 0, 3], min: 101}
+      - {field: getStoredEU, at: [1, 1, 2], min: 1000}
+      - {field: getStoredEU, at: [3, 1, 2], min: 1000}

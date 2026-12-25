@@ -458,6 +458,7 @@ final class Store {
             // Three rounds: chests that hold a kind carried, chests with room, chests not opened yet.
             java.util.Set<Long> done = new java.util.HashSet<>();
             int opened = 0;
+            // (Like to like is for the kinds a chest holds: it may yet have room for the others, in the next round.)
             for (int round = 0; round < 3 && left() > 0; round++) for (Scan.Hit h : chests) {
                 if (left() == 0) break;
                 if (done.contains(Burrow.key(h.x, h.y, h.z))) continue;
@@ -467,7 +468,7 @@ final class Store {
                 else if (round == 1) fits = s != null && s.free > 0;
                 else fits = s == null;
                 if (!fits) continue;
-                done.add(Burrow.key(h.x, h.y, h.z));
+                if (round > 0) done.add(Burrow.key(h.x, h.y, h.z));
                 say("stowing in the chest at " + h.x + " " + h.y + " " + h.z + " (" + left() + " things left)");
                 try {
                     open(h.x, h.y, h.z);
@@ -486,11 +487,73 @@ final class Store {
                 }
                 shut();
             }
+            // All of them full, and a chest carried: it is put down by one of them, and filled.
+            int[] added = null;
+            if (left() > 0 && Inv.slot(p(), in) >= 0 && (added = another(chests)) != null) {
+                open(added[0], added[1], added[2]);
+                opened++;
+                int[] own = owns();
+                for (int i = 0; i < 36; i++) if (own[i] >= 0 && goes(in(own[i]))) click(own[i], 0, 1);
+                shut();
+            }
             int left = left();
-            Map<String, Object> m = left == 0 ? Agent.yes() : Agent.no("no room in the chests about for " + left + " of the " + all + " things (" + chests.size() + " chests)");
+            Map<String, Object> m = left == 0 ? Agent.yes() : Agent.no("no room in the chests about for " + left + " of the " + all + " things (" + chests.size() + " chests)" + (added == null ? ": carry a chest and it is put down beside one the agents put there, or name another place" : ""));
             m.put("put", Inv.gained(Inv.totals(p()), before));
             m.put("opened", opened);
+            if (added != null) m.put("newChest", added);
             return m;
+        }
+
+        /**
+         * A carried chest put down beside one the agents put there, where nobody's way is shut by it; where, or null.
+         * (Not beside a player's: the two would be one chest. Nor in a place of theirs.)
+         */
+        private int[] another(List<Scan.Hit> chests) {
+            World w = w();
+            for (Scan.Hit h : chests) for (int f = 2; f < 6 && Built.placed(w, h.x, h.y, h.z); f++) {
+                int x = h.x + FX[f], y = h.y, z = h.z + FZ[f];
+                if (!gives(w, x, y, z) || w.getBlock(x, y, z)
+                    .getMaterial()
+                    .isLiquid() || !w.getBlock(x, y - 1, z)
+                        .isNormalCube(w, x, y - 1, z)
+                    || !w.isAirBlock(x, y + 1, z) || cuts(w, x, y, z) || Built.others(w, x, y, z) || joins(w, x, y, z)) continue;
+                try {
+                    if (ok(place(x, y, z, in, -1))) return new int[] { x, y, z };
+                } catch (Failed e) {
+                    // The next place, then.
+                }
+            }
+            return null;
+        }
+
+        /** Whether a chest in a cell would touch one that is not the agents' own (or may: a side of it not seen). */
+        private boolean joins(World w, int x, int y, int z) {
+            for (int f = 2; f < 6; f++) {
+                int nx = x + FX[f], nz = z + FZ[f];
+                net.minecraft.block.Block b = com.philipxjm.agents.sight.Sight.block(w, nx, y, nz);
+                if (b == null || b instanceof net.minecraft.block.BlockChest && !Built.placed(w, nx, y, nz)) return true;
+            }
+            return false;
+        }
+
+        /** Whether a block in a cell would part the free cells round it from each other, or stand before a door. */
+        private boolean cuts(World w, int x, int y, int z) {
+            int[] rx = { 1, 1, 0, -1, -1, -1, 0, 1 }, rz = { 0, 1, 1, 1, 0, -1, -1, -1 };
+            int parts = 0;
+            for (int i = 0; i < 8; i++) {
+                boolean here = free(w, x + rx[i], y, z + rz[i]), next = free(w, x + rx[(i + 1) % 8], y, z + rz[(i + 1) % 8]);
+                if (here && !next) parts++;
+                if (w.getBlock(x + rx[i], y, z + rz[i]) instanceof net.minecraft.block.BlockDoor) return true;
+            }
+            return parts > 1;
+        }
+
+        private boolean free(World w, int x, int y, int z) {
+            return !w.getBlock(x, y, z)
+                .getMaterial()
+                .blocksMovement() && !w.getBlock(x, y + 1, z)
+                    .getMaterial()
+                    .blocksMovement();
         }
 
         private boolean shares(Seen s) {

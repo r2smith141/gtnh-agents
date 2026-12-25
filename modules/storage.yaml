@@ -1,0 +1,72 @@
+name: storage
+about: Ten drawers for twenty kinds of thing. What goes into the chest on the left sorts itself; the rest ends in the chest on the right.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [7, 4, 3]
+turns: false            # the lab always sets a drawer's front to the north
+
+legend:
+  D: {is: drawers_2}
+  p: {is: tin_item_pipe, joins: [D, H]}
+  q: {is: tin_item_pipe, joins: [O]}
+  H: {is: hopper, to: east}
+  I: {is: chest, facing: north}
+  O: {is: chest, facing: north}
+
+layers:
+  - - "......."
+    - ".DDDDD."
+    - "Hppppp."
+  - - "......."
+    - ".DDDDD."
+    - "Ipppppq"
+  - - "......."
+    - "......."
+    - "......O"
+  - - "......."
+    - "......."
+    - "......."
+
+ports:
+  - {name: in, type: item, way: in, at: [0, 1, 2], face: south, by: pipe, takes: anything}
+  - {name: stock, type: item, way: both, at: [1, 0, 1], to: [5, 1, 1], face: north, by: hand}
+  - {name: rest, type: item, way: out, at: [6, 2, 2], face: south, by: hand}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [6, 1, 0], why: a body stands here to use the drawers}
+  - {at: [0, 0, 1], to: [0, 1, 1], why: the way to the chest on the left}
+  - {at: [6, 0, 1], to: [6, 2, 1], why: the way to the chest on the right}
+  - {at: [0, 2, 2], why: a chest does not open under a block}
+  - {at: [6, 3, 2], why: a chest does not open under a block}
+
+overflow: O             # reached only when no drawer takes a thing, so it must be the farthest by the pipes
+
+setup:                  # one of each, or an empty drawer takes the first thing that comes by
+  - {at: [1, 0, 1], put: ["minecraft:cobblestone", "minecraft:gravel"]}
+  - {at: [2, 0, 1], put: ["minecraft:sand", "minecraft:dirt"]}
+  - {at: [3, 0, 1], put: ["minecraft:clay_ball", "minecraft:flint"]}
+  - {at: [4, 0, 1], put: ["minecraft:log", "minecraft:redstone"]}
+  - {at: [5, 0, 1], put: ["minecraft:coal", "minecraft:coal@1"]}
+  - {at: [1, 1, 1], put: ["gregtech:gt.metaitem.03@5035", "gregtech:gt.metaitem.03@5057"]}
+  - {at: [2, 1, 1], put: ["gregtech:gt.metaitem.03@5032", "minecraft:iron_ingot"]}
+  - {at: [3, 1, 1], put: ["gregtech:gt.metaitem.01@11035", "gregtech:gt.metaitem.01@11057"]}
+  - {at: [4, 1, 1], put: ["gregtech:gt.metaitem.01@11300", "gregtech:gt.metaitem.01@11305"]}
+  - {at: [5, 1, 1], put: ["minecraft:brick", "minecraft:glass"]}
+
+tend:
+  - The pipe takes about one thing every one and a half seconds, a stack in a minute and a half. For a big load put things in the drawers by hand.
+  - Look into the chest on the right now and then. A kind that keeps coming there wants a drawer.
+
+tests:
+  - name: sorts
+    about: Two kinds that have drawers go to them, and one that has none goes to the last chest.
+    ticks: 2400
+    steps:
+      - {put: "minecraft:cobblestone", count: 20, at: [0, 1, 2]}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 20, at: [0, 1, 2]}
+      - {put: "minecraft:feather", count: 5, at: [0, 1, 2]}
+    expect:
+      - {item: "minecraft:cobblestone", min: 21, at: [1, 0, 1]}
+      - {item: "gregtech:gt.metaitem.03@5035", min: 21, at: [1, 1, 1]}
+      - {item: "minecraft:feather", min: 5, max: 5, at: [6, 2, 2]}
+      - {item: "minecraft:cobblestone", max: 0, at: [6, 2, 2]}
+      - {item: "gregtech:gt.metaitem.03@5035", max: 0, at: [6, 2, 2]}

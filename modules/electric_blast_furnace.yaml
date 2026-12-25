@@ -1,0 +1,114 @@
+name: electric_blast_furnace
+about: An Electric Blast Furnace on LV with cupronickel coils, and a battery buffer straight onto each of its three energy hatches.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [5, 5, 5]
+
+legend:
+  F: {is: heatproof_casing}
+  K: {is: cupronickel_coil}
+  C: {is: electric_blast_furnace, facing: north}
+  I: {is: input_bus, facing: north}
+  O: {is: output_bus, facing: north}
+  m: {is: maintenance_hatch, facing: west}
+  q: {is: input_hatch, facing: east}
+  e: {is: energy_hatch, facing: south}
+  U: {is: muffler_hatch, facing: up}
+  b: {is: battery_buffer, facing: north}
+  w: {is: tin_cable_4, joins: [b]}
+
+layers:
+  - - "....."
+    - ".ICO."
+    - ".mFq."
+    - ".eee."
+    - ".bbb."
+  - - "....."
+    - ".KKK."
+    - ".K.K."
+    - ".KKK."
+    - ".www."
+  - - "....."
+    - ".KKK."
+    - ".K.K."
+    - ".KKK."
+    - "..w.."
+  - - "....."
+    - ".FFF."
+    - ".FUF."
+    - ".FFF."
+    - "....."
+  - - "....."
+    - "....."
+    - "....."
+    - "....."
+    - "....."
+
+ports:
+  - {name: power, type: power, way: in, at: [2, 2, 4], face: south, by: pipe, rate: 30}
+  - {name: load, type: item, way: in, at: [1, 0, 1], face: north, by: hand, takes: "cast iron dust, and an integrated circuit set to 11"}
+  - {name: steel, type: item, way: out, at: [3, 0, 1], face: north, by: hand}
+  - {name: oxygen, type: fluid, way: in, at: [3, 0, 2], face: east, by: hand, takes: oxygen cells}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [4, 1, 0], why: a body stands here to load it}
+  - {at: [0, 0, 1], to: [0, 1, 3], why: "the maintenance hatch is used from here"}
+  - {at: [4, 0, 1], to: [4, 1, 3], why: "the oxygen goes in from here"}
+  - {at: [2, 4, 2], why: the smoke goes out here}
+
+runs:                   # a quarter of the time is what 64 EU a tick keep up beside the other machines
+  - {at: [2, 0, 1], recipe: steel_electric, duty: 0.25}
+
+setup:
+  - {put: ["gregtech:gt.metaitem.01@32518", "gregtech:gt.metaitem.01@32518"], at: [1, 0, 4]}
+  - {put: ["gregtech:gt.metaitem.01@32518", "gregtech:gt.metaitem.01@32518"], at: [2, 0, 4]}
+  - {put: ["gregtech:gt.metaitem.01@32518", "gregtech:gt.metaitem.01@32518"], at: [3, 0, 4]}
+
+finish:                 # by the builder, straight after the last block. It is no part of what a saved build keeps
+  - &tape {use: "gregtech:gt.metaitem.01@32764", side: west, at: [1, 0, 2]}
+
+tend:
+  - Duct tape on the maintenance hatch mends all at once, but making it takes more than LV. The quest EBF Time gives two. The six tools do the same, each clicked on the slot in the hatch's window. Wrench, screwdriver, soft mallet, hammer and crowbar without the soldering iron are enough to start, and the furnace then draws 134 EU a tick in place of 120. The third energy hatch is there for that.
+  - Place the controller last and mend it at once. The furnace looks at itself 5 s after it is placed. If a block is missing then, or it is out of repair, it turns itself off.
+  - If it is off, mend what is wrong and click it once with a soft mallet. A second click turns it off again.
+  - It works at 120 EU a tick, more than any line brings. The full batteries hold 600000 EU, which is 50 steel. Look that the buffers have some before you load it, because without power in the middle of a recipe it loses the recipe and turns itself off.
+  - Steel from cast iron dust takes 5 s and a cell of oxygen. From iron dust and coal dust it takes 25 s, five times the power, and an output hatch for its carbon dioxide, which this one has not. It would not start.
+  - The circuit in the input bus is not used up.
+
+tests:
+  - name: makes_steel
+    about: Mended, and its batteries filled by its own port for 2000 ticks, it makes two steel.
+    ticks: 3000
+    steps: &run
+      - *tape
+      - &feed {eu: 32, amps: 4, at: [2, 2, 4], every: 1}
+      - {put: "gregtech:gt.integrated_circuit@11", at: [1, 0, 1], tick: 2000}
+      - {put: "gregtech:gt.metaitem.01@2304", count: 2, at: [1, 0, 1], tick: 2000}
+      - {fluid: oxygen, count: 2000, at: [3, 0, 2], tick: 2000}
+    expect:
+      - {field: mMachine, at: [2, 0, 1]}
+      - {item: "ore:ingotSteel", min: 2, max: 2, at: [3, 0, 1]}
+  - name: no_tape
+    about: Without the duct tape it forms, turns itself off and makes nothing. This is why "finish" comes straight after the last block.
+    ticks: 600
+    steps:
+      - *feed
+      - {put: "gregtech:gt.integrated_circuit@11", at: [1, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2304", count: 1, at: [1, 0, 1]}
+      - {fluid: oxygen, count: 1000, at: [3, 0, 2]}
+    expect:
+      - {field: mMachine, at: [2, 0, 1]}
+      - {field: isAllowedToWork, at: [2, 0, 1], max: 0}
+      - {item: "gregtech:gt.metaitem.01@2304", min: 1, at: [1, 0, 1]}
+  - name: power_lost
+    about: With the buffers gone in the middle of its work it turns itself off, and stays off.
+    ticks: 3000
+    steps:
+      - *tape
+      - *feed
+      - {put: "gregtech:gt.integrated_circuit@11", at: [1, 0, 1], tick: 2000}
+      - {put: "gregtech:gt.metaitem.01@2304", count: 6, at: [1, 0, 1], tick: 2000}
+      - {fluid: oxygen, count: 6000, at: [3, 0, 2], tick: 2000}
+      - {place: air, at: [1, 0, 4], to: [3, 0, 4], tick: 2250}
+    expect:
+      - {field: isAllowedToWork, at: [2, 0, 1], max: 0}
+      - {item: "ore:ingotSteel", max: 3, at: [3, 0, 1]}

@@ -87,7 +87,12 @@ Never assume a vanilla recipe or a vanilla way. Look it up:
   quest wants; `quests {name, like: "rubber"}` finds quests by their words; `quests {name, id}` gives one quest's
   full text, which is where the pack explains its own mechanisms (read it when a thing here works unlike vanilla).
   "Help me with the next quest" means: read the asker's open quests, get what one wants, and `give` it to them
-  (they hand it in themselves).
+  (in one party with them, `handin {name, id}` does it for them too).
+- `time`: where the server allows it, `time {rate: 10, ticks: 1600}` runs a long smelt through in a tenth of the time, and
+  `time {hold: 30}` stops the game while you think. Neither changes how many ticks a thing takes. All agents share the
+  one time, so do not warp while another planner is thinking.
+- `tick {name, id}` ticks a quest that only wants reading; `handin {name, id}` gives a quest the things it takes, which
+  are gone then. `claim {name, id}` gets a reward: only the one agent the config names may.
 - `party {name}`: whether an agent shares its quests with the players. In one party, a thing crafted or carried by
   any member counts for all, so ask one agent's `quests` for what is open and do each quest once, not once each.
 
@@ -155,6 +160,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   agent stands in, with lava as `!`. Ways are long there (round lava lakes): give `goto` and `through` plenty of
   `ticks` (6000), and a point with a height ([x, y, z]) rather than a column.
 - Blocks with lava against them are left standing (the answer says so): look for the next ore.
+- Quicksand (`BiomesOPlenty:mud@1`, `%` on `ground`) looks like ground and swallows a body. Ways go round what of it
+  has been seen, and an agent that falls in digs itself free; do not send one to dig or build in it.
 - Stay on Peaceful with lava buckets carried: on any other difficulty they burn the carrier to death in seconds,
   and breaking ores in the Nether angers the pigmen.
 - With every agent in the Nether nothing is loaded in the overworld: furnaces and machines there stand still.
@@ -178,7 +185,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   nothing hastens it but another furnace. Count the steel a goal wants before anything else (`recipes` down the
   tree; a plate is two ingots by hand, and three make two in a forge hammer) and build the furnaces first. Two
   furnaces may share a wall (each looks only at its own 3x3x4): the second then costs 20 casings and its controller,
-  not 32. `brain/route/README.md` has the whole count, up to the first LV machines.
+  not 32. `brain/route/README.md` has the whole count, up to the first LV machines, and
+  `MV.md` beside it goes on to MV.
 - A firebrick casing wants a wrench to break, and comes back as three firebricks, not as the casing: lay them
   where they are to stay.
 - Rubber: 3 raw rubber dust + 1 sulfur dust in the alloy smelter is a rubber bar; a wire + 2 bars is a cable.

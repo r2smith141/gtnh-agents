@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quests shared in the quest book's party (Party.java).
+"""Quests shared in the quest book's party (Party.java), and what agents do there by its buttons (Claims.java).
 
     tests/party.py <server directory> [port]
 
@@ -23,6 +23,7 @@ DIRT = quest(0, 0)  # "Your First Night": carry 8 dirt
 CLAIMED = quest(-6502977507987861941, -7688742850291984857)
 ALONE = quest(6030998045467231653, -5633785243568862283)
 UNCLAIMED, LATER = quest(0, 1204), quest(0, 2)
+HAND_IN, TICK = quest(0, 474), quest(0, 1866)  # "Upgrade 2.0": 256 cobblestone; "Options For Finding Zinc": a box, after it
 
 
 def ask(order, **q):
@@ -91,6 +92,23 @@ def kept(name):
     return out
 
 
+def book():
+    """The quests as the book has them, by id."""
+    db = json.load(open(BOOK + "/QuestDatabase.json", encoding="utf-8"))
+    return {quest(q["questIDHigh:4"], q["questIDLow:4"]): q for q in db["questDatabase:9"].values()}
+
+
+def unlock(quests, q):
+    """The quests before it done for all: the book finishes a quest, and pays one, only for whom it is open."""
+    for before in quests[q]["preRequisites:9"].values():
+        for name in ("Boss", "Ada", "Bram"):
+            complete(quest(before["questIDHigh:4"], before["questIDLow:4"]), name)
+
+
+def carried(name):
+    return json.dumps(ask("state", name=name).get("inventory"), sort_keys=True)
+
+
 def save():
     console("save-all")
     time.sleep(4)
@@ -125,6 +143,7 @@ def setting(path, pattern, line):
 
 setting(server + "/server.properties", r"(?m)^level-name=.*", "level-name=" + WORLD)
 setting(server + "/config/gtnhagents.cfg", r"(?m)^ *S:party=.*", "    S:party=Boss")
+setting(server + "/config/gtnhagents.cfg", r"(?m)^ *S:claims=.*", "    S:claims=Ada")
 os.makedirs(BOOK)
 json.dump({"parties:9": {"0:10": {"partyID:3": 0, "properties:10": {"betterquesting:10": {"name:8": "New Party"}},
            "members:9": {"0:10": {"uuid:8": who("Boss"), "status:8": "OWNER"}}}}}, open(BOOK + "/QuestingParties.json", "w"))
@@ -181,6 +200,60 @@ try:
     check("one that was put out stays out", r.get("party") == "none", r)
     r = ask("party", name="Cora", accept=0)
     check("and cannot accept what it was not sent", r.get("ok") is False and "no invitation" in r.get("error", ""), r)
+
+    quests = book()
+    r = ask("tick", name="Bram", id=TICK.hex)
+    check("a box is not ticked before its quest is open", r.get("ok") is False and "locked" in r.get("error", ""), r)
+    unlock(quests, HAND_IN)
+    time.sleep(1)
+    r = ask("handin", name="Bram", id=HAND_IN.hex)
+    check("who carries nothing hands nothing in", r.get("ok") is True and r["taken"] == [] and r["tasks"].startswith("0 of 1"), r)
+    r = ask("claim", name="Ada", id=HAND_IN.hex)
+    check("no reward for a quest not done", r.get("ok") is False and "not done" in r.get("error", ""), r)
+    console("give Bram minecraft:cobblestone 64", "give Bram minecraft:cobblestone 64", "give Bram minecraft:cobblestone 64", "give Bram minecraft:cobblestone 64",
+            "give Bram minecraft:cobblestone 10")
+    time.sleep(1)
+    r = ask("handin", name="Bram", id=HAND_IN.hex)
+    check("any agent hands in, and no more than is taken", r.get("ok") is True and r["taken"] == ["256 Cobblestone [minecraft:cobblestone@0]"] and r["tasks"].startswith("1 of 1"), r)
+    until("which counts for the others", lambda: done("Bram", HAND_IN) is True and done("Ada", HAND_IN) is True and done("Boss", HAND_IN), 15)
+    had = carried("Bram")
+    r = ask("claim", name="Bram", id=HAND_IN.hex)
+    check("an agent not named in the config gets no reward", r.get("ok") is False and "only Ada" in r.get("error", "") and carried("Bram") == had, r)
+    r = ask("claim", name="Bram")
+    check("nor the list of them", r.get("ok") is False, r)
+    r = ask("claim", name="Ada")
+    check("the one named is told what waits", HAND_IN.hex.lstrip("0") in [w["id"] for w in r.get("waiting", [])], r)
+    had = carried("Ada")
+    r = ask("claim", name="Ada", id=HAND_IN.hex)
+    check("where there is a choice it has to choose", r.get("ok") is False and "choice" in r.get("error", "") and carried("Ada") == had, r)
+    r = ask("claim", name="Ada", id=HAND_IN.hex, choice=3)
+    check("among those there are", r.get("ok") is False and carried("Ada") == had, r)
+    r = ask("claim", name="Ada", id=HAND_IN.hex, choice=1)
+    check("and gets both the choice and the rest", r.get("ok") is True and len(r["got"]) == 2 and carried("Ada") != had, r)
+    had = carried("Ada")
+    r = ask("claim", name="Ada", id=HAND_IN.hex, choice=1)
+    check("once", r.get("ok") is False and carried("Ada") == had, r)
+    r = ask("tick", name="Bram", id=TICK.hex)
+    check("any agent ticks a box", r.get("ok") is True and r["tasks"].startswith("1 of 1"), r)
+    until("which counts for the others too", lambda: done("Ada", TICK), 15)
+    r = ask("tick", name="Bram", id=HAND_IN.hex)
+    check("a quest that is done is not done again", r.get("ok") is False and "done already" in r.get("error", ""), r)
+
+    # The quests that pay without being asked: things only for the one who may have them.
+    pays = [i for i, q in quests.items() if q["properties:10"]["betterquesting:10"].get("autoClaim:1")
+            and any(w["rewardID:8"] != "bq_standard:questcompletion" for w in q["rewards:9"].values())]
+    check("the book has such a quest", len(pays) > 0)
+    ada, bram = carried("Ada"), carried("Bram")
+    for q in pays:
+        unlock(quests, q)
+        complete(q, "Ada"), complete(q, "Bram")
+    until("what pays by itself pays the one named", lambda: carried("Ada") != ada, 25)
+    time.sleep(3)
+    check("and nobody else", carried("Bram") == bram, carried("Bram"))
+    save()
+    got, bobs = kept("Ada"), kept("Bram")
+    check("the book has it so on the disk", got.get(HAND_IN) is True and bobs.get(HAND_IN) is False and kept("Boss").get(HAND_IN) is False,
+          [str(k.get(HAND_IN)) for k in (got, bobs, kept("Boss"))])
 finally:
     stop(p)
 print("%d failed" % len(failed) if failed else "all well")

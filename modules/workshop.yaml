@@ -1,0 +1,148 @@
+name: workshop
+about: "The fourteen LV machines of the way to MV on one cable, in two rows back to back. The reactor pumps its rubber into one assembler, and the distillery its lubricant into the other."
+status: untested
+size: [7, 3, 5]
+
+legend:                 # what a machine gives stays in it until it is taken; "east" are the two that have a pump on that side
+  W: {is: wiremill, facing: north, gives: up}
+  C: {is: centrifuge, facing: north, gives: up}
+  R: {is: chemical_reactor, facing: north, gives: east}
+  A: {is: assembler, facing: north, gives: up}
+  E: {is: electrolyzer, facing: north, gives: up}
+  B: {is: bender, facing: north, gives: up}
+  M: {is: mixer, facing: north, gives: up}
+  P: {is: forming_press, facing: south, gives: up}
+  Z: {is: polarizer, facing: south, gives: up}
+  D: {is: distillery, facing: south, gives: east}
+  S: {is: assembler, facing: south, gives: up}
+  F: {is: electrolyzer, facing: south, gives: up}
+  Y: {is: electric_alloy_smelter, facing: south, gives: up}
+  X: {is: fluid_extractor, facing: south, gives: up}
+  w: {is: tin_cable_4, joins: [W, C, R, A, E, B, M, P, Z, D, S, F, Y, X]}
+
+layers:
+  - - "......."
+    - "WCRAEBM"
+    - "wwwwwww"
+    - "PZDSFYX"
+    - "......."
+  - - "......."
+    - "......."
+    - "....w.."
+    - "......."
+    - "......."
+  - - "......."
+    - "......."
+    - "....w.."
+    - "....w.."
+    - "....w.."
+
+ports:
+  - {name: power, type: power, way: in, at: [4, 2, 4], face: south, by: pipe, rate: 49.15}
+  - {name: work_a, type: item, way: both, at: [0, 0, 1], to: [6, 0, 1], face: north, by: hand}
+  - {name: work_b, type: item, way: both, at: [0, 0, 3], to: [6, 0, 3], face: south, by: hand}
+  - {name: creosote, type: fluid, way: in, at: [2, 0, 3], face: south, by: hand, takes: creosote buckets}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [6, 1, 0], why: a body stands here to use the first row}
+  - {at: [0, 0, 4], to: [6, 1, 4], why: "the same for the second row, under the cable"}
+
+runs:                   # by the batch: a guess at the time each works, taken over the way to MV
+  - {at: [0, 0, 1], recipe: draw_wire, duty: 0.3}
+  - {at: [1, 0, 1], recipe: spin_resin, duty: 0.4}
+  - {at: [2, 0, 1], recipe: mix_rubber, duty: 0.1}
+  - {at: [3, 0, 1], recipe: coat_cable, duty: 0.3}
+  - {at: [4, 0, 1], recipe: split_brick, duty: 0.6}
+  - {at: [5, 0, 1], recipe: bend_plate, duty: 0.2}
+  - {at: [6, 0, 1], recipe: mix_mica, duty: 0.1}
+  - {at: [0, 0, 3], recipe: press_mica, duty: 0.1}
+  - {at: [1, 0, 3], recipe: magnetize, duty: 0.05}
+  - {at: [2, 0, 3], recipe: lubricant, duty: 0.3}
+  - {at: [3, 0, 3], recipe: hatch, duty: 0.2}
+  - {at: [4, 0, 3], recipe: split_brick, duty: 0.6}
+  - {at: [5, 0, 3], recipe: invar, duty: 0.2}
+  - {at: [6, 0, 3], recipe: melt_tin, duty: 0.1}
+
+setup:                  # an LV pump as a cover: only a sneaking click puts it on. As it comes it gives out, 32 L a tick, and wants no power
+  - {use: "gregtech:gt.metaitem.01@32610", side: east, sneak: true, at: [2, 0, 1]}
+  - {use: "gregtech:gt.metaitem.01@32610", side: east, sneak: true, at: [2, 0, 3]}
+
+steps:
+  - Lay the whole cable first. A place on it without a machine harms nothing.
+  - The pump goes on the reactor's east side, which the assembler hides once it stands. The assembler comes first on the way to MV, so take it up with a wrench, put the pump on with a sneaking click and set it back. The same with the distillery and its assembler.
+
+tend:
+  - The wire, the cable, the mica, the lubricant and the coils want an integrated circuit in the circuit slot. 24 for cable and lubricant, 4 for the energy hatch, 2 for mica pulp, 1 for mica sheets, plates and wire.
+  - The first assembler holds rubber and the second lubricant. A recipe with another fluid, tin or glue or glass, wants the machine emptied first.
+  - Tin for the coils comes from the fluid extractor, in cells, to the second assembler. Seven ingots fill a cell of 1000 L. The smeltery's tin is another fluid, and no assembler takes it.
+  - The centrifuge keeps the glue of its resin and stops when it is full. Take the glue out in cells or buckets.
+  - Two turbines give 64 EU a tick and the cable takes a third of it. So two or three of the greater machines work at a time.
+
+tests:
+  - name: rubber_into_cable
+    about: The reactor's rubber goes by its pump into the assembler beside it, which makes four cables of it.
+    ticks: 1800
+    steps:
+      - &feed {eu: 26, amps: 4, at: [4, 2, 4], every: 1}
+      - {put: "gregtech:gt.metaitem.01@2896", count: 9, slot: 5, at: [2, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2022", count: 1, slot: 6, at: [2, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [3, 0, 1]}
+      - {put: "gregtech:gt.blockmachines@1240", count: 4, slot: 5, at: [3, 0, 1]}
+    expect:
+      - {item: "gregtech:gt.blockmachines@1246", min: 4, max: 4, at: [3, 0, 1]}
+  - name: lubricant_into_assembler
+    about: The distillery makes lubricant of creosote, and its pump brings it to the other assembler.
+    ticks: 1800
+    steps:
+      - *feed
+      - {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [2, 0, 3]}
+      - {fluid: creosote, count: 500, at: [2, 0, 3]}
+    expect:
+      - {fluid: lubricant, min: 150, max: 160, at: [3, 0, 3]}
+  - name: the_others_work
+    about: At the end of a long cable, with 26 volts at the port, each of the other ten makes its first thing.
+    ticks: 2400
+    steps:
+      - *feed
+      - {put: "gregtech:gt.integrated_circuit@1", count: 1, slot: 4, at: [0, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@11057", count: 1, slot: 5, at: [0, 0, 1]}
+      - {put: "IC2:itemHarz", count: 1, slot: 5, at: [1, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2625", count: 17, slot: 5, at: [4, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2625", count: 17, slot: 5, at: [4, 0, 3]}
+      - {put: "gregtech:gt.integrated_circuit@1", count: 1, slot: 4, at: [5, 0, 1]}
+      - {put: "minecraft:iron_ingot", count: 1, slot: 5, at: [5, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@2", count: 1, slot: 4, at: [6, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2901", count: 3, slot: 5, at: [6, 0, 1]}
+      - {put: "IC2:itemHarz", count: 1, slot: 6, at: [6, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@1", count: 1, slot: 4, at: [0, 0, 3]}
+      - {put: "dreamcraft:MicaBasedPulp", count: 4, slot: 5, at: [0, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@2946", count: 1, slot: 6, at: [0, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@23305", count: 1, slot: 5, at: [1, 0, 3]}
+      - {put: "minecraft:iron_ingot", count: 2, slot: 5, at: [5, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@11057", count: 1, slot: 5, at: [6, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@11034", count: 1, slot: 6, at: [5, 0, 3]}
+    expect:
+      - {item: "gregtech:gt.blockmachines@1240", min: 2, at: [0, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2896", min: 3, at: [1, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 5, at: [4, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 5, at: [4, 0, 3]}
+      - {item: "ore:plateIron", min: 1, at: [5, 0, 1]}
+      - {item: "dreamcraft:MicaBasedPulp", min: 4, at: [6, 0, 1]}
+      - {item: "dreamcraft:MicaBasedSheet", min: 4, at: [0, 0, 3]}
+      - {item: "gregtech:gt.metaitem.01@23355", min: 1, at: [1, 0, 3]}
+      - {item: "gregtech:gt.metaitem.01@11302", min: 3, at: [5, 0, 3]}
+      - {fluid: molten.tin, min: 144, at: [6, 0, 3]}
+  - name: part_built
+    about: With the whole cable and only the reactor and its assembler standing, the two work as they do later.
+    ticks: 1800
+    steps:
+      - {place: air, at: [0, 0, 1], to: [1, 0, 1]}
+      - {place: air, at: [4, 0, 1], to: [6, 0, 1]}
+      - {place: air, at: [0, 0, 3], to: [6, 0, 3]}
+      - *feed
+      - {put: "gregtech:gt.metaitem.01@2896", count: 9, slot: 5, at: [2, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2022", count: 1, slot: 6, at: [2, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [3, 0, 1]}
+      - {put: "gregtech:gt.blockmachines@1240", count: 4, slot: 5, at: [3, 0, 1]}
+    expect:
+      - {item: "gregtech:gt.blockmachines@1246", min: 4, max: 4, at: [3, 0, 1]}

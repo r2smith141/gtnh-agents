@@ -80,6 +80,17 @@ final class Control {
             Agents.INSTANCE.leave(agent(q), "despawned");
             return Agent.yes();
         }));
+        route("/load", q -> now(() -> {
+            // How much of a tick goes where ("anew": and count from now on). "think", "view" (the server's
+            // view-distance, never over its own setting: an agent sees no farther than what is loaded), "eyes" (sight.micros, never over what the config gives) and "look" (that of all together) try another setting till the server starts again.
+            if (q.has("think")) Load.think(Math.max(0, Math.min(40, num(q, "think", 15).intValue())));
+            if (q.has("view")) net.minecraft.server.MinecraftServer.getServer()
+                .getConfigurationManager()
+                .func_152611_a(Math.max(3, Math.min(Load.view(), num(q, "view", 8).intValue())));
+            if (q.has("look")) Load.look(Math.max(0, Math.min(40, num(q, "look", 10).intValue())));
+            if (q.has("eyes")) Load.eyes(num(q, "eyes", 700).intValue());
+            return Load.told(flag(q, "anew"));
+        }));
         route("/state", q -> now(() -> agent(q).state()));
         route("/block", q -> now(() -> {
             int[] at = ints(q, "at", 3);
@@ -215,6 +226,10 @@ final class Control {
             m.put("ask", Inbox.add(q.has("from") ? str(q, "from") : "console", to, str(q, "text"), q.has("at") ? doubles(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, looking));
             return m;
         }));
+        route("/time", q -> {
+            if (BUILDING.get() != null) throw new IllegalArgumentException("not an order for a queue: time");
+            return now(() -> Time.ask(whole(q, "rate"), whole(q, "ticks"), whole(q, "auto"), q.has("hold") ? num(q, "hold", 0).doubleValue() : null, flag(q, "idle")));
+        });
         route("/say", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
             m.put("heardBy", Inbox.note(q.has("player") ? str(q, "player") : null, str(q, "text")));
@@ -239,7 +254,12 @@ final class Control {
         }));
         route("/job", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
-            m.put("job", Board.job(str(q, "id"), str(q, "goal"), str(q, "done"), str(q, "items"), q.has("area") ? ints(q, "area", 6) : null, q.has("at") ? ints(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, str(q, "who"), str(q, "status"), str(q, "note")));
+            try {
+                m.put("job", Board.job(str(q, "id"), str(q, "expect"), str(q, "routine"), q.has("args") && q.get("args").isJsonObject() ? q.getAsJsonObject("args") : null, str(q, "team"), q.has("data") && q.get("data").isJsonObject() ? q.getAsJsonObject("data") : null, str(q, "goal"), str(q, "done"), str(q, "items"), q.has("area") ? ints(q, "area", 6) : null, q.has("at") ? ints(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, str(q, "who"), str(q, "status"), str(q, "note")));
+            } catch (Board.Lost e) {
+                m = Agent.no(e.getMessage());
+                m.put("kind", "expect");
+            }
             return m;
         }));
         route("/jobs", q -> now(() -> {
@@ -314,6 +334,9 @@ final class Control {
             m.put("about", new double[] { Agent.r(c[0]), Agent.r(c[1]), Agent.r(c[2]) });
             m.put("built", sites);
             if (found.size() > sites.size()) m.put("more", found.size() - sites.size());
+            List<Object> homes = new ArrayList<>();
+            for (Home h : Built.homes(w)) if (h.x1 >= c[0] - radius && h.x0 <= c[0] + radius && h.z1 >= c[2] - radius && h.z0 <= c[2] + radius) homes.add(h.box());
+            if (!homes.isEmpty()) m.put("homes", homes);
             List<Object> claims = new ArrayList<>();
             for (Built.Claim cl : Built.claims(w)) claims.add(cl.json());
             if (!claims.isEmpty()) m.put("claims", claims);
@@ -478,10 +501,15 @@ final class Control {
             } else who = agent(q).player.getUniqueID();
             return Quests.told(who, q.has("like") ? str(q, "like") : null, q.has("id") ? str(q, "id") : null, Math.max(1, Math.min(40, num(q, "limit", 10).intValue())));
         }));
+        route("/tick", q -> now(() -> Claims.tick(living(q), str(q, "id"))));
+        route("/handin", q -> now(() -> Claims.handIn(living(q), str(q, "id"))));
+        route("/claim", q -> now(() -> Claims.claim(living(q), str(q, "id"), q.has("choice") ? num(q, "choice", -1).intValue() : null)));
         route("/party", q -> now(() -> Party.told(agent(q), q.has("accept") ? num(q, "accept", -1).intValue() : null)));
         route("/items", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
-            m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
+            // 'what': every kind the words stand for (all that goes by an ore name), for a planner that counts stock.
+            if (q.has("what")) m.put("items", Machines.matching(new Spec(str(q, "what")), Math.max(1, Math.min(2000, num(q, "limit", 200).intValue()))));
+            else m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
             return m;
         }));
         route("/recipes", q -> now(() -> {
@@ -569,12 +597,14 @@ final class Control {
         route("/smelt", q -> {
             Spec what = q.has("what") ? new Spec(str(q, "what")) : null;
             int n = Math.max(1, num(q, "count", 2304).intValue()), radius = Math.max(2, Math.min(48, num(q, "radius", 16).intValue()));
-            Spec fuel = new Spec(q.has("fuel") ? str(q, "fuel") : "minecraft:coal");
+            Spec fuel = q.has("fuel") ? new Spec(str(q, "fuel")) : null;
             Smelt sm = new Smelt(what, n, fuel, radius, flag(q, "stay"), span(q, 14400));
             if (q.has("near")) sm.near = doubles(q, "near", 3);
             return skill(q, sm, 14400);
         });
         route("/use", q -> {
+            boolean sneak = flag(q, "sneak");
+            if (sneak && !q.has("at") && !q.has("on")) throw new IllegalArgumentException("sneak: only with 'at' or 'on', the block clicked");
             if (!q.has("at") && !q.has("on")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
             // ('on' a place is 'at' it.)
             if (q.has("on") && q.get("on").isJsonArray() && !q.has("at")) q.add("at", q.remove("on"));
@@ -583,6 +613,7 @@ final class Control {
                 String with = q.has("with") ? str(q, "with") : null;
                 Skills.Apply ap = new Skills.Apply(0, 0, 0, with == null || "hand".equals(with) ? null : new Spec(with), -1, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
                 ap.on = new Spec(str(q, "on"));
+                ap.sneak = sneak;
                 ap.radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
                 if (q.has("area")) {
                     // A field: every block of the kind in a box (all of them, unless 'times' says how many).
@@ -591,6 +622,7 @@ final class Control {
                     if (box[3] - box[0] > 64 || box[5] - box[2] > 64) throw new IllegalArgumentException("area: 64 blocks a side at the most");
                     Skills.Apply field = new Skills.Apply(0, 0, 0, with == null || "hand".equals(with) ? null : new Spec(with), -1, q.has("times") ? Math.max(1, num(q, "times", 1).intValue()) : 4096);
                     field.on = ap.on;
+                    field.sneak = sneak;
                     field.area = box;
                     return skill(q, field, 12000);
                 }
@@ -601,7 +633,9 @@ final class Control {
             // With something named to use, or 'go': gone to first, and the thing brought to hand.
             if (q.has("with") || flag(q, "go") || q.has("times")) {
                 String with = q.has("with") ? str(q, "with") : null;
-                return skill(q, new Skills.Apply(at[0], at[1], at[2], with == null || "hand".equals(with) ? null : new Spec(with), side, Math.max(1, Math.min(64, num(q, "times", 1).intValue()))), 1200);
+                Skills.Apply one = new Skills.Apply(at[0], at[1], at[2], with == null || "hand".equals(with) ? null : new Spec(with), side, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
+                one.sneak = sneak;
+                return skill(q, one, 1200);
             }
             // A right click on a block from where the agent stands: over at once.
             return now(() -> {
@@ -610,7 +644,15 @@ final class Control {
                 MovingObjectPosition hit = a.aim(at[0], at[1], at[2], side);
                 ItemStack held = p.inventory.getCurrentItem();
                 int before = p.openContainer.windowId;
-                Packets.place(a.handler, at[0], at[1], at[2], hit.sideHit, held, (float) (hit.hitVec.xCoord - at[0]), (float) (hit.hitVec.yCoord - at[1]), (float) (hit.hitVec.zCoord - at[2]));
+                // (Down for the click and up again at once, unless the body crouches as it is.)
+                boolean down = sneak && !p.isSneaking();
+                List<String> told = new ArrayList<>();
+                if (down) Packets.entityAction(a.handler, Packets.SNEAK);
+                try {
+                    a.conn.click(told, () -> Packets.place(a.handler, at[0], at[1], at[2], hit.sideHit, held, (float) (hit.hitVec.xCoord - at[0]), (float) (hit.hitVec.yCoord - at[1]), (float) (hit.hitVec.zCoord - at[2])));
+                } finally {
+                    if (down) Packets.entityAction(a.handler, Packets.UNSNEAK);
+                }
                 Packets.swing(a.handler);
                 p = a.handler.playerEntity;
                 Map<String, Object> m = Agent.yes();
@@ -618,6 +660,7 @@ final class Control {
                 m.put("opened", p.openContainer != p.inventoryContainer && p.openContainer.windowId != before);
                 m.put("window", a.window());
                 m.put("sleeping", p.isPlayerSleeping());
+                if (!told.isEmpty()) m.put("told", told);
                 return m;
             });
         });
@@ -719,7 +762,14 @@ final class Control {
     Object call(String name, JsonObject q) throws Exception {
         Route r = routes.get(name);
         if (r == null) throw new IllegalArgumentException("no such order: " + name);
+        Time.ordered(name, looks(name, q));
         return r.run(q);
+    }
+
+    /** Whether an order that may do something only looks, asked so. */
+    private static boolean looks(String name, JsonObject q) {
+        return "store".equals(name) && !q.has("look") || "party".equals(name) && !q.has("accept") || "base".equals(name) && !q.has("claim") && !q.has("unclaim")
+            || "lab_test".equals(name) && !q.has("expect") && !q.has("steps");
     }
 
     boolean has(String name) {
@@ -812,6 +862,7 @@ final class Control {
      * is still running and the task goes on: for a planner that would rather look in on a long walk than hang on it.
      */
     private static Object await(JsonObject q, Task task, int ticks) throws Exception {
+        Time.begun();
         Number wait = num(q, "wait", null);
         if (wait != null && wait.doubleValue() < 30 + ticks / 4) {
             try {
@@ -830,9 +881,15 @@ final class Control {
                 });
             }
         }
+        long held = Time.held();
         try {
-            // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
-            return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
+            try {
+                // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
+                return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                // (And as long again as time was held meanwhile.)
+                return task.done.get(Time.held() - held, TimeUnit.NANOSECONDS);
+            }
         } catch (TimeoutException e) {
             now(() -> {
                 Agent a = agent(q);
@@ -850,7 +907,9 @@ final class Control {
             Object out;
             int code = 200;
             try {
-                out = route.run(request(ex));
+                JsonObject q = request(ex);
+                Time.ordered(path.substring(1), looks(path.substring(1), q));
+                out = route.run(q);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 out = Agent.no(e.getMessage());
             } catch (Throwable e) {
@@ -998,6 +1057,11 @@ final class Control {
         } catch (RuntimeException e) {
             throw new IllegalArgumentException(key + " must be a number");
         }
+    }
+
+    private static Integer whole(JsonObject q, String key) {
+        Number n = num(q, key, null);
+        return n == null ? null : n.intValue();
     }
 
     private static boolean flag(JsonObject q, String key) {

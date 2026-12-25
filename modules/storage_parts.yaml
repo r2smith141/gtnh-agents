@@ -1,0 +1,83 @@
+name: storage_parts
+about: "The same wall for thirty-six parts: plates, rods, motors, cables, pipes, hulls and circuits."
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [8, 5, 3]
+turns: false            # the lab always sets a drawer's front to the north
+
+legend:
+  D: {is: drawers_2}
+  p: {is: tin_item_pipe, joins: [D, H]}
+  q: {is: tin_item_pipe, joins: [O]}
+  H: {is: hopper, to: east}
+  I: {is: chest, facing: north}
+  O: {is: chest, facing: north}
+
+layers:
+  - - "........"
+    - ".DDDDDD."
+    - "Hpppppp."
+  - - "........"
+    - ".DDDDDD."
+    - "Ipppppp."
+  - - "........"
+    - ".DDDDDD."
+    - ".ppppppq"
+  - - "........"
+    - "........"
+    - ".......O"
+  - - "........"
+    - "........"
+    - "........"
+
+ports:
+  - {name: in, type: item, way: in, at: [0, 1, 2], face: south, by: pipe, takes: anything}
+  - {name: stock, type: item, way: both, at: [1, 0, 1], to: [6, 2, 1], face: north, by: hand}
+  - {name: rest, type: item, way: out, at: [7, 3, 2], face: south, by: hand}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [7, 2, 0], why: bodies stand here to use the drawers}
+  - {at: [0, 0, 1], to: [0, 1, 1], why: the way to the chest on the left}
+  - {at: [7, 0, 1], to: [7, 3, 1], why: the way to the chest on the right}
+  - {at: [0, 2, 2], why: a chest does not open under a block}
+  - {at: [7, 4, 2], why: a chest does not open under a block}
+
+overflow: O             # reached only when no drawer takes a thing, so it must be the farthest by the pipes
+
+setup:                  # one of each, or an empty drawer takes the first thing that comes by
+  - {at: [1, 0, 1], put: ["gregtech:gt.metaitem.01@17032", "gregtech:gt.metaitem.01@17305"]}
+  - {at: [2, 0, 1], put: ["gregtech:gt.metaitem.01@17300", "gregtech:gt.metaitem.01@17057"]}
+  - {at: [3, 0, 1], put: ["gregtech:gt.metaitem.01@17035", "gregtech:gt.metaitem.01@17302"]}
+  - {at: [4, 0, 1], put: ["gregtech:gt.metaitem.01@17304", "gregtech:gt.metaitem.01@17019"]}
+  - {at: [5, 0, 1], put: ["gregtech:gt.metaitem.01@23032", "gregtech:gt.metaitem.01@23305"]}
+  - {at: [6, 0, 1], put: ["gregtech:gt.metaitem.01@23057", "gregtech:gt.metaitem.01@27057"]}
+  - {at: [1, 1, 1], put: ["gregtech:gt.metaitem.01@27032", "gregtech:gt.metaitem.01@32600"]}
+  - {at: [2, 1, 1], put: ["gregtech:gt.metaitem.01@32610", "gregtech:gt.metaitem.01@32630"]}
+  - {at: [3, 1, 1], put: ["gregtech:gt.metaitem.01@32640", "gregtech:gt.metaitem.01@32702"]}
+  - {at: [4, 1, 1], put: ["gregtech:gt.metaitem.01@11308", "gregtech:gt.metaitem.01@11880"]}
+  - {at: [5, 1, 1], put: ["gregtech:gt.metaitem.01@2890", "gregtech:gt.metaitem.01@2035"]}
+  - {at: [6, 1, 1], put: ["gregtech:gt.blockmachines@1240", "gregtech:gt.blockmachines@1246"]}
+  - {at: [1, 2, 1], put: ["gregtech:gt.blockmachines@1360", "gregtech:gt.blockmachines@1366"]}
+  - {at: [2, 2, 1], put: ["gregtech:gt.blockmachines@2000", "gregtech:gt.blockmachines@5121"]}
+  - {at: [3, 2, 1], put: ["gregtech:gt.blockmachines@5122", "gregtech:gt.blockmachines@5123"]}
+  - {at: [4, 2, 1], put: ["gregtech:gt.blockmachines@11", "gregtech:gt.blockmachines@1"]}
+  - {at: [5, 2, 1], put: ["IC2:itemPartCircuit", "IC2:itemCellEmpty"]}
+  - {at: [6, 2, 1], put: ["minecraft:hopper", "minecraft:piston"]}
+
+tend:
+  - Put a load straight into its drawer by hand. Eighteen drawers have room for many bodies at once. The chest on the left is for what is mixed, since the pipe takes only about one thing every one and a half seconds.
+  - A drawer holds 32 stacks of each of its two kinds.
+  - Look into the chest on the right now and then. A kind that keeps coming there wants a drawer.
+
+tests:
+  - name: sorts
+    about: The nearest drawer and the farthest each get their own, and what has none goes to the last chest.
+    ticks: 2400
+    steps:
+      - {put: "gregtech:gt.metaitem.01@17032", count: 20, at: [0, 1, 2]}
+      - {put: "minecraft:piston", count: 20, at: [0, 1, 2]}
+      - {put: "minecraft:feather", count: 5, at: [0, 1, 2]}
+    expect:
+      - {item: "gregtech:gt.metaitem.01@17032", min: 21, at: [1, 0, 1]}
+      - {item: "minecraft:piston", min: 21, at: [6, 2, 1]}
+      - {item: "minecraft:feather", min: 5, max: 5, at: [7, 3, 2]}
+      - {item: "minecraft:piston", max: 0, at: [7, 3, 2]}

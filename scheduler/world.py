@@ -1,0 +1,184 @@
+"""The line to the mod and to the script runner, the lock between planners, and what a world's scheduler is told."""
+import contextlib, json, os, socket, threading, time, urllib.error, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+class Down(Exception):
+    """The server (or the runner) does not answer."""
+
+
+class Mod:
+    def __init__(self, host="127.0.0.1", port=25620, token=""):
+        self.base, self.token = "http://%s:%d/" % (host, port), token
+
+    def __call__(self, order, timeout=60, **q):
+        req = urllib.request.Request(self.base + order, json.dumps(q).encode(), {"Content-Type": "application/json"})
+        if self.token:
+            req.add_header("Authorization", "Bearer " + self.token)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            # (The order broke in the mod, or the token is wrong: the server is there.)
+            try:
+                return dict(json.loads(e.read().decode()), ok=False, code=e.code)
+            except ValueError:
+                return {"ok": False, "code": e.code, "error": "%s: %s" % (order, e)}
+        except (OSError, ValueError) as e:
+            raise Down("%s: %s" % (order, e)) from e
+
+
+class Runner:
+    """The script runner (scripts/INTERFACE.md): one JSON object a line, on the control port + 2000."""
+
+    def __init__(self, port, host="127.0.0.1", token=""):
+        self.hello = json.dumps({"hello": 1, **({"token": token} if token else {})}) + "\n"
+        self.host, self.port, self.sock, self.n = host, port, None, 0
+
+    def order(self, name, **args):
+        for again in (True, False):
+            try:
+                if self.sock is None:
+                    self.sock = socket.create_connection((self.host, self.port), timeout=30)
+                    self.sock.sendall(self.hello.encode())
+                    self.lines = self.sock.makefile("r", encoding="utf-8")
+                self.n += 1
+                self.sock.sendall((json.dumps({"id": self.n, "order": name, "args": args}) + "\n").encode())
+                for line in self.lines:
+                    got = json.loads(line)
+                    if got.get("id") == self.n:
+                        return got["answer"]
+                raise OSError("the line was closed")
+            except (OSError, ValueError) as e:
+                if self.sock:
+                    self.sock.close()
+                self.sock = None
+                # (A `start` that may have arrived is not sent twice.)
+                if not again or name == "start":
+                    raise Down("runner: %s" % e) from e
+
+    def start(self, body, job):
+        return self.order("start", body=body, job=job)
+
+    def free(self):
+        """The bodies that are free."""
+        a = self.order("bodies")
+        if not a.get("ok"):
+            raise Down("runner: %s" % a.get("error"))
+        return {name for name, b in a["bodies"].items() if b["free"]}
+
+    def found(self, job):
+        """What a scout's run found, {kind: place}: that is not on the board."""
+        for r in self.order("runs", state="done").get("runs", ()):
+            if r.get("job") == job:
+                return (r.get("result") or {}).get("found") or {}
+        return {}
+
+
+class World:
+    """A world's own directory: what the scheduler was told (scheduler.json), the recipes read, and the lock."""
+
+    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "found": {},
+           # What idle hands lay in, up to so many.
+           "levels": {"ore:logWood": 64, "minecraft:cobblestone@0": 128, "minecraft:gravel@0": 32, "minecraft:coal@0": 32, "any:food": 32}}
+
+    def __init__(self, path):
+        self.dir = os.path.abspath(path)
+        os.makedirs(self.dir, exist_ok=True)
+        self.file, self.mutex = os.path.join(self.dir, "scheduler.json"), threading.RLock()
+        self.held = 0
+
+    def config(self):
+        got = json.loads(json.dumps(self.NEW))
+        with open(os.path.join(HERE, "gather.json"), encoding="utf-8") as f:
+            got["gather"] = json.load(f)
+        if os.path.exists(self.file):
+            with open(self.file, encoding="utf-8") as f:
+                own = json.load(f)
+            first = {g["item"] for g in own.get("gather", ())}
+            own["gather"] = [g for g in got["gather"] if g["item"] not in first] + own.get("gather", [])
+            got.update(own)
+        return got
+
+    def change(self, how):
+        """Change scheduler.json: `how` is given what is in the file and changes it in place."""
+        with self.lock():
+            own = {}
+            if os.path.exists(self.file):
+                with open(self.file, encoding="utf-8") as f:
+                    own = json.load(f)
+            how(own)
+            with open(self.file + ".new", "w", encoding="utf-8") as f:
+                json.dump(own, f, indent=2)
+            os.replace(self.file + ".new", self.file)
+
+    # What ground has been gone over for what: {what: ["north 256", ...]}. It is no job, so it is not on the board.
+    def searched(self, what=None, add=None):
+        path = os.path.join(self.dir, "searched.json")
+        with self.lock():
+            got = {}
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    got = json.load(f)
+            if add == "clear":
+                got.pop(what, None)
+            elif add and add not in got.setdefault(what, []):
+                got[what].append(add)
+            if add:
+                with open(path + ".new", "w", encoding="utf-8") as f:
+                    json.dump(got, f, indent=1)
+                os.replace(path + ".new", path)
+        return got if what is None else got.get(what, [])
+
+    @contextlib.contextmanager
+    def lock(self, seconds=60):
+        """One at a time, of all the processes and threads that plan for this world. (The system lets go of it if one dies.)"""
+        with self.mutex:
+            if self.held:
+                self.held += 1
+                try:
+                    yield
+                finally:
+                    self.held -= 1
+                return
+            with open(os.path.join(self.dir, "scheduler.lock"), "a+b") as f:
+                end = time.time() + seconds
+                while not _grab(f):
+                    if time.time() > end:
+                        raise Down("another planner has held the lock for %d s" % seconds)
+                    time.sleep(0.02)
+                self.held = 1
+                try:
+                    yield
+                finally:
+                    self.held = 0
+                    _drop(f)
+
+
+if os.name == "nt":
+    import msvcrt
+
+    def _grab(f):
+        try:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            return True
+        except OSError:
+            return False
+
+    def _drop(f):
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+else:
+    import fcntl
+
+    def _grab(f):
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    def _drop(f):
+        fcntl.flock(f, fcntl.LOCK_UN)

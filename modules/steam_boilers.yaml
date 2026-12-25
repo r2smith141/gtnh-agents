@@ -1,0 +1,66 @@
+name: steam_boilers
+about: Ten high pressure coal boilers on one pipe, 150 L of steam a tick. It is lv_power without its turbines, for turbines that stand elsewhere.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [6, 2, 5]
+
+legend:
+  N: {is: high_pressure_boiler, facing: north}
+  S: {is: high_pressure_boiler, facing: south}
+  p: {is: large_bronze_pipe, joins: [N, S]}
+
+layers:                 # the pipe leaves by the east end, so that both rows can be reached
+  - - "......"
+    - "NNNNN."
+    - "pppppp"
+    - "SSSSSp"
+    - ".....p"
+  - - "......"
+    - "......"
+    - "......"
+    - "......"
+    - "......"
+
+ports:
+  - {name: steam, type: steam, way: out, at: [5, 0, 4], face: south, by: pipe, rate: 150}
+  - {name: fuel_a, type: item, way: in, at: [0, 0, 1], to: [4, 0, 1], face: north, by: hand, takes: coal or charcoal}
+  - {name: fuel_b, type: item, way: in, at: [0, 0, 3], to: [4, 0, 3], face: south, by: hand, takes: coal or charcoal}
+  - {name: water_a, type: fluid, way: in, at: [0, 0, 1], to: [4, 0, 1], face: north, by: hand, takes: water buckets}
+  - {name: water_b, type: fluid, way: in, at: [0, 0, 3], to: [4, 0, 3], face: south, by: hand, takes: water buckets}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [5, 1, 0], why: a body stands here to stoke and water}
+  - {at: [0, 0, 4], to: [4, 1, 4], why: the same}
+
+tend:
+  - Water first, then fuel. 32 buckets fill a boiler and last it 4 h 44 min, so a bucket is 9 minutes. Never water one that has run dry while it is hot.
+  - A boiler eats a coal in 48 s while it heats up to 1000 degrees, and in 2 min 44 s after that, whether its steam is used or let off.
+
+tests:
+  - name: lights_up
+    about: Lit cold, all ten steam inside 3000 ticks and the steam comes to the port.
+    ticks: 3000
+    steps:
+      - {fluid: water, count: 32000, at: [0, 0, 1]}
+      - {fluid: water, count: 32000, at: [1, 0, 1]}
+      - {fluid: water, count: 32000, at: [2, 0, 1]}
+      - {fluid: water, count: 32000, at: [3, 0, 1]}
+      - {fluid: water, count: 32000, at: [4, 0, 1]}
+      - {fluid: water, count: 32000, at: [0, 0, 3]}
+      - {fluid: water, count: 32000, at: [1, 0, 3]}
+      - {fluid: water, count: 32000, at: [2, 0, 3]}
+      - {fluid: water, count: 32000, at: [3, 0, 3]}
+      - {fluid: water, count: 32000, at: [4, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [3, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [4, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [3, 0, 3]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [4, 0, 3]}
+    expect:
+      - {field: mTemperature, at: [0, 0, 1], min: 101}
+      - {field: mTemperature, at: [4, 0, 3], min: 101}
+      - {fluid: steam, min: 1000, at: [5, 0, 4]}

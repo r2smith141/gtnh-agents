@@ -1,0 +1,74 @@
+name: brickworks
+about: Three lanes that press fireclay dust and fire it to firebricks, with the three small coal boilers that drive them.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [4, 4, 4]
+
+legend:
+  B: {is: small_coal_boiler, facing: north}
+  p: {is: bronze_pipe, joins: [B, C]}
+  C: {is: steam_compressor, facing: south, vent: up}
+  h: {is: hopper, to: down}
+  F: {is: furnace, facing: south}
+
+layers:                 # each lane from the top down: compressor, hopper, furnace
+  - - "...."
+    - "BBBp"
+    - "FFFp"
+    - "...p"
+  - - "...."
+    - "pppp"
+    - "hhh."
+    - "...."
+  - - "...."
+    - "ppp."
+    - "CCC."
+    - "...."
+  - - "...."
+    - "...."
+    - "...."
+    - "...."
+
+ports:
+  - {name: steam, type: steam, way: out, at: [3, 0, 3], face: south, by: pipe, rate: 0}   # nothing to spare while all lanes work, 18 once they stand idle
+  - {name: fuel, type: item, way: in, at: [0, 0, 1], to: [2, 0, 1], face: north, by: hand, takes: coal or charcoal}
+  - {name: water, type: fluid, way: in, at: [0, 0, 1], to: [2, 0, 1], face: north, by: hand, takes: water buckets}
+  - {name: clay, type: item, way: in, at: [0, 2, 2], to: [2, 2, 2], face: south, by: hand, takes: fireclay dust}
+  - {name: bricks, type: item, way: both, at: [0, 0, 2], to: [2, 0, 2], face: south, by: hand, takes: coal or charcoal, gives: firebricks}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [3, 1, 0], why: a body stands here to stoke and water}
+  - {at: [0, 0, 3], to: [2, 1, 3], why: a body stands here to load the compressors and empty the furnaces}
+  - {at: [0, 3, 2], to: [2, 3, 2], why: the compressors vent here}
+
+runs:                   # a compressor could use 8 L a tick and gets 6, so it works three quarters of the time
+  - {at: [0, 2, 2], recipe: press_fireclay, duty: 0.75}
+  - {at: [1, 2, 2], recipe: press_fireclay, duty: 0.75}
+  - {at: [2, 2, 2], recipe: press_fireclay, duty: 0.75}
+
+tend:
+  - Water first, then fuel, as for any boiler; never water one that has run dry.
+  - A lane makes a firebrick in about 213 ticks. 360 for a twin blast furnace take about 21 minutes and 120 fireclay dust a lane.
+  - A compressor and a furnace hold 64 at a time. Fuel the furnace last, once pressed clay has piled up in it. Coal fires 8 then, and as few as 4 if it burns while the furnace waits for the compressor.
+  - There is no need to wait for steam. A pressing uses 1280 L, it starts with 1000, and what comes meanwhile is enough.
+  - What draws on the steam port while the lanes work slows them.
+
+tests:
+  - name: fires_bricks
+    about: Lit cold and loaded at once, two lanes make 8 firebricks each of 8 fireclay dust. One has coal to spare from the start, one gets a single coal once its clay has piled up. The third gets none, and its clay waits in it.
+    ticks: 7500
+    steps: &light
+      - {fluid: water, count: 16000, at: [0, 0, 1]}
+      - {fluid: water, count: 16000, at: [1, 0, 1]}
+      - {fluid: water, count: 16000, at: [2, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2626", count: 8, at: [0, 2, 2]}
+      - {put: "gregtech:gt.metaitem.01@2626", count: 8, at: [1, 2, 2]}
+      - {put: "gregtech:gt.metaitem.01@2626", count: 8, at: [2, 2, 2]}
+      - {put: "minecraft:coal", count: 3, slot: 1, at: [1, 0, 2]}
+      - {put: "minecraft:coal", count: 1, slot: 1, at: [2, 0, 2], tick: 5500}
+    expect:
+      - {item: "gregtech:gt.metaitem.01@32111", min: 8, max: 8, at: [1, 0, 2]}
+      - {item: "gregtech:gt.metaitem.01@32111", min: 8, max: 8, at: [2, 0, 2]}
+      - {item: "gregtech:gt.metaitem.01@32110", min: 8, max: 8, at: [0, 0, 2]}   # this lane's furnace has no fuel: its clay waits there

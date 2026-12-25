@@ -1,0 +1,88 @@
+name: boiler_steam
+about: Three small coal boilers on one steam pipe, with an alloy smelter, a forge hammer and an extractor.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [4, 2, 5]         # x east, y up, z south; the corridor is on the south
+
+legend:
+  B: {is: small_coal_boiler, facing: north}
+  p: {is: bronze_pipe, joins: [B, A, H, E]}
+  A: {is: steam_alloy_smelter, facing: south, vent: up}
+  H: {is: steam_forge_hammer, facing: south, vent: up}
+  E: {is: steam_extractor, facing: south, vent: up}
+
+layers:                 # from the floor up; each a map seen from above, north on top
+  - - "...."
+    - "BBB."
+    - "pppp"
+    - "AHEp"
+    - "...p"
+  - - "...."
+    - "...."
+    - "...."
+    - "...."
+    - "...."
+
+ports:
+  - {name: steam, type: steam, way: out, at: [3, 0, 4], face: south, by: pipe, rate: 18}
+  - {name: fuel, type: item, way: in, at: [0, 0, 1], to: [2, 0, 1], face: north, by: hand, takes: coal or charcoal}
+  - {name: water, type: fluid, way: in, at: [0, 0, 1], to: [2, 0, 1], face: north, by: hand, takes: water buckets}
+  - {name: work, type: item, way: both, at: [0, 0, 3], to: [2, 0, 3], face: south, by: hand}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [3, 0, 0], why: a body stands here to stoke and water}
+  - {at: [0, 0, 4], to: [2, 0, 4], why: a body stands here to use the machines}
+  - {at: [0, 1, 3], to: [2, 1, 3], why: the machines vent here}
+
+runs:                   # what works here, and which part of the time; 0 is "now and then, by the batch"
+  - {at: [0, 0, 3], recipe: bronze, duty: 0}
+  - {at: [1, 0, 3], recipe: iron_plate, duty: 0}
+  - {at: [2, 0, 3], recipe: raw_rubber, duty: 0}
+
+tend:
+  - Water first, then fuel. 16 buckets fill a boiler and last it 5 h 55 min; 64 coal last it longer than that.
+  - Never water a boiler that has run dry. Take its fuel out and wait until it is under 100 degrees.
+  - Load the alloy smelter only once it holds 9600 L of steam for each 4 bronze you want in a row. It uses 30 L a tick and three boilers make 18.
+
+tests:
+  - name: warms_up
+    about: Cold boilers with a little coal give steam in about 1300 ticks, and it comes to the machines.
+    ticks: 2000
+    steps: &light
+      - {fluid: water, count: 16000, at: [0, 0, 1]}
+      - {fluid: water, count: 16000, at: [1, 0, 1]}
+      - {fluid: water, count: 16000, at: [2, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [1, 0, 1]}
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [2, 0, 1]}
+    expect:
+      - {field: mTemperature, at: [0, 0, 1], min: 101}
+      - {field: mTemperature, at: [2, 0, 1], min: 101}
+      - {field: getStoredSteam, at: [0, 0, 3], min: 500}
+      - {field: getStoredSteam, at: [2, 0, 3], min: 500}
+  - name: makes_bronze
+    about: Loaded when its tank has filled, the smelter makes 8 bronze without a stop.
+    ticks: 8200
+    steps:
+      - *light
+      - {put: "gregtech:gt.metaitem.01@11035", count: 6, at: [0, 0, 3], tick: 7000}
+      - {put: "gregtech:gt.metaitem.01@11057", count: 2, at: [0, 0, 3], tick: 7000}
+    expect:
+      - {item: "ore:ingotBronze", min: 8, max: 8, at: [0, 0, 3]}
+  - name: loaded_too_soon
+    about: Loaded on a cold tank it starts at 1000 L, runs short, loses what it did and starts over, and never makes a thing.
+    ticks: 4000
+    steps:
+      - *light
+      - {put: "gregtech:gt.metaitem.01@11035", count: 6, at: [0, 0, 3], tick: 0}
+      - {put: "gregtech:gt.metaitem.01@11057", count: 2, at: [0, 0, 3], tick: 0}
+    expect:
+      - {item: "ore:ingotBronze", max: 0, at: [0, 0, 3]}
+  - name: dry_then_watered
+    about: A boiler that is hot and dry blows up when it is watered. This is why "tend" says never to.
+    ticks: 1800
+    loss: true
+    steps:
+      - {put: "minecraft:coal", count: 8, slot: 2, at: [0, 0, 1]}
+      - {fluid: water, count: 1000, at: [0, 0, 1], tick: 1600}
+    expect:
+      - {block: air, at: [0, 0, 1]}

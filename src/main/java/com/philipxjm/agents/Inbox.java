@@ -130,6 +130,8 @@ public final class Inbox {
             ASKS.add(m);
             if (ASKS.size() > 200) ASKS.remove(0);
             ASKS.notifyAll();
+            Line.tell("ask", "ask", m);
+            Time.end(from + " asked something");
             AgentLog.info("asked by " + from + " of " + ("*".equals(to) ? "the agents" : to) + ": " + text);
             return m;
         }

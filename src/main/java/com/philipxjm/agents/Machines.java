@@ -336,6 +336,31 @@ final class Machines {
         return m;
     }
 
+    /** The kinds known here that the words stand for: what goes by an ore name, whatever can be eaten. */
+    static List<Map<String, Object>> matching(Spec what, int limit) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map.Entry<String, String> e : names().entrySet()) {
+            if (out.size() >= limit) break;
+            int at = e.getKey()
+                .lastIndexOf('@');
+            Item item = (Item) Item.itemRegistry.getObject(
+                e.getKey()
+                    .substring(0, at));
+            if (item == null || !what.matches(
+                new ItemStack(
+                    item,
+                    1,
+                    Integer.parseInt(
+                        e.getKey()
+                            .substring(at + 1))))) continue;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("kind", e.getKey());
+            m.put("label", e.getValue());
+            out.add(m);
+        }
+        return out;
+    }
+
     /** The things whose name has all the words given (or whose id has them), the shortest names first. */
     static List<Map<String, Object>> named(String like, int limit) {
         String[] words = like.toLowerCase(Locale.ROOT)

@@ -156,7 +156,7 @@ final class Tasks {
             super("unbury");
         }
 
-        /** The cell a body's head is stuck in, if it is (what the game suffocates it for). */
+        /** The cell a body's head is stuck in, if it is (what the game suffocates it for), or the quicksand it is in. */
         static int[] cell(EntityPlayerMP p) {
             for (int i = 0; i < 8; i++) {
                 double fx = ((i >> 0) % 2 - 0.5D) * p.width * 0.8D, fy = ((i >> 1) % 2 - 0.5D) * 0.1D, fz = ((i >> 2) % 2 - 0.5D) * p.width * 0.8D;
@@ -164,7 +164,7 @@ final class Tasks {
                 if (p.worldObj.getBlock(x, y, z)
                     .isNormalCube()) return new int[] { x, y, z };
             }
-            return null;
+            return Terrain.caught(p); // (no way out of quicksand but to dig oneself free: the head first, then down to the feet)
         }
 
         @Override

@@ -1,0 +1,68 @@
+name: base_lv
+about: The LV base in one chunk. One turbine feeds the electric furnace straight across the corridor, the other the machines beside them, each by a line of its own; the coke ovens stand in the fourth lot.
+status: untested
+
+lots:                   # the furnace is the great user, so it stands where the cable is shortest
+  NW: {module: lv_power_split}
+  NE: {module: lv_machines}
+  SW: {module: electric_blast_furnace}
+  SE: {module: coke_ovens}
+
+joins:
+  - {type: power, pipe: tin_cable_4, row: 8, ports: [NW.power_a, SW.power]}     # not joined: the furnace's batteries take all they are given until they are full
+  - {type: power, pipe: tin_cable_4, ports: [NW.power_b, NE.power]}
+
+tend:
+  - The batteries at the furnace fill one buffer after another, the middle one first, and that takes about twenty minutes from cold. Load the furnace only when each of its three buffers shows more than 5000 EU, not after a set time. With one of them empty it can run short in the middle of a steel and lose it.
+
+tests:
+  - name: from_cold_to_steel
+    about: Ten boilers lit cold fill the furnace's three buffers across the corridor. When each has something to give, it makes a steel.
+    first:              # a buffer puts nothing by in its batteries until it holds 5461 itself, and gives nothing under 2048
+      ticks: 40000
+      steps:
+        - &light
+            - {fluid: water, count: 32000, at: [NW, 0, 0, 1]}
+            - {fluid: water, count: 32000, at: [NW, 1, 0, 1]}
+            - {fluid: water, count: 32000, at: [NW, 2, 0, 1]}
+            - {fluid: water, count: 32000, at: [NW, 3, 0, 1]}
+            - {fluid: water, count: 32000, at: [NW, 4, 0, 1]}
+            - {fluid: water, count: 32000, at: [NW, 0, 0, 3]}
+            - {fluid: water, count: 32000, at: [NW, 1, 0, 3]}
+            - {fluid: water, count: 32000, at: [NW, 2, 0, 3]}
+            - {fluid: water, count: 32000, at: [NW, 3, 0, 3]}
+            - {fluid: water, count: 32000, at: [NW, 4, 0, 3]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 1]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 1]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 1]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 1]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 1]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 3]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 3]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 3]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 3]}
+            - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 3]}
+        - {use: "gregtech:gt.metaitem.01@32764", side: west, at: [SW, 1, 0, 2]}
+      expect:
+        - {field: getStoredEU, at: [SW, 1, 0, 4], min: 5000}
+        - {field: getStoredEU, at: [SW, 2, 0, 4], min: 5000}
+        - {field: getStoredEU, at: [SW, 3, 0, 4], min: 5000}
+        - {field: getStoredEU, at: [SW, 1, 0, 3], min: 700}
+        - {field: getStoredEU, at: [SW, 2, 0, 3], min: 700}
+        - {field: getStoredEU, at: [SW, 3, 0, 3], min: 700}
+    ticks: 600
+    steps:
+      - {put: "gregtech:gt.integrated_circuit@11", at: [SW, 1, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2304", at: [SW, 1, 0, 1]}
+      - {fluid: oxygen, count: 1000, at: [SW, 3, 0, 2]}
+    expect:
+      - {item: "ore:ingotSteel", min: 1, max: 1, at: [SW, 3, 0, 1]}
+  - name: machines_beside_a_hungry_furnace
+    about: While the furnace's batteries still fill, the bender does 4 plates on the machines' own line.
+    ticks: 6000
+    steps:
+      - *light
+      - {put: "gregtech:gt.integrated_circuit@1", slot: 4, at: [NE, 3, 0, 1]}
+      - {put: "minecraft:iron_ingot", count: 4, slot: 5, at: [NE, 3, 0, 1]}
+    expect:
+      - {item: "ore:plateIron", min: 4, max: 4, at: [NE, 3, 0, 1]}

@@ -32,7 +32,7 @@ final class Board {
 
     private Board() {}
 
-    static final int MAX_PINS = 200, MAX_JOBS = 200, MAX_OVER = 50;
+    static final int MAX_PINS = 200, MAX_JOBS = 200, MAX_OVER = 50, MOST_ARGS = 20000, MOST_DATA = 2000;
     private static final String STATUSES = "open taken blocked done dropped";
 
     private static final Map<String, JsonObject> PINS = new LinkedHashMap<>();
@@ -91,17 +91,35 @@ final class Board {
 
     // ------------------------------------------------------------------------------------------------ jobs
 
-    /** A job put on the board, or (with the id of one that is there) told anew: what is null stays as it was. */
-    static JsonObject job(String id, String goal, String done, String items, int[] area, int[] at, Integer dimension, String who, String status, String note) {
+    /** Somebody else was first: the job does not stand as whoever asked thought ('expect'). */
+    static final class Lost extends IllegalStateException {
+
+        private static final long serialVersionUID = 1L;
+
+        Lost(String why) {
+            super(why);
+        }
+    }
+
+    /** A job put on the board, or (with the id of one that is there) told anew: what is null stays as it was. With 'expect' it is
+     * changed only while it stands so: of two who go for one open job, one gets it.
+     */
+    static JsonObject job(String id, String expect, String routine, JsonObject args, String team, JsonObject data, String goal, String done, String items, int[] area, int[] at, Integer dimension, String who, String status, String note) {
         JsonObject job = null;
         if (id != null) {
             job = JOBS.get(id);
             if (job == null) throw new IllegalArgumentException("no job " + id);
+            String now = job.get("status").getAsString();
+            if (expect != null && !expect.equals(now)) throw new Lost("job " + id + " is " + now + (job.has("who") ? " (" + job.get("who").getAsString() + ")" : "") + ", not " + expect);
         }
         goal = clean(goal, 200);
         if (job == null && goal == null) throw new IllegalArgumentException("goal: what the job is to bring about");
         if (status != null && !(" " + STATUSES + " ").contains(" " + status + " ")) throw new IllegalArgumentException("status: one of " + STATUSES);
         String name = clean(who, 32);
+        routine = clean(routine, 40);
+        team = clean(team, 32);
+        if (data != null && data.toString().length() > MOST_DATA) throw new IllegalArgumentException("data: " + MOST_DATA + " characters at most");
+        if (args != null && args.toString().length() > MOST_ARGS) throw new IllegalArgumentException("args: " + MOST_ARGS + " characters at most");
         if (job == null) {
             int going = 0;
             for (JsonObject j : JOBS.values()) if (!over(j)) going++;
@@ -115,6 +133,10 @@ final class Board {
         if (goal != null) job.addProperty("goal", goal);
         put(job, "done", clean(done, 300));
         put(job, "items", clean(items, 300));
+        put(job, "routine", routine);
+        put(job, "team", team);
+        if (data != null) job.add("data", data);
+        if (args != null) job.add("args", args);
         // (What was said of how it stood is no longer so once it stands otherwise.)
         if (status != null && !status.equals(job.get("status").getAsString())) job.remove("note");
         put(job, "note", clean(note, 300));
@@ -129,13 +151,21 @@ final class Board {
         job.addProperty("updated", System.currentTimeMillis());
         changed = true;
         prune();
-        return job;
+        Line.tell("job", "job", job.get("id").getAsString(), "status", job.get("status").getAsString(), "who", job.has("who") ? job.get("who").getAsString() : null);
+        // (A copy: the answer is put to words on another thread, while the job may be changed again.)
+        return copy(job, true);
     }
 
     static List<JsonObject> jobs(String status) {
         List<JsonObject> out = new ArrayList<>();
-        for (JsonObject j : JOBS.values()) if (status == null || status.equals(j.get("status").getAsString())) out.add(j);
+        for (JsonObject j : JOBS.values()) if (status == null || status.equals(j.get("status").getAsString())) out.add(copy(j, true));
         return out;
+    }
+
+    private static JsonObject copy(JsonObject job, boolean args) {
+        JsonObject o = new JsonObject();
+        for (Map.Entry<String, JsonElement> e : job.entrySet()) if (args || !"args".equals(e.getKey()) && !"data".equals(e.getKey())) o.add(e.getKey(), e.getValue());
+        return o;
     }
 
     private static boolean over(JsonObject job) {
@@ -192,16 +222,17 @@ final class Board {
     }
 
     private static String snapshot() {
-        JsonObject o = whole();
+        // (A job's args and data are for the scripts: the players' games are not sent them.)
+        JsonObject o = whole(false);
         o.addProperty("protocol", Wire.PROTOCOL);
         return o.toString();
     }
 
-    private static JsonObject whole() {
+    private static JsonObject whole(boolean args) {
         JsonObject o = new JsonObject();
         JsonArray pins = new JsonArray(), jobs = new JsonArray();
         for (JsonObject p : PINS.values()) pins.add(p);
-        for (JsonObject j : JOBS.values()) jobs.add(j);
+        for (JsonObject j : JOBS.values()) jobs.add(copy(j, args));
         o.add("pins", pins);
         o.add("jobs", jobs);
         return o;
@@ -238,7 +269,7 @@ final class Board {
     static void save() {
         java.io.File f = file();
         if (f == null) return;
-        JsonObject o = whole();
+        JsonObject o = whole(true);
         o.addProperty("lastId", lastId);
         java.nio.file.Path tmp = new java.io.File(f.getPath() + ".new").toPath();
         try {

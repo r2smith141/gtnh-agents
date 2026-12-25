@@ -286,6 +286,8 @@ final class Recipes {
 
         final List<Step> steps = new ArrayList<>();
         final Map<String, Integer> missing = new LinkedHashMap<>();
+        /** Of what is missing, that which only a tool is wanting to make, in words. */
+        final List<String> tools = new ArrayList<>();
         boolean ok;
         /** Recipes there are for it at all, and those that fit the grid. */
         int known, fitting;
@@ -316,6 +318,7 @@ final class Recipes {
         have = stock;
         Solver s = new Solver(grid, copy(have));
         int least = Integer.MAX_VALUE, nearest = -1;
+        Entry told = null;
         // First what can be made of what is carried as it is; then through things made on the way.
         for (int depth = 0; depth <= DEPTH; depth += DEPTH) for (Entry e : ways) {
             s.sim = copy(have);
@@ -345,7 +348,12 @@ final class Recipes {
                 least = total;
                 plan.missing.clear();
                 plan.missing.putAll(miss);
+                told = e;
             }
+        }
+        if (told != null) for (Object o : told.in) if (o != null && plan.missing.containsKey(name(o))) {
+            String t = wanting(o, have, grid);
+            if (t != null && !plan.tools.contains(t)) plan.tools.add(t);
         }
         // No one recipe makes them all: each in turn as far as it goes (planks of two sorts of log, each by its own).
         if (ways.size() > 1 && n > 1) {
@@ -373,10 +381,43 @@ final class Recipes {
             if (left <= 0) {
                 plan.steps.addAll(s.steps);
                 plan.missing.clear();
+                plan.tools.clear();
                 plan.ok = true;
             }
         }
         return plan;
+    }
+
+    /**
+     * Where only a tool is wanting to make a missing thing of what is carried (pulp of the logs, but for a mortar that
+     * wore out): that, in words; or null.
+     */
+    private static String wanting(Object missing, List<ItemStack> have, int grid) {
+        int tried = 0;
+        for (ItemStack alt : alternatives(missing)) {
+            if (++tried > 12) break;
+            for (Entry e : making(alt)) {
+                if (!e.fits(grid)) continue;
+                Object tool = null, of = null;
+                boolean all = true;
+                for (Object ing : e.in) {
+                    if (ing == null) continue;
+                    boolean held = false;
+                    for (ItemStack st : have) if (takes(ing, st)) held = true;
+                    if (held) of = ing;
+                    else if (tool == null && toolCell(ing)) tool = ing;
+                    else all = false;
+                }
+                if (all && tool != null && of != null) return "what is carried would make " + name(alt) + ", but for a tool: " + name(tool);
+            }
+        }
+        return null;
+    }
+
+    /** Whether a cell of a recipe asks for a tool. */
+    private static boolean toolCell(Object ing) {
+        String ore = ing instanceof ItemStack ? null : oreNames.get(ing);
+        return ore != null && ore.startsWith("craftingTool") || !alternatives(ing).isEmpty() && tool(first(ing));
     }
 
     /**

@@ -1,0 +1,79 @@
+name: twin_blast_furnace
+about: Two Bricked Blast Furnaces side by side that share a wall, so 52 firebricks do for 64.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [5, 5, 4]
+
+legend:
+  F: {is: firebricks}
+  C: {is: bricked_blast_furnace, facing: north}
+
+layers:
+  - - "....."
+    - "FFFFF"
+    - "FFFFF"
+    - "FFFFF"
+  - - "....."
+    - "FCFCF"
+    - "F.F.F"
+    - "FFFFF"
+  - - "....."
+    - "FFFFF"
+    - "F.F.F"
+    - "FFFFF"
+  - - "....."
+    - "FFFFF"
+    - "F.F.F"
+    - "FFFFF"
+  - - "....."
+    - "....."
+    - "....."
+    - "....."
+
+ports:                  # nothing goes in or out by a side, so a body tends both
+  - {name: load, type: item, way: in, at: [1, 1, 1], to: [3, 1, 1], face: north, by: hand, takes: iron and coal, slots: [0, 1, 2]}
+  - {name: steel, type: item, way: out, at: [1, 1, 1], to: [3, 1, 1], face: north, by: hand, slots: [3, 4, 5]}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [4, 2, 0], why: a body stands here to load both}
+  - {at: [0, 4, 1], to: [4, 4, 3], why: "lava under an open top: nothing that burns above or close by"}
+
+runs:
+  - {at: [1, 1, 1], recipe: steel_coal, duty: 1}
+  - {at: [3, 1, 1], recipe: steel_coal, duty: 1}
+
+tend:
+  - 16 iron and 64 coal in each is 96 minutes of work. With coal coke 32 iron take 64 coke and 128 minutes.
+  - The two make 20 steel an hour with coal and 30 with coke. Build more of them early instead of waiting.
+
+tests:
+  - name: forms_and_makes_steel
+    about: Both form with the wall they share, and each makes a steel ingot in 7200 ticks.
+    ticks: 7400
+    steps: &load
+      - {put: "minecraft:iron_ingot", count: 1, slot: 0, at: [1, 1, 1]}
+      - {put: "minecraft:coal", count: 4, slot: 1, at: [1, 1, 1]}
+      - {put: "minecraft:iron_ingot", count: 1, slot: 0, at: [3, 1, 1]}
+      - {put: "minecraft:coal", count: 4, slot: 1, at: [3, 1, 1]}
+    expect:
+      - {field: mMachine, at: [1, 1, 1]}
+      - {field: mMachine, at: [3, 1, 1]}
+      - {item: "ore:ingotSteel", min: 1, at: [1, 1, 1]}
+      - {item: "ore:ingotSteel", min: 1, at: [3, 1, 1]}
+  - name: shared_brick_out
+    about: Without a brick of the shared wall neither stands, and no steel is made.
+    ticks: 300
+    steps:
+      - *load
+      - {place: air, at: [2, 2, 2], tick: 100}
+    expect:
+      - {field: mMachine, at: [1, 1, 1], max: 0}
+      - {field: mMachine, at: [3, 1, 1], max: 0}
+  - name: output_full
+    about: With no room for its steel it takes up nothing, and the iron stays.
+    ticks: 300
+    steps:
+      - {put: "gregtech:gt.metaitem.01@11305", count: 64, slot: 3, at: [1, 1, 1]}
+      - *load
+    expect:
+      - {item: "minecraft:iron_ingot", min: 1, at: [1, 1, 1]}
+      - {item: "minecraft:iron_ingot", max: 0, at: [3, 1, 1]}

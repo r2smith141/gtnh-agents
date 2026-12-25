@@ -1,0 +1,60 @@
+{"name": "ore_line", "status": "passed", "corner": [13, 0, 13],
+ "about": "Two lanes, each a macerator and a furnace joined by hoppers. One raw copper ore gives 20 nuggets, where a furnace alone gives an ingot.",
+ "do": [
+  {"place": "minecraft:hopper", "meta": 5, "at": [15, 0, 14]},
+  {"place": "minecraft:chest", "meta": 5, "at": [16, 0, 14]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["up", "south"], "at": [14, 0, 15]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north", "south"], "at": [14, 0, 16]},
+  {"place": "minecraft:hopper", "meta": 5, "at": [15, 0, 16]},
+  {"place": "minecraft:chest", "meta": 5, "at": [16, 0, 16]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north"], "at": [14, 0, 17]},
+  {"place": "minecraft:hopper", "meta": 5, "at": [14, 1, 14]},
+  {"place": "gregtech:gt.blockmachines@103", "facing": "north", "output": "up", "at": [15, 1, 14]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["down", "up", "east"], "at": [14, 1, 15]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north", "south", "west"], "at": [15, 1, 15]},
+  {"place": "minecraft:hopper", "meta": 5, "at": [14, 1, 16]},
+  {"place": "gregtech:gt.blockmachines@103", "facing": "south", "output": "up", "at": [15, 1, 16]},
+  {"place": "minecraft:hopper", "meta": 5, "at": [13, 2, 14]},
+  {"place": "gregtech:gt.blockmachines@106", "facing": "north", "output": "up", "at": [14, 2, 14]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["down", "north", "south"], "at": [14, 2, 15]},
+  {"place": "minecraft:hopper", "meta": 5, "at": [13, 2, 16]},
+  {"place": "gregtech:gt.blockmachines@106", "facing": "south", "output": "up", "at": [14, 2, 16]},
+  {"place": "minecraft:chest", "meta": 4, "at": [13, 3, 14]},
+  {"place": "minecraft:chest", "meta": 4, "at": [13, 3, 16]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "north", "sneak": true, "at": [15, 1, 14]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "south", "sneak": true, "at": [15, 1, 16]}],
+ "tests": [
+  {"name": "doubles_copper", "about": "Four raw copper ore in each lane come out as 80 nuggets a lane, on what three boilers give.", "ticks": 5200,
+   "steps": [
+    {"fluid": "steam", "count": 18, "at": [14, 0, 17], "every": 1},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 14]},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 16]}],
+   "expect": [
+    {"item": "ore:nuggetCopper", "min": 80, "max": 80, "at": [16, 0, 14]},
+    {"item": "ore:nuggetCopper", "min": 80, "max": 80, "at": [16, 0, 16]}]},
+  {"name": "vent_blocked", "about": "With a stone on its vent a macerator does one ore and no more. The other lane does not mind.", "ticks": 5200,
+   "steps": [
+    {"fluid": "steam", "count": 18, "at": [14, 0, 17], "every": 1},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 14]},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 16]},
+    {"place": "minecraft:stone", "at": [14, 3, 14]}],
+   "expect": [
+    {"item": "ore:nuggetCopper", "min": 20, "max": 20, "at": [16, 0, 14]},
+    {"item": "ore:nuggetCopper", "min": 80, "max": 80, "at": [16, 0, 16]}]},
+  {"name": "steam_cut", "about": "With the steam cut the line stops, breaks nothing and does not finish.", "ticks": 5200,
+   "steps": [
+    {"fluid": "steam", "count": 18, "at": [14, 0, 17], "every": 1, "until": 600},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 14]},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 16]}],
+   "expect": [
+    {"item": "ore:nuggetCopper", "max": 40}]},
+  {"name": "stone_dust", "about": "Three gravel in one lane and three cobblestone in the other come out as stone dust in the hopper under the macerator, and ore that follows gets by it.", "ticks": 6000,
+   "steps": [
+    {"fluid": "steam", "count": 18, "at": [14, 0, 17], "every": 1},
+    {"put": "minecraft:gravel", "count": 3, "at": [13, 3, 14]},
+    {"put": "minecraft:cobblestone", "count": 3, "at": [13, 3, 16]},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 2, "at": [13, 3, 14], "tick": 2800}],
+   "expect": [
+    {"item": "ore:dustStone", "min": 3, "max": 3, "at": [14, 1, 14]},
+    {"item": "ore:dustStone", "min": 3, "max": 3, "at": [14, 1, 16]},
+    {"item": "ore:nuggetCopper", "min": 40, "max": 40, "at": [16, 0, 14]}]}]}

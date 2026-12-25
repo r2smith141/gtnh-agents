@@ -28,6 +28,8 @@ final class Craft extends Skill {
     private int[] table;
     private boolean placed;
     private final Map<String, Integer> did = new LinkedHashMap<>();
+    /** Tools that wore out in the making. */
+    private final Map<String, Integer> broke = new LinkedHashMap<>();
 
     Craft(Spec want, int n, Spec using) {
         super("craft");
@@ -60,7 +62,10 @@ final class Craft extends Skill {
                     plan = plan(want, left, using);
                 } catch (Failed f) {
                     // (What went wrong at the bench is the news, not what the count comes to after it.)
-                    if (why == null) throw f;
+                    if (why == null) {
+                        if (broke.isEmpty()) throw f;
+                        throw new Failed(f.answer.get("error") + " (worn out in the making: " + String.join(", ", broke.keySet()) + ")");
+                    }
                     throw new Failed(f.answer.get("error") + " (after a step went wrong: " + why + ")");
                 }
                 why = null;
@@ -75,6 +80,7 @@ final class Craft extends Skill {
             Map<String, Object> m = Agent.yes();
             m.put("made", made);
             m.put("steps", did);
+            if (!broke.isEmpty()) m.put("wornOut", broke);
             m.put("gained", Inv.gained(before, Inv.totals(p())));
             return m;
         } finally {
@@ -104,6 +110,7 @@ final class Craft extends Skill {
             .append(e.getValue())
             .append(" ")
             .append(e.getKey());
+        for (String s : plan.tools) sb.append("; ").append(s);
         return sb.toString();
     }
 
@@ -133,7 +140,18 @@ final class Craft extends Skill {
                     if (why != null) throw new Failed("this takes a crafting table, and making one failed: " + why);
                 }
             }
-            putTable();
+            try {
+                putTable();
+            } catch (Failed e) {
+                // (No room for one here: one seen standing farther off is gone to.)
+                Scan.Found far = Scan.find(p(), table(), 64, 0, 255, 1, false);
+                if (far.hits.isEmpty()) throw e;
+                Scan.Hit h = far.hits.get(0);
+                say("going to the crafting table at " + h.x + " " + h.y + " " + h.z);
+                Map<String, Object> r = travel(Pathfinder.reach(p(), h.x, h.y, h.z), h.x + 0.5D, (double) h.y, h.z + 0.5D, "the crafting table at " + h.x + " " + h.y + " " + h.z, 2400);
+                if (!ok(r)) throw new Failed(e.answer.get("error") + "; nor could the one at " + h.x + " " + h.y + " " + h.z + " be come to: " + r.get("error"));
+                table = new int[] { h.x, h.y, h.z };
+            }
         }
         if (ownWindow() || !(win() instanceof net.minecraft.inventory.ContainerWorkbench)) open(table[0], table[1], table[2]);
     }
@@ -142,8 +160,9 @@ final class Craft extends Skill {
         say("putting the crafting table down");
         World w = w();
         int[] c = cell();
-        String why = "no place for it";
-        for (int r = 1; r <= 3; r++) for (int dy = 0; dy >= -1; dy--) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+        String why = "no free cell on firm ground within 4 blocks of " + c[0] + " " + c[1] + " " + c[2] + " (go to open, level ground first)";
+        int[] rises = { 0, -1, 1, -2, 2 };
+        for (int r = 1; r <= 4; r++) for (int dy : rises) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
             if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
             int x = c[0] + dx, y = c[1] + dy, z = c[2] + dz;
             if (!gives(w, x, y, z) || w.getBlock(x, y, z)
@@ -234,6 +253,8 @@ final class Craft extends Skill {
             for (; b > 0 && from == null; b--) from = assign(takes, own, b);
             b++;
             if (from == null) return "ran out of what " + label + " takes";
+            // The tools laid in, each with how many of its kind were carried before.
+            Map<ItemStack, Integer> tools = new java.util.IdentityHashMap<>();
             for (int i = 0; i < cells.size(); i++) {
                 Object ing = takes.get(i);
                 ItemStack first = in(own[from[i]]);
@@ -242,6 +263,7 @@ final class Craft extends Skill {
                     return "ran out of what " + label + " takes";
                 }
                 if (Recipes.tool(first)) {
+                    tools.put(first.copy(), carried(first));
                     move(own[from[i]], cells.get(i), 1);
                     continue;
                 }
@@ -269,6 +291,8 @@ final class Craft extends Skill {
             pause();
             int made = (carried(e.out) - had) / Math.max(1, each);
             clearGrid();
+            // (A tool is given back by the grid while it lasts: fewer of it than went in, and it wore out.)
+            for (Map.Entry<ItemStack, Integer> t : tools.entrySet()) if (carried(t.getKey()) < t.getValue()) broke.merge(Spec.label(t.getKey()), 1, Integer::sum);
             if (made <= 0) return "no room to take " + label;
             did.merge(label, made * each, Integer::sum);
             left -= made;

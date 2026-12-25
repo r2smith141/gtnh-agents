@@ -19,7 +19,9 @@ final class Smelt extends Skill {
 
     private static Spec furnaceSpec;
 
-    private final Spec what, fuel;
+    private final Spec what;
+    /** What to burn; not said: coal, or with none carried, logs (never those that are to be smelted). */
+    private Spec fuel;
     private final int n, radius, ticks;
     private final boolean stay;
 
@@ -114,6 +116,13 @@ final class Smelt extends Skill {
         return false;
     }
 
+    /** What else is carried that would burn, for whoever chooses the fuel. */
+    private String burns() {
+        java.util.Set<String> kinds = new java.util.TreeSet<>();
+        for (ItemStack st : p().inventory.mainInventory) if (st != null && !fuel.matches(st) && st.getMaxStackSize() > 1 && TileEntityFurnace.getItemBurnTime(st) > 0) kinds.add(Spec.key(st));
+        return kinds.isEmpty() ? "" : " (carried and would burn, if named as 'fuel': " + String.join(", ", kinds) + ")";
+    }
+
     private int carried(ItemStack kind) {
         int c = 0;
         for (ItemStack st : p().inventory.mainInventory) if (same(st, kind)) c += st.stackSize;
@@ -123,6 +132,13 @@ final class Smelt extends Skill {
     @Override
     Map<String, Object> run() {
         Map<String, Integer> before = Inv.totals(p());
+        if (fuel == null) {
+            fuel = new Spec("minecraft:coal");
+            Spec logs = new Spec("ore:logWood");
+            boolean apart = true;
+            for (ItemStack st : p().inventory.mainInventory) if (st != null && what != null && logs.matches(st) && what.matches(st)) apart = false;
+            if (apart && !burnable() && Inv.count(p(), logs) > 0) fuel = logs;
+        }
         if (near != null) {
             say("going to the furnaces");
             Map<String, Object> r = travel(Pathfinder.near(near[0], near[1], near[2], 4D), near[0], near[1], near[2], "the furnaces", 2400);
@@ -221,7 +237,7 @@ final class Smelt extends Skill {
                         // (This furnace's fire: it burns one kind at a time. Other fuel carried is for the next.)
                         share = Math.max(0, fire);
                         if (fire <= 0 && !burnable()) {
-                            if (!noFuel) notes.add("no more fuel (" + fuel + ") is carried");
+                            if (!noFuel) notes.add("no more fuel (" + fuel + ") is carried" + burns());
                             noFuel = true;
                         }
                     }
@@ -287,6 +303,7 @@ final class Smelt extends Skill {
         if (what != null) {
             m.put("loaded", loaded);
             m.put("furnaces", used);
+            m.put("fuel", fuel.toString());
         }
         m.put("took", Inv.gained(before, now));
         if (!stay && !lit.isEmpty()) m.put("burning", lit.size());

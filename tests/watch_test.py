@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""brain/teams/watch.py, and five teams on one board, against the pretend server: python tests/watch_test.py
+
+Made-up recipes and simulated time (tests/pretend.py): nothing here is shown to work in the game."""
+import os, subprocess, sys, tempfile, unittest
+
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain", "teams")]
+from pretend import BASE, Fake, serve
+from scheduler.__main__ import TEAMS
+from scheduler.dispatch import Scheduler
+from scheduler.world import World
+from watch import news
+
+GATHER = [{"item": "minecraft:iron_ore@0", "what": "minecraft:iron_ore", "seconds": 10, "batch": 16}]
+
+
+class Watching(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir, self.was, self.told = tmp.name, {t: {} for t in TEAMS}, {t: [] for t in TEAMS}
+
+    def start(self, bodies=16):
+        self.fake, world = Fake(bodies), World(self.dir)
+        world.change(lambda c: c.update({"base": BASE, "levels": {}, "gather": GATHER, "machines": {"primitiveblastfurnace": {"label": "Bricked Blast Furnace"}}}))
+        self.sched = Scheduler(self.fake, world, runner=self.fake, clock=self.fake.clock, log=lambda *a: None)
+
+    def post(self, team, **q):
+        return self.fake("job", **{"goal": "a goal of " + team, "team": team, **q})["job"]["id"]
+
+    def look(self):
+        for t in TEAMS:
+            out, self.was[t] = news(t, self.fake("jobs")["jobs"], self.was[t], self.fake.now)
+            self.told[t] += out
+
+    def go(self, rounds):
+        for _ in range(rounds):
+            self.fake.now += 5
+            self.fake.work()
+            self.sched.tick()
+            self.look()
+
+    def test_each_hears_of_its_own_goal_once(self):
+        for bodies in (16, 32):
+            self.setUp()
+            self.start(bodies)
+            ids = {t: self.post(t, data={"needs": {"minecraft:chest@0": 2}, "keep": True}) for t in TEAMS}
+            self.go(150)
+            self.assertEqual(10, self.fake.chest["minecraft:chest@0"])
+            for t in TEAMS:
+                self.assertEqual(1, len(self.told[t]), self.told)
+                self.assertIn(ids[t] + " taken", self.told[t][0])
+
+    def test_a_goal_that_is_over(self):
+        self.start()
+        id = self.post("building", data={"needs": {"minecraft:chest@0": 1}})
+        self.go(60)
+        self.assertEqual(1, len(self.told["building"]))
+        self.assertIn(id + " done", self.told["building"][0])
+        self.assertFalse(self.told["production"])
+
+    def test_one_that_left_the_board(self):
+        out, _ = news("building", [], {"mine": {"j7": "a wall"}}, 0)
+        self.assertEqual(["j7 over, and no longer on the board: a wall"], out)
+
+    def test_a_broken_script_is_engineerings(self):
+        self.start()
+        self.fake.breaks = {"craft": ["bug: the script broke"] * 9}
+        self.post("production", data={"needs": {"minecraft:chest@0": 1}})
+        self.go(60)
+        self.assertTrue(any("bug: the script broke" in l for l in self.told["engineering"]))
+        self.assertFalse(any("bug: the script broke" in l for l in self.told["production"]))
+        self.assertTrue(any("missing" in l for l in self.told["production"]), "the goal it holds up is told to its team")
+
+    def test_scouts_that_are_out_are_no_news(self):
+        self.start(4)
+        self.fake.unseen, self.fake.where = {"minecraft:iron_ore"}, {"minecraft:iron_ore": "southeast"}
+        self.post("production", data={"needs": {"minecraft:iron_ingot@0": 4}})
+        self.go(300)
+        self.assertEqual([], self.told["scouting"])
+        # (That its goal is held up, and then that it is met.)
+        self.assertEqual(["blocked", "done"], [l.split()[1].strip(":") for l in self.told["production"]])
+
+    def test_nowhere_left_is_scoutings(self):
+        self.start(4)
+        self.fake.unseen = {"minecraft:iron_ore"}
+        self.post("production", data={"needs": {"minecraft:iron_ingot@0": 4}})
+        self.go(300)
+        self.assertTrue(any("unseen" in l for l in self.told["scouting"]))
+
+    def test_an_ask_goes_there_and_back(self):
+        self.start()
+        id = self.post("scouting", goal="where is clay?", status="blocked", note="ask from building")
+        self.go(30)
+        self.assertEqual(["%s blocked: where is clay? | ask from building" % id], self.told["scouting"])
+        self.fake("job", id=id, team="building", note="answer from scouting: north of the hut")
+        self.go(30)
+        self.assertIn("answer from scouting", self.told["building"][0])
+        self.assertEqual(1, len(self.told["building"]))
+
+    def test_over_the_wire(self):
+        self.start()
+        server = serve(self.fake)
+        self.addCleanup(server.server_close), self.addCleanup(server.shutdown)
+        id = self.post("building", status="blocked", note="ask from director")
+        run = lambda *a: subprocess.run([sys.executable, sys.modules["watch"].__file__, *a, "--port", str(server.server_address[1]), "--dir", self.dir],
+                                        capture_output=True, text=True, timeout=30).stdout
+        self.assertIn(id, run("building"))
+        self.assertEqual("16 of 16 agents have nothing to do\n", run("building", "--minutes", "0"))
+        self.assertIn(id, run("building", "--fresh"))
+        self.assertIn("runner does not answer", run("director", "--minutes", "0", "--runner-port", "1"))
+        self.assertIn(id, run("--goals"))
+
+
+if __name__ == "__main__":
+    unittest.main()

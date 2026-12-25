@@ -12,6 +12,7 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
 import com.philipxjm.agents.Pathfinder.Node;
+import com.philipxjm.agents.sight.Sight;
 
 /**
  * Go somewhere: find a way ({@link Pathfinder}) and walk it, a move at a time, with the keys a player would hold for
@@ -21,7 +22,6 @@ import com.philipxjm.agents.Pathfinder.Node;
  */
 final class Navigate extends Task {
 
-    private static final long SLICE = 3_000_000L; // of a 50 ms tick, for searching
     private static final int NODES = 40000;
 
     private final Pathfinder.Goal goal;
@@ -37,6 +37,17 @@ final class Navigate extends Task {
     /** The way may lead into a portal (the goal is in one): otherwise none does. */
     boolean portals;
     private String shortOf;
+    /** The columns of unseen ground that were come to and looked at, and are still not seen: not guessed at again. */
+    private final java.util.Set<Long> tried = new java.util.HashSet<>();
+    /** The first unseen place on the way being walked (which ends before it), if there is one. */
+    private Node unseen;
+    private int guessed, looking;
+    /** No more guessing: only ways that were seen from here on. */
+    private boolean sure;
+    /** The nearest to the goal a search has begun, and when: guessing that brings a body no nearer in half a minute is given up. */
+    private double closest = Double.MAX_VALUE;
+    private int closestAge;
+    private static final int PATIENCE = 600;
 
     private Pathfinder search;
     private List<Node> path;
@@ -66,17 +77,57 @@ final class Navigate extends Task {
             still(a);
             if (search == null) {
                 if (!p.onGround && !p.isInWater() && !p.isOnLadder()) return null; // in the air: wait to land
-                if (searches >= 40) return over(a, false, "the way to " + words + " keeps changing under the agent");
-                search = new Pathfinder(p, goal, maxFall, nodes, portals);
+                if (looking > 0) { // (come to the edge of what is seen: a look, before the way on is reckoned)
+                    looking--;
+                    return null;
+                }
+                if (searches - guessed >= 40 || guessed >= 400) return over(a, false, "the way to " + words + " keeps changing under the agent");
+                search = new Pathfinder(p, goal, maxFall, nodes, portals, sure || age - closestAge > PATIENCE ? null : tried);
+                if (search.start != null && search.start.h < closest - 2D) {
+                    closest = search.start.h;
+                    closestAge = age;
+                }
                 searches++;
                 if (search.start == null) return over(a, false, "the agent is nowhere a body can stand (inside a block, or over nothing)");
             }
             thought++;
-            if (!search.step(SLICE)) return null;
+            // (Out of the time all of them share: with none left this tick, it stands and thinks on in the next.)
+            long slice = Load.slice(a.think);
+            if (slice == 0L) return null;
+            long since = System.nanoTime();
+            boolean done = search.step(slice);
+            Load.thought(System.nanoTime() - since);
+            if (!done) return null;
             Pathfinder s = search;
             search = null;
             searched += s.expanded;
             List<Node> way = s.path();
+            unseen = null;
+            for (int i = 1; i < way.size() && unseen == null; i++) if (way.get(i).kind == Pathfinder.GUESS) {
+                unseen = way.get(i);
+                way = new java.util.ArrayList<>(way.subList(0, i));
+            }
+            if (unseen != null) {
+                // The seen part of a way over unseen ground: walked, and the way on reckoned from what is seen then.
+                guessed++;
+                // (A guess at a way many times as long as the goal is far is a guess at anything but a way: a body that
+                // follows it wanders off, from one place that might lead round to the next.)
+                if (s.best.g + s.best.h > 3.5D * s.start.h + 60D) {
+                    sure = true;
+                    unseen = null;
+                    return null;
+                }
+                if (way.size() < 2 && off(p, way.get(0)) < 0.7D) {
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) tried.add(Terrain.key(unseen.x + dx, 0, unseen.z + dz));
+                    looking = 12;
+                    return null;
+                }
+                partial = true;
+                path = way;
+                at = off(p, way.get(0)) > 0.3D || way.size() < 2 ? 0 : 1;
+                begin(p);
+                return follow(a, 0);
+            }
             if (s.found && way.size() < 2 && off(p, way.get(0)) < 0.3D) return over(a, true, null);
             if (!s.found) {
                 // Part of a way is worth walking only where the search stopped short of all there is to see (out of
@@ -92,6 +143,13 @@ final class Navigate extends Task {
             path = way;
             at = off(p, way.get(0)) > 0.3D || way.size() < 2 ? 0 : 1;
             begin(p);
+        }
+        // (What was guessed at has come in sight: it is known better now, and not walked up to first.)
+        if (unseen != null && age % 10 == 0 && p.onGround && Sight.known(p.worldObj, unseen.x, unseen.y - 1, unseen.z) && Sight.known(p.worldObj, unseen.x, unseen.y, unseen.z)
+            && Sight.known(p.worldObj, unseen.x, unseen.y + 1, unseen.z)) {
+            path = null;
+            unseen = null;
+            return null;
         }
         return follow(a, 0);
     }
@@ -195,7 +253,7 @@ final class Navigate extends Task {
                 break;
             default:
                 steer(a, dx, dz, d, exact || air, to.kind == Pathfinder.CLING && d < 1.2D ? 0.3F : 1F);
-                a.jump = wet && to.kind == Pathfinder.STAND && feet < to.feet - 0.6D;
+                a.jump = wet && to.kind == Pathfinder.STAND && feet < to.feet - 0.1D; // (afloat by a bank, it hangs half a block under the edge)
                 a.sneak = last && d < 0.4D && p.onGround && to.kind == Pathfinder.STAND; // the last of it at a creep
                 a.sprint = sprint && !exact && d > 0.5D && (move == Pathfinder.WALK || move == Pathfinder.DIAGONAL) && next.move == move && to.kind == Pathfinder.STAND;
         }

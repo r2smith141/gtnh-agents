@@ -1,0 +1,76 @@
+name: coke_ovens
+about: Three coke ovens in a row that share their walls, so 57 bricks do for 75. Each turns a coal into coal coke and 500 L of creosote in 90 s.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [7, 3, 4]
+
+legend:
+  F: {is: coke_oven_bricks}
+  C: {is: coke_oven, facing: north}
+
+layers:
+  - - "......."
+    - "FFFFFFF"
+    - "FFFFFFF"
+    - "FFFFFFF"
+  - - "......."
+    - "FCFCFCF"
+    - "F.F.F.F"
+    - "FFFFFFF"
+  - - "......."
+    - "FFFFFFF"
+    - "FFFFFFF"
+    - "FFFFFFF"
+
+ports:                  # nothing goes in or out by a side, so a body tends all three
+  - {name: coal, type: item, way: in, at: [1, 1, 1], to: [5, 1, 1], face: north, by: hand, takes: coal, slots: [0]}
+  - {name: coke, type: item, way: out, at: [1, 1, 1], to: [5, 1, 1], face: north, by: hand, slots: [1]}
+  - {name: creosote, type: fluid, way: out, at: [1, 1, 1], to: [5, 1, 1], face: north, by: hand, gives: creosote by the bucket}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [6, 2, 0], why: a body stands here to tend them}
+
+runs:
+  - {at: [1, 1, 1], recipe: coke, duty: 1}
+  - {at: [3, 1, 1], recipe: coke, duty: 1}
+  - {at: [5, 1, 1], recipe: coke, duty: 1}
+
+tend:
+  - The three make 120 coke an hour. A stack of coal in one is 96 minutes of work.
+  - An oven stops for good at 64000 L of creosote, which is 128 coal. Take it out by the bucket before that. It is fuel.
+  - It also stops when 64 coke wait in it.
+  - The first oven stands by itself with 25 bricks, and each one after takes 16 more. Light it before the others are built.
+
+tests:
+  - name: forms_and_makes_coke
+    about: All three form with the walls they share, and each makes a coal coke in 1800 ticks.
+    ticks: 2000
+    steps: &load
+      - {put: "minecraft:coal", count: 1, slot: 0, at: [1, 1, 1]}
+      - {put: "minecraft:coal", count: 1, slot: 0, at: [3, 1, 1]}
+      - {put: "minecraft:coal", count: 1, slot: 0, at: [5, 1, 1]}
+    expect:
+      - {field: mMachine, at: [1, 1, 1]}
+      - {field: mMachine, at: [3, 1, 1]}
+      - {field: mMachine, at: [5, 1, 1]}
+      - {item: "Railcraft:fuel.coke@0", min: 1, max: 1, at: [1, 1, 1]}
+      - {item: "Railcraft:fuel.coke@0", min: 1, max: 1, at: [3, 1, 1]}
+      - {item: "Railcraft:fuel.coke@0", min: 1, max: 1, at: [5, 1, 1]}
+  - name: shared_brick_out
+    about: Without a brick of a shared wall the two ovens beside it fall out, and the third goes on.
+    ticks: 2000
+    steps:
+      - *load
+      - {place: air, at: [2, 1, 2], tick: 100}
+    expect:
+      - {field: mMachine, at: [1, 1, 1], max: 0}
+      - {field: mMachine, at: [3, 1, 1], max: 0}
+      - {item: "Railcraft:fuel.coke@0", min: 1, at: [5, 1, 1]}
+  - name: output_full
+    about: With 64 coke waiting in it an oven takes up no coal.
+    ticks: 300
+    steps:
+      - {put: "Railcraft:fuel.coke@0", count: 64, slot: 1, at: [1, 1, 1]}
+      - *load
+    expect:
+      - {item: "minecraft:coal", min: 1, at: [1, 1, 1]}
+      - {item: "minecraft:coal", max: 0, at: [3, 1, 1]}

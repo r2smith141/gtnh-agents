@@ -1,7 +1,8 @@
 # The route to LV
 
 From a flint pickaxe to the first LV machines in GT New Horizons 2.9.0, for a swarm on Peaceful. `lv.json` is the
-same route as data, `route.py` counts it, and `tests/route.py` checks that this page and the data agree.
+same route as data, `route.py` counts it, and `tests/route.py` checks that this page and the data agree. [MV.md](MV.md)
+goes on from here to the first MV machines.
 
 **The route has not been played.** Its main recipes and pick levels were checked in the running game and are listed at
 the end. The rest were read from the 2.9.0 sources, and those not found there say `"checked": false` in `lv.json`.
@@ -145,7 +146,8 @@ By source a Tinkers shovel of any level gets zinc gravel too.
 
 - `items`: a key, its name and its id. `kinds`: which item stands for a kind such as `ore:sand` in the counts.
 - `recipes`: `out`, `in`, `tools` (not used up), `at`, `ticks` for one run (in the bronze machine, twice the
-  recipe's own), `steam` in L a run. `alt` marks a second way.
+  recipe's own), `steam` in L a run or `eu` in EU a run. `alt` marks a second way. `also`: what comes out besides, an
+  average where chance decides.
 - `gather`: what to break, the pick level, and how to look. Never where. `level_checked`: the level was seen in game.
 - `milestones`: `needs`, `keep` (machines it leaves standing), `after` (the only order), `agents` (the most that
   help), `long` (waiting, not work), `stock` (what it makes is laid by for later milestones), `overhead` (guessed
@@ -155,3 +157,11 @@ By source a Tinkers shovel of any level gets zinc gravel too.
     ./route.py                       # everything
     ./route.py --until steam_turbine
     ./route.py lv_bender             # one item, from nothing
+    ./route.py --route mv            # this route and the one to MV
+    ./route.py --agents 8 16 32      # how long it takes so many agents, who share the machines
+
+`mv.json` has the same form, and says for the scheduler which machine each milestone brings: `machines` names the item
+placed for each `at`, with `kit` where one more is worth building, `gives` what a milestone opens up besides, `first`
+what must be built before it, and `in` the dimension a thing is gathered in. `follows` names the route before it, whose milestones its own may come `after`. It holds
+every item it uses, so that it can be read alone. Where both have a recipe for an item, the count takes its own as soon
+as the machines for it stand.

@@ -27,6 +27,8 @@ public class AgentsMod {
     static int port = 25620;
     static boolean httpEnabled = true;
     static String token = "";
+    /** The port scripts hold a line on ({@link Line}); 0, the control API's + 1000; -1, none. */
+    static int linePort = 0;
     static int maxAgents = 8;
     static boolean rejoin = true;
     /** Whether what players have built is kept from the agents' picks (see {@link Built}). */
@@ -36,6 +38,8 @@ public class AgentsMod {
 
     /** The player whose quest party the agents belong to (see {@link Party}); empty: nobody's. */
     static String party = "";
+    /** The one agent that may have quest rewards (see {@link Claims}); empty: none. */
+    static String claims = "";
 
     static boolean mayAsk(net.minecraft.entity.player.EntityPlayerMP p) {
         if (masters.isEmpty()) return true;
@@ -63,13 +67,18 @@ public class AgentsMod {
         bindHost = cfg.getString("host", "control", "127.0.0.1", "Address the control API listens on (keep it local: whoever reaches it commands the agents).");
         port = cfg.getInt("port", "control", 25620, 1, 65535, "Port of the control API.");
         token = cfg.getString("token", "control", "", "A secret every request must carry (Authorization: Bearer <token>). Empty: none asked for; set one if the port can be reached by anyone but the planner.");
+        linePort = cfg.getInt("line", "control", 0, -1, 65535, "Port of the line scripts hold open (orders and events; this machine only). 0: the control API's + 1000. -1: none.");
         maxAgents = cfg.getInt("max", "agents", 8, 0, 64, "How many agents may be in the world at once.");
+        Load.think(cfg.getInt("think", "agents", 15, 0, 40, "How much of a tick (50 ms) all the agents together may spend on looking for ways, on foot or dug, in milliseconds: less when the rest of the tick leaves less. Those that are looking have equal parts of it, and none waits for ever. Less, and many at once stand longer before they set out. 0: no bound."));
+        Load.look(cfg.getInt("look", "agents", 10, 0, 40, "How much of a tick (50 ms) all the agents together may spend on looking about, in milliseconds: with many of them each looks for less than sight.micros, and what is far is seen later. 0: no bound."));
         rejoin = cfg.getBoolean("rejoin", "agents", true, "Bring the agents that were in the world back when the server starts again.");
         for (String m : cfg.getString("masters", "agents", "", "Players the agents take tasks from in chat, by name, with commas between (operators always may). Empty: anyone on the server.").split(",")) {
             if (!m.trim().isEmpty()) masters.add(m.trim().toLowerCase(java.util.Locale.ROOT));
         }
         protect = cfg.getBoolean("protect", "agents", true, "Keep the agents from breaking what somebody has built (a house, a field, a pen: found by its doors, chests and made blocks, or claimed by word): no way is broken through it and nothing gathered out of it, unless an order says the player asked for that.");
         party = cfg.getString("party", "agents", "", "The player whose quest party (the quest book's) the agents belong to, by name: each agent that is in no party is taken into it as if invited, and shares its progress from then on (what the agent had done alone is wiped, as for anyone who joins one). One put out of the party stays out until invited again. Empty: agents join no party of themselves.")
+            .trim();
+        claims = cfg.getString("claims", "agents", "", "The one agent that may claim quest rewards, by its name exactly as it is spelt. Every member of a quest party gets rewards of its own, so this keeps more agents from being more things for nothing: all others are refused. Empty: no agent may.")
             .trim();
         Sight.range = cfg.getInt("range", "sight", 96, 16, 160, "How far an agent sees, in blocks (no farther than the chunks loaded about it).");
         Sight.hearing = cfg.getInt("hearing", "sight", 16, 0, 32, "How far an agent hears what lives, through walls, in blocks.");
@@ -79,6 +88,9 @@ public class AgentsMod {
         LabLinks.also(cfg.getStringList("refused", "lab", new String[0], "What else is not let into the lab because it reaches out of its plot, beside the ender chests, wireless hatches, teleporters and the like that never are: "
             + "one id (\"mod:name\", \"mod:name@damage\"), label or class name a line, * for anything."));
         labPlots = cfg.getInt("plots", "lab", 64, 1, 1024, "How many plots there may be.");
+        Time.enabled = cfg.getBoolean("enabled", "time", false, "Let planners run the game's time faster through long waits, and hold it while they think (the order 'time'). Only on a dedicated server.");
+        Time.most = cfg.getInt("most", "time", 20, 1, 100, "How many times the usual pace may be asked for (the server runs what it can of it).");
+        Time.withPlayers = cfg.getBoolean("withPlayers", "time", false, "Run it faster also while a person is in the world: their own game keeps its pace, so all they see speeds up about them. Off: the usual pace returns as they join.");
         if (cfg.hasChanged()) cfg.save();
         // (Chunks held for a test that a stop cut short are not asked for again.)
         net.minecraftforge.common.ForgeChunkManager.setForcedChunkLoadingCallback(this, (tickets, world) -> {
@@ -124,6 +136,7 @@ public class AgentsMod {
         Built.load();
         Board.load();
         Party.load();
+        Claims.reset();
         Lab.INSTANCE.load();
         for (net.minecraft.world.WorldServer w : net.minecraft.server.MinecraftServer.getServer().worldServers) Built.watch(w);
         if (!httpEnabled) return;
@@ -133,10 +146,19 @@ public class AgentsMod {
         } catch (Exception e) {
             AgentLog.error("control API failed to start", e);
         }
+        if (http == null || linePort < 0) return;
+        int at = linePort == 0 ? port + 1000 : linePort;
+        try {
+            Line.open(at, token, http);
+            AgentLog.info("the scripts' line on 127.0.0.1:" + at);
+        } catch (Exception e) {
+            AgentLog.error("the scripts' line failed to open on port " + at, e);
+        }
     }
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
+        Line.shut();
         if (http != null) http.stop();
         http = null;
         Lab.INSTANCE.stop();

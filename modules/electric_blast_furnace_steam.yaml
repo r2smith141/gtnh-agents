@@ -1,0 +1,109 @@
+name: electric_blast_furnace_steam
+about: An Electric Blast Furnace on LV with no cable and no battery. Four steam turbines have their fronts on its four energy hatches, and two pipes bring them steam, one to each pair.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [5, 5, 5]
+
+legend:
+  F: {is: heatproof_casing}
+  K: {is: cupronickel_coil}
+  C: {is: electric_blast_furnace, facing: north}
+  I: {is: input_bus, facing: north}
+  O: {is: output_bus, facing: north}
+  m: {is: maintenance_hatch, facing: west}
+  e: {is: energy_hatch, facing: south}
+  f: {is: energy_hatch, facing: east}
+  U: {is: muffler_hatch, facing: up}
+  t: {is: steam_turbine, facing: north}
+  u: {is: steam_turbine, facing: west}
+  p: {is: large_bronze_pipe, joins: [t, u]}
+
+layers:
+  - - "....."
+    - ".ICO."
+    - ".mFfu"
+    - ".eeep"
+    - "ptttp"
+  - - "....."
+    - ".KKK."
+    - ".K.K."
+    - ".KKK."
+    - "ppp.."
+  - - "....."
+    - ".KKK."
+    - ".K.K."
+    - ".KKK."
+    - "....."
+  - - "....."
+    - ".FFF."
+    - ".FUF."
+    - ".FFF."
+    - "....."
+  - - "....."
+    - "....."
+    - "....."
+    - "....."
+    - "....."
+
+ports:
+  - {name: steam_a, type: steam, way: in, at: [0, 0, 4], face: south, by: pipe, rate: 149.33333333333334}
+  - {name: steam_b, type: steam, way: in, at: [4, 0, 4], face: south, by: pipe, rate: 149.33333333333334}
+  - {name: load, type: item, way: in, at: [1, 0, 1], face: north, by: hand, takes: dusts}
+  - {name: metal, type: item, way: out, at: [3, 0, 1], face: north, by: hand}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [4, 1, 0], why: a body stands here to load it}
+  - {at: [0, 0, 1], to: [0, 1, 3], why: "the maintenance hatch is used from here"}
+  - {at: [2, 4, 2], why: the smoke goes out here}
+
+runs:
+  - {at: [2, 0, 1], recipe: aluminium, duty: 1}
+  - {at: [1, 0, 4], recipe: spin, duty: 1}
+  - {at: [2, 0, 4], recipe: spin, duty: 1}
+  - {at: [3, 0, 4], recipe: spin, duty: 1}
+  - {at: [4, 0, 2], recipe: spin, duty: 1}
+
+finish:                 # by the builder, straight after the last block. It is no part of what a saved build keeps
+  - &tape {use: "gregtech:gt.metaitem.01@32764", side: west, at: [1, 0, 2]}
+
+tend:
+  - Its turbines give 128 EU a tick and it draws 120 when fully mended, 134 with one repair left out. So it needs all six, or the duct tape. The quest EBF Time gives two.
+  - Place the controller last and mend it at once. The furnace looks at itself 5 s after it is placed, and turns itself off if a block is missing or nothing is mended. A soft mallet turns it on again, and a second click off.
+  - It wants 299 L of steam a tick, which is twenty high pressure boilers, ten to a pipe. Load it only once the turbines are full. Without steam in the middle of a recipe it loses the recipe and turns itself off.
+  - It has no place for an input hatch, so nothing that wants oxygen or another gas is made here.
+
+tests:
+  - name: makes_aluminium
+    about: Mended and on the steam of twenty boilers, it does a run of 1600 ticks without a stop and gives four aluminium.
+    ticks: 2600
+    steps:
+      - *tape
+      - &steam_a {fluid: steam, count: 150, at: [0, 0, 4], every: 1}
+      - &steam_b {fluid: steam, count: 150, at: [4, 0, 4], every: 1}
+      - &alumina {put: "gregtech:gt.metaitem.01@2697", count: 10, at: [1, 0, 1], tick: 600}
+      - &cryolite {put: "gregtech:gt.metaitem.01@2699", count: 5, at: [1, 0, 1], tick: 600}
+    expect:
+      - {field: mMachine, at: [2, 0, 1]}
+      - {item: "ore:ingotAluminium", min: 4, max: 4, at: [3, 0, 1]}
+  - name: half_the_steam
+    about: With one of its pipes dry it runs short, loses the run and turns itself off. This is why it wants twenty.
+    ticks: 2600
+    steps:
+      - *tape
+      - *steam_a
+      - *alumina
+      - *cryolite
+    expect:
+      - {field: isAllowedToWork, at: [2, 0, 1], max: 0}
+      - {item: "ore:ingotAluminium", max: 0, at: [3, 0, 1]}
+  - name: no_tape
+    about: Without the duct tape it forms, turns itself off and takes up nothing.
+    ticks: 900
+    steps:
+      - *steam_a
+      - *steam_b
+      - *alumina
+      - *cryolite
+    expect:
+      - {field: mMachine, at: [2, 0, 1]}
+      - {field: isAllowedToWork, at: [2, 0, 1], max: 0}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 10, at: [1, 0, 1]}

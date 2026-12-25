@@ -138,6 +138,8 @@ public final class Built {
     static void own(World w, int x, int y, int z) {
         synchronized (LOCK) {
             OWN.put(key(w, x, y, z), w.getBlock(x, y, z));
+            Put p = PLACED.get(key(w, x, y, z));
+            if (p != null) p.moment = true;
             if (OWN.size() > 4096) OWN.remove(OWN.keySet().iterator().next());
         }
         changed(w, x, z);
@@ -162,17 +164,32 @@ public final class Built {
      * sign that somebody lives there (a camp by their own mine is not a house to be gone round), though it is one
      * more block of a player's building if it stands in one.
      */
-    private static final java.util.Set<String> PLACED = new java.util.LinkedHashSet<>();
-    /** The same places whatever the dimension: for a quick no to "is this one of them". */
-    private static final java.util.Set<Long> PLACED_AT = new java.util.HashSet<>();
+    private static final Map<String, Put> PLACED = new LinkedHashMap<>();
     private static boolean placedDirty;
     private static int placedSaved;
 
-    /** A block is gone from where an agent put one: what next stands there is whoever's put it. */
-    private static void gone(World w, int x, int y, int z) {
-        if (PLACED_AT.isEmpty() || !PLACED_AT.contains(Burrow.key(x, y, z)) || !w.isAirBlock(x, y, z)) return;
-        synchronized (LOCK) {
-            if (PLACED.remove(key(w, x, y, z))) placedDirty = true;
+    /** A block an agent put down. */
+    private static final class Put {
+
+        final int dim, x, y, z;
+        /** What it was (null: put down before the server last started, and not seen since). */
+        Block block;
+        /** Not yet seen standing since it was put down: what sight has of the cell may be older than the block. */
+        boolean fresh = true;
+        /** Put down for the moment only (a scaffold, a table to craft at): no part of a home. */
+        boolean moment;
+
+        Put(int dim, int x, int y, int z, Block block) {
+            this.dim = dim;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.block = block;
+        }
+
+        static Put read(String k) {
+            String[] p = k.split(":");
+            return p.length != 4 ? null : new Put(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), Integer.parseInt(p[3]), null);
         }
     }
 
@@ -185,7 +202,10 @@ public final class Built {
         if (f == null) return;
         synchronized (LOCK) {
             try {
-                java.nio.file.Files.write(f.toPath(), PLACED, java.nio.charset.StandardCharsets.UTF_8);
+                java.nio.file.Files.write(f.toPath(), PLACED.keySet(), java.nio.charset.StandardCharsets.UTF_8);
+                List<String> of = new ArrayList<>();
+                for (java.util.Set<String> h : HOME_CELLS.values()) of.addAll(h);
+                java.nio.file.Files.write(new java.io.File(f.getParentFile(), HOMES_FILE).toPath(), of, java.nio.charset.StandardCharsets.UTF_8);
             } catch (java.io.IOException e) {
                 AgentLog.error("writing what the agents put down", e);
             }
@@ -202,8 +222,9 @@ public final class Built {
         if (event.world.isRemote || !(event.player instanceof net.minecraft.entity.player.EntityPlayerMP) || !Agents.INSTANCE.is((net.minecraft.entity.player.EntityPlayerMP) event.player)) return;
         String k = key(event.world, event.x, event.y, event.z);
         synchronized (LOCK) {
-            if (!PLACED.add(k)) return;
-            PLACED_AT.add(Burrow.key(event.x, event.y, event.z));
+            boolean had = PLACED.put(k, new Put(event.world.provider.dimensionId, event.x, event.y, event.z, event.placedBlock)) != null;
+            HOMES_OLD.add(event.world.provider.dimensionId);
+            if (had) return;
             java.io.File f = placedFile();
             if (f != null) try {
                 java.nio.file.Files.write(f.toPath(), java.util.Collections.singletonList(k), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
@@ -213,8 +234,99 @@ public final class Built {
         }
     }
 
-    private static boolean placed(World w, int x, int y, int z) {
-        return !PLACED.isEmpty() && PLACED.contains(key(w, x, y, z));
+    /** The homes in each dimension, worked out from what the agents put down and have seen of it, and when. */
+    private static final Map<Integer, List<Home>> HOMES = new HashMap<>();
+    private static final Map<Integer, Long> HOMES_AT = new HashMap<>();
+    /** Something was put down since they were worked out. */
+    private static final java.util.Set<Integer> HOMES_OLD = new java.util.HashSet<>();
+    /** The blocks of the homes, as in the list of what was put down: kept by themselves, whatever that list forgets. */
+    private static final Map<Integer, java.util.Set<String>> HOME_CELLS = new HashMap<>();
+    private static final String HOMES_FILE = "gtnhagents-homes.txt";
+    /** Kinds of block seen to hold things. */
+    private static final java.util.Set<Block> KEEPS = new java.util.HashSet<>();
+
+    private static boolean holds(Block b) {
+        return b instanceof net.minecraft.block.BlockChest || b instanceof net.minecraft.block.BlockFurnace || KEEPS.contains(b);
+    }
+
+    /** Whether an agent has a cell in sight now, near enough to be sure of it. */
+    private static boolean watched(World w, int x, int y, int z) {
+        for (Object o : w.playerEntities) {
+            if (!(o instanceof net.minecraft.entity.player.EntityPlayerMP)) continue;
+            net.minecraft.entity.player.EntityPlayerMP p = (net.minecraft.entity.player.EntityPlayerMP) o;
+            if (p.getDistanceSq(x + 0.5D, y + 0.5D, z + 0.5D) < 64D && Agents.INSTANCE.is(p) && Sight.inView(p, x, y, z)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The agents' own homes in a world, as far as the agents know: a block of theirs stands till one of them has seen
+     * that it does not. (Asked of the world instead, a wall taken away behind their backs would be told of.)
+     */
+    static List<Home> homes(World w) {
+        synchronized (LOCK) {
+            int dim = w.provider.dimensionId;
+            long now = w.getTotalWorldTime();
+            Long at = HOMES_AT.get(dim);
+            // (Looked over again when something was put down, not more than every second, and seldomer with a great many blocks to go through.)
+            long wait = Math.max(HOMES_OLD.contains(dim) ? 20 : 100, PLACED.size() / 50);
+            if (at != null && now >= at && now - at < wait) return HOMES.get(dim);
+            List<int[]> cells = new ArrayList<>();
+            for (java.util.Iterator<Put> it = PLACED.values().iterator(); it.hasNext();) {
+                Put p = it.next();
+                if (p.dim != dim) continue;
+                Block b = Sight.block(w, p.x, p.y, p.z);
+                boolean gone = false;
+                if (b != null && b != Blocks.air) p.fresh = false;
+                else if (!p.fresh) gone = b == Blocks.air;
+                else {
+                    // (What was seen there may be from before it was put down: an agent that looks at the place now knows.)
+                    gone = b != null && watched(w, p.x, p.y, p.z) && w.isAirBlock(p.x, p.y, p.z);
+                    b = p.block;
+                }
+                if (b != null && !p.fresh) {
+                    if (b.hasTileEntity(Sight.meta(w, p.x, p.y, p.z)) && !KEEPS.contains(b) && Sight.fresh(w, p.x, p.y, p.z) && w.getTileEntity(p.x, p.y, p.z) instanceof IInventory) KEEPS.add(b);
+                    // A chest where an agent had put earth: somebody else's.
+                    if (p.block != null && b != p.block && holds(b) && !holds(p.block)) gone = true;
+                    if (p.block == null) p.block = b;
+                }
+                if (gone) {
+                    it.remove();
+                    placedDirty = true;
+                    changed(w, p.x, p.z);
+                    continue;
+                }
+                if (p.moment || b != null && grows(b)) continue;
+                boolean lived = b != null && (holds(b) || b instanceof net.minecraft.block.BlockWorkbench || b instanceof net.minecraft.block.BlockBed || b instanceof net.minecraft.block.BlockDoor);
+                cells.add(new int[] { p.x, p.y, p.z, lived ? 1 : 0 });
+            }
+            List<Home> found = Home.of(cells);
+            java.util.Set<String> of = new java.util.LinkedHashSet<>();
+            for (Home h : found) for (int[] c : h.cells) of.add(key(w, c[0], c[1], c[2]));
+            if (!of.equals(HOME_CELLS.put(dim, of))) placedDirty = true;
+            HOMES.put(dim, found);
+            HOMES_AT.put(dim, now);
+            HOMES_OLD.remove(dim);
+            return found;
+        }
+    }
+
+    /** What grows is for the taking wherever it stands: a crop in the yard, a tree's leaves over the roof, tall grass. */
+    private static boolean grows(Block b) {
+        Material m = b.getMaterial();
+        return m == Material.plants || m == Material.vine || m == Material.leaves || m == Material.cactus || m == Material.gourd;
+    }
+
+    /** The home of the agents' own a cell is in, or null. */
+    private static Home homeAt(World w, int x, int y, int z) {
+        if (PLACED.isEmpty()) return null;
+        for (Home h : homes(w)) if (h.holds(x, y, z)) return h;
+        return null;
+    }
+
+    /** Whether an agent put down what stands in a cell, as far as they know. */
+    static boolean placed(World w, int x, int y, int z) {
+        return !PLACED.isEmpty() && PLACED.containsKey(key(w, x, y, z));
     }
 
     // ---------------------------------------------------------------------------------------------- claims
@@ -250,18 +362,28 @@ public final class Built {
             SURVEYS.clear();
             TILES.clear();
             PLACED.clear();
-            PLACED_AT.clear();
+            HOME_CELLS.clear();
+            HOMES.clear();
+            HOMES_AT.clear();
+            HOMES_OLD.clear();
             placedDirty = false;
             java.io.File pf = placedFile();
             if (pf != null && pf.isFile()) try {
                 List<String> lines = java.nio.file.Files.readAllLines(pf.toPath(), java.nio.charset.StandardCharsets.UTF_8);
-                // (The latest of them, if there are a great many: and the file cut down to those.)
-                PLACED.addAll(lines.subList(Math.max(0, lines.size() - 20000), lines.size()));
-                if (lines.size() > 30000) java.nio.file.Files.write(pf.toPath(), PLACED, java.nio.charset.StandardCharsets.UTF_8);
-                for (String k : PLACED) {
-                    String[] at = k.split(":");
-                    if (at.length == 4) PLACED_AT.add(Burrow.key(Integer.parseInt(at[1]), Integer.parseInt(at[2]), Integer.parseInt(at[3])));
+                java.io.File hf = new java.io.File(pf.getParentFile(), HOMES_FILE);
+                if (hf.isFile()) for (String k : java.nio.file.Files.readAllLines(hf.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                    Put p = Put.read(k);
+                    if (p != null) HOME_CELLS.computeIfAbsent(p.dim, d -> new java.util.LinkedHashSet<>()).add(k);
                 }
+                java.util.Set<String> of = new java.util.HashSet<>();
+                for (java.util.Set<String> h : HOME_CELLS.values()) of.addAll(h);
+                // (The latest of them, if there are a great many, and all that is of a home: and the file cut down to those.)
+                List<String> kept = Home.latest(lines, of, 20000);
+                for (String k : kept) {
+                    Put p = Put.read(k);
+                    if (p != null) PLACED.put(k, p);
+                }
+                if (lines.size() > 30000) java.nio.file.Files.write(pf.toPath(), PLACED.keySet(), java.nio.charset.StandardCharsets.UTF_8);
             } catch (Throwable e) {
                 AgentLog.error("reading what the agents put down", e);
             }
@@ -754,6 +876,9 @@ public final class Built {
     static String guard(World w, int x, int y, int z) {
         if (!AgentsMod.protect) return null;
         if (owned(w, x, y, z)) return null;
+        Home home = homeAt(w, x, y, z);
+        Block seen = home == null ? null : Sight.block(w, x, y, z);
+        if (home != null && (seen == null || !grows(seen))) return "the block at " + x + " " + y + " " + z + " is part of " + home.words() + " (its walls, or the ground it stands on)";
         synchronized (LOCK) {
             Claim c = claimAt(w, x, y, z);
             if (c != null) return "the block at " + x + " " + y + " " + z + " is in a place a player has claimed (\"" + c.name + "\")";
@@ -770,6 +895,12 @@ public final class Built {
 
     /** Whether a cell is in a claim, or in what has been seen of a site (whatever stands in it). */
     static boolean kept(World w, int x, int y, int z) {
+        if (!AgentsMod.protect) return false;
+        return homeAt(w, x, y, z) != null || others(w, x, y, z);
+    }
+
+    /** Whether a cell is in a claim, or in what has been seen of a site: not in the agents' own home alone. */
+    static boolean others(World w, int x, int y, int z) {
         if (!AgentsMod.protect) return false;
         synchronized (LOCK) {
             if (claimAt(w, x, y, z) != null) return true;
@@ -829,7 +960,6 @@ public final class Built {
             @Override
             public void markBlockForUpdate(int x, int y, int z) {
                 changed(w, x, y, z);
-                gone(w, x, y, z);
                 Store.changed(w, x, y, z);
             }
 

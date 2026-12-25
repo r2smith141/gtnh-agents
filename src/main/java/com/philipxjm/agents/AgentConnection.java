@@ -5,6 +5,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 
 import net.minecraft.network.EnumConnectionState;
 import net.minecraft.network.NetworkManager;
@@ -31,12 +32,15 @@ import io.netty.util.concurrent.GenericFutureListener;
 final class AgentConnection extends NetworkManager {
 
     private static final SocketAddress NOWHERE = new InetSocketAddress(InetAddress.getLoopbackAddress(), 0);
-    private static final int HEARD = 50;
+    private static final int HEARD = 50, ANSWERS = 20;
 
     private volatile IChatComponent closed;
     /** The last chat lines sent to the agent, oldest first, each with its number in {@link #heardCount}'s count. */
     final Deque<String> heard = new ArrayDeque<>();
     int heardCount;
+    /** While the agent clicks: the thread it clicks on, and the lines the game answers the click with. */
+    private volatile Thread clicking;
+    private List<String> answers;
 
     AgentConnection() {
         super(false);
@@ -53,6 +57,17 @@ final class AgentConnection extends NetworkManager {
         setConnectionState(EnumConnectionState.PLAY);
     }
 
+    /** A click made, with the chat lines it is answered with (to this agent) added to 'told'. */
+    void click(List<String> told, Runnable click) {
+        answers = told;
+        clicking = Thread.currentThread();
+        try {
+            click.run();
+        } finally {
+            clicking = null;
+        }
+    }
+
     IChatComponent closedBecause() {
         return closed;
     }
@@ -61,6 +76,11 @@ final class AgentConnection extends NetworkManager {
     public void scheduleOutboundPacket(Packet packet, GenericFutureListener... listeners) {
         if (packet instanceof S02PacketChat) {
             IChatComponent c = ReflectionHelper.getPrivateValue(S02PacketChat.class, (S02PacketChat) packet, "field_148919_a");
+            // (Players' chat comes on threads of its own: what is sent on the click's thread before it is over is the game's word to it.)
+            if (c != null && Thread.currentThread() == clicking && answers.size() < ANSWERS) {
+                String line = c.getUnformattedText().replaceAll("\u00a7.", "");
+                if (!answers.contains(line)) answers.add(line);
+            }
             if (c != null) synchronized (heard) {
                 heard.addLast(c.getUnformattedText());
                 heardCount++;

@@ -1,0 +1,150 @@
+name: base_mv
+about: "Two chunks side by side for the way to MV. Thirty boilers on one steam line carry the electric furnace and the workshop at the same time, and the two storage walls stand beside them."
+status: untested
+
+lots:                   # those with a 2 are the lots of the chunk to the east. SE2 is free, for the MV turbine
+  NW: {module: lv_power_direct}
+  NE: {module: electric_blast_furnace_steam}
+  SW: {module: workshop}
+  SE: {module: steam_boilers}
+  NW2: {module: storage_parts}
+  NE2: {module: storage_wall}
+  SW2: {module: steam_boilers}
+
+joins:                  # one steam line for all: its three sources stand apart, so no pipe has more than 240 L a tick to carry
+  - {type: steam, pipe: large_bronze_pipe, ports: [NW.steam, SE.steam, SW2.steam, NE.steam_a, NE.steam_b]}
+  - {type: power, pipe: tin_cable_4, ports: [NW.power, SW.power]}
+
+steps:                  # each stage works by itself, and none moves what an earlier one set
+  - First NW, and the line to SW with the workshop's whole cable. The workshop's machines follow one at a time, each to its own place.
+  - Then SW2 and NE, with the steam line from NW to SW2. The furnace works on these twenty boilers while the workshop rests.
+  - "SE last, with one pipe of the corridor. Not before SW2: its steam and that of NW would then meet in one pipe at x 8, 300 L a tick where 240 go through, and starve the furnace."
+
+tests:
+  - name: both_at_once
+    about: Thirty boilers lit cold. The furnace does a whole run of aluminium while the workshop's two electrolyzers and its bender work.
+    ticks: 7000
+    steps:
+      - {fluid: water, count: 32000, at: [NW, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 4, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 4, 0, 3]}
+      - {use: "gregtech:gt.metaitem.01@32764", side: west, at: [NE, 1, 0, 2]}
+      - {put: "gregtech:gt.metaitem.01@2697", count: 10, at: [NE, 1, 0, 1], tick: 4500}
+      - {put: "gregtech:gt.metaitem.01@2699", count: 5, at: [NE, 1, 0, 1], tick: 4500}
+      - {put: "gregtech:gt.metaitem.01@2625", count: 34, slot: 5, at: [SW, 4, 0, 1], tick: 4500}
+      - {put: "gregtech:gt.metaitem.01@2625", count: 34, slot: 5, at: [SW, 4, 0, 3], tick: 4500}
+      - {put: "gregtech:gt.integrated_circuit@1", slot: 4, at: [SW, 5, 0, 1], tick: 4500}
+      - {put: "minecraft:iron_ingot", count: 16, slot: 5, at: [SW, 5, 0, 1], tick: 4500}
+    expect:
+      - {item: "ore:ingotAluminium", min: 4, max: 4, at: [NE, 3, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 10, at: [SW, 4, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 10, at: [SW, 4, 0, 3]}
+      - {item: "ore:plateIron", min: 16, at: [SW, 5, 0, 1]}
+  - name: before_the_last_boilers
+    about: Without the boilers of SE, those of NW and SW2 carry the furnace through a whole run of aluminium while the workshop rests.
+    ticks: 7000
+    steps:
+      - {place: air, at: [SE, 0, 0, 1], to: [SE, 4, 0, 1]}
+      - {place: air, at: [SE, 0, 0, 3], to: [SE, 4, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 4, 0, 3]}
+      - {use: "gregtech:gt.metaitem.01@32764", side: west, at: [NE, 1, 0, 2]}
+      - {put: "gregtech:gt.metaitem.01@2697", count: 10, at: [NE, 1, 0, 1], tick: 4500}
+      - {put: "gregtech:gt.metaitem.01@2699", count: 5, at: [NE, 1, 0, 1], tick: 4500}
+    expect:
+      - {item: "ore:ingotAluminium", min: 4, max: 4, at: [NE, 3, 0, 1]}

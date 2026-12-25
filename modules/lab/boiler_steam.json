@@ -1,0 +1,59 @@
+{"name": "boiler_steam", "status": "passed", "corner": [14, 0, 13],
+ "about": "Three small coal boilers on one steam pipe, with an alloy smelter, a forge hammer and an extractor.",
+ "do": [
+  {"place": "gregtech:gt.blockmachines@100", "facing": "north", "at": [14, 0, 14]},
+  {"place": "gregtech:gt.blockmachines@100", "facing": "north", "at": [15, 0, 14]},
+  {"place": "gregtech:gt.blockmachines@100", "facing": "north", "at": [16, 0, 14]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north", "south", "east"], "at": [14, 0, 15]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north", "south", "west", "east"], "at": [15, 0, 15]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north", "south", "west", "east"], "at": [16, 0, 15]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["south", "west"], "at": [17, 0, 15]},
+  {"place": "gregtech:gt.blockmachines@118", "facing": "south", "output": "up", "at": [14, 0, 16]},
+  {"place": "gregtech:gt.blockmachines@112", "facing": "south", "output": "up", "at": [15, 0, 16]},
+  {"place": "gregtech:gt.blockmachines@109", "facing": "south", "output": "up", "at": [16, 0, 16]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north", "south", "west"], "at": [17, 0, 16]},
+  {"place": "gregtech:gt.blockmachines@5122", "connect": ["north"], "at": [17, 0, 17]}],
+ "tests": [
+  {"name": "warms_up", "about": "Cold boilers with a little coal give steam in about 1300 ticks, and it comes to the machines.", "ticks": 2000,
+   "steps": [
+    {"fluid": "water", "count": 16000, "at": [14, 0, 14]},
+    {"fluid": "water", "count": 16000, "at": [15, 0, 14]},
+    {"fluid": "water", "count": 16000, "at": [16, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [14, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [15, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [16, 0, 14]}],
+   "expect": [
+    {"field": "mTemperature", "at": [14, 0, 14], "min": 101},
+    {"field": "mTemperature", "at": [16, 0, 14], "min": 101},
+    {"field": "getStoredSteam", "at": [14, 0, 16], "min": 500},
+    {"field": "getStoredSteam", "at": [16, 0, 16], "min": 500}]},
+  {"name": "makes_bronze", "about": "Loaded when its tank has filled, the smelter makes 8 bronze without a stop.", "ticks": 8200,
+   "steps": [
+    {"fluid": "water", "count": 16000, "at": [14, 0, 14]},
+    {"fluid": "water", "count": 16000, "at": [15, 0, 14]},
+    {"fluid": "water", "count": 16000, "at": [16, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [14, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [15, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [16, 0, 14]},
+    {"put": "gregtech:gt.metaitem.01@11035", "count": 6, "at": [14, 0, 16], "tick": 7000},
+    {"put": "gregtech:gt.metaitem.01@11057", "count": 2, "at": [14, 0, 16], "tick": 7000}],
+   "expect": [
+    {"item": "ore:ingotBronze", "min": 8, "max": 8, "at": [14, 0, 16]}]},
+  {"name": "loaded_too_soon", "about": "Loaded on a cold tank it starts at 1000 L, runs short, loses what it did and starts over, and never makes a thing.", "ticks": 4000,
+   "steps": [
+    {"fluid": "water", "count": 16000, "at": [14, 0, 14]},
+    {"fluid": "water", "count": 16000, "at": [15, 0, 14]},
+    {"fluid": "water", "count": 16000, "at": [16, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [14, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [15, 0, 14]},
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [16, 0, 14]},
+    {"put": "gregtech:gt.metaitem.01@11035", "count": 6, "at": [14, 0, 16], "tick": 0},
+    {"put": "gregtech:gt.metaitem.01@11057", "count": 2, "at": [14, 0, 16], "tick": 0}],
+   "expect": [
+    {"item": "ore:ingotBronze", "max": 0, "at": [14, 0, 16]}]},
+  {"name": "dry_then_watered", "about": "A boiler that is hot and dry blows up when it is watered. This is why \"tend\" says never to.", "ticks": 1800, "loss": true,
+   "steps": [
+    {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [14, 0, 14]},
+    {"fluid": "water", "count": 1000, "at": [14, 0, 14], "tick": 1600}],
+   "expect": [
+    {"block": "air", "at": [14, 0, 14]}]}]}

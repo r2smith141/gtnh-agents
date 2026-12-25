@@ -152,6 +152,9 @@ print("-- a way dug on through what is not seen")
 console('give %s TConstruct:pickaxe 1 0 {InfiTool:{Head:2,RenderHead:2,Handle:0,RenderHandle:0,Accessory:0,RenderAccessory:0,'
         'BaseDurability:900,TotalDurability:900,Damage:0,MiningSpeed:900,HarvestLevel:5,Attack:3,Modifiers:0,Broken:0b}}' % NAME)
 time.sleep(1)
+if "pickaxe" not in json.dumps(me("state").get("inventory")):  # a small server, without Tinkers' Construct
+    console("give %s minecraft:diamond_pickaxe" % NAME)
+    time.sleep(1)
 r = me("gather", what=ORE, count=1, radius=12, y=[Y - 6, Y + 12], wait=40)
 check("gather: digs to the ore it remembers", r["ok"] and r["broken"] == 1, r)
 
@@ -241,7 +244,8 @@ check("collect: goes for nothing it has not seen", r.get("pickedUp") == 0 and ce
 console(*["setblock %d %d %d minecraft:air" % (X + x, Y + y, Z) for x in (-1, -2, -3) for y in (1, 2)])
 time.sleep(1)
 r = me("collect", range=8, what="minecraft:diamond", wait=30)
-check("collect: what lies in the open is picked up, and only that", r.get("pickedUp") == 1, r)
+check("collect: what lies in the open is picked up, and only that", r.get("pickedUp") == 1,
+      [r, [cell(X + x, Y + 1, Z) for x in (-3, -2, -1)], me("state")["pos"], [X, Y, Z]])
 me("goto", to=[X + 0.5, Y + 1, Z + 0.5], walk=True, wait=10)
 
 
@@ -278,6 +282,36 @@ check("base: the table seen, the workshop is told of", len(b) == 1 and TABLE.spl
 check("find: and its walls are called built", len(tagged(PLANKS)) > 0)
 r = me("break", at=[X + 3, Y + 1, Z], wait=20)
 check("break: refused as part of what is built", not r["ok"] and "part of what is built" in r["error"], r)
+me("despawn")
+
+print("-- a dropped thing that goes out of sight on the way to it")
+X, Y, Z = fresh_place()
+FALL = X + 13
+lines = []
+for x in range(-2, 17):
+    for y in range(-1, 8):
+        for z in range(-2, 3):
+            hall, shaft = 0 <= x <= 13 and y in (4, 5) and z == 0, x == 13 and y in (0, 1, 2) and z == 0
+            lines.append("setblock %d %d %d minecraft:%s" % (X + x, Y + y, Z + z, "air" if hall or shaft else "stone"))
+console(*lines)
+time.sleep(4)
+me("spawn")
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 4, Z + 0.5))
+time.sleep(2)
+console(*["summon Item %.1f %.1f %.1f {Item:{id:264,Count:1,Damage:0}}" % (x + 0.5, Y + 4.2, Z + 0.5) for x in (X + 7, FALL)])
+time.sleep(1.5)
+# Both are seen, and the nearer is gone for. Meanwhile the floor under the other opens, and shuts over it.
+me("collect", range=16, what="minecraft:diamond", wait=0)
+time.sleep(0.4)
+console("setblock %d %d %d minecraft:air" % (FALL, Y + 3, Z))
+time.sleep(1)
+console("setblock %d %d %d minecraft:stone" % (FALL, Y + 3, Z))
+time.sleep(0.2)
+at = me("state")["pos"][0] - X
+r = me("wait", wait=40)
+check("collect: the far one fell before it was gone for", at < 8.5, at)
+check("collect: it goes to where the thing was seen last", abs(me("state")["pos"][0] - FALL - 0.5) < 2, [me("state")["pos"], FALL])
+check("collect: and does not know where it went", r.get("pickedUp") == 1 and cell(FALL, Y + 1, Z) == "unseen", [r, cell(FALL, Y + 1, Z)])
 me("despawn")
 print("%d failed" % len(failed) if failed else "all passed")
 sys.exit(bool(failed))

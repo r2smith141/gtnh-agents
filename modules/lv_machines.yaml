@@ -1,0 +1,85 @@
+name: lv_machines
+about: An assembler, an electrolyzer, a fluid extractor, a bender and a wiremill on one cable. They make what the electric blast furnace is built of, and its oxygen.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+size: [5, 3, 3]
+
+legend:                 # what a machine gives stays in it until its window is told to put it out, which would be upward
+  E: {is: electrolyzer, facing: north, gives: up}
+  X: {is: fluid_extractor, facing: north, gives: up}
+  W: {is: wiremill, facing: north, gives: up}
+  B: {is: bender, facing: north, gives: up}
+  A: {is: assembler, facing: north, gives: up}
+  w: {is: tin_cable_4, joins: [E, X, W, B, A]}
+
+layers:                 # in the order in which they feel lost volts: the assembler takes one amp and wants 15 volts of it, the wiremill 4
+  - - "....."
+    - "AEXBW"
+    - "wwwww"
+  - - "....."
+    - "....."
+    - "w...."
+  - - "....."
+    - "....."
+    - "w...."
+
+ports:
+  - {name: power, type: power, way: in, at: [0, 2, 2], face: south, by: pipe, rate: 20}
+  - {name: work, type: item, way: both, at: [0, 0, 1], to: [4, 0, 1], face: north, by: hand}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [4, 1, 0], why: a body stands here to use the machines}
+
+runs:                   # by the batch: the time each works, taken over the day
+  - {at: [1, 0, 1], recipe: split_water, duty: 0.2}
+  - {at: [2, 0, 1], recipe: melt_tin, duty: 0.1}
+  - {at: [4, 0, 1], recipe: draw_wire, duty: 0.5}
+  - {at: [3, 0, 1], recipe: bend_plate, duty: 0.25}
+  - {at: [0, 0, 1], recipe: heatproof, duty: 0.2}
+
+tend:
+  - Build the wiremill and the bender first, as the route does. The others have their places kept.
+  - Wiremill, bender and coils want an integrated circuit set to the recipe's number in the circuit slot. It is not used up. With none they do nothing and say nothing.
+  - The electric furnace takes 9 heatproof casings and 16 coils: 54 invar plates and 9 frames, 128 double wires of cupronickel and 4608 L of molten tin among them, and 192 aluminosilicate wool.
+  - Give the electrolyzer a water cell and two empty ones. It gives a cell of oxygen, a thousand litres, in 100 s, and the hydrogen leaves in its own cells. Left as a gas the hydrogen fills the machine and stops it.
+  - All five at once draw about 100 EU a tick. The boilers give 64, and batteries the rest.
+
+tests:
+  - name: each_does_its_work
+    about: On 4 amps at the port all five make their first thing.
+    ticks: 2600
+    steps: &work
+      - &feed {eu: 32, amps: 4, at: [0, 2, 2], every: 1}
+      - {put: "gregtech:gt.integrated_circuit@1", slot: 4, at: [1, 0, 1]}
+      - {put: "IC2:itemCellEmpty", slot: 5, at: [1, 0, 1]}
+      - {fluid: water, count: 1000, at: [1, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@11057", slot: 5, at: [2, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@1", slot: 4, at: [4, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@11035", count: 4, slot: 5, at: [4, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@1", slot: 4, at: [3, 0, 1]}
+      - {put: "minecraft:iron_ingot", count: 4, slot: 5, at: [3, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@17302", count: 6, slot: 5, at: [0, 0, 1]}
+      - {put: "gregtech:gt.blockframes@302", slot: 6, at: [0, 0, 1]}
+    expect:
+      - {item: "gregtech:gt.metaitem.01@30013", min: 1, max: 1, at: [1, 0, 1]}
+      - {fluid: "molten.tin", min: 144, max: 144, at: [2, 0, 1]}
+      - {item: "ore:wireGt01Copper", min: 8, max: 8, at: [4, 0, 1]}
+      - {item: "ore:plateIron", min: 4, max: 4, at: [3, 0, 1]}
+      - {item: "gregtech:gt.blockcasings@11", min: 1, max: 1, at: [0, 0, 1]}
+  - name: no_circuit
+    about: Without its circuit the bender leaves the iron lying.
+    ticks: 600
+    steps:
+      - *feed
+      - {put: "minecraft:iron_ingot", count: 4, slot: 5, at: [3, 0, 1]}
+    expect:
+      - {item: "minecraft:iron_ingot", min: 4, at: [3, 0, 1]}
+      - {item: "ore:plateIron", max: 0, at: [3, 0, 1]}
+  - name: cable_cut
+    about: With the cable cut behind the electrolyzer the bender stands still, and what is nearer the port works.
+    ticks: 2600
+    steps:
+      - {place: air, at: [2, 0, 2]}
+      - *work
+    expect:
+      - {item: "gregtech:gt.metaitem.01@30013", min: 1, at: [1, 0, 1]}
+      - {item: "ore:plateIron", max: 0, at: [3, 0, 1]}

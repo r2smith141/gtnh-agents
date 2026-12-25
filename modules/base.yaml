@@ -1,0 +1,29 @@
+name: base
+about: The first base in one chunk. The boilers feed the ore line through the corridor; storage and steel stand beside them.
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
+
+lots:                   # north lots stand as drawn; south lots are turned about, so that every module's back is to the corridor
+  NW: {module: boiler_steam}
+  NE: {module: storage}
+  SW: {module: ore_line}
+  SE: {module: twin_blast_furnace}
+
+joins:                  # a line in the corridor between ports of one type
+  - {type: steam, pipe: bronze_pipe, ports: [NW.steam, SW.steam]}
+
+tests:
+  - name: boilers_run_the_ore_line
+    about: Three boilers, lit cold, and eight raw copper ore put in once the tanks have filled some. 160 nuggets come of it, with no steam fed.
+    ticks: 13000
+    steps:
+      - {fluid: water, count: 16000, at: [NW, 0, 0, 1]}
+      - {fluid: water, count: 16000, at: [NW, 1, 0, 1]}
+      - {fluid: water, count: 16000, at: [NW, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 1]}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 4, at: [SW, 0, 3, 1], tick: 7000}
+      - {put: "gregtech:gt.metaitem.03@5035", count: 4, at: [SW, 0, 3, 3], tick: 7000}
+    expect:
+      - {item: "ore:nuggetCopper", min: 80, max: 80, at: [SW, 3, 0, 1]}
+      - {item: "ore:nuggetCopper", min: 80, max: 80, at: [SW, 3, 0, 3]}
