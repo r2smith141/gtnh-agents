@@ -229,7 +229,11 @@ class Book:
         self.stubborn = 0       # how often in a row the mod gave no more than its first recipes
         if cache and os.path.exists(cache):
             # (What was cut short is asked for anew: the mod may tell all of it by now.)
-            self.answers = {k: a for k, a in read_json(cache).items() if not self._cut(k, a)}
+            try:
+                self.answers = {k: a for k, a in read_json(cache).items() if not self._cut(k, a)}
+            except ValueError:
+                # (Half of it, as when the machine went down over it. It is only kept to save time.)
+                print("the recipes kept in %s cannot be read: read anew" % cache, file=sys.stderr, flush=True)
         for kind, answer in self.answers.items():
             if not kind.startswith("items\t"):
                 self._names(kind.split("\t")[0], answer)
