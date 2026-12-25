@@ -215,7 +215,7 @@ class Body:
             await self.come_to(near)
         before = (await self.pulse())["carries"]
         had = await self.count(want) if want else 0
-        got = broken = short = since = 0
+        got = broken = short = since = blind = 0
         bad, wet, error, kind = set(), set(), None, None
         while got < count:
             await self.breath()     # (What is broken in less than two seconds is over before it is looked at below.)
@@ -250,10 +250,14 @@ class Body:
                 bad.add(tuple(at))
                 short += 1
             elif a.get("ok"):
-                broken, short = broken + 1, 0
+                broken, short, blind = broken + 1, 0, 0
             elif a.get("kind") in ("busy", "args"):
                 error, kind = a.get("error"), a["kind"]
                 break
+            elif "in sight" in str(a.get("error")) and blind < 20:
+                # (Grass before it, or the ground: that says nothing of the next one.)
+                bad.add(tuple(at))
+                blind += 1
             else:
                 bad.add(tuple(at))
                 short += 1
