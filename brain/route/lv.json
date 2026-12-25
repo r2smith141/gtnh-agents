@@ -391,7 +391,7 @@
   {"item": "ore:logWood", "what": "ore:logWood", "by": "chop", "tool_level": 0, "seconds": 3, "hint": "Any tree. Leave rubber trees standing: their resin is wanted.", "checked": false},
   {"item": "cobblestone", "what": "minecraft:stone", "by": "mine", "tool_level": 0, "tool": "TConstruct:pickaxe|minecraft:wooden_pickaxe", "seconds": 1.5, "hint": "Comes with every tunnel; keep it.", "checked": false},
   {"item": "gravel", "what": "minecraft:gravel", "by": "dig", "tool_level": 0, "seconds": 1.5, "hint": "Lake and river beds, beaches, patches in caves; or cobblestone under a hammer.", "checked": false},
-  {"item": "sand", "what": "minecraft:sand", "by": "dig", "tool_level": 0, "seconds": 1, "hint": "Shores and deserts.", "checked": false},
+  {"item": "sand", "what": "minecraft:sand@0", "by": "dig", "tool_level": 0, "seconds": 1, "hint": "Shores and deserts.", "checked": false},
   {"item": "clay_ball", "what": "minecraft:clay", "by": "dig", "tool_level": 0, "seconds": 0.7, "hint": "Four to a block. Shallow lake beds, rivers and swamps. The largest gathering job of the age: put the most agents on it, from the start. In a badlands biome take hardened clay instead.", "checked": false},
   {"item": "raw_coal", "what": "~coal", "by": "mine", "tool_level": 0, "tool": "TConstruct:pickaxe|minecraft:wooden_pickaxe", "seconds": 4, "hint": "Coal veins at y 30-80, lignite above; small coal ore high in hills. Look for ore in cliffs and cave walls first, then tunnel at the middle of the band.", "checked": false},
   {"item": "raw_copper", "what": "~chalcopyrite", "by": "mine", "tool_level": 1, "seconds": 4, "hint": "Copper veins at y 5-60, with iron and pyrite in them; also a vein at y 80-200 with tin in it. Malachite does as well.", "checked": false},

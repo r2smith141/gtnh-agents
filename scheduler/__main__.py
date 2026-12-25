@@ -130,17 +130,18 @@ def _milestones(sched, d, kind, team, only):
         if m["id"] in there:
             continue        # (It was only the way to it that had been dropped.)
         # (`instead`: what will do as well, and is taken where the first is not to be had.)
-        needs, new_ones = {"|".join(kind(x) for x in (k, m.get("instead", {}).get(k)) if x): n for k, n in m.get("needs", {}).items()}, []
+        once, needs, new_ones = {}, {"|".join(kind(x) for x in (k, m.get("instead", {}).get(k)) if x): n for k, n in m.get("needs", {}).items()}, []
         # (What it sets up on the way, unless that stands already: `machine NAME --at` says so.)
         for table, takes in m.get("once", {}).items():
             if not sched.world.config()["machines"].get(table):
                 new_ones.append({"name": table})
+                once[table] = {kind(k): n for k, n in takes.items()}
                 for k, n in takes.items():
                     needs[kind(k)] = needs.get(kind(k), 0) + n
         if m.get("routine"):
             # (No building: one agent does all of it with a routine, begun when its things are there.)
             new.append(sched.post(goal=name[:200], team=team or m.get("team") or "production", routine=m["routine"], args={**m.get("args", {}), "store": sched.world.config()["base"]},
-                                  data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones} if new_ones else {}), **{k: m[k] for k in ("without", "may_fail") if m.get(k)}}))
+                                  data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones, "once": once} if new_ones else {}), **{k: m[k] for k in ("without", "may_fail") if m.get(k)}}))
         elif m.get("stock"):
             goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True)
         else:

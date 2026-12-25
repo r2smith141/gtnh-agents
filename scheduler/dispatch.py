@@ -62,6 +62,12 @@ def went(job):
 LASTS = {"wooden": 59, "stone": 131, "iron": 250, "golden": 32, "diamond": 1561}
 KEPT = 10               # uses the mod's `gather` leaves in a tool, to get home with
 WORN, MEND = 14, 30     # with so few left nobody is sent out with it; with so few it is mended when its owner is free
+# What `flint_tools` finds done already in the chests, and what it is made of; `pickaxe` and so on: one a tool, else one for all.
+PLANK, BLANK, CUT = "ore:plankWood", "TConstruct:blankPattern", "TConstruct:woodPattern@"
+PARTS = {"pickaxe": (("TConstruct:pickaxeHead@3", "minecraft:flint"), ("TConstruct:binding@0", PLANK)), "shovel": (("TConstruct:shovelHead@3", "minecraft:flint"),),
+         "hatchet": (("TConstruct:hatchetHead@3", "minecraft:flint"),)}
+CUTS = {"pickaxe": (2, 9), "shovel": (3,), "hatchet": (4,)}
+TABLES = {"Tool Station": "tool station", "Part Builder": "part builder", "Stencil Table": "stencil table"}    # as the game calls them, and as a route's `once` does
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
 
 
@@ -428,6 +434,7 @@ class Scheduler:
         labels = {m["label"]: name for name, m in listed.items() if m.get("label")}
         # (A crafting table that stands serves everybody; else one is carried there from the chests.)
         labels.setdefault("Crafting Table", BENCH)
+        s.tables = {name for name in TABLES.values() if places.get(name) or count.get(name)}
         places.setdefault(BENCH, [])
         count.setdefault(BENCH, 0)
         if found or labels:
@@ -435,6 +442,7 @@ class Scheduler:
                 if found:
                     at = places.setdefault(FURNACE, [])
                     at += [p for p in site.get("furnaces") or () if p not in at]
+                s.tables |= {TABLES[label] for label in site.get("stations") or () if label in TABLES}
                 for label, st in (site.get("stations") or {}).items():
                     if label in labels:
                         places[labels[label]] += [p for p in st["at"] if p not in places[labels[label]]]
@@ -526,13 +534,15 @@ class Scheduler:
             if j["status"] == "done" and "step" in data(j):
                 done[way(j)] = max(done.get(way(j), 0), j["updated"])
         banned = {way(j) for j in s.jobs if j["status"] == "blocked" and "step" in data(j) and done.get(way(j), 0) <= j["updated"]}
+        banned |= self.blind(s)
+        s.parts, s.owed = Pool(self.book.kinds, s.chest), {}
         every, s.wishes, wants = self.wishes(s), [], []
         for wish in every:
             j, waits, early = wish
             with self.by_itself(j):
                 d = data(j)
                 # (What a body is busy with needs no more things; but others wait for what it will leave standing.)
-                needs = {} if j.get("routine") and j["status"] == "taken" else {tidy(k): n + 0 for k, n in (d.get("needs") or {}).items()}
+                needs = {} if j.get("routine") and j["status"] == "taken" else self.needs(s, j)
                 wants.append(Want(j["id"], needs, d.get("urgency", 0) + (LATER if early else 0), d.get("then", 0) + 0, bool(d.get("lay")), tuple(waits), dict(d.get("gives") or {})))
                 s.wishes.append(wish)
         # (What cannot be counted would be gathered for ever. And nobody lays in what there is no room for.)
@@ -550,6 +560,47 @@ class Scheduler:
         # (Only whose turn comes first hangs on it: without it the first round takes them as they come.)
         self.prio = {w: p - s.planner.urgency[w] * Planner.URGENT for w, p in plan.prio.items()}
         return plan
+
+    def blind(self, s):
+        """The ways to gather what nobody has seen any of: where one step found no such block, none that digs the same block will."""
+        dug, lost = {}, {}
+        for j in s.jobs:
+            if j.get("routine") == "gather" and "step" in data(j) and (what := names(j)):
+                if j["status"] == "done":
+                    dug[what[0]] = max(dug.get(what[0], 0), j["updated"])
+                elif j["status"] == "blocked" and why(j)[0] == "unseen":
+                    lost[what[0]] = max(lost.get(what[0], 0), j["updated"])
+        blocks = {k for what, when in lost.items() if dug.get(what, 0) <= when for k in what.split("|")}
+        return {r.key for r in self.book.sources if blocks and blocks >= set(r.args["what"].split("|"))}
+
+    def needs(self, s, j):
+        """What a job still needs. What a first try has done is not to be done again: tables that stand by now, parts that lie in the
+        chests already, the tool that he who was at it carries."""
+        if j["id"] not in s.owed:
+            d, a = data(j), j.get("args") or {}
+            left = {tidy(k): n + 0 for k, n in (d.get("needs") or {}).items()}
+            key = lambda kind: next((k for k in left if k in (kind, kind + "@0")), kind)
+            for table, takes in (d.get("once") or {}).items():
+                for k, n in takes.items() if table in s.tables else ():
+                    left[key(tidy(k))] = left.get(key(tidy(k)), 0) - n
+            if j.get("routine") == "flint_tools":
+                what = a.get("what") or "pickaxe"
+                tools = {what: a.get("count") or 1} if isinstance(what, str) else what
+                there = [(part, of, n) for t, n in tools.items() for part, of in PARTS.get(t, ())] + [(CUT + str(m), BLANK, 1) for m in sorted({m for t in tools for m in CUTS.get(t, ())})]
+                for part, of, n in there:
+                    if (n := min(n, left.get(key(of), 0), s.parts.have(part))) > 0:
+                        s.parts.take(part, n)
+                        left[key(of)] -= n
+            if self.owner(s, j):
+                left.pop(tidy(d["without"]), None)
+            s.owed[j["id"]] = {k: n for k, n in left.items() if n > 0}
+        return dict(s.owed[j["id"]])
+
+    @staticmethod
+    def owner(s, j):
+        """Who was at a job for those without a tool, and has got one by it: it is his to end, for what the tool has learnt is in it."""
+        d = data(j)
+        return d["last"] if d.get("without") and d.get("last") in s.owns and s.owns[d["last"]].have(d["without"]) else None
 
     def nearest(self, s, wants, idle, stock, tools, banned):
         """The plan of the goals that can be begun, and of as many that come after those as the recipes are known for. To read a full
@@ -912,7 +963,7 @@ class Scheduler:
 
     def wish(self, s, plan, j, waits, early):
         """A goal is met, or a team's own job can begin, when all it needs is there; till then what is there is kept for it."""
-        needs = {tidy(k): n for k, n in (data(j).get("needs") or {}).items()}
+        needs = self.needs(s, j)
         near = Pool(self.book.kinds, s.chest)
         if not j.get("routine"):
             for name in s.free:
@@ -1187,7 +1238,8 @@ class Scheduler:
         bodies = fit if bodies is None else [b for b in bodies if b in fit]
         if data(j).get("without"):
             # (One for each agent, a pickaxe say: not for those who have theirs.)
-            bodies = [b for b in bodies if not s.owns[b].have(data(j)["without"])]
+            own = self.owner(s, j)
+            bodies = [b for b in bodies if (b == own if own else not s.owns[b].have(data(j)["without"]))]
             if not bodies:
                 return False
         if data(j).get("with"):
@@ -1222,6 +1274,8 @@ class Scheduler:
             s.tied.pop(body, None)
             if got:
                 s.given.append({**j, "status": "taken", "who": body})
+                if data(j).get("without") and data(j).get("last") != body:
+                    self.post(id=j["id"], expect="taken", data={**data(j), "last": body})
                 self.tie(s)
                 self.log("%s: %s %s" % (body, j["id"], j["goal"]))
                 return True

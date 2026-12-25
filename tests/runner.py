@@ -167,6 +167,20 @@ async def side_by_side(w, line):
         ends = [await line.order("wait", run=r["run"], seconds=60) for r in runs]
         check("level_pick: four side by side, at least 8 blocks apart", all(r["state"] == "done" for r in ends) and len(cells) == 4 and all(max(abs(c[0] - d[0]), abs(c[2] - d[2])) >= 8 for c in cells.values() for d in cells.values() if c != d), (cells, ends))
         check("  none stands in another's place, nor takes another's stone", not refused and len(took) >= 160 and all(own for _, own in took), (refused, [t for t in took if not t[1]]))
+        # The home has grown over all that is near, and beside it is a lake: farther out, on dry ground.
+        mine.clear()
+        cells.clear()
+        w.homes, near = [[-26, 60, -26, 26, 68, 26]], dict(w.blocks)
+        w.blocks.update({(x, 63, z): "minecraft:planks@0" if x == 30 else "minecraft:water@0" for x in range(30, 36) for z in range(-6, 7)})
+        w.blocks.update({(x, 63, z): "minecraft:planks@0" for x in range(-46, -36) for z in range(-6, 7)})
+        w.chest["minecraft:cobblestone@0"] = 64
+        run = await line.order("start", body="Ada", routine="level_pick", args={"store": [0, 64, 0]})
+        r = await line.order("wait", run=run["run"], seconds=60)
+        c = cells.get("Ada") or [0, 0, 0]
+        check("  where the home is large and a lake is by it, farther out on dry ground", r["state"] == "done" and -46 <= c[0] <= -37, (c, r))
+        w.homes = []
+        w.blocks.clear()
+        w.blocks.update(near)
         # Somebody stands in the place for a while, and goes on.
         mine.clear()
         cells.clear()

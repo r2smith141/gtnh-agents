@@ -552,6 +552,78 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertEqual({}, fake.runs)
 
+    def test_a_half_trained_pickaxe_stays_with_its_owner(self):
+        """Whoever was called off training a pickaxe goes on with it: his experience is in it. No other takes the job while he has it,
+        and no pickaxe is asked of the chests for him. If he has lost it, it goes to somebody without one, as before."""
+        class Bare(Fake):
+            owners = set()
+
+            def do_agents(self):
+                a = super().do_agents()
+                for b in a["agents"]:
+                    if b["name"] not in self.owners:
+                        b["inventory"].pop()
+                return a
+
+        for lost in False, True:
+            fake = Bare(3, {"minecraft:flint@0": 4, "TConstruct:pickaxe@0": 1})
+            fake.at_level_pick = lambda body, run, a: None
+            id = fake.do_job(goal="level", routine="level_pick", args={}, data={"without": "TConstruct:pickaxe", "needs": {"TConstruct:pickaxe": 1, "minecraft:flint": 4}})["job"]["id"]
+            s = self.sched(fake, self.world(levels={}))
+            s.tick()
+            who = fake.all[id]["who"]
+            self.assertEqual(who, data(fake.all[id])["last"])
+            # (He has taken the pickaxe out, and is called off. All the others have one too by then.)
+            fake.owners = set(fake.names) - ({who, "Body02"} if lost else set())
+            fake.chest = {"minecraft:flint@0": 4, **({"TConstruct:pickaxe@0": 1} if lost else {})}
+            del fake.runs[who]
+            fake.do_job(id=id, status="open")
+            for _ in range(3):
+                fake.now += 5
+                s.tick()
+            self.assertEqual("taken", fake.all[id]["status"], fake.all[id])
+            self.assertIn(fake.all[id]["who"], {who, "Body02"} if lost else {who})
+
+    def test_what_a_first_try_made_is_not_asked_for_again(self):
+        """Tables that stand and parts in the chests: the next try waits for the rest alone."""
+        fake = Fake(1, {"TConstruct:pickaxeHead@3": 9, "TConstruct:binding@0": 1, "TConstruct:woodPattern@2": 1, "minecraft:planks@0": 3, "minecraft:stick@0": 4})
+        base = fake.do_base
+
+        def do_base(**q):
+            a = base(**q)
+            a["built"][0]["stations"]["Part Builder"] = {"count": 1, "at": [[4, 64, 4]]}
+            return a
+        fake.do_base, fake.at_flint_tools = do_base, lambda body, run, a: None
+        d = {"milestones": [{"id": "make", "routine": "flint_tools", "args": {"what": "pickaxe", "count": 4}, "needs": {"minecraft:flint@0": 4, "ore:plankWood": 4, "minecraft:stick@0": 4, "TConstruct:blankPattern@0": 2},
+                             "once": {"part builder": {"TConstruct:blankPattern@0": 1, "minecraft:string": 2}}}]}
+        s = self.sched(fake, self.world(levels={}))
+        id = milestones(s, d, tidy)[0]["id"]
+        s.tick()
+        self.assertEqual("open", fake.all[id]["status"])
+        seen = s.look()
+        s.think(seen)
+        self.assertEqual({"TConstruct:blankPattern@0": 1, "ore:plankWood": 3, "minecraft:stick@0": 4}, seen.owed[id])
+        fake.chest["TConstruct:blankPattern@0"] = 1
+        fake.now += 5
+        s.tick()
+        self.assertEqual("taken", fake.all[id]["status"], fake.all[id])
+
+    def test_what_is_not_seen_is_dug_for_nothing_else(self):
+        """No gravel in sight: what else is dug of gravel is not planned either, till somebody has found some."""
+        fake = Fake(2)
+        world = self.world(levels={}, gather=[{"item": "mod:" + k, "what": what, "seconds": 5} for k, what in (("a", "mod:hill"), ("b", "mod:hill"), ("c", "mod:hill|mod:dale"))])
+        s = self.sched(fake, world)
+        job = fake.do_job(goal="Gather a", routine="gather", args={"what": "mod:hill"}, data={"step": "gather:x"})["job"]["id"]
+        fake.do_job(id=job, status="blocked", note="unseen: no mod:hill has been seen within 64 blocks")
+        goals = [self.goal(fake, {"mod:" + k: 1}) for k in "bc"]
+        plan = s.tick()
+        self.assertEqual([goals[0]], list(plan.missing))
+        self.assertIn("blocked", plan.missing[goals[0]]["mod:b"])
+        fake.now += 5
+        fake.do_job(goal="Gather a", routine="gather", args={"what": "mod:hill"}, status="done", data={"step": "gather:y"})
+        fake.now += 5
+        self.assertEqual([], list(s.tick().missing))
+
     def test_the_start_of_the_route(self):
         """From nothing and from the first session's full chest, to a flint pickaxe each and four that break copper."""
         from pretend_first import FIRST, STANDS, play
