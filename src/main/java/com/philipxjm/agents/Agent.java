@@ -229,6 +229,10 @@ final class Agent {
         // Where it is, told each tick as a client's every movement packet tells it: the chunks about it are loaded
         // for where it is told to be, and a body set down elsewhere (by a command, by its own respawn) and standing
         // still was never told of. (Nothing is done by it till the body is eight blocks from where it was last told.)
+        // (First of all in which chunk it is. The world sees to that only with all loaded round a body: set down far
+        // off, it was still counted to the chunk it came from, went out of the world with that one when it was let go
+        // of, and was never ticked again: nothing it dug broke.)
+        if (!p.isDead && (!p.addedToChunk || p.chunkCoordX != Terrain.floor(p.posX) >> 4 || p.chunkCoordZ != Terrain.floor(p.posZ) >> 4)) p.worldObj.updateEntityWithOptionalForce(p, false);
         long at = System.nanoTime();
         MinecraftServer.getServer()
             .getConfigurationManager()
