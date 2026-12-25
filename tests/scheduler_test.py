@@ -589,6 +589,26 @@ class Playing(unittest.TestCase):
         self.assertEqual([], goals["first_bronze_pick"]["after"])
         self.assertTrue(goals["first_hammer"]["lay"] and goals["first_hammer"]["urgency"] == 1 and not goals["first_hammer"].get("keep"))
 
+    def test_the_only_tool_is_kept_for_the_goals_whose_turn_it_is(self):
+        """Thirty tin plates were made for cables hours before their turn, with the only hammer there was."""
+        plates = lambda fake: Counter({data(j)["for"][0]: j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["args"]["what"] == "gt:plate@32"})
+        for hammers, now, later in ((1, 0, 0), (1, 4, 0), (2, 4, 40), (1, None, 40)):
+            fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": hammers})
+            # (What it waits for is nothing for the hammer; or, with None, there is nothing before it.)
+            first = [] if now is None else [self.goal(fake, {"gt:plate@32": now} if now else {"minecraft:coal@0": 30})]
+            self.goal(fake, {"gt:plate@32": 40}, after=first)
+            with unittest.mock.patch.dict("scheduler.dispatch.WEARS", {"ore:craftingToolHardHammer": 48}):
+                self.sched(fake).tick()
+            made = plates(fake)
+            self.assertEqual((now or 0) + later, sum(made.values()), (hammers, now, later))
+
+    def test_later_goals_get_their_plates_when_it_is_their_turn(self):
+        fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": 1})
+        first = self.goal(fake, {"ore:logWood": 30})
+        last = self.goal(fake, {"gt:plate@32": 40}, after=[first])
+        self.play(fake, self.sched(fake), lambda: fake.all[last]["status"] == "done")
+        self.assertEqual(40, fake.chest["gt:plate@32"])
+
     def test_warped_time(self):
         """The game at twenty times its pace: what takes 6 minutes an ingot is fetched when it is done, not by the clock."""
         fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
