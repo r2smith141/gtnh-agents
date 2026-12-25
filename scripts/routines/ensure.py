@@ -1,10 +1,98 @@
 """Hold these things: out of the store, else made, else smelted, else got out of the world where some has been seen.
 'sources' says what block a thing comes of where its name does not: {"minecraft:flint": "minecraft:gravel"}."""
+import math
+
 from gtnh import Failed
+
+FAR = 40  # (What getting a block out of the world costs, against one of a thing at hand.)
+DEEP, WIDE = 4, 6  # how many makings deep a way is reckoned, and how many of the likeliest ways of each thing are followed
 
 
 async def run(body, items, store=None, table=None, furnaces=None, gather=True, smelt=True, sources=None, scout=0):
     short, why, sources = {}, [], sources or {}
+
+    known = {"ways": {}, "about": {}, "at": {}, "bad": set()}
+
+    def raw_of(way):
+        raw = way["of"].split(" (")[0]
+        return raw if raw.startswith("ore:") else raw[raw.rfind("[") + 1:].rstrip("]")
+
+    async def ways_of(kind):
+        """How it is made by hand and what is smelted to it, asked once: ([({kind: n}, makes)], [raw])."""
+        if kind not in known["ways"]:
+            r = await body.attempt("recipes", what=kind, limit=1) if smelt else {}
+            try:
+                by_hand = await body.ingredients(kind, limit=600)
+            except Failed as f:
+                if f.kind in ("died", "busy"):
+                    raise
+                by_hand = []
+            known["ways"][kind] = (by_hand, [raw_of(w) for w in r.get("furnace", [])])
+        return known["ways"][kind]
+
+    async def at_hand(kinds):
+        """How many of each are carried and in the store together."""
+        if new := [k for k in dict.fromkeys(kinds) if k not in known["at"]]:
+            for i in range(0, len(new), 100):
+                some = new[i:i + 100]
+                carried, stored = (await body.stock(store, *some))[:2] if store else (await body.counts(some), {})
+                known["at"].update({k: carried.get(k, 0) + stored.get(k, 0) for k in some})
+        return known["at"]
+
+    async def about(kind):
+        """Whether some of it has been seen in the world that is nobody's."""
+        if not gather:
+            return False
+        block = sources.get(kind) or sources.get(kind.partition("@")[0]) or kind
+        if block not in known["about"]:
+            hits = await body.attempt("find", what=block, radius=96, limit=4)
+            known["about"][block] = any(not h.get("built") for h in hits.get("nearest", []))
+        return known["about"][block]
+
+    async def cost(kind, n, above):
+        """What it takes to come by so many: nothing for what is at hand; without end where no way is known."""
+        need = n - (await at_hand([kind]))[kind]
+        if need <= 0:
+            return 0
+        if await about(kind):
+            return FAR + need
+        if len(above) >= DEEP or kind in above:
+            return math.inf
+        best = (await best_way(kind, need, above))[0]
+        for raw in (await ways_of(kind))[1][:WIDE]:
+            if raw not in above:
+                best = min(best, 10 + need + await cost(raw, need, above + (kind,)))
+        return best
+
+    async def best_way(kind, need, above):
+        """The cheapest way to make it by hand: (cost, {kind: n} for all of it)."""
+        ways = [({k: (1 if "metatool" in k or "craftingTool" in k else m * -(-need // makes)) for k, m in w.items()}, makes)
+                for w, makes in (await ways_of(kind))[0] if not any(k == kind or k in above for k in w)]
+        have = await at_hand([k for w, _ in ways for k in w])
+        # (First those the least is wanting for. Of hundreds of ways most want what nobody here has seen.)
+        seen, order = [], []
+        for w, _ in ways:
+            if w in seen:
+                continue
+            seen.append(w)
+            lack = [k for k, m in w.items() if have[k] < m]
+            if (kind, tuple(sorted(w))) not in known["bad"]:
+                order.append((len(lack), sum(max(0, m - have[k]) for k, m in w.items()), len(order), w))
+        order.sort(key=lambda o: o[:3])
+        near = [o for o in order if o[0] == 0][:1] or order
+        if near and near[0][0]:
+            # (Besides the first few, those whose every part grows or lies about here.)
+            near = order[:WIDE] + [o for o in order[WIDE:60] if all([have[k] >= m or await about(k) for k, m in o[3].items()])][:WIDE]
+        best = (math.inf, None)
+        for *_, w in near:
+            c = 1
+            for k, m in w.items():
+                c += await cost(k, m, above + (kind,))
+                if c >= best[0]:
+                    break
+            if c < best[0]:
+                best = (c, w)
+        return best
 
     async def lacking(kind, n):
         return n - await body.count(kind)
@@ -31,6 +119,20 @@ async def run(body, items, store=None, table=None, furnaces=None, gather=True, s
                 e = a.get("lacks")
                 if not e:
                     break
+                # The mod names what its first way lacks, and the pack has hundreds: of them all the one that can be gone from here.
+                known["at"].clear()
+                way = (await best_way(kind, need, above))[1]
+                if way:
+                    parts = sorted(way.items(), key=lambda p: known["at"].get(p[0], 0) >= p[1])
+                    if not [k for k, m in parts if await hold(k, m, above + (kind,)) > 0]:
+                        a = await body.attempt("craft", what=kind, count=need, using=parts[0][0])
+                        if a.get("ok") is False:
+                            a = await body.attempt("craft", what=kind, count=need)
+                        need = await lacking(kind, n)
+                        if need <= 0:
+                            return 0
+                    known["bad"].add((kind, tuple(sorted(way))))
+                    continue
                 got = True
                 for k, m in e.items():
                     # (Diamonds of a block of diamonds, and that of diamonds: no way to come by either.)
@@ -44,8 +146,7 @@ async def run(body, items, store=None, table=None, furnaces=None, gather=True, s
                     break
             r = await body.attempt("recipes", what=kind, limit=4) if smelt else {}
             for way in r.get("furnace", []):
-                raw = way["of"].split(" (")[0]
-                raw = raw if raw.startswith("ore:") else raw[raw.rfind("[") + 1:].rstrip("]")
+                raw = raw_of(way)
                 if raw in above or await hold(raw, need, above + (kind,)) > 0:
                     continue
                 try:
