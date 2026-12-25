@@ -160,6 +160,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   agent stands in, with lava as `!`. Ways are long there (round lava lakes): give `goto` and `through` plenty of
   `ticks` (6000), and a point with a height ([x, y, z]) rather than a column.
 - Blocks with lava against them are left standing (the answer says so): look for the next ore.
+- Quicksand (`BiomesOPlenty:mud@1`, `%` on `ground`) looks like ground and swallows a body. Ways go round what of it
+  has been seen, and an agent that falls in digs itself free; do not send one to dig or build in it.
 - Stay on Peaceful with lava buckets carried: on any other difficulty they burn the carrier to death in seconds,
   and breaking ores in the Nether angers the pigmen.
 - With every agent in the Nether nothing is loaded in the overworld: furnaces and machines there stand still.

@@ -91,7 +91,12 @@ final class Agent {
         // A body's own care for its head: what comes down on it is dug away before anything else is gone on with.
         if (alive && reflex == null && Tasks.Unbury.cell(player) != null) {
             reflex = new Tasks.Unbury();
-            AgentLog.info(name + " is buried at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + ": digging its head out");
+            boolean sunk = Terrain.caught(player) != null;
+            if (sunk) { // (not a step further into it)
+                forward = strafe = 0F;
+                jump = false;
+            }
+            AgentLog.info(name + (sunk ? " is in quicksand at " : " is buried at ") + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + (sunk ? ": digging itself free" : ": digging its head out"));
         }
         // And for its breath: under water with the air nearly out and none straight above (a bank's overhang, a
         // hole dug into a lake's bed), a way to air is found and swum, or dug.
@@ -111,7 +116,7 @@ final class Agent {
             if (over != null) {
                 String bad = Boolean.TRUE.equals(over.get("ok")) ? "" : ": " + over.get("error");
                 if (reflex instanceof Tasks.Unbury) {
-                    AgentLog.info(name + " dug " + ((Tasks.Unbury) reflex).dug + " blocks off its head" + bad);
+                    AgentLog.info(name + " dug " + ((Tasks.Unbury) reflex).dug + " blocks off itself" + bad);
                     unburied += ((Tasks.Unbury) reflex).dug;
                 } else {
                     AgentLog.info(name + " came up for air at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + bad);

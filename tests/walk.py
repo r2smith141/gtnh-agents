@@ -67,6 +67,57 @@ def pools():
     ask("despawn", name=name)
 
 
+def quicksand():
+    """Round it, never through it, and out of it again. (Only where Biomes O' Plenty is.)"""
+    name, sand = "Sinker", "BiomesOPlenty:mud"
+    ask("spawn", name=name)
+    console("gamemode 1 " + name)
+    time.sleep(1)
+    x0, _, z0 = (int(v) for v in ask("state", name=name)["pos"])
+    y, places = 170, []
+
+    def slab(x, z, long, wide, deep, sunk):
+        """A stone floor, thick enough to dig about in, with quicksand let into it."""
+        console(*["setblock %d %d %d %s" % (x + dx, y + dy, z + dz, sand + " 1" if dy >= -deep and sunk(dx, dz) else "minecraft:stone")
+                  for dx in range(-4, long + 4) for dz in range(-4, wide + 4) for dy in range(-8, 0)])
+
+    def put(x, z):
+        console("tp %s %.1f %d %.1f" % (name, x + 0.5, y, z + 0.5), "gamemode 0 " + name)
+        time.sleep(3)
+
+    def walk(x, z):
+        """How it went, and the lowest its feet were on the way."""
+        low = y
+        ask("goto", name=name, to=[x + 0.5, y, z + 0.5], walk=True, wait=0)
+        for _ in range(100):
+            r = ask("wait", name=name, wait=0.2)
+            low = min(low, ask("state", name=name)["pos"][1])
+            if "running" not in r:
+                break
+        return r, low
+
+    slab(x0, z0 + 20, 11, 7, 1, lambda dx, dz: 4 <= dx <= 6 and dz < 6)      # a way round, along the one edge
+    slab(x0, z0 + 40, 11, 7, 1, lambda dx, dz: 4 <= dx <= 6)                 # none
+    slab(x0, z0 + 60, 7, 7, 2, lambda dx, dz: 1 <= dx <= 5 and 1 <= dz <= 5)  # a pool of it
+    time.sleep(2)
+    put(x0 + 1, z0 + 21)
+    if ask("block", name=name, at=[x0 + 5, y - 1, z0 + 21]).get("id") != sand:
+        print("quicksand: left out, this server has no Biomes O' Plenty", flush=True)
+        return ask("despawn", name=name)
+    r, low = walk(x0 + 9, z0 + 21)
+    check("quicksand: gone round", r.get("arrived") is True and low > y - 0.1, [r, low])
+    ask("stop", name=name)
+    put(x0 + 1, z0 + 43)
+    r, low = walk(x0 + 9, z0 + 43)
+    check("quicksand: with no way round it is not walked into", r.get("arrived") is not True and low > y - 0.1, [r, low])
+    ask("stop", name=name)
+    put(x0 + 3, z0 + 63)
+    r = ask("goto", name=name, to=[x0, y, z0 + 63], wait=60)
+    s = ask("state", name=name)
+    check("quicksand: out of the middle of it, unhurt", r.get("arrived") is True and s["health"] >= 19, [r, s["pos"], s["health"]])
+    ask("despawn", name=name)
+
+
 def trips(name, ways):
     """Told, not judged: how long a trip takes and how far round it goes is the land's doing too."""
     ask("spawn", name=name)
@@ -98,7 +149,8 @@ def trips(name, ways):
 
 
 console("time set 1000", "gamerule doDaylightCycle false")
-work = [threading.Thread(target=pools)] + [threading.Thread(target=trips, args=a) for a in (
+# (One after the other: from the quicksand the places of the pools are in sight.)
+work = [threading.Thread(target=lambda: (pools(), quicksand()))] + [threading.Thread(target=trips, args=a) for a in (
     ("Ann", [((900, 900), (45, 0)), ((1500, -300), (-40, 25))]), ("Ben", [((-900, 700), (0, 45)), ((-400, -1200), (30, -40)), ((-300, -1700), (30, -40))]),
     ("Cat", [((-1600, -600), (-45, 0)), ((-1700, 1200), (35, 35))]), ("Dan", [((300, 1900), (0, -45)), ((2300, 1000), (-30, -40)), ((2600, 600), (-30, -40))]))]
 [t.start() for t in work]

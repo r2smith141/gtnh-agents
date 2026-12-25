@@ -56,6 +56,30 @@ final class Terrain {
         return known;
     }
 
+    private static Block quick;
+    private static boolean sought;
+
+    /**
+     * Quicksand (Biomes O' Plenty's: the other sort of its mud). It looks like ground and holds nobody up: a body goes
+     * into it as into a cobweb, sinks, cannot jump, and smothers once its eyes are under.
+     */
+    static boolean quicksand(Block b, int meta) {
+        if (!sought) {
+            sought = true;
+            Object o = Block.blockRegistry.getObject("BiomesOPlenty:mud");
+            quick = o == Blocks.air ? null : (Block) o;
+        }
+        return b == quick && b != null && meta == 1;
+    }
+
+    /** The cell of quicksand a body is in, the highest first; null with none. */
+    static int[] caught(EntityPlayerMP p) {
+        AxisAlignedBB b = p.boundingBox;
+        for (int y = floor(b.maxY - 1e-3D); y >= floor(b.minY + 1e-3D); y--) for (int x = floor(b.minX + 1e-3D); x <= floor(b.maxX - 1e-3D); x++) for (int z = floor(b.minZ + 1e-3D); z <= floor(b.maxZ - 1e-3D); z++)
+            if (p.worldObj.blockExists(x, y, z) && quicksand(p.worldObj.getBlock(x, y, z), p.worldObj.getBlockMetadata(x, y, z))) return new int[] { x, y, z };
+        return null;
+    }
+
     static final class Cell {
 
         int flags;
@@ -131,13 +155,13 @@ final class Terrain {
         Block b = Sight.block(world, x, y, z);
         if (b == null) return NOWHERE;
         if (b == Blocks.air) return VOID;
-        if (!Sight.fresh(world, x, y, z)) return remembered(b, x, y, z);
+        if (!Sight.fresh(world, x, y, z)) return remembered(b, Sight.meta(world, x, y, z), x, y, z);
         Cell c = new Cell();
         c.block = b;
         Material m = b.getMaterial();
         if (m == Material.water) c.flags |= WATER;
         else if (m.isLiquid()) c.flags |= HAZARD; // lava, and whatever else a mod pours
-        if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b) || hurts(b)) c.flags |= HAZARD;
+        if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b) || hurts(b) || quicksand(b, Sight.meta(world, x, y, z))) c.flags |= HAZARD;
         if (m == Material.portal && !portals) c.flags |= HAZARD;
         if (b == Blocks.soul_sand) c.flags |= SLOW;
         if (b instanceof BlockFarmland) c.flags |= TENDER;
@@ -179,12 +203,12 @@ final class Terrain {
     }
 
     /** What was seen in a place that holds something else by now: as much of it as is known without asking the world. */
-    private static Cell remembered(Block b, int x, int y, int z) {
+    private static Cell remembered(Block b, int meta, int x, int y, int z) {
         Cell c = new Cell();
         c.block = b;
         Material m = b.getMaterial();
         if (m == Material.water) c.flags |= WATER | EMPTY;
-        else if (m.isLiquid() || m == Material.fire || m == Material.web || m == Material.portal) c.flags |= HAZARD | EMPTY;
+        else if (m.isLiquid() || m == Material.fire || m == Material.web || m == Material.portal || quicksand(b, meta)) c.flags |= HAZARD | EMPTY;
         else if (!m.blocksMovement()) c.flags |= EMPTY;
         else {
             c.boxes = new double[] { x, y, z, x + 1, y + 1, z + 1 };

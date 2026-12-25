@@ -759,7 +759,7 @@ abstract class Skill extends Routine {
             }
             for (int[] d : s.digs) {
                 Block b = w.getBlock(d[0], d[1], d[2]);
-                if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null) continue;
+                if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null && !Terrain.quicksand(b, w.getBlockMetadata(d[0], d[1], d[2]))) continue;
                 // (Taken for rock when the way was reckoned, and seen now to be none: another way is looked for.)
                 if (!Burrow.breakable(p(), d[0], d[1], d[2])) return "the " + Agent.blockName(b) + " at " + d[0] + " " + d[1] + " " + d[2] + " is not broken to get by";
                 if (Burrow.lavaBy(w, d[0], d[1], d[2])) return "lava by the block at " + d[0] + " " + d[1] + " " + d[2];

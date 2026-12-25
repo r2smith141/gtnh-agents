@@ -108,7 +108,7 @@ final class Tools {
             "machine:boolean:also what a machine there shows of itself: the plain numbers it keeps (progress, heat, whether it is at work), the liquids in its "
                 + "tanks, and of a GregTech machine whether it is whole (mMachine) and running (only of one in the agent's sight as it stands)");
         tool("ground", "The lie of the land about a place, as one sees it looking over it: a map of the height of the ground in each column (trees and plants "
-            + "looked past), with water (~), lava (!), chests and machines (^) and the ground of what somebody has built (#) marked. For choosing where to build, and "
+            + "looked past), with water (~), lava (!), quicksand (%), chests and machines (^) and the ground of what somebody has built (#) marked. For choosing where to build, and "
             + "where is level and nobody's. Only ground that has been seen (? elsewhere). Under a roof (the Nether) it is the floor of the cavern at a height: the agent's own, or 'y'.", NAME,
             "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)",
             "y:integer:under a roof: the height whose floor is meant (where the agent stands unless given)");
