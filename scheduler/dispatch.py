@@ -1087,6 +1087,7 @@ class Scheduler:
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
+        s.urgent = [(k, self.owing(s, t) * q) for t in s.steps if not t.idle for k, q in t.recipe.takes.items()]     # what the goals whose turn it is take of each thing
         s.calls = []                        # for each job that only some may take, who might be called off for it
         at = {t.recipe.at for t in plan.steps.values() if not t.idle}
         s.waiting, s.digs = 0, sum(t.recipe.at == GATHER and not t.idle and s.planner.stands(t.recipe) for t in plan.steps.values())
@@ -1421,27 +1422,40 @@ class Scheduler:
         # for: the last two flint, kept to be ground, were never made into the mortar to grind them with, and all stood still.)
         lacks = [k for k in r.tools if s.chest.have(k) < 1 and not any(s.tools[b].have(k) for b in s.bodies)]
         first = {k for t in s.steps if lacks and t is not step and any(t.recipe.yields(self.book.kinds, tool) for tool in lacks) for k in t.recipe.takes}
+        like = lambda k, f: k == f or self.book.kinds.match(k, f) or self.book.kinds.match(f, k)
+        later = s.goals and not any(self.due(s, w, step) for w in wants)
         for k, q in solid.items():
-            if not any(k == f or self.book.kinds.match(k, f) or self.book.kinds.match(f, k) for f in first):
-                s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+            if any(like(k, f) for f in first):
+                continue
+            there = s.chest.have(k)
+            if later:
+                # (Nor from a goal whose turn it is. Clay dust was kept for the third blast furnace till there was brick dust too; for
+                # brick dust the last mortar was not to be worn out before its turn; and the first furnace waited for that clay dust.)
+                there -= sum(n for f, n in s.urgent if like(k, f))
+            s.chest.take(k, max(0, min(there, math.ceil(q * min(rest, max(least, size), kept)))))
+
+    @staticmethod
+    def due(s, want, step):
+        """Whether a want of a step's is one for now: its turn has come, or, though laid in for no goal, nobody digs till he has it (the
+        flint that worn pickaxes wait for)."""
+        return want in s.now_for or want.startswith(STOCK) and not step.idle
+
+    def owing(self, s, step, among=None):
+        """How many runs of a step are for wants whose turn it is (`among`: only for these)."""
+        had = out = 0
+        for w, upto in sorted(step.part.items(), key=lambda p: p[1]):
+            out += max(0, upto - had) if self.due(s, w, step) and (among is None or w in among) else 0
+            had = max(had, upto)
+        return out
 
     def wearing(self, s, step, total, wants):
         """How many of a step's runs its tools may be worn out for now. What nobody can use yet (the goals it is for wait for others) gets
         only what the tools have left over: after all that the goals whose turn it is still want of them, and never the last
         one. (The only iron hammer was half used up on tin plates for cables, hours before their turn, while the cauldron waited.)"""
-        # (The flint that worn pickaxes wait for is laid in for no goal, but it is wanted now: nobody digs till he has it.)
-        now = lambda w, t: w in s.now_for or w.startswith(STOCK) and not t.idle
-
-        def near(t, among):
-            had = out = 0
-            for w, upto in sorted(t.part.items(), key=lambda p: p[1]):
-                out += max(0, upto - had) if now(w, t) and w in among else 0
-                had = max(had, upto)
-            return out
-        if not s.goals or not (tools := [k for k in step.recipe.tools if k in WEARS]) or all(now(w, step) for w in wants):
+        if not s.goals or not (tools := [k for k in step.recipe.tools if k in WEARS]) or all(self.due(s, w, step) for w in wants):
             return total
-        left = min((s.chest.have(k) - 1) * WEARS[k] - sum(near(t, t.part) for t in s.steps if t.recipe.at == HAND and k in t.recipe.tools) for k in tools)
-        return near(step, wants) + max(0, left)
+        left = min((s.chest.have(k) - 1) * WEARS[k] - sum(self.owing(s, t) for t in s.steps if t.recipe.at == HAND and k in t.recipe.tools) for k in tools)
+        return self.owing(s, step, wants) + max(0, left)
 
     @staticmethod
     def one_sort(s, solid, runs):
