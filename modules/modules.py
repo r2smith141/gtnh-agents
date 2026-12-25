@@ -209,6 +209,8 @@ class Module:
         if k["hatch"] == "energy":
             if not self.fed(at):
                 self.bad("no power comes to the front of the energy hatch at %s" % list(at))
+        elif self.lets_in(at, e["facing"]) and any(s.get("use") == PUMP and tuple(s["at"]) == front and s["side"] == OTHER[e["facing"]] for s in self.raw.get("setup", [])):
+            pass            # what stands there pumps into it
         elif front in self.cells:
             self.bad("the hatch at %s is shut by what stands at %s" % (list(at), list(front)))
         elif front not in self.clear():
@@ -372,10 +374,14 @@ class Module:
         made = sum(self.kind(a)["steam"] for a in self.cells if self.role(a) == "boiler")
         return made, sum(use(RECIPES[r["recipe"]])[0] * r["duty"] for r in self.raw.get("runs", []) if on_steam(r["recipe"]) and not r.get("instead"))
 
-    def power(self):
-        """Power made and used, in EU a tick, the same way."""
-        runs = [(RECIPES[r["recipe"]], r["duty"]) for r in self.raw.get("runs", [])]
+    def power(self, line=False):
+        """Power made and used, in EU a tick, the same way. On the line only: without a turbine that feeds a multiblock straight."""
+        runs = [(RECIPES[r["recipe"]], r["duty"]) for r in self.raw.get("runs", []) if not line or not self.straight(tuple(r["at"]))]
         return sum(r["gives_eu"] * d for r, d in runs if "gives_eu" in r), sum(r["eu"] * d for r, d in runs if KINDS[r["at"]].get("volts") and "gives_eu" not in r)
+
+    def straight(self, at):
+        fed = [a for a in self.cells if self.role(a) == "turbine" and self.role(step(a, self.legend[self.cells[a]]["facing"])) == "hatch"]
+        return at in fed or bool(fed) and self.role(at) == "controller"
 
     def check_rates(self, what, made, used):
         for way, want in (("out", made - used), ("in", used - made)):
@@ -406,16 +412,21 @@ class Module:
         self.check_rates("steam", made, used)
 
     def check_power(self):
-        self.check_rates("power", *self.power())
+        self.check_rates("power", *self.power(line=True))
         ins = {tuple(p["at"]) for p in self.raw["ports"] if p["type"] == "power" and p["way"] == "in"}
         for net in self.nets("power"):
             if not net & ins and not any(self.sends(step(a, s), OTHER[s]) for a in net for s in self.holds(a)):
                 self.bad("the cable at %s is fed by nothing" % list(min(net)))
         for at, v in self.volts().items():
             self.check_volts(at, v)
-        tiers = {self.kind(a)["volts"] for a in self.cells if self.role(a) in ("turbine", "electric_machine") and self.kind(a).get("volts")}
-        if len(tiers) > 1:
-            self.bad("things for %s volts stand in one module, and the higher blows up the lower" % " and ".join(map(str, sorted(tiers))))
+        # (What is joined by a cable, or stands front to side, has to be made for the same volts.)
+        electric = lambda a: self.role(a) in ("turbine", "buffer", "electric_machine", "hatch")
+        wired = [{step(a, s) for a in net for s in self.holds(a)} for net in self.nets("power")]
+        wired += [{a, step(a, self.legend[self.cells[a]]["facing"])} for a in self.cells if self.role(a) in ("turbine", "buffer")]
+        for one in wired:
+            tiers = {self.kind(a)["volts"] for a in one if electric(a) and self.kind(a).get("volts")}
+            if len(tiers) > 1:
+                self.bad("things for %s volts are joined at %s, and the higher blows up the lower" % (" and ".join(map(str, sorted(tiers))), list(min(one))))
 
     def check_volts(self, at, v, where=""):
         """A machine takes so many amps, and by its recipe needs so much: too long a cable leaves it short."""
@@ -493,6 +504,10 @@ class Module:
             if len(by) > 1:
                 self.bad("setup: %d pumps push into %s at once, which holds one fluid" % (len(by), list(to)))
 
+    def lets_in(self, at, side):
+        """An input hatch takes a fluid by its front."""
+        return self.role(at) == "hatch" and self.kind(at)["hatch"] == "fluid in" and self.legend[self.cells[at]]["facing"] == side
+
     def check_setup(self):
         self.check_pumps()
         pumped = set()
@@ -507,7 +522,7 @@ class Module:
                     # (A pump on a machine's side puts out what fluid it has made, into what stands there.)
                     if not s.get("sneak"):
                         self.bad("setup: a pump goes on %s only with a sneaking click: say sneak" % s["at"])
-                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) not in ("electric_machine", "tank"):
+                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) not in ("electric_machine", "tank") and not self.lets_in(step(at, s["side"]), OTHER[s["side"]]):
                         self.bad("setup: a pump goes on the side by which a machine gives, with another machine or a tank against it: %s of %s is none" % (s["side"], s["at"]))
                 elif self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
                     self.bad("setup: %s is to be used on the front of a machine, and %s of %s is none" % (s["use"], s["side"], s["at"]))

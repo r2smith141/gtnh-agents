@@ -89,6 +89,9 @@ def rules():
     broken("electric_blast_furnace_steam", "a turbine turned from its hatch is found", "no power comes to the front of the energy hatch", lambda r: r["legend"]["u"].update(facing="east"))
     broken("electric_blast_furnace_steam", "a turbine off the steam is found", "no steam comes to the turbine", lambda r: cell(r, 4, 0, 3, "."))
     broken("mv_power", "an LV machine on a cable of 128 volts is found", "blows up the lower", lambda r: r["legend"]["X"].update({"is": "wiremill"}))
+    broken("electric_blast_furnace_mv", "a turbine of MV on an energy hatch of LV is found", "blows up the lower", lambda r: r["legend"]["e"].update({"is": "energy_hatch"}))
+    broken("electric_blast_furnace_mv", "a pump against an input hatch that looks elsewhere is found", "a pump goes on the side", lambda r: r["legend"]["q"].update(facing="up"))
+    broken("electric_blast_furnace_mv", "steel of iron without a hatch for its gas is found", "no hatch for fluid out", lambda r: (cell(r, 1, 0, 3, "F"), r["legend"].pop("g")))
     line = [b["place"] for at, b in sorted(m.Base("base_mv_power").lines().items()) if at[1] == 0 and at[2] == 7 and at[0] in (15, 16, 24)]
     check("a line's wide stretch has its own pipe, and only there", [p[-4:] for p in line] == ["5123", "5133", "5133"], line)
     late = copy.deepcopy(m.read("base_lv"))

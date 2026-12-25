@@ -167,7 +167,9 @@ kinds:
   input_bus: {id: "gregtech:gt.blockmachines@71", role: hatch, hatch: items in, source: GT5U MTEHatchInputBus.java}
   output_bus: {id: "gregtech:gt.blockmachines@81", role: hatch, hatch: items out, source: GT5U MTEHatchOutputBus.java}
   input_hatch: {id: "gregtech:gt.blockmachines@51", role: hatch, hatch: fluid in, source: "GT5U MTEHatchInput.java; it empties cells put in it"}
-  energy_hatch: {id: "gregtech:gt.blockmachines@41", role: hatch, hatch: energy, amps: 2, source: GT5U MTEHatchEnergy.java}
+  energy_hatch: {id: "gregtech:gt.blockmachines@41", role: hatch, hatch: energy, amps: 2, volts: 32, source: GT5U MTEHatchEnergy.java}
+  mv_energy_hatch: {id: "gregtech:gt.blockmachines@42", role: hatch, hatch: energy, amps: 2, volts: 128, source: the same}
+  output_hatch: {id: "gregtech:gt.blockmachines@61", role: hatch, hatch: fluid out, source: "GT5U MTEHatchOutput.java; it holds 16000 L and fills cells put in it"}
   maintenance_hatch:
     id: gregtech:gt.blockmachines@90
     role: hatch
@@ -190,7 +192,7 @@ kinds:
       - It takes up no recipe with a fluid to give when it has no output hatch (its void protection is on).
     hatches: [items in, items out, energy, maintenance, smoke]
     walls:
-      F: [heatproof_casing, input_bus, output_bus, input_hatch, energy_hatch, maintenance_hatch]
+      F: [heatproof_casing, input_bus, output_bus, input_hatch, output_hatch, energy_hatch, mv_energy_hatch, maintenance_hatch]
       T: [heatproof_casing]
       M: [muffler_hatch]
       K: [cupronickel_coil]
@@ -239,6 +241,8 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   melt_tin: {at: fluid_extractor, takes: {tin ingot: 1}, gives: {molten tin: 144}, eu: 30, ticks: 24, source: "GT5U GTRecipeRegistrator.java: the root of twice the melting heat, 30 at most"}
   split_water: {at: electrolyzer, takes: {water cell: 1, empty cell: 2}, gives: {hydrogen cell: 2, oxygen cell: 1}, eu: 30, ticks: 2000, source: GT5U ElectrolyzerRecipes.java}
   steel_electric: {at: electric_blast_furnace, circuit: 11, takes: {cast iron dust: 1, oxygen: 1000}, gives: {steel ingot: 1}, eu: 120, ticks: 100, source: CORE BlastFurnaceRecipes.java}
+  steel_iron: {at: electric_blast_furnace, circuit: 11, takes: {iron dust: 1, coal dust: 1, oxygen: 1000}, gives: {steel ingot: 1, carbon dioxide: 250}, eu: 120, ticks: 500, source: the same}
+  split_tin: {at: electrolyzer, takes: {cassiterite sand dust: 3}, gives: {tin dust: 1, oxygen: 2000}, eu: 30, ticks: 132, source: "GT5U ProcessingDust.java and MaterialsInit.java (loadCassiteriteSand): reckoned from the protons, not found as a line of its own"}
   aluminium: {at: electric_blast_furnace, takes: {alumina dust: 10, cryolite dust: 5}, gives: {aluminium ingot: 4}, eu: 120, ticks: 1600, source: "CORE BlastFurnaceRecipes.java: 963 degrees, no circuit and no gas"}
   mix_rubber: {at: chemical_reactor, takes: {raw rubber dust: 9, sulfur dust: 1}, gives: {molten rubber: 1296}, eu: 16, ticks: 600, source: GT5U ChemicalRecipes.java}
   coat_cable: {at: assembler, circuit: 24, takes: {tin wire: 1, molten rubber: 144}, gives: {tin cable: 1}, eu: 7, ticks: 100, source: GT5U ProcessingWire.java}
@@ -259,6 +263,7 @@ fluids:
   water: water
   steam: steam
   oxygen: oxygen
+  carbon dioxide: carbondioxide
   creosote: creosote
   lubricant: lubricant
   refined glue: refinedglue         # GT5U LoaderGTBlockFluid.java; a cell takes it, and nothing of `glue` (seen in the lab)
