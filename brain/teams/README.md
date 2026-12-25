@@ -126,6 +126,15 @@ keep one agent for yourself. It ends what it is at first. Give it back after:
 Say so in your notes. One agent a team at the most. After ten minutes at nothing it is given back by itself, unless it is
 below ground: say `reserve` again if you still need it.
 
+Before a step that can kill it (lava near, a drop, a dark cave), look at a picture:
+
+    python brain/picture.py --port 25660 Cleo                       # as its head is turned; --toward east, down, or X Y Z
+    python brain/picture.py --port 25660 Cleo --at 120 11 -40       # the maps about that place
+
+It prints a path: open it with Read. It shows what stands before the agent, the ground from above and two cuts, with coordinates, and
+prints the dangers near by with their places. **Take places from the numbers, not by eye.** What is striped violet nobody has seen: go
+and look before you dig or step there. It is as last seen, so make a new one after every few steps and after each block broken beside lava.
+
 ## Rules for all
 
 - **Agents know what they have seen, no more.** Do not get at the world another way: no commands, no reading of the

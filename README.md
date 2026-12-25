@@ -351,6 +351,7 @@ The tests drive a live server and are tied to the author's two test servers (see
     tests/home.py            # that home, full chests, fuel and tables on a small server of its own
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
     tests/scheduler_test.py  # the scheduler, on a pretend server (needs no server)
+    tests/picture_test.py    # the pictures for whoever drives an agent, of a made-up cave (needs no server)
     tests/pretend_start.py 6 16    # the first minutes with so many agents in many made-up worlds: how long till stone tools and a furnace
     tests/pretend_route.py 16      # the whole route to LV with 16 agents, five teams posting at once; gathering and building times are guesses
     tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
