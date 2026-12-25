@@ -1370,6 +1370,46 @@ class Playing(unittest.TestCase):
             self.assertTrue(at and None not in at)
             self.assertEqual({far}, {p[0] > 40 for p in at}, at)
 
+    def test_a_post_beside_a_top_does_not_make_it_a_tree(self):
+        """Of the ground about a hut little is known: one high spot beside a top is not the ground under it."""
+        tops = [[x, 72, z] for x in range(4) for z in range(4)]
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": tops + [[70 + 4 * i, 64 + y, 4 * k] for i in range(2) for k in range(2) for y in range(8)]}
+        ground = fake.do_ground
+
+        def hut(name, at, radius=8):
+            a = ground(name, at, radius)
+            if max(map(abs, at)) < 40:
+                a["rows"] = ["".join("8" if (a["west"] + i, a["north"] + k) == (1, 1) else "?" for i in range(len(r))) for k, r in enumerate(a["rows"])]
+            return a
+        fake.do_ground = hut
+        self.goal(fake, {"ore:logWood": 90})
+        s = self.sched(fake, self.world(levels={}))
+        with unittest.mock.patch.object(sys.modules[type(s).__module__], "MAPS", 1):
+            s.tick()
+        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+        self.assertTrue(at and all(p and p[0] > 40 for p in at), at)
+
+    def test_a_start_with_a_kept_book_takes_one_plan(self):
+        """All goals at once when most recipes are known; and what a slow round spent its time on is told."""
+        fake, world = Fake(3), self.world()
+        last = None
+        for i in range(5):
+            last = fake.do_job(goal="g%d" % i, status="open", team="building", data={"needs": {"gt:hull@0": 1}, "after": [last] if last else []})["job"]["id"]
+        first = self.sched(fake, world)
+        first.think(first.look())
+        first.book.save(0)
+        s, told, plans = self.sched(fake, world), [], []
+        dispatch, plan = sys.modules[type(s).__module__], Planner.plan
+        s.log, s.patience = told.append, 3
+        with unittest.mock.patch.object(dispatch, "KEPT", 1), unittest.mock.patch.object(dispatch, "SLOW", -1), \
+                unittest.mock.patch.object(Planner, "plan", lambda self, *a, **k: plans.append(1) or plan(self, *a, **k)):
+            s.tick()
+        self.assertEqual(1, len(plans))
+        self.assertIsNone(s.deep)
+        self.assertTrue(any("this round took" in x and "planning" in x and "handing out" in x for x in told), told)
+
     def test_trees_beyond_the_ground_looked_at_go_before_tops(self):
         """So many tops about the chests that no map of the ground was asked for of the trees yet: nobody is sent to a top."""
         tops = [[16 * i + 8 + k, 71, 8] for i in range(5) for k in range(3)]

@@ -16,6 +16,7 @@ GOING = ("open", "taken", "blocked")
 # (Who stood still is as a rule in a bad place himself: the next one goes from elsewhere.)
 AGAIN = {"still", "missing", "unreachable", "tool", "full", "died", "hungry", "time", "busy"}
 TRIES = 3
+KEPT, SLOW = 1000, 20   # so many answers of the recipe book kept from last time are most of it; a round of so many seconds is told of in the log
 PATIENCE = 600          # seconds till what failed so often is tried once more; each time so much later, up to half an hour
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
@@ -28,7 +29,7 @@ APART = 24              # furnaces farther from each other are lit and emptied b
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
-TALL, GROVE, MAPS = 5, 8, 8         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
+TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -171,6 +172,7 @@ class Scheduler:
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
         self.pause = 0              # seconds between one question for a recipe and the next
         self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
+        self.spans = {}             # {what a round does: the seconds it took}
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
@@ -242,9 +244,12 @@ class Scheduler:
 
     def tick(self):
         """Look, plan and hand out once. Answers with the plan."""
+        self.spans, begun = {}, time.perf_counter()
         try:
             return self._tick()
         finally:
+            if (took := time.perf_counter() - begun) > SLOW:
+                self.log("this round took %.0f s: %s" % (took, ", ".join("%s %.0f" % x for x in self.spans.items())))
             # (Whatever broke off, what was read of the recipe book is kept.)
             if self.book:
                 self.book.save()
@@ -255,20 +260,27 @@ class Scheduler:
             # (A planner has stopped time to think. A job posted now would let it go on.)
             return None
         with self.world.lock():
-            self.settle(self.jobs())
-        seen = self.look()
+            self.timed("settling", self.settle, self.jobs())
+        seen = self.timed("looking", self.look)
         if seen is None:
             return None
-        plan = self.think(seen)
+        plan = self.timed("planning", self.think, seen)
         with self.world.lock():
             if self.mark(self.jobs()) != seen.mark:
                 # (Somebody was quicker: once more, with the door shut.)
-                seen = self.look()
+                seen = self.timed("looking", self.look)
                 if seen is None:
                     return None
-                plan = self.think(seen)
-            self.act(seen, plan)
+                plan = self.timed("planning", self.think, seen)
+            self.timed("handing out", self.act, seen, plan)
         return plan
+
+    def timed(self, what, f, *a):
+        begun = time.perf_counter()
+        try:
+            return f(*a)
+        finally:
+            self.spans[what] = self.spans.get(what, 0) + time.perf_counter() - begun
 
     @staticmethod
     def mark(jobs):
@@ -640,6 +652,16 @@ class Scheduler:
         for w in wants:
             rank(w.id)
         far, plan = max([1, *ranks.values()]), None
+        if self.deep == 0 and len(self.book.answers) >= KEPT:
+            # (Most of it is known from last time: all goals at once, for a plan for each depth took 16 plans at a start in the game.)
+            self.book.until = 0
+            s.planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
+            plan = s.planner.plan(wants + idle, stock, tools, s.idly)
+            if not plan.reading:
+                self.deep = None
+                return plan
+            plan = None
+            self.book.hurry(self.patience)
         while True:
             some = [w for w in wants if ranks[w.id] <= self.deep] + (idle if self.deep else [])
             planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
@@ -1463,12 +1485,13 @@ class Scheduler:
         up to twenty minutes, 32 of standing trees two to five.) If there are none, those whose ground was not looked at yet; all of
         them, if there are no others."""
         low, later = [], []
+        grove = lambda of: [p for p in of if sum(math.dist(p, q) <= SPOT for q in of) >= GROVE]
         asked = 0
         for x, y, z in logs:
             square = x // SPOT, z // SPOT
             when, land = self.lands.get(square, (0, None))
             if land is None or s.now - when > 600:
-                if asked < MAPS and s.pos:
+                if s.pos and (asked < MAPS or asked < MOST and not grove(low)):
                     asked += 1
                     middle = [c * SPOT + SPOT // 2 for c in square]
                     a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
@@ -1478,11 +1501,13 @@ class Scheduler:
                     later.append((x, y, z))     # (Farther off than all those: next time.)
                     continue
             about = sorted(land[p] for p in ((x + i, z + k) for i in (-3, 0, 3) for k in (-3, 0, 3)) if p in land)
-            if about and y - about[len(about) // 2] <= TALL:
+            # (Of the ground under a hut or a crown little is known: one post beside it made a treetop look like a tree.)
+            if len(about) >= 5 and y - about[len(about) // 2] <= TALL:
                 low.append((x, y, z))
-        groves = [p for p in low if sum(math.dist(p, q) <= SPOT for q in low) >= GROVE]
+        groves = grove(low)
         self.groves = set(groves)
-        return groves + [p for p in low if p not in self.groves] or later or logs
+        # (While there is ground nobody has looked at, a log or two left low are not all there is.)
+        return groves + later + [p for p in low if p not in self.groves] or logs
 
     def near(self, s, j, bodies):
         """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of
