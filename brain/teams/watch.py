@@ -11,8 +11,8 @@ The port has to be said: 25660 is the play server, and any other is not.
 
 News for a team: a job or goal of its own that is stuck and that the scheduler does not try again, an ask from another
 team, a goal whose things are there and kept, a goal or job of its own that is over. For engineering also what a broken
-script or a job the scheduler made wrongly has stopped, whosever it is. For the director also agents that are dead and a
-runner that does not answer. The last line is always how many agents have nothing to do."""
+script or a job the scheduler made wrongly has stopped, whosever it is. For the director also agents that are dead, a
+runner that does not answer and a scheduler that has stopped. The last line is always how many agents have nothing to do."""
 import argparse
 import json
 import os
@@ -24,9 +24,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, ROOT)
 from scheduler.__main__ import TEAMS  # noqa: E402
 from scheduler.dispatch import AGAIN, TRIES, data, why  # noqa: E402
-from scheduler.world import Down, Mod  # noqa: E402
+from scheduler.world import Down, Mod, World  # noqa: E402
 
 PLAY = 25660  # the control port of the server that holds the real run
+SILENT = 120  # seconds without a round of the scheduler after which the director is told
 LATE = 60  # seconds after which what the scheduler should have seen to is told all the same: perhaps it does not run
 
 
@@ -141,7 +142,7 @@ def main():
     if os.path.exists(kept) and not a.fresh:
         with open(kept, encoding="utf-8") as f:
             was = json.load(f)
-    end = time.time() + 60 * a.minutes
+    world, end = World(where), time.time() + 60 * a.minutes
     while True:
         now = jobs()
         out, new = news(a.team, now, was, time.time())
@@ -151,6 +152,10 @@ def main():
             new["runner"] = answers(a.host, a.runner_port or a.port + 2000)
             if not new["runner"] and was.get("runner", True):
                 out.append("the script runner does not answer: start it again")
+            quiet = world.silent()
+            new["scheduler"] = quiet is not None and quiet < SILENT
+            if not new["scheduler"] and was.get("scheduler", True):
+                out.append("the scheduler has not begun a round %s: start it again" % ("yet" if quiet is None else "for %d minutes" % (quiet // 60)))
         was = new
         with open(kept, "w", encoding="utf-8") as f:
             json.dump(was, f)

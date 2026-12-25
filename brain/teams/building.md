@@ -61,6 +61,7 @@ Never post jobs that take a goal's things while it is still held: it would have 
     with the same `at` and `axis`, again without `--machine`. Then the Nether is open to the scheduler, and production's sulfur
     goes on. It waits for both goals. **(unconfirmed)** in a real run.
 - **Furnaces**: banks of 8 to 16, more than 24 blocks apart. Closer ones count as one bank, which is lit and emptied as one lot.
+  Those within 16 blocks of the base are found; name each of the others.
 - **Blast furnaces**: light each the moment it stands.
 
 ## Mind

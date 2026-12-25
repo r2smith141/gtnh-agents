@@ -2,7 +2,7 @@
 """brain/teams/watch.py, and five teams on one board, against the pretend server: python tests/watch_test.py
 
 Made-up recipes and simulated time (tests/pretend.py): nothing here is shown to work in the game."""
-import contextlib, io, os, subprocess, sys, tempfile, unittest
+import contextlib, io, os, subprocess, sys, tempfile, time, unittest
 from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain", "teams")]
@@ -116,6 +116,11 @@ class Watching(unittest.TestCase):
         self.assertEqual("16 of 16 agents have nothing to do\n", run("building", "--minutes", "0"))
         self.assertIn(id, run("building", "--fresh"))
         self.assertIn("runner does not answer", run("director", "--minutes", "0", "--runner-port", "1"))
+        self.assertIn("the scheduler has not begun a round yet", run("director", "--fresh", "--minutes", "0"))
+        World(self.dir).beat()
+        self.assertNotIn("the scheduler", run("director", "--fresh", "--minutes", "0"))
+        os.utime(os.path.join(self.dir, "scheduler.beat"), (1, time.time() - 600))
+        self.assertIn("the scheduler has not begun a round for 10 minutes", run("director", "--minutes", "0"))
         self.assertIn(id, run("--goals"))
         self.assertIn("NOT the play server", subprocess.run([sys.executable, sys.modules["watch"].__file__, "--server", "--port", str(server.server_address[1])],
                                                             capture_output=True, text=True, timeout=30).stderr)
