@@ -36,13 +36,13 @@ final class Tasks {
         }
 
         static boolean wanted(EntityPlayerMP p) {
-            return p.getAir() < AIR && wet(p);
+            return p.getAir() < AIR && wet(p) && !Mire.in(p);
         }
 
         private static boolean open(World w, int x, int y, int z) {
-            return !w.getBlock(x, y, z)
-                .getMaterial()
-                .blocksMovement();
+            Block b = w.getBlock(x, y, z);
+            return !b.getMaterial()
+                .blocksMovement() && !Mire.drags(w, b);
         }
 
         private static boolean air(World w, int x, int y, int z) {

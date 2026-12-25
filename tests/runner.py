@@ -212,6 +212,47 @@ async def main():
     for o, _ in ears.values():
         o.close()
 
+    # The start of the route: chests put up, wild cotton for string, a pickaxe that learns.
+    for a in w.agents.values():
+        a["carries"].clear()
+    w.chest = {"minecraft:log@0": 12, "minecraft:cobblestone@0": 64}
+    r = await go("Ada", "more_chests", store=[0, 64, 0], count=2)
+    check("more_chests: none where there is no firm ground", r["state"] == "failed" and r["kind"] == "unreachable", r)
+    for a in w.agents.values():
+        a["carries"].clear()
+    w.chest["minecraft:log@0"] = 12
+    for x in range(-2, 3):
+        for z in range(-2, 3):
+            w.blocks[(x, 63, z)] = "minecraft:planks@0"
+    w.blocks.update({(1, 64, 0): "minecraft:wooden_door@0"})
+    r = await go("Ada", "more_chests", store=[0, 64, 0], count=2)
+    stand = r.get("result", {}).get("at", [])
+    check("more_chests: two made and put up", r["state"] == "done" and len(stand) == 2 and all(w.blocks.get(tuple(c)) == "minecraft:chest@0" for c in stand), r)
+    check("  on the ground, and not before the door", all(c[1] == 64 and max(map(abs, (c[0], c[2]))) <= 2 and abs(c[0] - 1) + abs(c[2]) > 1 for c in stand), stand)
+    w.chest["Natura:barleyFood@3"] = 2
+    for x, meta in (50, 8), (-60, 8), (-50, 6), (62, 8), (64, 8), (-62, 8), (-64, 8):
+        w.blocks[(x, 64, 0)] = "Natura:N Crops@%d" % meta
+        w.seen.add((x, 64, 0))
+    runs = [await line.order("start", body=b, routine="wild_fibre", args={"store": [0, 64, 0], "string": 2, "heading": h}) for b, h in (("Ada", "east"), ("Bram", "west"))]
+    ends = [await line.order("wait", run=r["run"], seconds=30) for r in runs]
+    check("wild_fibre: two look, and four more cotton make two string", all(r["state"] == "done" and r["result"]["enough"] for r in ends) and w.chest.get("minecraft:string@0") == 2, (ends, w.chest))
+    check("  the unripe plant is left, and what is in hand brought home", w.blocks[(-50, 64, 0)] == "Natura:N Crops@6" and not any("barleyFood" in k for a in w.agents.values() for k in a["carries"]), w.agents)
+    r = await go("Ada", "wild_fibre", store=[0, 64, 0], string=2, heading="north")
+    check("  and nobody goes when there is enough", r["state"] == "done" and r["result"]["enough"] and w.agents["Ada"]["pos"][2] > -48, (r, w.agents["Ada"]))
+    w.dug = 0
+    w.chest["TConstruct:pickaxe@0"] = 1
+    for i in range(130):
+        w.blocks[(-12 - i % 13, 64, 10 + i // 13)] = "minecraft:stone@0"
+        w.seen.add((-12 - i % 13, 64, 10 + i // 13))
+    had = w.chest.get("minecraft:stone@0", 0)
+    r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=60)
+    check("level_pick: digs till the pickaxe has learnt it, and keeps it", r["state"] == "done" and r["result"]["level"] == 1 and 100 <= r["result"]["dug"] < 150 and "TConstruct:pickaxe@0" in w.agents["Ada"]["carries"], r)
+    check("  and does not fill the store with stone", 96 <= w.chest.get("minecraft:stone@0", 0) - had < 96 + 48, (had, w.chest))
+
+    w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
+    r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])
+    check("whoever puts things away keeps four blocks for its own safety", r["state"] == "done" and w.agents["Bram"]["carries"] == {"minecraft:dirt@0": 1, "minecraft:cobblestone@0": 3} and w.chest["minecraft:cobblestone@0"] == 197, (r, w.agents["Bram"], w.chest))
+
     good = await line.order("start", body="Cleo", routine="rounds", args={"orders": [{"order": "hold", "ticks": 2000}]})
     r = await go("Ada", "hog")
     check("a script that hogs is thrown out", r["state"] == "stuck" and r["kind"] == "bug", r)

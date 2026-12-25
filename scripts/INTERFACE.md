@@ -108,7 +108,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 |---|---|---|
 | `ensure` | `items`: {kind: how many to carry}, `store`?, `table`?, `furnaces`?, `gather`? (true), `smelt`? (true), `sources`? {kind: block it comes of}, `scout`? | `held`; failing, `lacks` names the raw things short |
 | `gather` | `what` (block), `count`, `want`? (item to count), `near`?, `radius`? (64), `scout`? (how far to go looking; 0: not), `store`? (put it there after), `tools`? ([kinds] it takes: fetched from the store if not carried, and brought back) | `got`, `gained` |
-| `craft` | `what`, `count`, `store`? (take what is lacking, or what it is made of; put the thing made and borrowed tools back), `table`?, `using`?, `keep`? | `made` |
+| `craft` | `what`, `count`, `store`? (take what is lacking, or what it is made of; put the thing made and borrowed tools back), `table`?, `using`?, `keep`?, `parts`? ({kind: how many} in all that it is to be made of, when the store has them) | `made` |
 | `smelt` | `what`, `count`, `store`?, `furnaces`? (place), `fuel`?, `leave`? | `made`; with `leave`: `loaded`, `ready_in` (seconds, reckoned) |
 | `collect` | `what`, `count`, `from` (furnace or machine), `store`?, `wait`? (120 s) | `got` |
 | `machine` | `at`, `put`: [{what, count, slot?}], `machine`? (a name, for the log), `take`?, `store`?, `leave`?, `wait`? | `made`; with `leave`: `ready_in`, `running` |
@@ -120,6 +120,9 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `assemble` | `steps`: what `modules/build.py` has worked out (facings, joints, tools, covers), `store`, `tools`? | `did`, `had` (done already), `left`, `wrong` (facings that came out otherwise) |
 | `look_over` | `site`, `cells`: [{at, is, want?, once?}], `clear`? | `checked`, `missing`, `wrong`, `clear`, `unseen`. It fails unless all is right |
 | `harvest` | `at`: [places], `ripe` (block with its meta), `want`, `count`, `store`?, `built`? (true: a field somebody tilled, known to be ours to pick; else it is left and the run fails) | `got` |
+| `level_pick` | `store`, `level`? (1), `what`? (stone), `most`? (1000 blocks), `radius`? (64), `bring`? (96): digs with a Tinkers' pickaxe till it has that harvest level, mends it with flint at the Tool Station, and keeps it | `dug`, `level` |
+| `more_chests` | `store`, `count`? (1), `radius`? (5): makes chests and puts them up on firm ground beside the store; needs no free slot in it | `at` |
+| `wild_fibre` | `store`, `string`? (2), `heading`, `far`? (512): looks for ripe wild cotton and flax. Several at once, each its own way, turn back when together they have enough | `enough` |
 | `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |
 
 `scout` keeps, for all bodies together, where was looked for which kind, so no ground is searched twice. `build` given

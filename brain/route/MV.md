@@ -31,7 +31,7 @@ steel > assembler > more steel > the other LV machines > still more steel > hatc
 Differences of ten minutes are within the guesses. No carrying between machines and no tending of boilers is counted,
 so 24 to 32 agents have more to do than this shows.
 
-1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 887 steel at
+1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 895 steel at
    four minutes each, and the first 100 minutes are a narrow chain (smeltery, bronze pick, diamonds, stone dust) that
    three or four agents walk. The others dig the clay, sand, gypsum and calcite of ten more pairs meanwhile, which
    takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
@@ -109,20 +109,20 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,952 | 23,192 |
-| Raw Brown Limonite Ore | 815 | 3,305 |
-| Raw Chalcopyrite Ore | 819 | 2,686 |
-| Sand | 641 | 2,281 |
-| Cobblestone | 598 | 2,088 |
-| Raw Coal Ore | 196 | 1,910 |
+| Clay | 3,960 | 23,200 |
+| Raw Brown Limonite Ore | 917 | 3,469 |
+| Raw Chalcopyrite Ore | 833 | 2,700 |
+| Sand | 644 | 2,284 |
+| Cobblestone | 574 | 2,048 |
+| Raw Coal Ore | 212 | 1,926 |
 | Raw Gypsum Ore | 240 | 1,440 |
 | Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 977 |
-| Gravel | 324 | 955 |
-| Raw Cassiterite Sand Ore | 245 | 784 |
+| Gravel | 327 | 958 |
+| Raw Cassiterite Sand Ore | 123 | 392 |
 | Raw Sulfur Ore | 98 | 473 |
-| Logs | 173 | 456 |
-| Raw Redstone Ore | 39 | 438 |
+| Logs | 269 | 612 |
+| Raw Redstone Ore | 56 | 466 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
 | Raw Gold Ore | 0 | 26 |
@@ -135,7 +135,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Realgar Ore | 0 | 2 |
 | Raw Silver Ore | 0 | 2 |
 | Zinc Gravel Ore | 1 | 1 |
-| Steel Ingot | 93 | 887 |
+| Steel Ingot | 101 | 895 |
 
 More than four fifths of the added clay is for blast furnaces, with all the added gypsum and calcite. Alumina takes 1,584
 clay.

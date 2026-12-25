@@ -505,14 +505,14 @@ final class Control {
         route("/handin", q -> now(() -> Claims.handIn(living(q), str(q, "id"))));
         route("/claim", q -> now(() -> Claims.claim(living(q), str(q, "id"), q.has("choice") ? num(q, "choice", -1).intValue() : null)));
         route("/party", q -> now(() -> Party.told(agent(q), q.has("accept") ? num(q, "accept", -1).intValue() : null)));
-        route("/items", q -> now(() -> {
+        route("/items", q -> looked(() -> {
             Map<String, Object> m = Agent.yes();
             // 'what': every kind the words stand for (all that goes by an ore name), for a planner that counts stock.
             if (q.has("what")) m.put("items", Machines.matching(new Spec(str(q, "what")), Math.max(1, Math.min(2000, num(q, "limit", 200).intValue()))));
             else m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
             return m;
         }));
-        route("/recipes", q -> now(() -> {
+        route("/recipes", q -> looked(() -> {
             // 'of': what is made of a thing, instead of what makes it.
             boolean of = q.has("of");
             Spec what = new Spec(str(q, of ? "of" : "what"));
@@ -530,16 +530,7 @@ final class Control {
                 }
                 m.put("count", taking.size());
                 m.put("crafting", list);
-                net.minecraft.item.ItemStack burnt = null;
-                for (Object o : net.minecraft.item.crafting.FurnaceRecipes.smelting()
-                    .getSmeltingList()
-                    .entrySet()) {
-                    Map.Entry<?, ?> e = (Map.Entry<?, ?>) o;
-                    if (e.getKey() instanceof net.minecraft.item.ItemStack && what.matches((net.minecraft.item.ItemStack) e.getKey()) && e.getValue() instanceof net.minecraft.item.ItemStack) {
-                        burnt = (net.minecraft.item.ItemStack) e.getValue();
-                        break;
-                    }
-                }
+                net.minecraft.item.ItemStack burnt = Recipes.burnt(what);
                 if (burnt != null) m.put("furnace", Agent.stack(burnt));
                 if (!machines.isEmpty()) m.put("machines", machines);
                 else if (Machines.failed() != null) m.put("note", Machines.failed());
@@ -815,6 +806,12 @@ final class Control {
         // (Asked from the server's thread, by a queue making its next order ready: done where it stands.)
         if (BUILDING.get() != null) return job.call();
         return Agents.call(job, 30);
+    }
+
+    /** As `now`, for what looks things up in the recipes: these are read in first, a little each tick. */
+    private static <T> T looked(Callable<T> job) throws Exception {
+        if (BUILDING.get() == null) Lookup.await();
+        return now(job);
     }
 
     /** Set while an order is made ready for a queue and not run: the task it would start is left here. */

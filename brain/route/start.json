@@ -1,0 +1,55 @@
+{
+ "about": "The start before the route to LV: from bare hands to flint pickaxes, and to the first that break copper, iron and tin veins. Post it together with lv.json. GTNH 2.9.0.",
+ "pack": "2.9.0",
+ "kinds": {"ore:plankWood": "planks", "ore:cobblestone": "cobblestone"},
+ "items": {
+  "planks": {"name": "Oak Wood Planks", "id": "minecraft:planks@0"},
+  "stick": {"name": "Stick", "id": "minecraft:stick@0"},
+  "flint": {"name": "Flint", "id": "minecraft:flint@0"},
+  "gravel": {"name": "Gravel", "id": "minecraft:gravel@0"},
+  "cobblestone": {"name": "Cobblestone", "id": "minecraft:cobblestone@0"},
+  "crafting_table": {"name": "Crafting Table", "id": "minecraft:crafting_table@0"},
+  "wooden_pickaxe": {"name": "Wooden Pickaxe", "id": "minecraft:wooden_pickaxe@0"},
+  "soft_mallet": {"name": "Soft Mallet", "id": "gregtech:gt.metatool.01@14"},
+  "mortar": {"name": "Mortar", "id": "gregtech:gt.metatool.01@24"},
+  "fence": {"name": "Fence", "id": "minecraft:fence@0"},
+  "string": {"name": "String", "id": "minecraft:string@0"},
+  "cotton": {"name": "Cotton", "id": "Natura:barleyFood@3"},
+  "flax": {"name": "Flax", "id": "BiomesOPlenty:foliage@3"},
+  "wood_pulp": {"name": "Wood Pulp", "id": "gregtech:gt.metaitem.01@2809"},
+  "paper": {"name": "Paper", "id": "minecraft:paper@0"},
+  "blank_pattern": {"name": "Blank Pattern", "id": "TConstruct:blankPattern@0"},
+  "clay_ball": {"name": "Clay", "id": "minecraft:clay_ball@0"},
+  "clay_dust": {"name": "Clay Dust", "id": "gregtech:gt.metaitem.01@2805"},
+  "unfired_clay_bucket": {"name": "Unfired Clay Bucket", "id": "IguanaTweaksTConstruct:clayBucketUnfired@0"},
+  "clay_bucket": {"name": "Fired Clay Bucket", "id": "IguanaTweaksTConstruct:clayBucketFired@0"},
+  "clay_bucket_water": {"name": "Water Clay Bucket", "id": "IguanaTweaksTConstruct:clayBucketWater@0"}
+ },
+ "recipes": [
+  {"id": "flint_by_hand", "out": {"flint": 1}, "in": {"gravel": 3}, "at": "hand", "ticks": 0, "source": "the running pack's recipe list", "checked": true, "note": "With a mortar one gravel does."},
+  {"id": "crafting_table", "out": {"crafting_table": 1}, "in": {"ore:logWood": 2, "flint": 2}, "at": "hand", "ticks": 0, "source": "the running pack's recipe list", "checked": true},
+  {"id": "wooden_pickaxe", "out": {"wooden_pickaxe": 1}, "in": {"ore:plankWood": 3, "ore:stickWood": 2}, "at": "hand", "ticks": 0, "source": "the running pack's recipe list", "checked": true},
+  {"id": "fence", "out": {"fence": 1}, "in": {"ore:stickWood": 6, "minecraft:planks": 3}, "at": "hand", "ticks": 0, "source": "NewHorizonsCoreMod 2.9.0 ScriptMinecraft:810", "checked": true},
+  {"id": "string", "out": {"string": 1}, "in": {"cotton": 3}, "at": "hand", "ticks": 0, "source": "the running pack's recipe list", "checked": true},
+  {"id": "string_flax", "out": {"string": 1}, "in": {"flax": 9}, "at": "hand", "ticks": 0, "source": "the running pack's recipe list", "checked": true, "alt": true},
+  {"id": "wood_pulp", "out": {"wood_pulp": 2}, "in": {"ore:logWood": 1}, "tools": ["ore:craftingToolMortar"], "at": "hand", "ticks": 0, "source": "made on the full pack, with things given by console", "checked": true},
+  {"id": "paper", "out": {"paper": 2}, "in": {"wood_pulp": 8, "clay_bucket_water": 1}, "at": "hand", "ticks": 0, "source": "NewHorizonsCoreMod 2.9.0 ScriptMinecraft:2763", "checked": true, "note": "The bucket comes back empty."},
+  {"id": "blank_pattern", "out": {"blank_pattern": 1}, "in": {"paper": 4}, "at": "hand", "ticks": 0, "source": "NewHorizonsCoreMod 2.9.0 ScriptTinkersConstruct:513", "checked": true},
+  {"id": "unfired_clay_bucket", "out": {"unfired_clay_bucket": 1}, "in": {"clay_dust": 5}, "at": "hand", "ticks": 0, "source": "made on the full pack, with things given by console", "checked": true},
+  {"id": "clay_bucket", "out": {"clay_bucket": 1}, "in": {"unfired_clay_bucket": 1}, "at": "furnace", "ticks": 200, "source": "the running pack's recipe list", "checked": true}
+ ],
+ "gather": [
+  {"item": "cotton", "what": "Natura:N Crops@8", "by": "dig", "tool_level": 0, "seconds": 60, "hint": "Wild on grass, one cotton a plant when ripe (meta 8); picked it stays and grows again. From afar it is seen with meta 1, whatever it has. Three make a string.", "checked": true, "in": "fibre looked for"},
+  {"item": "flax", "what": "BiomesOPlenty:foliage@3", "by": "dig", "tool_level": 0, "seconds": 20, "hint": "Nine make a string. Not seen near the first base.", "checked": false, "in": "fibre looked for"},
+  {"item": "TConstruct:pickaxe", "what": "TConstruct:pickaxe", "by": "craft", "tool_level": 0, "seconds": 5, "hint": "flint_tools makes them, for all at once.", "checked": false}
+ ],
+ "machines": {},
+ "milestones": [
+  {"id": "chest_room", "name": "Two more chests beside the store", "needs": {}, "keep": {}, "after": [], "agents": 1, "routine": "more_chests", "args": {"count": 2}, "overhead": 1, "note": "Before anything is stowed: the first session's chest was full, and the finished pickaxes found no room. Whoever does it takes the wood out of the store, and makes and puts up the chests from its hands.", "urgency": 1},
+  {"id": "fibre", "name": "Look for wild cotton and flax, for the string", "times": 8, "each": {"heading": ["east", "northeast", "southeast", "north", "south", "west", "northwest", "southwest"]}, "needs": {}, "keep": {}, "after": [], "agents": 1, "routine": "wild_fibre", "args": {"string": 2, "far": 512}, "unless": "part builder", "overhead": 4, "note": "Eight ways at once, as nobody knows where any grows. All turn back when there is enough for two string: six cotton, or 18 flax, what the store holds counted in.", "urgency": 1, "once": {"fibre looked for": {}}, "gives": {"fibre looked for": 1}},
+  {"id": "flint_picks", "name": "The Tinkers tables and the first four flint pickaxes", "needs": {"flint": 4, "ore:plankWood": 4, "stick": 4, "blank_pattern": 2, "soft_mallet": 1}, "keep": {}, "after": ["chest_room", "fibre"], "agents": 1, "once": {"part builder": {"crafting_table": 1, "blank_pattern": 1, "string": 2, "minecraft:log": 16, "stick": 4}, "tool station": {"blank_pattern": 1, "crafting_table": 1, "stick": 4}, "stencil table": {"blank_pattern": 1, "fence": 2, "stick": 4}}, "routine": "flint_tools", "args": {"what": "pickaxe", "count": 4}, "overhead": 5, "note": "One agent makes them for all: the tables serve one at a time. The Part Builder's two barricades want 8 logs of one kind, oak, spruce, birch or jungle; 16 of at most two kinds hold 8 of one. A table that stands already has to be told: `machine \"part builder\" --at X Y Z`, `tool station`, `stencil table`. Its things are then not asked for. One crafting table is to work at.", "urgency": 1},
+  {"id": "flint_picks_rest", "name": "Twelve more flint pickaxes, one for each agent", "needs": {"flint": 12, "ore:plankWood": 12, "stick": 12}, "keep": {}, "after": ["flint_picks"], "agents": 1, "routine": "flint_tools", "args": {"what": "pickaxe", "count": 12}, "overhead": 5, "note": "The patterns are not used up.", "urgency": 1},
+  {"id": "take_pick", "name": "Each agent takes a flint pickaxe", "times": 12, "needs": {"TConstruct:pickaxe": 1}, "keep": {}, "after": ["flint_picks_rest"], "agents": 1, "routine": "ensure", "args": {"items": {"TConstruct:pickaxe": 1}, "gather": false}, "without": "TConstruct:pickaxe", "overhead": 1, "note": "It keeps it: pick levels are seen only on pickaxes that are carried.", "urgency": 1},
+  {"id": "level_1", "name": "A pickaxe of level 1, by digging stone", "times": 4, "needs": {"TConstruct:pickaxe": 1, "flint": 8}, "keep": {}, "after": ["flint_picks"], "agents": 1, "routine": "level_pick", "args": {"level": 1}, "gives": {"pick level 1": 1}, "without": "TConstruct:pickaxe", "overhead": 20, "note": "Copper, iron and tin veins want level 1, and a new flint pickaxe has level 0. It takes about 300 blocks by the playbook, which nobody has measured, and a new one holds for 113: so it is mended twice on the way, with up to four flint each time. The first 96 cobblestone go into the store, the rest stays at the dig. Four are for the first veins; the others get there by their work.", "urgency": 1}
+ ]
+}
