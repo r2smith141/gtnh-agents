@@ -30,6 +30,7 @@ HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwe
 TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
 NOTHING = re.compile(r"^nothing new of .* at (-?\d+) (-?\d+) (-?\d+), it was")     # (gtnh/body.py says so of who looked busy and got none)
 DRY = 1200              # for so many seconds nobody is sent where that was, if there is any elsewhere
+GOOD = 2                # a pickaxe of that level is too good for stone
 WIDE = 64               # as far as `gather` looks about its place, unless told
 NARROW = 8              # nobody is sent nearer than that to a stretch that is kept away from: about a place so near there is no room to look
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
@@ -306,10 +307,13 @@ class Scheduler:
         if not bodies:
             return None
         store = self.need("store", name=bodies[0]["name"], near=s.config["base"], radius=s.config["radius"])
+        self.good_picks(s, bodies, store["holds"])
         s.chest = Pool(self.book.kinds)
         s.spent = set()             # tools all but worn out, with their numbers
         s.lasts = {None: {}}        # {who has it (None: the chests): {tool: the blocks it still breaks}}
         for item, n in store["holds"].items():
+            if whole(item) in s.good:
+                continue
             # (A tool all but worn out is none: whoever took it came back with half of what he was sent for.)
             if left(item) > WORN:
                 s.chest[whole(item)] += n
@@ -363,6 +367,22 @@ class Scheduler:
         s.banks = banks(s.places.get(FURNACE) or [], s.machines.get(FURNACE, 0), s.config["base"])
         self.running(s)
         return s
+
+    def good_picks(self, s, bodies, holds):
+        """The pickaxes in the chests that break more than copper and iron ore, {item: level}: left there by whoever is sent for stone,
+        who took the only iron one. The mod does not tell the level of what lies in a chest, so it is kept in mind from when somebody
+        carried it, by its number, which changes only with its wear. (Another pickaxe of that number stays there too.)"""
+        old, now = self.world.config()["good"], {}
+        for a in bodies:
+            for st in a.get("inventory") or ():
+                if st["id"] in MINES and (level := int((st.get("tool") or {}).get("HarvestLevel") or 0)) >= GOOD:
+                    now[whole("%s@%s" % (st["id"], st["meta"]))] = level
+        there = {whole(i) for i, n in holds.items() if n > 0}
+        s.good = {i: n for i, n in {**old, **now}.items() if i in there}
+        # (One that is neither carried nor in a chest just now may be on its way into one: forgotten only when its number is another.)
+        kept = {**s.good, **now} if now else {**old, **s.good}
+        if kept != old:
+            self.world.change(lambda c: c.update(good=kept))
 
     def machines(self, s, body):
         """{machine: how many stand}, {machine: their places}: as told, and the furnaces and labelled ones `base` shows."""
@@ -1112,7 +1132,7 @@ class Scheduler:
             d["secs"] = round(runs * each)
             if r.tools:
                 args["tools"] = list(r.tools)
-                if s.spent:
+                if s.spent or s.good:
                     # (By its number: told the kind alone, he would go with the worn one that he has, or take one from the chests.)
                     args["worn"] = {k: sorted(i for i in s.spent if self.book.kinds.match(k, i)) for k in r.tools}
                     args["fresh"] = {k: i for k in r.tools if (i := self.freshest(s, k))}
