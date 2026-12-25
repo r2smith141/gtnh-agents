@@ -775,6 +775,21 @@ class Playing(unittest.TestCase):
         # (Nor is it asked what cobblestone and logs are made of.)
         self.assertFalse({"minecraft:cobblestone@0", "ore:logWood"} & set(fake.asks))
 
+    def test_what_failed_often_is_tried_again_later(self):
+        """What is not tried again at once is after ten minutes; a job of a team's own like a step. Not what somebody has claimed."""
+        for claim in {}, {"claim": "Eng"}:
+            fake = Fake(4)
+            fake.at_level_pick = lambda body, run, a: fake.end(body, "other: the block did not go down")
+            id = fake("job", goal="level", routine="level_pick", args={}, data=dict(claim))["job"]["id"]
+            s = self.sched(fake, self.world(levels={}))
+            tried = lambda: sum(l[2] == "level_pick" for l in fake.log)
+            for went, seconds in ((1, 500), (2 if not claim else 1, 400), (3 if not claim else 1, 600)):
+                until = fake.now + seconds
+                while fake.now < until:
+                    fake.now += 5
+                    fake.work(), s.tick()
+                self.assertEqual(went, tried(), fake.all[id])
+
     def test_no_crowd_at_one_place(self):
         """Three at each place where it has been seen, and nobody more, till another is seen."""
         fake = Fake(12)

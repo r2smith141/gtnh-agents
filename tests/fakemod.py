@@ -39,7 +39,7 @@ class World:
         self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
         self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
         self.seen.add((8, 65, 0))
-        self.log, self.dug, self.wear, self.learns, self.homes, self.mends = [], 0, 0, 100, [], True
+        self.log, self.dug, self.wear, self.learns, self.homes, self.mends, self.shut = [], 0, 0, 100, [], True, set()
 
     def spawn(self, name):
         self.agents[name] = {"name": name, "pos": [0.5, 64.0, 2.5], "carries": {}, "task": None, "doing": None, "health": 20.0, "food": 20}
@@ -223,6 +223,8 @@ class World:
 
     async def do_place(self, a, q):
         at = tuple(q["at"])
+        if at in self.shut:
+            return {"ok": False, "error": f"the block did not go down at {at} (something in the way, or the place is protected)"}
         if self.has(a["carries"], q["what"]) < 1:
             return {"ok": False, "error": f"no {q['what']} is carried"}
         if at in self.blocks:

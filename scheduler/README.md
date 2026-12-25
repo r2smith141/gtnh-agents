@@ -49,7 +49,8 @@ it does not start, or it might be the test server's that answers. The way it tal
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
 - **Failures** (`died`, `time`, `missing`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
   has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Anything else, and what fails three times, stays `blocked` with the team whose goal it was
-  for. Meanwhile another way is taken if there is one.
+  for. If nobody claims it, it is tried once more after 10 minutes, then after 20, then every 30; not what is `unseen`, has cost three lives, or is wrong by its
+  `args` or a `bug`. Meanwhile another way is taken if there is one.
 - **Several planners at once**: every change is made under one lock for the world and with the board's `expect`. An LLM
   that changes jobs with the bare `job` order should give `expect` too.
 

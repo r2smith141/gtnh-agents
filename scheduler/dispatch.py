@@ -15,6 +15,7 @@ GOING = ("open", "taken", "blocked")
 # Failures worth another go as they are (scripts/INTERFACE.md); the others go to the team at once.
 AGAIN = {"missing", "unreachable", "tool", "full", "died", "hungry", "time", "busy"}
 TRIES = 3
+PATIENCE = 600          # seconds till what failed so often is tried once more; each time so much later, up to half an hour
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
 PICK = "TConstruct:pickaxe"
@@ -401,6 +402,9 @@ class Scheduler:
                     # (Nothing is wrong with the way. It is begun afresh when there is room.)
                     self.post(id=j["id"], status="dropped", expect="blocked", note="there was no room: begun again when there is")
                 elif kind in AGAIN and d.get("tries", 0) + 1 < (3 * TRIES if kind == "time" and d.get("phase") == "collect" else TRIES) and not d.get("claim"):
+                    self.again(j, "%s: %s" % (kind, words), "blocked")
+                elif kind in AGAIN - {"died"} | {"other"} and not d.get("claim") and idle > min(3, max(1, d.get("tries", 0) + 2 - TRIES)) * PATIENCE:
+                    # (By then somebody else goes, the thing in the way is gone, or what was short is there.)
                     self.again(j, "%s: %s" % (kind, words), "blocked")
             elif j["status"] == "done" and d.get("machine_new"):
                 new = d.pop("machine_new")

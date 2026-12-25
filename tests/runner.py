@@ -306,7 +306,11 @@ async def main():
         del w.blocks[k]
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
     check("  a full chest does not stop it, nor too little stone in sight, nor a mod that cannot mend", r["state"] == "done" and r["result"]["dug"] >= 300, r)
-    w.do_stow, w.homes = stow, []
+    placed = [tuple(q["at"]) for o, q in w.log if o == "place"]
+    w.do_stow, w.dug, w.shut = stow, 0, {placed[-1]}
+    r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
+    check("  a place where the block does not go down is left for another", r["state"] == "done" and r["result"]["level"] == 1 and sum(o == "place" and tuple(q["at"]) in w.shut for o, q in w.log) == placed.count(placed[-1]) + 1, r)
+    w.shut, w.homes = set(), []
 
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])
