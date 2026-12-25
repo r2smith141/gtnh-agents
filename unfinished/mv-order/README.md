@@ -45,6 +45,6 @@ Single runs. Differences of ten to fifteen minutes are likely within the noise. 
 
 1. Write the best order properly (no environment variables), with tests, from next-build's tip.
 2. Compare 16 and 32 agents, two seeds or more, both for mv.json at the start and at the turbine.
-3. Compare the requests per round. Before: 16.4 to 17.0 (at the turbine), 17.3 to 17.8 with 32 agents (at the start).
+3. Bring the requests per round down: with the new order 18.5 to 18.8 (32 agents, at the start), over the 17.3 to 17.8 of the old one. They must not go up.
 4. From the code only: steps that take a liquid, such as the energy hatches, are begun while the goal for that liquid is still open. Hold them.
 5. Then propose a new line for brain/teams/director.md on when mv.json goes up, and tell the route thread about `mv_coke`.
