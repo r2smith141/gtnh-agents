@@ -489,7 +489,7 @@
   {"id": "hv_macerator", "out": {"hv_macerator": 1}, "in": {"hv_hull": 1, "hv_piston": 1, "hv_motor": 1, "grinding_head": 1, "gold_cable": 3, "hv_circuit": 2}, "at": "hand", "ticks": 0, "source": "GT5 MTERecipeLoader:1191", "checked": true}
  ],
  "gather": [
-  {"item": "sapling", "what": "sapling", "by": "chop", "seconds": 15, "hint": "From the leaves of oaks that are felled for logs anyway. Forestry should take any sapling, which was not checked, but the goal counts oak.", "checked": false},
+  {"item": "sapling", "what": "minecraft:sapling@0", "by": "chop", "seconds": 15, "hint": "From the leaves of oaks that are felled for logs anyway. Forestry should take any sapling, which was not checked, but the goal counts oak.", "checked": false},
   {"item": "wheat", "what": "wheat", "by": "mine", "seconds": 60, "hint": "Grown from the seeds of grass, or from a village field. Oats, rye, barley and wild rice do as well, and grow wild. Four are enough.", "checked": false},
   {"item": "dirt", "what": "dirt", "by": "mine", "seconds": 2, "hint": "Anywhere.", "checked": false},
   {"item": "emerald", "in": "twilight", "what": "~small emerald", "by": "mine", "tool_level": 2, "seconds": 300, "hint": "Twilight Forest: small emerald ore at y 5-35, about two a chunk; so are ruby and green sapphire, so dig for all three at once. An ore gives a gem about four times in ten, more if better gems are split with a hammer. The Nether has emerald ore in between in its beryllium veins at y 5-30, which gives gems only by a sifter.", "checked": false},

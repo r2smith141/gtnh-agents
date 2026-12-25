@@ -167,6 +167,20 @@ async def side_by_side(w, line):
         ends = [await line.order("wait", run=r["run"], seconds=60) for r in runs]
         check("level_pick: four side by side, at least 8 blocks apart", all(r["state"] == "done" for r in ends) and len(cells) == 4 and all(max(abs(c[0] - d[0]), abs(c[2] - d[2])) >= 8 for c in cells.values() for d in cells.values() if c != d), (cells, ends))
         check("  none stands in another's place, nor takes another's stone", not refused and len(took) >= 160 and all(own for _, own in took), (refused, [t for t in took if not t[1]]))
+        # The home has grown over all that is near, and beside it is a lake: farther out, on dry ground.
+        mine.clear()
+        cells.clear()
+        w.homes, near = [[-26, 60, -26, 26, 68, 26]], dict(w.blocks)
+        w.blocks.update({(x, 63, z): "minecraft:planks@0" if x == 30 else "minecraft:water@0" for x in range(30, 36) for z in range(-6, 7)})
+        w.blocks.update({(x, 63, z): "minecraft:planks@0" for x in range(-46, -36) for z in range(-6, 7)})
+        w.chest["minecraft:cobblestone@0"] = 64
+        run = await line.order("start", body="Ada", routine="level_pick", args={"store": [0, 64, 0]})
+        r = await line.order("wait", run=run["run"], seconds=60)
+        c = cells.get("Ada") or [0, 0, 0]
+        check("  where the home is large and a lake is by it, farther out on dry ground", r["state"] == "done" and -46 <= c[0] <= -37, (c, r))
+        w.homes = []
+        w.blocks.clear()
+        w.blocks.update(near)
         # Somebody stands in the place for a while, and goes on.
         mine.clear()
         cells.clear()
@@ -239,6 +253,9 @@ async def main():
 
     r = await go("Ada", "gather", what="ore:logWood", count=8, store=[0, 64, 0])
     check("gather, and into the store", r["state"] == "done" and r["result"]["got"] == 8 and w.chest.get("minecraft:log@0") == 8, r)
+    # (Who goes for logs has blocks to climb with, if the store can spare them.)
+    check("  with blocks to climb with", w.agents["Ada"]["carries"] == {"minecraft:cobblestone@0": 8} and w.chest["minecraft:cobblestone@0"] == 56, (w.chest, w.agents["Ada"]))
+    w.chest["minecraft:cobblestone@0"] += w.agents["Ada"]["carries"].pop("minecraft:cobblestone@0", 0)
     r = await go("Ada", "craft", what="minecraft:chest", count=1, store=[0, 64, 0])
     check("craft by way of what the store holds only the raw stuff for", r["state"] == "done" and w.chest.get("minecraft:chest@0") == 1 and w.chest["minecraft:log@0"] == 4, (r, w.chest))
     del w.chest["minecraft:chest@0"]
@@ -316,6 +333,19 @@ async def main():
     a, b = await asyncio.gather(go("Cleo", "scout", 75, what="minecraft:gravel", far=256), go("Dov", "scout", 75, what="minecraft:gravel", far=256))
     cells = [tuple(c) for c in runner.memory["looked"]["minecraft:gravel"]]
     check("two scouts look nowhere twice, and say unseen", a.get("kind") == b.get("kind") == "unseen" and len(cells) == len(set(cells)) > 25 and a["result"]["looked"] and b["result"]["looked"], (a, b, len(cells)))
+    # (A place with fewer than he is told to find is passed over, and told of when there is none better.)
+    w.agents["Dov"]["pos"] = [0.5, 64.0, 0.5]
+    runner.memory["looked"].pop("minecraft:gravel")
+    w.blocks[(20, 64, 20)] = "minecraft:gravel@0"
+    w.seen.add((20, 64, 20))
+    r = await go("Dov", "scout", 75, what="minecraft:gravel", far=256, least=2)
+    check("a scout looks on past too small a find, and tells of it at last", r["state"] == "done" and r["result"]["found"] == {"minecraft:gravel": [20, 64, 20]} and r["result"]["many"] == {"minecraft:gravel": 1} and r["result"]["looked"] > 5, r)
+    runner.memory["looked"].pop("minecraft:gravel")
+    w.agents["Dov"]["pos"] = [0.5, 64.0, 0.5]
+    r = await go("Dov", "scout", 75, what="minecraft:gravel", far=256)
+    check("and stops at it if one is enough", r["state"] == "done" and r["result"]["looked"] == 0, r)
+    del w.blocks[(20, 64, 20)]
+    w.seen.discard((20, 64, 20))
     r = await go("Dov", "gather", what="ore:logWood", count=99)
     check("without scouting it says unseen, and what it got", r["state"] == "failed" and r["kind"] in ("unseen",), r)
 
@@ -421,6 +451,12 @@ async def main():
         r = await go("Ada", "gather", what="minecraft:gravel", want="minecraft:flint", count=1)
         check("gather: gravel without flint is dug on for, " + ("and it comes" if n == 3 else "up to 72"), r["state"] == ("done" if n == 3 else "failed") and len(tries) == 3, (r, tries))
         w.do_gather = gather
+    # What lies in lake beds is dug from the water's top up, though a place under water was named; other things anywhere.
+    w.log.clear()
+    await go("Ada", "gather", what="minecraft:gravel", count=1, near=[20, 50, 0])
+    await go("Ada", "gather", what="minecraft:log", count=1)
+    asked = [(q["what"], q.get("y"), q.get("near")) for o, q in w.log if o == "gather"]
+    check("gather: gravel only from above the water", [y for k, y, _ in asked] == [[62, 255], None] and (asked[0][2] is None or asked[0][2][1] >= 62), asked)
     for x in (4, 6):
         w.blocks[(x, 64, 40)] = "Natura:N Crops@8"
         w.seen.add((x, 64, 40))
@@ -444,9 +480,52 @@ async def main():
     w.log.clear()
     await go("Ada", "wild_fibre", store=[0, 64, 0], string=9, heading="south", far=40)
     check("  a plant close by that is seen to be unripe is not gone to", not any(o == "goto" and q["to"] == [6, 64, 40] for o, q in w.log), w.log)
+    # Twenty of barley, the same block, nearer than one of cotton: only the cotton is gone to.
+    barley = {(x, 64, z) for x in range(1, 11) for z in (44, 46)}
+    w.blocks.update({at: "Natura:N Crops@3" for at in barley} | {(30, 64, 45): "Natura:N Crops@8"})
+    w.seen.update(barley | {(30, 64, 45)})
+    w.log.clear()
+    w.agents["Ada"]["pos"] = [0.0, 64.0, 40.0]
+    await go("Ada", "wild_fibre", store=[0, 64, 0], string=9, heading="south", far=40)
+    to = {tuple(q["to"]) for o, q in w.log if o == "goto" and len(q["to"]) == 3}
+    check("  barley is not gone to, and cotton behind it is", not to & barley and (30, 64, 45) in to, to)
+    for at in (*barley, (30, 64, 45)):
+        del w.blocks[at]
+        w.seen.discard(at)
     w.found = found
     r = await go("Ada", "wild_fibre", store=[0, 64, 0], string=2, heading="north")
     check("  and nobody goes when there is enough", r["state"] == "done" and r["result"]["enough"] and w.agents["Ada"]["pos"][2] > -48, (r, w.agents["Ada"]))
+    # An order walks so far and no farther: from a long way off it is given again, while it brings the body nearer.
+    goto, tired = w.do_goto, []
+
+    async def short(a, q, most=400):
+        to = [q["to"][0], q["to"][-1]]
+        d = max(abs(a["pos"][0] - to[0]), abs(a["pos"][2] - to[1]))
+        if d <= most:
+            return await goto(a, q)
+        tired.append(d)
+        a["pos"] = [round(p + (t - p) * most / d, 2) for p, t in zip(a["pos"], (to[0], 64, to[1]))]
+        return {"ok": False, "error": "out of time on the way to 0 64 0"}
+    w.do_goto = short
+    w.agents["Ada"]["pos"], w.agents["Ada"]["carries"]["gt:junk@0"] = [0.5, 64.0, 1000.5], 1
+    r = await go("Ada", "bring_home", store=[0, 64, 0])
+    check("come_to: out of time twice on the way, and home all the same", r["state"] == "done" and len(tired) == 2 and w.chest.pop("gt:junk@0", 0) == 1, (r, tired))
+    tired.clear()
+    w.do_goto = lambda a, q: short(a, q, 10)
+    w.agents["Ada"]["pos"] = [0.5, 64.0, 1000.5]
+    r = await go("Ada", "bring_home", store=[0, 64, 0])
+    check("  but it is not given for ever where it brings him no nearer", r["state"] == "failed" and r["kind"] == "time" and len(tired) == 1, (r, tired))
+    # A search begun with cotton in hand, far from home: home with it first, and the search goes out from there.
+    w.do_goto = goto
+    w.agents["Ada"].update(pos=[0.5, 64.0, 300.5])
+    w.agents["Ada"]["carries"]["Natura:barleyFood@3"] = 2
+    w.chest.pop("Natura:barleyFood@3", 0)
+    w.log.clear()
+    r = await go("Ada", "wild_fibre", store=[0, 64, 0], string=9, heading="north", far=100)
+    did = [(o, q.get("to")) for o, q in w.log if o in ("goto", "stow")]
+    check("wild_fibre: cotton in hand at the start is brought home first", r["state"] == "done" and w.chest.pop("Natura:barleyFood@3", 0) == 2 and [o for o, _ in did[:2]] == ["goto", "stow"] and did[0][1] == [0, 64, 0], (r, did))
+    out = [to for o, to in did[2:] if o == "goto" and len(to) == 2]
+    check("  and the search goes out from there", out and all(-100 <= to[1] <= -90 for to in out), did)
     w.dug = 0
     w.chest["TConstruct:pickaxe@0"] = 1
     for i in range(130):

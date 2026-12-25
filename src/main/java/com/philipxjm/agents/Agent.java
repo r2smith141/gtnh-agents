@@ -811,15 +811,13 @@ final class Agent {
             return m;
         }
         m.put("id", blockName(b));
-        m.put("meta", Sight.meta(w, x, y, z));
-        if (!Sight.fresh(w, x, y, z)) {
-            m.put("air", b == net.minecraft.init.Blocks.air);
-            return m;
-        }
+        int meta = Sight.meta(w, x, y, z);
+        m.put("meta", meta);
         m.put("air", b.isAir(w, x, y, z));
-        m.put("hardness", r(b.getBlockHardness(w, x, y, z)));
-        TileEntity te = w.getTileEntity(x, y, z);
-        if (te != null) m.put("tile", te.getClass().getName());
+        Float hard = Looks.hardness(w, x, y, z, b, meta);
+        if (hard != null) m.put("hardness", r(hard));
+        String tile = Looks.tile(w, x, y, z, b, meta);
+        if (tile != null) m.put("tile", tile);
         return m;
     }
 

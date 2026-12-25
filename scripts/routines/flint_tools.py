@@ -25,6 +25,7 @@ TOOLS = {"pickaxe": ("TConstruct:woodPattern@2", "TConstruct:pickaxeHead@3", Tru
 WOODS = [f"minecraft:log@{i}" for i in range(4)]  # (Barricades there are of these four only.)
 BARRICADES = [f"TConstruct:trap.barricade.{w}" for w in ("oak", "spruce", "birch", "jungle")]
 FENCES = ["minecraft:fence@0"] + [f"ExtraTrees:fence@{i}" for i in range(1, 6)]
+DRY = [62, 255]  # gravel and clay are dug only from the water's top up: under it bodies drown
 GRINDS, GRIND = 32, 400  # what a flint mortar is good for, and what one grinding wears of it
 KINDS = [BLANK, PAPER, PULP, MORTAR, MALLET, EMPTY, FULL, RAW, "minecraft:bucket", "minecraft:water_bucket", LOG, PLANK, STICK, FLINT, CLAY, STONE, COBBLE, GRAVEL,
          STRING, COTTON, FLAX, BENCH, FURNACE, STATION, BUILDER, STENCIL, BINDING, BINDING_CUT, "ore:fenceWood", "minecraft:coal", *WOODS, *BARRICADES, *(k for t in TOOLS.values() for k in t[:2])]
@@ -167,9 +168,9 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
         for kind, n in lacks.items():
             body.say(f"getting {n} {kind}")
             if kind == FLINT:
-                await body.attempt("gather", what=GRAVEL, count=3 * n, radius=96)
+                await body.attempt("gather", what=GRAVEL, count=3 * n, radius=96, y=DRY)
             elif kind == CLAY:
-                await body.attempt("gather", what="minecraft:clay", count=n, want=CLAY, radius=96)
+                await body.attempt("gather", what="minecraft:clay", count=n, want=CLAY, radius=96, y=DRY)
             elif kind == COBBLE:
                 if not await body.count("minecraft:wooden_pickaxe"):
                     if await body.count(LOG) < 4:
@@ -296,18 +297,23 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
             raise Failed(f"the Stencil Table did not give {kind}", "other")
 
     async def parts(pattern, of, n, made_of, row):
-        """So many parts at the Part Builder; 'row' is which of its two patterns is used, their slots beside each other."""
-        have = await body.count(made_of) + n
+        """So many parts at the Part Builder; 'row' is which of its two patterns is used, their slots beside each other.
+        Its slot takes one kind of a thing at a time, and planks may be of several woods: what one kind falls short of, the next makes."""
+        have, short = await body.count(made_of) + n, n
         async with body.turn("part builder", most=180):
             await body.tend(stands["builder"], take=["all"])
-            await body.tend(stands["builder"], put=[{"what": pattern, "count": 1, "slot": row}, {"what": of, "count": min(n, 64), "slot": 2 + row}])
-            for _ in range(2 * n + 2):
-                a = await body.tend(stands["builder"], take=[{"slot": 4 + 2 * row}, {"slot": 5 + 2 * row}])
-                if not a["took"] or await body.count(made_of) >= have:
+            while short > 0 and await body.count(of):
+                await body.tend(stands["builder"], put=[{"what": pattern, "count": 1, "slot": row}, {"what": of, "count": min(short, 64), "slot": 2 + row}])
+                for _ in range(2 * short + 2):
+                    a = await body.tend(stands["builder"], take=[{"slot": 4 + 2 * row}, {"slot": 5 + 2 * row}])
+                    if not a["took"] or await body.count(made_of) >= have:
+                        break
+                await body.tend(stands["builder"], take=["all"])
+                was, short = short, have - await body.count(made_of)
+                if short >= was:
                     break
-            await body.tend(stands["builder"], take=["all"])
-        if await body.count(made_of) < have:
-            raise Failed(f"the Part Builder gave too few {made_of}", "other")
+        if short > 0:
+            raise Failed(f"the Part Builder gave too few {made_of}: {n - short} of {n}", "other")
 
     if (short := sum(do["heads"].values()) - await body.count(FLINT)) > 0:
         raise Failed(f"short of {short} {FLINT} for the heads: some went elsewhere on the way", "missing", {FLINT: short})
@@ -315,9 +321,15 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
         if n:
             await parts(TOOLS[t][0], FLINT, n, TOOLS[t][1], 0)
     if do["bindings"]:
-        planks = await body.count(PLANK)
-        if planks < do["bindings"]:
-            await one_of([f"minecraft:planks@{i}" for i in range(6)] + [PLANK], do["bindings"])
+        woods = [f"minecraft:planks@{i}" for i in range(6)] + [PLANK]
+        while (few := do["bindings"] - await body.count(PLANK)) > 0:
+            # (Of one wood, if there are the logs for it; else a log's worth at a time, of whichever there is.)
+            try:
+                await one_of(woods, few)
+            except Failed as f:
+                if few <= 2 or f.kind in ("died", "busy"):
+                    raise
+                await one_of(woods, 2)
         await parts(BINDING_CUT, PLANK, do["bindings"], BINDING, 1)
     sticks = sum(tools.values()) - await body.count(STICK)
     if sticks > 0:

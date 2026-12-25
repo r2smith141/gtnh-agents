@@ -182,9 +182,17 @@ class Body:
 
     async def come_to(self, place, far=6):
         """Near a place, if it is not near already. (What is far off is not loaded, and its chests are not known of.)"""
-        pos = (await self.pulse())["pos"]
-        if not near(pos, place, far):
-            await self.goto(place, range=3)
+        left = None
+        while not near(pos := (await self.pulse())["pos"], place, far):
+            # (An order walks 2400 ticks at the most, some 400 blocks: from further off it is given again, as long as it brings him nearer.)
+            now = max(abs(pos[0] - place[0]), abs(pos[2] - place[2]))
+            if left is not None and now > left - 16:
+                raise Failed(a["error"], a["kind"], answer=a)
+            left, a = now, await self.attempt("goto", to=list(place), range=3)
+            if a.get("ok") is not False:
+                return
+            if a["kind"] != "time":
+                raise Failed(a["error"], a["kind"], answer=a)
 
     async def fetch(self, store, take, radius=16):
         """Out of the chests about a place: take is {kind: how many}. What was got, though it be less: {id@meta: n}."""
@@ -212,12 +220,12 @@ class Body:
         await self.pocket(store, radius)
         return a["put"]
 
-    async def pocket(self, store, radius=16):
+    async def pocket(self, store, radius=16, count=4, spare=128):
         """A few blocks to have on it, once the store has plenty: one of them gets a body out of oil, up a wall, or shuts off lava.
         Never a reason to fail."""
         a = await self.attempt("count", what=[POCKET], store=list(store), radius=radius)
-        if a.get("ok") is not False and a["carried"][POCKET] < 4 and a["stored"][POCKET] >= 128:
-            await self.attempt("fetch", take=[{"what": POCKET, "count": 4 - a["carried"][POCKET]}], near=list(store), radius=radius)
+        if a.get("ok") is not False and a["carried"][POCKET] < count and a["stored"][POCKET] >= spare:
+            await self.attempt("fetch", take=[{"what": POCKET, "count": count - a["carried"][POCKET]}], near=list(store), radius=radius)
 
     async def provide(self, store=None):
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""

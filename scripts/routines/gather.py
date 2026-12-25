@@ -6,9 +6,21 @@ from gtnh.body import near as close
 
 LONG = True  # (Fed first, and with food along.)
 
+# What lies in lake beds: dug under two deep of water, three drowned in five minutes (2026-12-25). So only from the water's top up.
+CLIMB, SPARE = 8, 32  # (Blocks to climb trees with, fetched before going for logs if the store has so many.)
+
+WET, DRY = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}, [62, 255]
+
 
 async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None, worn=None, fresh=None):
     got, gained, looked, lent = 0, {}, 0, {}
+    if what.split("@")[0] in WET:
+        y = y or DRY
+        if near and near[1] < y[0]:
+            # (The place he was given is under water: the dry one nearest to it, of those seen.)
+            seen = (await body.order("find", what=what, radius=96, y=y, limit=200)).get("nearest") or ()
+            dry = [h["at"] for h in seen if not h.get("built")]
+            near = min(dry, key=lambda p: sum((a - b) ** 2 for a, b in zip(p, near))) if dry else None
 
     async def give_back():
         # (Worn, it has another number than it came with; worn out, there is none to bring.)
@@ -37,6 +49,8 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             if lent:
                 await body.stow(store, lent)
             raise Failed("no tool for it: " + ", ".join(lack), "missing", lack)
+    if store and any(k.split(":")[-1].startswith("log") for k in what.split("|")) and close((await body.pulse())["pos"], store, 48):
+        await body.pocket(store, count=CLIMB, spare=SPARE)
     try:
         await there()
         while got < count:

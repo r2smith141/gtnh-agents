@@ -392,7 +392,7 @@ abstract class Skill extends Routine {
     private void spot(double x, double y, double z, double range) {
         for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
             EntityItem e = (EntityItem) o;
-            if (!visible(e)) continue;
+            if (!visible(e) || Drops.anothers(e, p())) continue;
             Dropped d = spotted.computeIfAbsent(e.getEntityId(), k -> new Dropped(e));
             d.stack = e.getEntityItem().copy();
             d.x = e.posX;

@@ -97,22 +97,26 @@ class Runner:
         return self.order("stop", body=body, why=why).get("ok")
 
     def found(self, job):
-        """What a scout's run found, {kind: place}: that is not on the board."""
+        """What a scout's run found, {kind: (place, how many blocks of it are in sight there; None if it did not say)}: that is
+        not on the board."""
         for r in self.order("runs", state="done").get("runs", ()):
             if r.get("job") == job:
-                return (r.get("result") or {}).get("found") or {}
+                a = r.get("result") or {}
+                return {k: (at, (a.get("many") or {}).get(k)) for k, at in (a.get("found") or {}).items()}
         return {}
 
 
 class World:
     """A world's own directory: what the scheduler was told (scheduler.json), the recipes read, and the lock."""
 
-    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "found": {}, "seen": [],
+    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "found": {}, "poor": {}, "seen": [],
            # Milestones that are over (the board forgets old jobs); how many more of a machine may be under way at once, and their kits.
            "reached": [], "extras": 4, "kits": {},
            # Where somebody always has to be, [[x, z]], for the blast furnaces (none told: at the base), and how many chunks each way
            # he keeps loaded.
            "stay": [], "reach": 5, "told": "",     # (told: what the director last heard of it)
+           # What nobody is to look for any more, though there be none in sight.
+           "unsought": [],
            # What idle hands lay in, up to so many for every eight agents.
            "levels": {"ore:logWood": 64, "minecraft:cobblestone@0": 128, "minecraft:gravel@0": 32, "minecraft:flint@0": 8, "minecraft:coal@0": 32, "any:food": 32}}
 
