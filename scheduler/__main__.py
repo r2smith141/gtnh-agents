@@ -105,8 +105,9 @@ def _milestones(sched, d, kind, team, only):
     ids.update({m["id"]: [] for m in d["milestones"] if m not in left})
     every = [({**m, "id": id, "after": [i for a in m.get("after", []) for i in ids.get(a, [a])], "args": {**m.get("args", {}), **{k: v[n] for k, v in m.get("each", {}).items()}}}, m["id"])
              for m in left for n, id in enumerate(ids[m["id"]])]
-    if set(only or ()) - {id for m, base in every for id in (m["id"], base)}:
-        raise SystemExit("no such milestone: " + ", ".join(sorted(set(only) - {id for m, base in every for id in (m["id"], base)})))
+    # (What stands already is no mistake to ask for: there is only nothing to do.)
+    if wrong := set(only or ()) - {id for m, base in every for id in (m["id"], base)} - set(ids):
+        raise SystemExit("no such milestone: " + ", ".join(sorted(wrong)))
     d = {**d, "milestones": [m for m, base in every if not only or m["id"] in only or base in only]}
     over = {data(j).get("milestone") for j in sched.jobs() if j["status"] == "done"} | set(sched.world.config()["reached"])
     there = {data(j).get("milestone") for j in sched.jobs() if j["status"] != "dropped"} | over
@@ -145,10 +146,10 @@ def _milestones(sched, d, kind, team, only):
             new.append(sched.post(goal=name[:200], team=team or m.get("team") or "production", routine=m["routine"], args={**m.get("args", {}), "store": sched.world.config()["base"]},
                                   data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones} if new_ones else {}), **{k: m[k] for k in ("without", "may_fail") if m.get(k)}}))
         elif m.get("stock"):
-            goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True)
+            goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True, urgency=m.get("urgency", 0))
         else:
             # What is built with is held till those who build say `release`; what is laid by is there for all.
-            goal(name, "building" if m.get("keep") else "production", milestone=m["id"], needs=needs, after=after, keep=True, gives=gives, then=60 * m.get("overhead", 0))
+            goal(name, "building" if m.get("keep") else "production", milestone=m["id"], needs=needs, after=after, keep=True, gives=gives, then=60 * m.get("overhead", 0), urgency=m.get("urgency", 0))
     return new
 
 
