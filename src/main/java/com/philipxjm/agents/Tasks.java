@@ -21,9 +21,10 @@ final class Tasks {
      */
     static final class Surface extends Task {
 
-        private static final int FAR = 10, AIR = 60;
+        private static final int FAR = 10, AIR = 60, SHUT_IN = 160;
         private java.util.List<int[]> way;
-        private int at, since;
+        /** When a way is looked for again, none having been found: each look may go through thousands of cells. */
+        private int at, since, next;
         private Unbury dig;
 
         Surface() {
@@ -36,13 +37,16 @@ final class Tasks {
         }
 
         static boolean wanted(EntityPlayerMP p) {
-            return p.getAir() < AIR && wet(p) && !Mire.in(p);
+            if (p.getAir() >= SHUT_IN || !wet(p) || Mire.in(p)) return false;
+            // (Shut in, the way out has to be dug, and that takes its time under water: begun with half the air left.)
+            return p.getAir() < AIR || p.getAir() % 20 == 0 && find(p) == null;
         }
 
         private static boolean open(World w, int x, int y, int z) {
+            // (A lily pad is a plant by its stuff and a lid by its shape: a body floats up against it with its eyes still under.)
             Block b = w.getBlock(x, y, z);
             return !b.getMaterial()
-                .blocksMovement() && !Mire.drags(w, b);
+                .blocksMovement() && !Mire.drags(w, b) && b.getCollisionBoundingBoxFromPool(w, x, y, z) == null;
         }
 
         private static boolean air(World w, int x, int y, int z) {
@@ -90,32 +94,37 @@ final class Tasks {
             if (!wet(p)) return Agent.yes();
             if (++since > 600) return Agent.no("no air was come to");
             if (dig != null) {
-                // (What is over the head is being broken: the body floats up against it meanwhile.)
+                // (What is over the head is being broken: from the ground, if it is in reach from there, for afloat it takes five times as long.)
                 a.forward = 0F;
-                a.jump = true;
-                if (dig.tick(a) != null || dig.cell == null) dig = null;
+                a.jump = dig.cell != null && dig.cell[1] - p.posY - p.getEyeHeight() > 3.5D;
+                Map<String, Object> dug = dig.tick(a);
+                // (What cannot be broken now cannot be in the next tick either.)
+                if (dug != null && !Boolean.TRUE.equals(dug.get("ok"))) next = since + 10;
+                if (dug != null || dig.cell == null) dig = null;
                 return null;
             }
-            if (way == null || at >= way.size() || since % 40 == 0) {
+            if (since >= next && (way == null || at >= way.size() || since % 40 == 0)) {
                 way = find(p);
                 at = 0;
                 if (way == null) {
                     // Shut in: up through what is overhead.
                     int x = MathHelper.floor_double(p.posX), z = MathHelper.floor_double(p.posZ);
-                    for (int y = MathHelper.floor_double(p.posY + p.getEyeHeight()); y < 256; y++) {
+                    int eye = MathHelper.floor_double(p.posY + p.getEyeHeight());
+                    for (int y = eye; y < 256 && y <= eye + 3; y++) {
                         if (open(w, x, y, z)) continue;
                         dig = new Unbury();
+                        dig.lid = true;
                         dig.cell = new int[] { x, y, z };
                         dig.block = w.getBlock(x, y, z);
+                        Inv.Tool tool = Inv.best(p, x, y, z);
+                        if (tool.slot >= 0) Inv.hold(a, tool.slot);
                         a.look(x + 0.5D, y + 0.5D, z + 0.5D);
                         break;
                     }
-                    a.forward = 0F;
-                    a.jump = true;
-                    return null;
+                    if (dig == null) next = since + 10;
                 }
             }
-            if (way.isEmpty()) {
+            if (way == null || way.isEmpty()) {
                 a.forward = 0F;
                 a.jump = true;
                 return null;
@@ -148,6 +157,8 @@ final class Tasks {
 
         int[] cell;
         Block block;
+        /** The block to break is one over the head, not one the head is in: this block, and then done. */
+        boolean lid;
         private float progress;
         private boolean begun;
         int dug;
@@ -172,7 +183,8 @@ final class Tasks {
             EntityPlayerMP p = a.player;
             World w = p.worldObj;
             // (Only while the head is in it: a body pushed out of what it was set down in, a portal's post, lets the post be.)
-            int[] in = cell(p);
+            int[] in = lid ? cell : cell(p);
+            if (lid && (cell == null || w.getBlock(cell[0], cell[1], cell[2]) != block)) return Agent.yes();
             if (cell != null && (in == null || in[0] != cell[0] || in[1] != cell[1] || in[2] != cell[2])) {
                 if (begun) Packets.dig(a.handler, Packets.DIG_ABORT, cell[0], cell[1], cell[2], 0);
                 cell = null;

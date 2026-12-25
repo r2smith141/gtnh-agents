@@ -145,6 +145,9 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
     if store and await body.count(FILL) < 8:
         await body.come_to(store)
         await body.fetch(store, {FILL: 16})
+    if not await body.count(FILL):
+        # (The mod shuts a hole on lava at once, in the order that opened it, but only with something in hand to shut it with.)
+        raise Failed("nothing to shut a hole with, should there be lava behind it", "missing", {"minecraft:cobblestone": 8})
 
     # ---- how far it was dug before
 
@@ -205,7 +208,11 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
         return {"why": found[0], "at": list(found[1]), "step": i, "feet": list(steps[i - 1]), "shut": await shut(open_now, i - 1)}
 
     async def step(i):
-        """The cells of a step opened, from above, and gone down to. What stopped it, or None."""
+        """The cells of a step opened and gone down to. What stopped it, or None.
+
+        The middle one first, which is level with the feet. Whoever breaks a block goes after what it drops, and where that lies in
+        a hole one block high the mod breaks the block over it to get in (`collect` in Skill.java). Begun with the top one, that
+        was a block over the stair, which nobody had looked at; so it is the top one, which has to go anyway."""
         nonlocal dug
         s, new = steps[i], opened(steps[i])
         floor = (s[0], s[1] - 1, s[2])
@@ -214,7 +221,7 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
         mine_now = {c for c in new if i == began + 1 and known[c].get("air")}
         if found := await danger(new, mine_now):
             return await stop_at(found, i)
-        for c in new:
+        for c in (new[1], new[0], new[2]):
             for n in range(FALLS + 1):
                 b = await body.block(list(c))
                 if b.get("air"):
@@ -233,12 +240,19 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
                     if br["kind"] == "busy":
                         raise Failed(br["error"], "busy", answer=br)
                     if (await body.block(list(c))).get("air"):
-                        break  # (It is out; only what fell of it was not to be had.)
+                        # (It is out; only what fell of it was not to be had: it may lie in what has come in.)
+                        if found := await danger(new, {*mine_now, *open_now}):
+                            return await stop_at(found, i)
+                        break
                     return await stop_at(("lava" if "lava lies" in br["error"] else br["error"], c), i)
                 dug += 1
-                if n:
-                    # (What came down has left as much room above.)
-                    mine.update((c[0], new[0][1] + k, c[2]) for k in range(1, n + 1))
+                # (Opened on the way to the drop: to be shut again with the others.)
+                for o, b in (await blocks([o for o in new if o not in open_now and o not in mine_now])).items():
+                    if b.get("air"):
+                        open_now.append(o)
+                # (What came down has left as much room above.)
+                fell = n + (not (await body.block(list(c))).get("air"))
+                mine.update((c[0], new[0][1] + k, c[2]) for k in range(1, fell + 1))
                 if found := await danger(new, {*mine_now, *open_now}):
                     return await stop_at(found, i)
         b = await body.block(list(floor))

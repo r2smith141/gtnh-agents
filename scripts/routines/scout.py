@@ -10,14 +10,14 @@ WAYS = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
 LONG = True  # (Fed first, and with food along.)
 
 
-async def run(body, what, far=512, heading=None, pin=False, y=None):
+async def run(body, what, far=512, heading=None, pin=False, y=None, least=1):
     left = [what] if isinstance(what, str) else list(what)
     way = None
     if heading:
         way = [sum(WAYS[w][i] for w in WAYS if w in heading) for i in (0, 1)]
         if way == [0, 0]:
             raise Failed("heading: north, south, east, west, or two of them", "args")
-    found, looked, missed = {}, 0, 0
+    found, many, few, looked, missed = {}, {}, {}, 0, 0  # (few: {kind: (how many, place)}, the best of those with less than `least` in sight)
     start = (await body.state())["pos"]
     view = await body.view()
     step = STEP if view is None else max(32, min(STEP, 2 * view))
@@ -25,13 +25,19 @@ async def run(body, what, far=512, heading=None, pin=False, y=None):
 
     async def look():
         for kind in list(left):
-            hits = await body.find(kind, radius=96, limit=1, y=y)
-            if hits:
-                found[kind] = hits[0]["at"]
-                left.remove(kind)
-                if pin:
-                    await body.order("pin", at=hits[0]["at"], label=(hits[0].get("label") or kind)[:40], note=f"found by {body.name}")
-        body.got(found=found, looked=looked)
+            a = await body.order("find", what=kind, radius=96, limit=1, y=y)
+            hits, n = a["nearest"], a.get("count", 1)
+            if hits and n < least:
+                few[kind] = max(few.get(kind, (0, None)), (n, hits[0]["at"]), key=lambda f: f[0])
+            elif hits:
+                await take(kind, n, hits[0]["at"], hits[0].get("label"))
+        body.got(found=found, many=many, looked=looked)
+
+    async def take(kind, n, at, label=None):
+        found[kind], many[kind] = at, n
+        left.remove(kind)
+        if pin:
+            await body.order("pin", at=at, label=(label or kind)[:40], note=f"found by {body.name}")
 
     await look()
     r = far // step
@@ -43,6 +49,11 @@ async def run(body, what, far=512, heading=None, pin=False, y=None):
         done = [{tuple(c) for c in seen_from.get(k, [])} for k in left]
         todo = [c for c in cells if not all(c in d for d in done)]
         if not todo:
+            for k in [k for k in left if k in few]:
+                await take(k, *few[k])
+            body.got(found=found, many=many, looked=looked)
+            if not left:
+                break
             raise Failed(f"no {', '.join(left)} found within {far} blocks" + (f"; {missed} places could not be come to" if missed else ""), "unseen")
         pos = (await body.pulse())["pos"]
         # The nearest, and of those as near the ones by the start: a widening round, not a long line.
@@ -64,4 +75,4 @@ async def run(body, what, far=512, heading=None, pin=False, y=None):
             raise
         looked += 1
         await look()
-    return {"found": found}
+    return {"found": found, "many": many}

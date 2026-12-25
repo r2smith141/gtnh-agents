@@ -2,10 +2,13 @@
 'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after.
 'worn': {kind: [id@meta of those that count for none, having too few uses left]}; 'fresh': {kind: the one to fetch for it}."""
 from gtnh import Failed
+from gtnh.body import near as close
 
 LONG = True  # (Fed first, and with food along.)
 
 # What lies in lake beds: dug under two deep of water, three drowned in five minutes (2026-12-25). So only from the water's top up.
+CLIMB, SPARE = 8, 32  # (Blocks to climb trees with, fetched before going for logs if the store has so many.)
+
 WET, DRY = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}, [62, 255]
 
 
@@ -40,6 +43,8 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             if lent:
                 await body.stow(store, lent)
             raise Failed("no tool for it: " + ", ".join(lack), "missing", lack)
+    if store and any(k.split(":")[-1].startswith("log") for k in what.split("|")) and close((await body.pulse())["pos"], store, 48):
+        await body.pocket(store, count=CLIMB, spare=SPARE)
     try:
         while got < count:
             body.say(f"gathering {want or what}: {got} of {count}")

@@ -57,6 +57,7 @@ class Fake:
         self.furnaces, self.blast = [[5, 64, i] for i in range(2)], [[9, 64, 0]]
         self.loads = {}                 # {(machine, place): (ready, {item: n})}
         self.unseen, self.where, self.breaks = set(), {}, {}     # kinds nobody has seen; {kind: the heading it lies in}; {routine: failures still to come (kind, why)}
+        self.finds = {}                 # {what: (place, how many are there)}, for what does not lie at 300 40 300
         self.asked = Counter()
         self.table, self.pos = True, {}      # a crafting table stands; {body: where it is}
         self.sights = {}                # {what: places where it has been seen}
@@ -76,6 +77,10 @@ class Fake:
             inv.append({"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 35, "label": "Pickaxe", "tool": {"HarvestLevel": 1}})
             out.append({"name": n, "alive": True, "task": "at it" if n in self.runs else None, "inventory": inv, **({"pos": self.pos[n]} if n in self.pos else {})})
         return {"ok": True, "agents": out}
+
+    def do_ground(self, name, at, radius=8):
+        n = 2 * radius + 1
+        return {"ok": True, "west": at[0] - radius, "north": at[1] - radius, "low": 63, "high": 63, "rows": ["0" * n] * n}
 
     def do_find(self, name, what, radius=32, limit=16):
         if what not in self.sights:
@@ -157,7 +162,7 @@ class Fake:
             return {n for n in self.names if n not in self.runs}
 
     def found(self, job):
-        return {self.all[job]["args"]["what"]: [300, 40, 300]}
+        return {self.all[job]["args"]["what"]: self.finds.get(self.all[job]["args"]["what"], ([300, 40, 300], None))}
 
     def start(self, body, job):
         with self.lock:
@@ -215,7 +220,7 @@ class Fake:
         if a["what"] in self.unseen:
             return self.end(body, "unseen: no %s has been seen" % a["what"])
         if a["what"] in self.where:
-            assert a["near"] == [300, 40, 300]
+            assert a["near"] == list(self.finds.get(a["what"], ([300, 40, 300],))[0])
         if run["phase"] == 0:
             run.update(phase=1, until=self.clock() + a["count"] * SPEED.get(a["what"], 3))
             return
