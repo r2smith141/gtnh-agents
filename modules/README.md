@@ -3,7 +3,7 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power`, `base_mv_power`, `large_bronze_boiler`, `water_works`, `electric_blast_furnace_hv` and `base_hv` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
+All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power`, `base_mv_power`, `large_bronze_boiler`, `water_works`, `electric_blast_furnace_hv`, `alloy_line` and `base_hv` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
 `untested` until its lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
@@ -34,9 +34,10 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `large_bronze_boiler` | 5 x 7 x 5 | 960 L of steam a tick for the smoke of seven high pressure boilers. It must never burn without water |
 | `water_works` | 7 x 4 x 6 | a steam pump and a wooden tank of 400 buckets: water for two large boilers with no hand in it |
 | `electric_blast_furnace_hv` | 6 x 5 x 7 | the electric furnace on four MV turbines, for recipes of 480 EU: stainless steel and kanthal |
+| `alloy_line` | 3 x 2 x 5 | an MV electrolyzer, mixer and chemical bath on one turbine: chrome from ruby, the dusts of stainless steel and kanthal, coolant, and kanthal cooled |
 | `mv_power` | 3 x 2 x 5 | the first MV power: a steam turbine of 128 EU a tick, an electrolyzer that takes alumina out of clay, and an extruder |
 | `base_mv_power` | two chunks | `base_mv` with `mv_power` on its free lot. The furnace and the MV machines take turns |
-| `base_hv` | two chunks | `electric_blast_furnace_hv` in one, two large boilers and the water works in the other. It stays clear of smog for five hours at full work. Four lots are free |
+| `base_hv` | two chunks | `electric_blast_furnace_hv` in one, two large boilers, the water works and `alloy_line` in the other. It stays clear of smog for five hours at full work. Three lots are free |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials

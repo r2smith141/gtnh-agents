@@ -164,6 +164,8 @@ kinds:
   copper_cable_4: {id: "gregtech:gt.blockmachines@1368", role: pipe, net: power, amps: 4, loss: 2, source: the same}
   mv_electrolyzer: {id: "gregtech:gt.blockmachines@372", role: electric_machine, volts: 128, source: "GT5U MTEBasicMachine.java; its two tanks take 32000 L each"}
   mv_extruder: {id: "gregtech:gt.blockmachines@282", role: electric_machine, volts: 128, source: the same}
+  mv_mixer: {id: "gregtech:gt.blockmachines@582", role: electric_machine, volts: 128, source: "the same; six slots for what goes in"}
+  mv_chemical_bath: {id: "gregtech:gt.blockmachines@542", role: electric_machine, volts: 128, source: the same}
   wiremill: {id: "gregtech:gt.blockmachines@351", role: electric_machine, volts: 32, source: "GT5U MTEBasicMachine.java: power by any side but the front; slot 4 the circuit, 5 the first that goes in"}
   bender: {id: "gregtech:gt.blockmachines@221", role: electric_machine, volts: 32, source: the same}
   assembler: {id: "gregtech:gt.blockmachines@211", role: electric_machine, volts: 32, source: the same}
@@ -311,6 +313,12 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   hatch: {at: assembler, circuit: 4, takes: {hull: 1, tin cable: 2, circuit: 1, coil: 2, pump: 1, lubricant: 2000}, gives: {energy hatch: 1}, eu: 30, ticks: 200, source: CORE AssemblerRecipes.java}
   split_brick: {at: electrolyzer, takes: {brick dust: 17}, gives: {alumina dust: 5, silicon dioxide dust: 12}, eu: 10, ticks: 1092, source: CORE ElectrolyzerRecipes.java}
   split_clay: {at: mv_electrolyzer, takes: {clay dust: 16}, gives: {alumina dust: 5, silicon dioxide dust: 6, sodium dust: 2, lithium dust: 1, water: 2000}, eu: 120, ticks: 160, source: CORE ElectrolyzerRecipes.java}
+  split_ruby: {at: mv_electrolyzer, takes: {ruby dust: 6}, gives: {chrome dust: 1, alumina dust: 5}, eu: 60, ticks: 144, source: CORE ElectrolyzerRecipes.java}
+  split_pyrolusite: {at: electrolyzer, takes: {pyrolusite dust: 3}, gives: {manganese dust: 1, oxygen: 2000}, eu: 30, ticks: 78, source: "GT5U ProcessingDust.java, reckoned as split_tin is, by the MV to HV route"}
+  mix_kanthal: {at: mv_mixer, circuit: 1, takes: {iron dust: 1, aluminium dust: 1, chrome dust: 1}, gives: {kanthal dust: 3}, eu: 120, ticks: 300, source: GT5U MixerRecipes.java}
+  mix_stainless: {at: mv_mixer, circuit: 2, takes: {iron dust: 6, nickel dust: 1, manganese dust: 1, chrome dust: 1}, gives: {stainless steel dust: 9}, eu: 120, ticks: 900, source: "CORE MixerRecipes.java (GT5U has another with circuit 1: 4 iron, 3 invar, 1 manganese, 1 chrome)"}
+  mix_coolant: {at: mv_mixer, circuit: 4, takes: {lapis dust: 1, distilled water: 1000}, gives: {coolant: 1000}, eu: 48, ticks: 256, source: "GT5U MixerRecipes.java. With plain water it takes 125 and gives 125, for the same dust and time"}
+  cool_kanthal: {at: mv_chemical_bath, takes: {hot kanthal ingot: 1, coolant: 250}, gives: {kanthal ingot: 1, hot coolant: 250}, eu: 120, ticks: 800, source: CORE ChemicalBathRecipes.java}
   extrude_rod: {at: mv_extruder, takes: {aluminium ingot: 1}, gives: {aluminium rod: 2}, eu: 120, ticks: 100, source: "GT5U ProcessingShaping.java, 30 EU and 200 ticks, which a machine of MV does at twice the speed for four times the power; the rod shape in the other slot is not used up"}
   spin_resin: {at: centrifuge, takes: {resin: 1}, gives: {raw rubber dust: 3, refined glue: 100}, eu: 5, ticks: 300, source: GT5U CentrifugeRecipes.java}
   mix_mica: {at: mixer, circuit: 2, takes: {mica dust: 3, resin: 1}, gives: {mica pulp: 4}, eu: 7, ticks: 400, source: CORE MixerRecipes.java}
@@ -327,6 +335,9 @@ fluids:
   oxygen: oxygen
   carbon dioxide: carbondioxide
   creosote: creosote
+  distilled water: ic2distilledwater
+  coolant: ic2coolant
+  hot coolant: ic2hotcoolant
   lubricant: lubricant
   refined glue: refinedglue         # GT5U LoaderGTBlockFluid.java; a cell takes it, and nothing of `glue` (seen in the lab)
   molten tin: molten.tin
