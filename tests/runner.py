@@ -335,6 +335,12 @@ async def main():
     w.chest.update({"minecraft:cobblestone@0": 400, "minecraft:flint@0": 8})
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
     check("  nor does a neighbour who picks up the block each time", r["state"] == "done" and w.agents["Dov"]["carries"]["minecraft:cobblestone@0"] >= 40, r)
+    w.chest["minecraft:coal@0"], had = 9, w.chest.get("minecraft:stone@0", 0)
+    r = await go("Ada", "smelt", what="minecraft:cobblestone", count=8, store=[0, 64, 0])
+    check("smelt: done, though another took half of it out with his", r["state"] == "done" and r["result"] == {"made": 4, "gained": {"minecraft:stone@0": 4}, "others": 4} and w.chest["minecraft:stone@0"] == had + 8, r)
+    w.furnace.clear()
+    r = await go("Ada", "collect", what="minecraft:stone", count=8, store=[0, 64, 0], **{"from": [2, 64, 0]})
+    check("collect: does not wait at furnaces that another has emptied", r["state"] == "done" and r["result"] == {"got": 0, "gained": {}, "gone": 8}, r)
     w.thief, w.learns = None, 1 << 30
     # (Two mend at the Tool Station again and again, while a third makes twelve pickaxes at it.)
     count = lambda: sum(w.has(b, "TConstruct:pickaxe") for b in [w.chest, w.station, *(a["carries"] for a in w.agents.values())])

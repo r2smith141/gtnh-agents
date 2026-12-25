@@ -227,12 +227,18 @@ class World:
         if "what" not in q:
             await self.walk(a, [2, 64, 0])
             done = min(self.has(self.furnace, "minecraft:stone"), int((asyncio.get_running_loop().time() - self.lit) * self.speed / 10))
-            return {"took": self.shift(self.furnace, a["carries"], "minecraft:stone", done)}
+            took = self.shift(self.furnace, a["carries"], "minecraft:stone", done)
+            return {"took": took, **({"burning": 1} if self.furnace else {})}
         n = min(q["count"], self.has(a["carries"], q["what"]))
         self.shift(a["carries"], {}, q["what"], n)
         self.shift(a["carries"], {}, q["fuel"], -(-n // 8))
         if q.get("stay"):
             await self.spend(10 * n)
+            if self.thief:  # (Another who smelts the same takes half of it out with his.)
+                self.chest["minecraft:stone@0"] = self.chest.get("minecraft:stone@0", 0) + n // 2
+                n -= n // 2
+                a["carries"]["minecraft:stone@0"] = a["carries"].get("minecraft:stone@0", 0) + n
+                return {"loaded": q["count"], "furnaces": 1, "took": {"minecraft:stone@0": n}}
             a["carries"]["minecraft:stone@0"] = a["carries"].get("minecraft:stone@0", 0) + n
             return {"loaded": n, "furnaces": 1, "took": {"minecraft:stone@0": n}}
         self.furnace["minecraft:stone@0"], self.lit = n, asyncio.get_running_loop().time()

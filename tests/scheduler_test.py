@@ -618,6 +618,28 @@ class Playing(unittest.TestCase):
         self.assertEqual(["flint_tools", "level_pick", "level_pick"], [j["routine"] for j in fake.all.values() if data(j).get("urgency") == 1])
         self.play(fake, s, lambda: sum(j.get("routine") == "level_pick" and j["status"] == "done" for j in fake.all.values()) >= 2, hours=1)
 
+    def test_the_last_pickaxes_are_lost_before_they_are_levelled(self):
+        class Lost(Fake):
+            has = True
+
+            def do_agents(self):
+                a = super().do_agents()
+                for b in a["agents"]:
+                    b["inventory"] = [{**i, "tool": {"HarvestLevel": 0}} if "pickaxe" in i["id"] else i for i in b["inventory"] if self.has or "pickaxe" not in i["id"]]
+                    b["task"] = b["task"] or (self.has and "an order of a planner's")
+                return a
+        fake = Lost(4, {"minecraft:flint@0": 64, "minecraft:planks@0": 64, "minecraft:stick@0": 64})
+        s = self.sched(fake, self.world(reached=["level_1 1"]))
+        fake.at_flint_tools = lambda body, run, a: (fake.chest.update({"TConstruct:pickaxe@0": a["count"]}), fake.end(body))
+        fake.at_level_pick = lambda body, run, a: fake.end(body)
+        s.tick()
+        fake.now += 301
+        s.tick()
+        self.assertEqual(["level_pick", "level_pick"], [j["routine"] for j in fake.all.values() if data(j).get("with")])
+        self.assertEqual({"open"}, {j["status"] for j in fake.all.values() if data(j).get("with")})
+        fake.has = False
+        self.play(fake, s, lambda: sum(j.get("routine") == "level_pick" and j["status"] == "done" for j in fake.all.values()) >= 2, hours=1)
+
     def test_a_board_all_but_full(self):
         fake = Fake(16)
         s = self.sched(fake)

@@ -670,6 +670,11 @@ class Scheduler:
     def relevel(self, s):
         """The pickaxes that break copper and iron were levelled once, and all are lost: that is not in the route a second time."""
         gate = pick(1)
+        for j in s.jobs:
+            if j["status"] == "open" and data(j).get("with") == PICK and gate in (data(j).get("gives") or {}) and s.bodies and not any(s.owns[b].have(PICK) for b in s.bodies):
+                # (They were for pickaxes that are lost as well by now: begun anew, with some out of the chests or new ones.)
+                self.post(id=j["id"], status="dropped", expect="open", note="nobody carries a pickaxe any more")
+                j["status"] = "dropped"
         if s.machines.get(gate) or not s.bodies or not any(m.split(" ")[0] == "level_1" for m in s.config["reached"]) or any(gate in (data(j).get("gives") or {}) for j in s.jobs if j["status"] in GOING):
             self.unlevelled = None
             return
