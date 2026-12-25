@@ -2,7 +2,7 @@
 """The scripts' line and the routines on a running server. Not on a world that matters: it builds a floor in the air and
 leaves it there.
 
-    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives] [tidy] [machine] [flint] [bare]     (the first four unless some are named)
+    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives] [tidy] [machine] [cotton] [flint] [bare]     (the first four unless some are named)
 
 The server's console is written to by its console.in (run-headless.sh). Each part has a floor of its own and may be run
 beside the others. "cast" needs Tinkers' Construct on the server, "machine" GregTech, "flint" and "bare" the whole pack; "lives" makes the world
@@ -303,7 +303,9 @@ async def part_flint(line, x, z, runner, bare=False):
     name, n = ("Bare", 16) if bare else ("Flinta", 4)
     await floor(line, name, x, z)
     store, table = [x - 6, Y, z - 6], "TConstruct:ToolStationBlock"
-    con = [f"setblock {store[0]} {Y} {store[2]} minecraft:chest"]
+    # (What another try left standing would be used.)
+    old = [h["at"] for h in (await line.order("find", name=name, what=f"{table}|minecraft:furnace|minecraft:crafting_table", radius=48, limit=40))["nearest"] if h["at"][1] == Y]
+    con = [f"clear {name}"] + [f"setblock {a[0]} {a[1]} {a[2]} minecraft:air" for a in old] + [f"setblock {store[0]} {Y} {store[2]} minecraft:chest"]
     if bare:
         con += [f"setblock {x + 7} {Y - 1} {z + j} minecraft:water" for j in range(-6, 7)]
         gifts = [("minecraft:log", 64, 0), ("minecraft:log", 46, 0), ("minecraft:gravel", 64, 0), ("minecraft:gravel", 26, 0), ("minecraft:clay_ball", 20, 0), ("minecraft:cobblestone", 16, 0), ("Natura:barleyFood", 6, 3)]
@@ -322,12 +324,46 @@ async def part_flint(line, x, z, runner, bare=False):
         console(f"give {name} Natura:barleyFood 4 3")
         await there(line, name)
         await line.order("stow", name=name, near=store, radius=4)
+    had = (await line.order("store", name=name, near=store, radius=16)).get("holds", {}).get("TConstruct:pickaxe@0", 0)
     r = await go("flint_tools", seconds=900, count=n, store=store)
-    h = (await line.order("store", name=name, near=store, radius=4)).get("holds", {})
+    print("     ", r.get("result"), flush=True)
+    # (All the chests it may go to: those of other tries stand near.)
+    h = (await line.order("store", name=name, near=store, radius=16)).get("holds", {})
     print("      the store holds:", h, flush=True)
-    check(f"flint: {n} pickaxes in the store ({r.get('seconds')} s)", r["state"] == "done" and h.get("TConstruct:pickaxe@0") == n, r)
+    check(f"flint: {n} pickaxes in the store ({r.get('seconds')} s)", r["state"] == "done" and h.get("TConstruct:pickaxe@0", 0) - had == n, r)
     r = await go("ensure", seconds=60, items={"TConstruct:pickaxe": 1}, store=store, gather=False)
     check("flint: and one taken along", r["state"] == "done" and (await line.order("pulse"))["agents"][name]["carries"].get("TConstruct:pickaxe@0") == 1, r)
+
+
+async def part_cotton(line, x, z, runner):
+    """Natura's cotton gives at a touch and stays standing: what it gave is counted, with 'want' and without."""
+    name = "Cotta"
+    await floor(line, name, x, z)
+    places = [[x + 3, Y, z], [x + 5, Y, z]]
+    console(f"clear {name}", *[f"setblock {p[0]} {p[1] + d} {p[2]} {what}" for p in places for d, what in ((0, "minecraft:air"), (-1, "minecraft:farmland 7"))])
+
+    async def ripen():
+        console(f"give {name} Natura:barley.seed 4 1", f"give {name} minecraft:dye 64 15")
+        await there(line, name)
+        for p in places:
+            if (await line.order("block", name=name, at=p)).get("air"):
+                await line.order("use", name=name, at=[p[0], p[1] - 1, p[2]], side=1, go=True, **{"with": "Natura:barley.seed@1"})
+            for _ in range(16):
+                if (await line.order("block", name=name, at=p)).get("meta") == 8:
+                    break
+                await line.order("use", name=name, at=p, go=True, **{"with": "minecraft:dye@15"})
+        # (Wild it stands on grass; a field would count as built.)
+        console(f"clear {name}", *[f"setblock {p[0]} {p[1] - 1} {p[2]} minecraft:grass" for p in places])
+        await there(line, name)
+        return [(await line.order("block", name=name, at=p)).get("meta") for p in places]
+
+    go = routine(line, runner, name)
+    for q in {}, {"want": "Natura:barleyFood@3"}:
+        was = await ripen()
+        await line.order("goto", name=name, to=[x - 3, Y, z], range=1)
+        r = await go("harvest", at=places, ripe="Natura:N Crops@8", count=2, **q) if q else await go("gather", what="Natura:N Crops@8", count=2, near=places[0], radius=6)
+        now = [(await line.order("block", name=name, at=p)).get("meta") for p in places]
+        check(f"cotton: two picked are two got, and the plants stand ({q or 'counted by itself'})", was == [8, 8] and now == [6, 6] and r["state"] == "done" and r["result"]["got"] == 2, (was, now, r))
 
 
 async def part_tidy(line, x, z, runner):
@@ -441,7 +477,7 @@ async def main():
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 76, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
-             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "flint": lambda: part_flint(line, sx, sz + 24, runner), "bare": lambda: part_flint(line, sx + 24, sz + 24, runner, True), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
+             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "cotton": lambda: part_cotton(line, sx, sz + 24, runner), "flint": lambda: part_flint(line, sx, sz + 24, runner), "bare": lambda: part_flint(line, sx + 24, sz + 24, runner, True), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
              "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
     for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
         if e is not None:

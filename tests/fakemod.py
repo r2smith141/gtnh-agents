@@ -91,12 +91,13 @@ class World:
         return {"arrived": True}
 
     async def do_gather(self, a, q):
-        got, gained = 0, {}
+        got, gained, picked = 0, {}, 0
         c = q.get("near") or a["pos"]
         while got < q["count"]:
             hits = [k for k in self.seen if match(q["what"], self.blocks.get(k, "")) and max(abs(k[0] - c[0]), abs(k[2] - c[2])) <= q.get("radius", 32)]
             if not hits:
-                return {"ok": False, "error": f"no more {q['what']} has been seen within {q.get('radius', 32)} blocks", "got": got, "gained": gained}
+                why = f" that could be got ({picked} could not: the block changed under the dig)" if picked else ""
+                return {"ok": False, "error": f"no more {q['what']} has been seen within {q.get('radius', 32)} blocks{why}", "got": got, "broken": got, "gained": gained}
             at = min(hits, key=lambda k: abs(k[0] - a["pos"][0]) + abs(k[2] - a["pos"][2]))
             a["doing"] = f"breaking at {at} ({got} of {q['count']})"
             await self.walk(a, at)
@@ -105,6 +106,8 @@ class World:
                 kind = self.blocks.pop(at)
                 if kind == "Natura:N Crops@8":  # (Cotton: picked, it stays and is no block of its own.)
                     self.blocks[at], kind = "Natura:N Crops@6", "Natura:barleyFood@3"
+                    if not q.get("want"):
+                        picked, got = picked + 1, got - 1  # (Counted in blocks broken, it is none.)
                 else:
                     self.seen.discard(at)
                     self.dug += 1

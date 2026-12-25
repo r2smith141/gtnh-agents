@@ -31,10 +31,13 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             # (By the half hundred, so that full hands are emptied in time.)
             a = await body.attempt("gather", what=what, count=min(count - got, 48), want=want, near=near, radius=radius, y=y)
             got += a.get("got", 0)
+            if not want and not a.get("broken") and "changed under the dig" in a.get("error", ""):
+                # (A plant that gives at a touch and stays standing, as wild cotton does: none broken, but what it gave is in the hand.)
+                got += max(0, sum(a.get("gained", {}).values()) - a.get("got", 0))
             for k, n in a.get("gained", {}).items():
                 gained[k] = gained.get(k, 0) + n
             body.got(got=got, gained=gained)
-            if a.get("ok"):
+            if a.get("ok") or got >= count:
                 if store and got < count and await body.free_slots() < 6:
                     await body.stow(store, gained)
                 continue

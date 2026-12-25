@@ -252,6 +252,15 @@ async def main():
     stand = r.get("result", {}).get("at", [])
     check("more_chests: two made and put up", r["state"] == "done" and len(stand) == 2 and all(w.blocks.get(tuple(c)) == "minecraft:chest@0" for c in stand), r)
     check("  on the ground, and not before the door", all(c[1] == 64 and max(map(abs, (c[0], c[2]))) <= 2 and abs(c[0] - 1) + abs(c[2]) > 1 for c in stand), stand)
+    for x in (4, 6):
+        w.blocks[(x, 64, 40)] = "Natura:N Crops@8"
+        w.seen.add((x, 64, 40))
+    r = await go("Ada", "gather", what="Natura:N Crops@8", count=2, near=[5, 64, 40], radius=4)
+    check("gather: what a plant gave that stays standing is counted", r["state"] == "done" and r["result"]["got"] == 2, r)
+    for x in (4, 6):
+        del w.blocks[(x, 64, 40)]
+        w.seen.discard((x, 64, 40))
+    w.agents["Ada"]["carries"].pop("Natura:barleyFood@3")
     w.chest["Natura:barleyFood@3"] = 2
     for x, meta in (50, 8), (-60, 8), (-50, 6), (62, 8), (64, 8), (-62, 8), (-64, 8):
         w.blocks[(x, 64, 0)] = "Natura:N Crops@%d" % meta
