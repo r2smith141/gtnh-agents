@@ -583,6 +583,40 @@ class Playing(unittest.TestCase):
             self.sched(fake, self.world(levels={})).tick()
         self.assertIn("minecraft:flint@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"])
 
+    def test_free_hands_dig_at_the_places_that_are_listed(self):
+        """Eleven of sixteen stood about beside ore places that were found and approved."""
+        fake, chest = Fake(6, {"minecraft:coal@0": 10}), "minecraft:coal@0"
+        s = self.sched(fake, self.world(levels={}))
+        begun = lambda: sorted(l[1] for l in fake.log if l[2] == "vein")
+        place = lambda **d: fake.do_job(goal="ore", routine="vein", args={}, data={"idle": True, "urgency": -2000, **d})["job"]["id"]
+        fake.at_vein = lambda body, run, a: None
+        a, b, c = place(level=1), place(level=3), place(upto={chest: 10})
+        s.tick()
+        self.assertEqual(["taken", "open", "open"], [fake.all[i]["status"] for i in (a, b, c)])
+        self.assertIn("level 3", fake.all[b]["note"])
+        # (A goal has what hands there are. Nobody is called out of the mine for it.)
+        d = place()
+        goals = [fake.do_job(goal="more", routine="hold", args={}, data={})["job"]["id"] for _ in range(6)]
+        fake.at_hold = lambda body, run, a: None
+        s.tick()
+        self.assertEqual(("open", "taken"), (fake.all[d]["status"], fake.all[a]["status"]))
+        self.assertEqual(5, sum(fake.all[g]["status"] == "taken" for g in goals))
+        self.assertNotIn(a, s.called)
+
+    def test_idle_hands_load_what_no_goal_has_work_for(self):
+        """Three coke ovens stood empty, and nobody fetched wood for them, as there was a goal."""
+        r = lambda at, **takes: types.SimpleNamespace(recipe=types.SimpleNamespace(at=at, takes=takes))
+        s = self.sched(Fake(1))
+        s.book = types.SimpleNamespace(ways=lambda k: [types.SimpleNamespace(at="gather")] if k == "log" else [])
+        for step, at, ok in ((r("gather"), {"gather"}, True), (r("cokeoven", log=16), {"furnace"}, True), (r("cokeoven", log=16), {"cokeoven"}, False),
+                             (r("cokeoven", log=16, iron=1), set(), False), (r("hand", log=1), set(), False)):
+            self.assertEqual(ok, s.spares(step, at))
+        fake = Fake(4)
+        s = self.sched(fake, self.world(levels={"minecraft:coal@1": 16}))
+        stuck = self.goal(fake, {"gt:orphan@0": 1})
+        self.play(fake, s, lambda: fake.chest["minecraft:coal@1"] >= 16, hours=1)
+        self.assertNotEqual("done", fake.all[stuck]["status"])
+
     def test_a_chest_nobody_has_opened_is_looked_into(self):
         """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
         fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []

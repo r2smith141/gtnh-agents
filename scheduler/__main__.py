@@ -10,7 +10,9 @@
   want KIND N [KIND N ...]            a goal: so many in the chests (--keep: held till `release`)
   task ROUTINE ARGS_JSON [--needs KIND N ...]    a job of your own, begun when what it needs is there
                                       (--not NAME ...: whom it is never given to; --in S: not before; --every S: again each time, so long after it was done;
-                                      seconds of the game's time, 20 ticks each)
+                                      seconds of the game's time, 20 ticks each; --level N: only for one whose pickaxe has it; --idle: for hands that
+                                      nothing else has work for, an ore place that was found and approved, say, with --upto KIND N only while the
+                                      chests have fewer to spare)
   begin ID ROUTINE ARGS_JSON [--machine NAME X Y Z ...]
                                       build with what a goal holds: the goal becomes that job, and its things stay kept for it
   level KIND N                        what idle hands lay in, up to so many for every eight agents (0: none)
@@ -31,7 +33,7 @@
 import argparse, json, os, sys
 
 from .book import FILL, GATHER, HAND, Book, tidy
-from .dispatch import Scheduler, data, span
+from .dispatch import LATER, Scheduler, data, span
 from .world import Down, Mod, Runner, World
 
 TEAMS = ("director", "scouting", "production", "building", "engineering")
@@ -70,7 +72,8 @@ def arguments():
     cmd("route", A("file"), A("--post", action="store_true"), A("--only", nargs="+"), A("--team", choices=TEAMS))
     cmd("want", A("things", nargs="+"), A("--keep", action="store_true"), *goal)
     cmd("task", A("routine"), A("args", type=json.loads), A("--needs", nargs="+", default=[]), stands,
-        A("--in", type=float, dest="wait", default=0), A("--every", type=float), *goal)
+        A("--in", type=float, dest="wait", default=0), A("--every", type=float), A("--idle", action="store_true"), A("--level", type=int),
+        A("--upto", nargs=2, metavar=("KIND", "N")), *goal)
     cmd("plan", A("things", nargs="*"))
     cmd("level", A("kind"), A("n", type=int))
     cmd("begin", A("id"), A("routine"), A("args", type=json.loads), stands)
@@ -252,6 +255,14 @@ def main():
         d = {"needs": pairs(a.needs) if a.needs else {}, "urgency": a.urgency, "after": a.after}
         if a.but:
             d["not"] = known(sched, a.but)
+        if a.idle:
+            d.update(idle=True, urgency=2 * LATER + a.urgency)
+        if a.level:
+            d["level"] = a.level
+        if a.upto:
+            if not a.idle:
+                raise SystemExit("--upto is for a job with --idle")
+            d["upto"] = pairs(a.upto)
         if a.wait:
             d["ready"] = round(sched.ticks()[0] + 20 * a.wait)
         if a.every:

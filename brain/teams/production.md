@@ -16,6 +16,8 @@ You keep the chests full of what comes next. Read [README.md](README.md) first.
 ## Levels: work for idle hands
 
     python -m scheduler --port 25660 level minecraft:clay_ball@0 512
+    python -m scheduler --port 25660 task vein ARGS_JSON --idle --level 2 --upto KIND 128    (an approved ore place, one job each: for
+                                                                                             free hands, as long as fewer are there)
 
 The number is for every eight agents: 512 is 1,024 with 16. Done only when no goal has work, and called off when one does.
 The defaults are small (64 logs, 128 cobblestone, 32 gravel, coal and food). Raise them to what the route's table "How
