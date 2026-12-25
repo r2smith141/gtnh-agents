@@ -20,6 +20,11 @@ steps:                  # each stage works by itself, and none moves what an ear
   - Then SW2 and NE, with the steam line from NW to SW2. The furnace works on these twenty boilers while the workshop rests.
   - "SE last, with one pipe of the corridor. Not before SW2: its steam and that of NW would then meet in one pipe at x 8, 300 L a tick where 240 go through, and starve the furnace."
 
+tend:
+  - "It smokes more than its air clears: 1000 a second in the west chunk with all at work, where about 520 stays clear. By simulation bodies there grow slow within an hour and are poisoned after about three, and sooner by the MV route's own reckoning, 90 minutes after the furnace is lit."
+  - So work by the batch. After an hour let the furnace and the boilers all go out for an hour. The boilers of the west chunk smoke 600 by themselves, so they are no rest.
+  - "For steady work do not add to this base. Put up `base_hv` beside no other smoke: one large boiler there gives as much steam as 64 of these for 200 a second."
+
 tests:
   - name: both_at_once
     about: Thirty boilers lit cold. The furnace does a whole run of aluminium while the workshop's two electrolyzers and its bender work.

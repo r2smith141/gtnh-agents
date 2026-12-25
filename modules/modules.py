@@ -133,6 +133,7 @@ class Module:
         self.check_ports()
         self.check_steam()
         self.check_power()
+        self.check_short()
         self.check_overflow()
         self.check_setup()
         if "site" in self.raw and self.smoke() * self.raw["site"]["to_a_chunk"] > FACTS["smoke"]["clear"]:
@@ -213,6 +214,8 @@ class Module:
                 self.bad("no power comes to the front of the energy hatch at %s" % list(at))
         elif self.lets_in(at, e["facing"]) and any(s.get("use") == PUMP and tuple(s["at"]) == front and s["side"] == OTHER[e["facing"]] for s in self.raw.get("setup", [])):
             pass            # what stands there pumps into it
+        elif self.role(front) == "pipe" and self.kind(front)["net"] in ("steam", "water") and OTHER[e["facing"]] in self.holds(front) and k["hatch"] in ("steam in", "fluid in", "fluid out"):
+            pass            # and so does a pipe that holds to it
         elif front in self.cells:
             self.bad("the hatch at %s is shut by what stands at %s" % (list(at), list(front)))
         elif front not in self.clear():
@@ -373,7 +376,7 @@ class Module:
 
     def steam(self):
         """Steam made and used, in L a tick, with what runs now and then left out."""
-        made = sum(self.kind(a)["steam"] for a in self.cells if self.role(a) == "boiler")
+        made = sum(self.kind(a).get("steam", 0) for a in self.cells)
         return made, sum(use(RECIPES[r["recipe"]])[0] * r["duty"] for r in self.raw.get("runs", []) if on_steam(r["recipe"]) and not r.get("instead"))
 
     def power(self, line=False):
@@ -383,7 +386,30 @@ class Module:
 
     def straight(self, at):
         fed = [a for a in self.cells if self.role(a) == "turbine" and self.role(step(a, self.legend[self.cells[a]]["facing"])) == "hatch"]
+        fed += [a for _, turbines, hatches in self.short() if hatches for a in turbines]
         return at in fed or bool(fed) and self.role(at) == "controller"
+
+    def short(self):
+        """Each cable of the module's own that no port feeds: its cells, the turbines on it and the energy hatches."""
+        ins = {tuple(p["at"]) for p in self.raw["ports"] if p["type"] == "power"}
+        for net in self.nets("power"):
+            if not net & ins:
+                on = {step(a, s) for a in net for s in self.holds(a)} - net
+                yield net, [a for a in on if self.role(a) == "turbine"], [a for a in on if self.role(a) == "hatch"]
+
+    def check_short(self):
+        """Whether what turbines send through a cable of their own is enough for the multiblock behind its hatches."""
+        left = self.volts()
+        for net, turbines, hatches in self.short():
+            if not hatches:
+                continue
+            thin = min(self.kind(a)["amps"] for a in net)
+            if len(turbines) > thin:
+                self.bad("%d turbines send an amp each through the cable at %s, which burns at more than %d" % (len(turbines), list(min(net)), thin))
+            comes = min(len(turbines), sum(self.kind(a)["amps"] for a in hatches)) * min(left[a] for a in hatches)
+            for r in self.raw.get("runs", []):
+                if self.role(tuple(r["at"])) == "controller" and RECIPES[r["recipe"]]["eu"] > comes:
+                    self.bad("%s wants %d EU a tick, and %d come through the cable" % (r["recipe"], RECIPES[r["recipe"]]["eu"], comes))
 
     def check_rates(self, what, made, used):
         for way, want in (("out", made - used), ("in", used - made)):
@@ -637,7 +663,7 @@ CONTROLLERS = {k["id"]: k for k in KINDS.values() if k["role"] == "controller"}
 
 
 def on_steam(recipe):
-    return KINDS[RECIPES[recipe]["at"]]["role"] in ("steam_machine", "turbine")
+    return "steam" in RECIPES[recipe] or KINDS[RECIPES[recipe]["at"]]["role"] in ("steam_machine", "turbine")
 
 
 def use(r):
