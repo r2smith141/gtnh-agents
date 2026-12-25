@@ -313,7 +313,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             c = next((c for c in order if not there[c].get("air")), None)
             if c is None:
                 break
-            b = there[c]
+            b, blind = there[c], False
             if dug_here.get(c, 0) >= FALLS:
                 return await stop_at(("loose ground that keeps coming down", c), i)
             await back(i - 1)
@@ -330,12 +330,19 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 # (By `dig`, as `break` takes no more than 1200 ticks. The body stands still for it on purpose, and longer than the
                 # runner lets anybody stand.)
                 await back(i - 1)
+                # (`dig` neither refuses at lava behind the block nor shuts the hole on it, so all of that is seen to here: what
+                # has come to be known since the step was begun, and something in hand to shut the hole with.)
+                if found := await danger(new, {*mine_now, *open_now}):
+                    return await stop_at(found, i)
+                if not await body.count(FILL):
+                    return await stop_at(("nothing left to shut a hole with", c), i)
                 await body.attempt("equip", what=PICK)
                 body.say(f"breaking the ore at {list(c)} for nothing")
                 with body.waiting("an ore too hard for the pickaxe to break"):
                     br = await body.attempt("dig", at=list(c), ticks=hard)
                 if br.get("ok") is not False:
                     gone(c)
+                    blind = True
             elif br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
                 # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
                 gone(c)
@@ -359,7 +366,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 if now[c].get("air") or now[c].get("id") != b.get("id"):
                     break
                 await asyncio.sleep(0.1)    # (Just dug, it is still told as it was, till the eyes have been there again.)
-            await hidden([c], 1)            # (What is still dark then is looked at before he goes in.)
+            dark = await hidden([c], 1)     # (What is still dark then is looked at before he goes in.)
+            if blind and dark:
+                # (Lava comes a block nearer every second and a half: after `dig` the hole is not left open on what nobody sees.)
+                return await stop_at(await danger(new, {*mine_now, *open_now}) or ("what is beside it cannot be seen", dark), i)
             # (Opened on the way to the drop: to be shut again with the others.)
             for o in new:
                 if now[o].get("air") and o not in open_now and o not in mine_now:
@@ -454,7 +464,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 if (await body.block(list(q))).get("air"):
                     break
                 await asyncio.sleep(0.1)
-            dark = await hidden(open_now, 5)
+            dark = await hidden(open_now, 1.5)      # (No longer: lava comes a block nearer in that time.)
             if found := await danger(open_now, set(open_now)) or dark and ("what is beside it cannot be seen", dark):
                 break
         if not found:
