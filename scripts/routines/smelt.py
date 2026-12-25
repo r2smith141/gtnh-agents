@@ -72,6 +72,24 @@ async def stayed(body, **q):
     return a
 
 
+async def unblock(body, f, what, store):
+    """Wood lying on top in the furnace meant, with no fire and no fuel under it: it never burns so, and nothing else goes in. (One log
+    lay like that in the game.) It is put into the store; wood with fuel under it, or a fire, is somebody's charcoal."""
+    holds = {h.get("slot"): h for h in (await body.attempt("tend", at=list(f))).get("holds") or ()}
+    top = holds.get(0)
+    if not top or 1 in holds or not re.search(r":(log|planks|wood)", top["id"], re.I):
+        return
+    if {top["id"], f"{top['id']}@{top.get('meta', 0)}"} & {k.strip() for k in what.split("|")} or "ore:" in what:
+        return
+    b = await body.block(list(f), machine=True)
+    if b.get("id") != FURNACE or (b.get("keeps") or {}).get("BurnTime") != 0:
+        return
+    a = await body.attempt("tend", at=list(f), take=[{"what": f"{top['id']}@{top.get('meta', 0)}", "count": top.get("count", 1), "slot": 0}])
+    if a.get("took"):
+        body.got(cleared={**a["took"], "at": list(f)})
+        await body.stow(store, list(a["took"]))
+
+
 async def look_in(body, what, short, there, dead):
     """What did not come is looked for in the furnaces, and taken out of those that do not burn: (how much of it was still raw, what is
     to be told, whether some of it burns yet)."""
@@ -136,6 +154,8 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
         elif len(bad) == len(all_):
             raise Failed(f"none of the {len(bad)} furnaces about is of use: they do not burn, or are to be left out", "missing")
     ways = [(fuel, dict(FUELS).get(fuel, 1.5))] if fuel else FUELS
+    if store and furnaces and not about and any(tuple(furnaces) == tuple(h["at"]) and h.get("id") == FURNACE for h in seen):
+        await unblock(body, furnaces, what, store)
     lent, scant = {}, None
     for kind, each in ways:
         need = enough(count, each, there)
