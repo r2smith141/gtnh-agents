@@ -78,6 +78,7 @@ def rules():
     broken("workshop", "a pump set half way is found", "two sneaking clicks", lambda r: r["setup"].remove(next(s for s in r["setup"] if "metatool" in s["use"])))
     broken("workshop", "a faucet that hangs on no tank is found", "hangs on no tank", lambda r: cell(r, 1, 1, 3, "."))
     broken("workshop", "a faucet over nothing is found", "pours into nothing", lambda r: (cell(r, 2, 0, 3, "."), r["legend"]["w"]["joins"].remove("D"), r["legend"].pop("D")))
+    broken("workshop", "a fluid by a name that is not its own is found", "by no such name", lambda r: r["tests"][0]["expect"].append({"fluid": "glue", "at": [1, 1, 1]}))
     broken("storage_wall", "a drawer missing from the great store's list is found", "nothing in it", lambda r: r["setup"].pop())
     broken("electric_blast_furnace", "a furnace without its maintenance hatch is found", "no hatch for maintenance", lambda r: (cell(r, 1, 0, 2, "F"), r["legend"].pop("m"), r.pop("finish")))
     broken("electric_blast_furnace", "a furnace that takes oxygen without a hatch for it is found", "no hatch for fluid in", lambda r: (cell(r, 3, 0, 2, "F"), r["legend"].pop("q")))

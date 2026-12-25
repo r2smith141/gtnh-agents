@@ -226,15 +226,25 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   coat_cable: {at: assembler, circuit: 24, takes: {tin wire: 1, molten rubber: 144}, gives: {tin cable: 1}, eu: 7, ticks: 100, source: GT5U ProcessingWire.java}
   hatch: {at: assembler, circuit: 4, takes: {hull: 1, tin cable: 2, circuit: 1, coil: 2, pump: 1, lubricant: 2000}, gives: {energy hatch: 1}, eu: 30, ticks: 200, source: CORE AssemblerRecipes.java}
   split_brick: {at: electrolyzer, takes: {brick dust: 17}, gives: {alumina dust: 5, silicon dioxide dust: 12}, eu: 10, ticks: 1092, source: CORE ElectrolyzerRecipes.java}
-  spin_resin: {at: centrifuge, takes: {resin: 1}, gives: {raw rubber dust: 3, glue: 100}, eu: 5, ticks: 300, source: GT5U CentrifugeRecipes.java}
+  spin_resin: {at: centrifuge, takes: {resin: 1}, gives: {raw rubber dust: 3, refined glue: 100}, eu: 5, ticks: 300, source: GT5U CentrifugeRecipes.java}
   mix_mica: {at: mixer, circuit: 2, takes: {mica dust: 3, resin: 1}, gives: {mica pulp: 4}, eu: 7, ticks: 400, source: CORE MixerRecipes.java}
   press_mica: {at: forming_press, circuit: 1, takes: {mica pulp: 4, asbestos dust: 1}, gives: {mica sheet: 4}, eu: 28, ticks: 400, source: CORE FormingPressRecipes.java}
   lubricant: {at: distillery, circuit: 24, takes: {creosote: 25}, gives: {lubricant: 8}, eu: 30, ticks: 60, source: GT5U DistilleryRecipes.java}
   magnetize: {at: polarizer, takes: {steel rod: 1}, gives: {magnetic steel rod: 1}, eu: 15, ticks: 64, source: GT5U ProcessingTransforming.java}
   invar: {at: electric_alloy_smelter, takes: {iron ingot: 2, nickel ingot: 1}, gives: {invar ingot: 3}, eu: 16, ticks: 150, source: "GT5U AlloySmelterRecipes.java, by the MV route's reading"}
 
-# What of the above is a fluid (all of it in L), so that a multiblock wants a hatch for it.
-fluids: [oxygen, creosote, molten tin, molten rubber, lubricant, glue]
+# What is a fluid (all of it in L), so that a multiblock wants a hatch for it, and the name the game knows it by.
+# Names that look alike are often different fluids: `glue` is not refined glue, and the smeltery's tin is `tin.molten`.
+fluids:
+  water: water
+  steam: steam
+  oxygen: oxygen
+  creosote: creosote
+  lubricant: lubricant
+  refined glue: refinedglue         # GT5U LoaderGTBlockFluid.java; a cell takes it, and nothing of `glue` (seen in the lab)
+  molten tin: molten.tin
+  molten rubber: molten.rubber
+  smeltery glass: glass.molten      # an assembler takes it for `molten.glass` (seen in the lab)
 
 fuel:                   # a boiler gets a tenth of a thing's furnace ticks as heat, a degree each (MTEBoilerBronze.updateFuel)
   coal: {item: "minecraft:coal", heat: 160}
