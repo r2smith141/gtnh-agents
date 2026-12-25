@@ -23,6 +23,7 @@ TOOLS = {"hammer": "HardHammer", "file": "File", "saw": "Saw", "wrench": "Wrench
 TOOL = re.compile(r"^ore:craftingTool\w+$")
 # The mod lists the first so many recipes of a sort, more if asked (one from before 2026-12-25 never does).
 FIRST, ALL = 40, 1000
+QUICK = 0.07            # seconds: a question that took longer is followed by a pause, so that the agents get their ticks
 IN_BRACKETS = re.compile(r"\[([^\[\]]+)\]")
 
 
@@ -165,13 +166,19 @@ class Reader:
             key, how = self.line.get()
             if how is None:
                 return
+            begun = time.monotonic()
             try:
                 a = how(self.ask)
             except Exception as e:      # (Told to whoever wants the answer.)
                 a = e
+            took = time.monotonic() - begun
             with self.news:
                 self.asked[key] = a
                 self.news.notify_all()
+            # (A mod from before the index of 2026-12-25 goes through every recipe there is for each question, and the whole server waits
+            # meanwhile. Up to a tick and a bit is only the wait for the server's turn.)
+            if took > QUICK:
+                time.sleep(min(2, 3 * took))
 
     def get(self, key, how, until):
         """The answer, or None if it is not there by then: the question stays in the line."""

@@ -147,6 +147,11 @@ public final class Agents {
     }
 
     @SubscribeEvent
+    public void onOre(net.minecraftforge.oredict.OreDictionary.OreRegisterEvent event) {
+        Lookup.turn();
+    }
+
+    @SubscribeEvent
     public void onTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             Load.tickBegins();
