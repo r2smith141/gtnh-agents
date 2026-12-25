@@ -903,6 +903,18 @@ class Playing(unittest.TestCase):
         s = self.sched(fake, self.world(levels={}, machines={"tool station": {"at": [[1, 64, 1]]}}, gather=[*GATHER, {"item": "minecraft:flint@0", "what": "minecraft:gravel", "seconds": 15, "batch": 8}]))
         self.play(fake, s, lambda: any("a worn tool" in j["goal"] for j in fake.all.values()), hours=0.2)
 
+    def test_a_steam_machine_gets_what_its_tank_sees_through(self):
+        """A glass draws 12000 litres, and one boiler makes 2000 of them meanwhile: three go in at once, once 30000 are there."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        fake, world = Fake(4), self.world(levels={}, machines={"alloysmelter": {"at": [[9, 64, 9]]}}, routes=[os.path.join(ROOT, "brain", "route", "lv.json")])
+        kind = Book().load_route(d)
+        fake.chest.update({kind("glass_dust"): 10, kind("block_mold"): 1})
+        self.goal(fake, {kind("glass"): 10})
+        self.sched(fake, world).tick()
+        a, = [j["args"] for j in fake.all.values() if j.get("routine") == "machine"]
+        self.assertEqual((3, 30000), (next(p["count"] for p in a["put"] if p["what"] == kind("glass_dust")), a["steam"]))
+
     def test_no_worn_pickaxe_is_taken_along(self):
         """No more is asked of a wooden pickaxe than it still breaks, and one all but worn out is none."""
         kind, stone = "minecraft:wooden_pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["minecraft:wooden_pickaxe"]}

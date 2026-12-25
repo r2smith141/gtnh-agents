@@ -20,6 +20,8 @@ FORGET = 1800           # seconds after which old failures of a step count no mo
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
 PICK = "TConstruct:pickaxe"
 STATION = "tool station"
+BOILER = 5              # litres of steam a tick that are counted on: a small coal boiler makes 6 when hot
+TANK = 32000            # litres of steam that a bronze machine holds (GregTech counts 16000, each of them two litres)
 APART = 24              # furnaces farther from each other are lit and emptied by themselves (the mod looks 16 blocks about it)
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
@@ -44,6 +46,11 @@ LASTS = {"wooden": 59, "stone": 131, "iron": 250, "golden": 32, "diamond": 1561}
 KEPT = 10               # uses the mod's `gather` leaves in a tool, to get home with
 WORN, MEND = 14, 30     # with so few left nobody is sent out with it; with so few it is mended when its owner is free
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
+
+
+def short(r):
+    """Litres of steam that a run draws beyond what one boiler makes meanwhile."""
+    return max(0, r.steam - BOILER * r.ticks)
 
 
 def left(item, tool=None):
@@ -732,6 +739,9 @@ class Scheduler:
             # (No more in one than its share of all that is to come: the others will be empty again before it is done.)
             # Nor more than twenty minutes' work: others may stand by then.
             size = min(64, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
+            if r.steam:
+                # (What it holds at once: begun with less, it runs dry, and begins again, for ever.)
+                size = min(size, max(1, int(TANK / max(1, short(r)))))
         rest = total
         while go > 0 and most > 0:
             runs = min(go, size)
@@ -849,6 +859,8 @@ class Scheduler:
                 routine, args = "cast", {"what": item, **r.args, "at": place, "store": base}
             else:
                 routine, args = "machine", {"machine": r.at, "at": place, "put": [{"what": k, "count": n} for k, n in takes.items()], "store": base, "leave": leave}
+                if r.steam:
+                    args["steam"] = max(2000, math.ceil(short(r) * runs))
         top = max((w for w in s.wishes if w[0]["id"] in wants), key=lambda w: s.planner.urgency[w[0]["id"]], default=({},))[0]
         q = dict(goal=self.does(r, runs)[:200], routine=routine, args=args, data=d, team=top.get("team") or "production", at=d.get("at") or base,
                  done=("%s in the chests at %s" % (self.some(makes), " ".join(map(str, base))))[:300])

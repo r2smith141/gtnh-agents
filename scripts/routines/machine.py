@@ -1,13 +1,36 @@
 """Give a machine its things and bring out what it makes. With 'leave' it is only loaded: 'collect' brings it out.
-Things put in and still there are not taken for its work. The machine's power is somebody else's care."""
+Things put in and still there are not taken for its work. The machine's power is somebody else's care, but a steam machine
+is loaded only once it holds 'steam' litres, enough for its whole work with what comes meanwhile: one that runs dry
+forgets what it has done and begins again, and with too few boilers it never ends."""
 from gtnh import Failed
+
+PATIENCE = 300  # seconds that steam is waited for
 
 
 def moves(kinds):
     return [{"what": k["what"], "count": k.get("count", 1), **({"slot": k["slot"]} if "slot" in k else {})} for k in kinds]
 
 
-async def run(body, at, put=(), machine=None, take=None, store=None, leave=False, wait=600):
+async def gathered(body, at, machine, steam):
+    """Wait till a machine has its steam. (A mod from before 2026-12-25 does not tell how much there is.)"""
+    waited, last = 0, None
+    while steam:
+        gt = (await body.block(at, machine=True)).get("gregtech", {})
+        if "getStoredSteam" not in gt:
+            return
+        # (GregTech's count is of two litres each. The last little is not waited for: a full tank is never quite full.)
+        has, room = 2 * gt["getStoredSteam"], 2 * gt.get("getSteamCapacity", 16000)
+        if has >= min(steam, 0.95 * room):
+            return
+        if waited >= PATIENCE or waited >= 60 and has <= last:
+            raise Failed(f"only {has} of {steam} L of steam in the {machine or 'machine'}, " + ("and no more comes: are its boilers lit, watered and joined to it?" if has <= last else "too few boilers for it"), "time")
+        if waited % 30 == 0:
+            last = has
+        await body.sleep(5, f"steam for the {machine or 'machine'}")
+        waited += 5
+
+
+async def run(body, at, put=(), machine=None, take=None, store=None, leave=False, wait=600, steam=0):
     need = {}
     for p in put:
         need[p["what"]] = need.get(p["what"], 0) + p.get("count", 1)
@@ -23,6 +46,13 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
             if store:
                 await body.stow(store, before)
             raise Failed("not at hand: " + ", ".join(lack), "missing", lack)
+    try:
+        await gathered(body, at, machine, steam)
+    except Failed:
+        if store and before:
+            await body.come_to(store)
+            await body.stow(store, before)
+        raise
     body.say(f"loading the {machine or 'machine'}")
     stood = {}  # (what was in it before is not ours to take back)
     lay = {}  # (slot: what lay there: its battery, its circuit)

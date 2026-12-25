@@ -111,8 +111,9 @@ nobody has work, one clears logs left hanging in the trees, every ten minutes, i
 
 ## What it does not know
 
-- Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it, but
-  nobody checks that the steam does.
+- Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it.
+  A steam machine is given no more than its tank and one boiler see it through (`steam` of the route's recipe), and is loaded
+  only once it holds that much: the routine `machine` waits up to 5 minutes for it. Recipes that are not the route's have no such figure.
 - Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
   that melt to its metal. A metal left over in the smeltery is used up before another is melted, while there is use for
   it; else the job for the other fails and says so, and somebody has to empty it. It needs `machine "casting table"` (or `basin`) to be told of.
