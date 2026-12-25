@@ -29,7 +29,8 @@ NEAREST = re.compile(r"the nearest a body gets is (-?\d+) (-?\d+) (-?\d+)")
 HOLLOW = re.compile(r"cauldron|hopper", re.I)   # (Who walks over one falls in, and no way is found over its rim: seen in the game.)
 WALLED, FEW = re.compile(r"even breaking through \((\d+) cells looked at\)"), 12  # (So few: he stands in something that hides all about him.)
 SOFT = re.compile(r"leaves|foliage|grass(?!_?block)|plant|flower|vine|sapling|shrub|bush|fern|web|reed|ivy|moss", re.I)
-SOLID = re.compile(r"^minecraft:grass$|stone|dirt|log|wood|plank", re.I)
+SOLID = re.compile(r"^minecraft:(grass|reeds)$|stone|dirt|log|wood|plank|crop|pot$|planter", re.I)     # (Nor what is grown: sugar cane, `pameggplantCrop`.)
+LIGHT = 0.3           # (As hard as leaves are at most: a plant has 0, but `bopGrass` is ground, with 0.6.)
 BAD = re.compile(r"lava|water|fire|cactus|web|cauldron|hopper", re.I)
 PART = ("got", "gained", "lost", "took", "put", "made", "times")  # (What tells that an order was done in part: all of it again would be too much.)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
@@ -92,8 +93,9 @@ class Body:
             return False
         x, y, z = (int(v // 1) for v in at)
         async def soft(c):
-            id = (await self._asked("block", {"at": list(c)})).get("id") or ""
-            return bool(SOFT.search(id)) and not SOLID.search(id)
+            b = await self._asked("block", {"at": list(c)})
+            id = b.get("id") or ""
+            return bool(SOFT.search(id)) and not SOLID.search(id) and (0 <= b.get("hardness", 9) <= LIGHT or id.endswith("web"))
         async def lava(c):
             beside = [(c[0] + a, c[1] + b, c[2] + d) for a, b, d in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0))]
             return any(["lava" in str((await self._asked("block", {"at": list(n)})).get("id")).lower() for n in beside])
