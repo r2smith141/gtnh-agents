@@ -1,6 +1,56 @@
 """Give a machine its things and bring out what it makes. With 'leave' it is only loaded: 'collect' brings it out.
-Things put in and still there are not taken for its work. The machine's power is somebody else's care."""
+Things put in and still there are not taken for its work. The machine's power is somebody else's care.
+A cauldron has no window: what is to be washed is clicked on it, and it is filled from a bucket when it is empty."""
 from gtnh import Failed
+
+WATER = "minecraft:water"
+FULL = {"IguanaTweaksTConstruct:clayBucketWater@0": "IguanaTweaksTConstruct:clayBucketFired@0", "minecraft:water_bucket@0": "minecraft:bucket@0"}
+
+
+async def fill(body, at, store, lent):
+    """A bucket of water into the cauldron: a full one that is there, or an empty one filled at the nearest water. The bucket is noted in
+    'lent' if it is the store's."""
+    kinds = [*FULL, *FULL.values()]
+    carried, stored = (await body.stock(store, *kinds))[:2] if store else (await body.counts(kinds), {})
+    kind = next((k for k in kinds if carried[k]), None)
+    if not kind:
+        kind = next((k for k in kinds if stored.get(k)), None)
+        if not kind or not await body.fetch(store, {kind: 1}):
+            raise Failed("the cauldron is empty, and there is no bucket", "missing", {"minecraft:bucket@0": 1})
+        lent.update({kind, FULL.get(kind, kind)})
+    if kind not in FULL:
+        full = next(f for f, e in FULL.items() if e == kind)
+        await body.order("use", on=WATER, with_=kind, times=1)
+        if store and FULL[full] in lent:
+            lent.add(full)
+        kind = full
+    await body.reach(at)
+    if (await body.block(at)).get("meta", 0) < 3:       # (Another may have filled it meanwhile.)
+        await body.order("use", at=at, side=1, with_=kind)
+
+
+async def wash(body, at, put, store, before):
+    """Dust or crushed ore made clean: one click washes the whole stack in the hand, for one of the three levels of water."""
+    lent, made = set(), {}
+    try:
+        async with body.turn("cauldron %s %s %s" % tuple(at)):
+            for p in put:
+                dry = 0
+                while await body.count(p["what"]):
+                    await body.reach(at)
+                    if (await body.block(at)).get("meta", 0) < 1:
+                        await fill(body, at, store, lent)
+                    a = await body.attempt("use", at=at, side=1, with_=p["what"])
+                    for k, n in (a.get("gained") or {}).items():
+                        made[k] = made.get(k, 0) + n
+                    body.got(made=made)
+                    dry = 0 if a.get("gained") else dry + 1
+                    if dry > 1:
+                        raise Failed(a.get("error") or f"the cauldron washes no {p['what']}", a.get("kind") or "other")
+    finally:
+        if store and (back := [*made, *before, *lent]):
+            await body.attempt("stow", what=back, near=list(store), radius=16)
+    return {}
 
 
 def moves(kinds):
@@ -42,6 +92,9 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
             if store:
                 await body.stow(store, before)
             raise Failed("not at hand: " + ", ".join(lack), "missing", lack)
+    if machine == "cauldron" or (await body.block(at)).get("id") == "minecraft:cauldron":
+        body.say("washing")
+        return await wash(body, at, put, store, before)
     body.say(f"loading the {machine or 'machine'}")
     stood = {}  # (what was in it before is not ours to take back)
     lay = {}  # (slot: what lay there: its battery, its circuit)
