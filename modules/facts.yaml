@@ -69,6 +69,7 @@ kinds:
   hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
   furnace: {id: "minecraft:furnace", role: furnace, pollution: 20, source: "PACK GregTech/Pollution.cfg (furnacesPollute); vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
   chest: {id: "minecraft:chest", role: store, source: vanilla}
+  torch: {id: "minecraft:torch", role: light, source: "vanilla: it stands on the floor or hangs on a full block"}
   drawers_2:
     id: StorageDrawers:fullDrawers2
     role: drawers

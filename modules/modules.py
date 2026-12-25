@@ -135,6 +135,8 @@ class Module:
         self.check_power()
         self.check_overflow()
         self.check_setup()
+        if "site" in self.raw and self.smoke() * self.raw["site"]["to_a_chunk"] > FACTS["smoke"]["clear"]:
+            self.bad("site: %d to a chunk give %d a second, too much for one chunk" % (self.raw["site"]["to_a_chunk"], self.smoke() * self.raw["site"]["to_a_chunk"]))
         for t in self.raw.get("tests", []):
             self.check_test(t)
         if not self.raw.get("tests"):
@@ -851,7 +853,27 @@ def text(c):
     return '{"name": %s, "status": %s, "corner": %s,\n "about": %s,\n "do": [\n  %s],\n%s "tests": [\n%s]}\n' % (row(c["name"]), row(c["status"]), row(c["corner"]), row(c["about"]), ",\n  ".join(map(row, c["do"])), finish, tests)
 
 
+def sites(x, z, wide=1, rule=None):
+    """The chunks where a blast furnace outpost may stand round a base whose north-west chunk holds x, z, and which is so many
+    chunks wide to the east: as many as the rule allows, the nearest to a grid of its own first. [(chunk x, chunk z, how far)]"""
+    rule = rule or read("blast_furnace_outpost")["site"]
+    cx, cz, step_, near, far = x // 16, z // 16, rule["apart"], rule["from_base"], rule["within"]
+    away = lambda i, j: max(-i, i - wide + 1, 0, abs(j))
+    # (Seen from every chunk of the base, so that whoever stands in any of them keeps it loaded.)
+    most = lambda i, j: max(abs(i), abs(i - wide + 1), abs(j))
+    best = []
+    for a in range(step_):
+        for b in range(step_):
+            grid = [(i, j) for i in range(-far, far + wide) for j in range(-far, far + 1) if i % step_ == a and j % step_ == b]
+            best = max(best, [(cx + i, cz + j, away(i, j)) for i, j in grid if away(i, j) >= near and most(i, j) <= far], key=len)
+    return sorted(best, key=lambda s: (s[2], s))
+
+
 def main(args):
+    if args[:1] == ["sites"]:
+        for i, j, far in sites(int(args[1]), int(args[2]), int(args[3]) if args[3:] else 1):
+            print("chunk %d %d, x %d to %d, z %d to %d, %d chunks from the base" % (i, j, i * 16, i * 16 + 15, j * 16, j * 16 + 15, far))
+        return 0
     if args[:1] == ["show"]:
         m = Base(args[1]) if args[1].startswith("base") else Module(args[1])
         print(text(compiled(m)))

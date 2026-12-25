@@ -1,6 +1,6 @@
 name: steam_works
 about: Ten small coal boilers on one pipe, 60 L of steam a tick, with two alloy smelters and three compressors, and a chest for their coal.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-25
 size: [6, 2, 7]
 
 legend:
@@ -51,7 +51,7 @@ runs:                   # all five at once would use 84 L a tick, so the smelter
 
 tend:
   - Water first, then fuel, as for any boiler; never water one that has run dry while it is hot. 16 buckets last a boiler 5 h 55 min.
-  - Wait until all five machines hold 20000 L of steam, a little over 3 minutes from cold, and again before each new load. A machine that runs short loses what it was making, and the steam with it.
+  - Wait until all five machines hold 20000 L of steam, 3 minutes from cold (3600 ticks in the lab), and again before each new load. A machine that runs short loses what it was making, and the steam with it.
   - With the compressors idle the smelters take a full stack each, as glass and bronze use 30 L a tick and the ten boilers just make 60. With all five at work, no more than 8 runs in each smelter and 20 clay in each compressor, then wait again. More at once runs them dry.
   - Keep out of the space over the machines. They let off hot steam there after each piece.
   - What draws on the steam port while the machines work counts against their load.
