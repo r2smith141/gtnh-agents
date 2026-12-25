@@ -13,6 +13,8 @@ LABELS = {"minecraft:log": "Oak Wood"}
 ORES = {"ore:logWood": ("minecraft:log",), "ore:plankWood": ("minecraft:planks",), "minecraft:coal": ("minecraft:coal",), "any:food": ("minecraft:bread",)}
 RECIPES = {"minecraft:planks@0": (2, {"minecraft:log@0": 1}), "minecraft:chest@0": (1, {"minecraft:planks@0": 8}),
            "gregtech:gt.metatool.01@24": (1, {"minecraft:flint@0": 2, "minecraft:stone@0": 5}), "minecraft:string@0": (1, {"Natura:barleyFood@3": 3})}
+# (As in the pack: what is told to be lacking is of the first way, and no twig ever grew here; planks do as well.)
+WAYS = {"minecraft:stick@0": [*((2, {f"StevesCarts:twig@{i}": 1}) for i in range(12)), (4, {"minecraft:planks@0": 2})]}
 
 
 def match(spec, kind):
@@ -172,9 +174,10 @@ class World:
 
     async def do_craft(self, a, q):
         kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
-        if kind not in RECIPES:
+        ways = WAYS.get(kind) or [RECIPES[kind]] if kind in WAYS or kind in RECIPES else []
+        if not ways:
             return {"ok": False, "error": f"no crafting recipe makes {q['what']} (see 'recipes' for what does)"}
-        makes, needs = RECIPES[kind]
+        makes, needs = next((w for w in ways if all(a["carries"].get(k, 0) >= n * -(-q["count"] // w[0]) for k, n in w[1].items())), ways[0])
         rounds = -(-q["count"] // makes)
         lack = {k: n * rounds - a["carries"].get(k, 0) for k, n in needs.items() if a["carries"].get(k, 0) < n * rounds}
         if lack:
@@ -358,8 +361,9 @@ class World:
         if order == "recipes" and "of" in q:
             return {"crafting": [], "machines": [{"machine": "smeltery", "makes": ["144 mB iron.molten"], "takes": ["1 Iron Ingot [minecraft:iron_ingot@0]"]}] if "iron" in q["of"] else []}
         if order == "recipes":
-            r = RECIPES.get(q["what"] if "@" in q["what"] else q["what"] + "@0")
-            return {"crafting": [{"makes": {"count": r[0]}, "takes": [f"Some Thing [{k}]" for k, n in r[1].items() for _ in range(n)]}] if r else []}
+            kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
+            ways = WAYS.get(kind) or [RECIPES[k] for k in (kind,) if k in RECIPES]
+            return {"crafting": [{"makes": {"count": r[0]}, "takes": [f"Some Thing [{k}]" for k, n in r[1].items() for _ in range(n)]} for r in ways]}
         return None
 
     async def order(self, order, q):

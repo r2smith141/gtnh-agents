@@ -155,6 +155,8 @@ async def main():
     check("ensure: a chest out of what the store has", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 1, r)
     r = await go("Bram", "ensure", items={"minecraft:chest": 3}, store=[0, 64, 0])
     check("ensure: the logs for it gathered too", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 3, r)
+    r = await go("Bram", "ensure", items={"minecraft:stick": 4}, store=[0, 64, 0])
+    check("ensure: of two ways the one that can be gone here, not the first", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:stick@0") == 4, r)
     r = await go("Bram", "ensure", items={"gregtech:gt.metatool.01@24": 1}, store=[0, 64, 0])
     check("ensure: says the raw thing it is short of", r.get("kind") == "missing" and r["lacks"] == {"minecraft:flint@0": 2}, r)
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:chest"])
