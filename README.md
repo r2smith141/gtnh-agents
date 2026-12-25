@@ -176,7 +176,7 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/players`, `/inbox {after, wait}` | who is in the world; what players have asked of the agents in chat |
 | `/give {to, what, count}` | carried things handed to a player: gone to, thrown at their feet |
 | `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |
-| `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the best tool carried, the drops picked up, till there is enough |
+| `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the weakest tool carried that does it (the good pick is spared, unless the other is nearly worn out or far slower), the drops picked up, till there is enough |
 | `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up |
 | `/place {what, at, from?, side?}` | a carried block put into a cell; where no face is in sight from the ground a scaffold is built of the dirt or cobblestone carried, and taken down again |
 | `/cast {at, from?}` | one block of obsidian made where it is wanted: a bucket of lava poured into the cell, a bucket of water at the feet, the water taken up again |

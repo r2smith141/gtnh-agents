@@ -201,7 +201,7 @@ final class Tools {
             "y:array:[lowest, highest] height to look between");
         tool("equip", "Bring a carried item to hand (from anywhere in the inventory), by its kind as for 'find'.", NAME, "what:string!:the kind");
         tool("break", "Break one block and pick up what it drops: the agent goes to it (on foot, and where there is no way by breaking through what is in the way, or "
-            + "building up under itself with dirt or cobblestone), takes the best tool it carries, breaks it. Refused if nothing carried would get its drops, unless "
+            + "building up under itself with dirt or cobblestone), takes the weakest tool carried that does it (the good pick is spared, unless the other is nearly worn out or far slower), breaks it. Refused if nothing carried would get its drops, unless "
             + "'anyhow'. A block that is part of what somebody built is refused, unless 'built'.", NAME, "at:xyz!:[x, y, z]", "anyhow:boolean:break it though it will drop nothing",
             "ticks:integer:give up after this many ticks (2400 unless given)", BUILT, WAIT);
         tool("collect", "Pick up the items lying round the agent, those it has seen: each is walked to.", NAME, "range:number:blocks (8 unless given)", "what:string:only this kind",
@@ -233,7 +233,7 @@ final class Tools {
             NAME, "at:xyz:[x, y, z] of a block of the portal (the nearest within 'radius' unless given)", "radius:integer:how far to look for a portal (32 unless given, 96 at most)",
             "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
         tool("gather", "Get a number of something out of the world: again and again the nearest block of the kind is found, gone to (through what is in the way, if "
-            + "need be), broken with the best tool carried, and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
+            + "need be), broken with the weakest tool carried that does it (the good pick is spared, unless the other is nearly worn out or far slower), and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
             + "'want' in how many more of an item are carried than at the start (the dust an ore drops, the flint of gravel). Answers with what was gained; ok false "
             + "says what ended it short. Blocks that are part of what somebody built (the logs of a house, the crops of a field, a yard's trees) are passed "
             + "over and counted in \"leftBuilt\", unless 'built'. Long: look in on it with 'wait' and 'state' (\"doing\").", NAME, "what:string!:the kind of block, as for 'find'",

@@ -305,7 +305,7 @@ final class Burrow {
         int id = Block.getIdFromBlock(b) << 16 | (seen ? Sight.meta(w, x, y, z) : 0) & 0xFFFF;
         Float got = times.get(id);
         if (got != null) return got;
-        int t = Inv.best(p, b, seen ? Sight.meta(w, x, y, z) : 0, x, y, z).ticks();
+        int t = Inv.fit(p, b, seen ? Sight.meta(w, x, y, z) : 0, x, y, z, Inv.WORN).ticks();
         float v = t > 600 ? INF : t + AIM;
         times.put(id, v);
         return v;

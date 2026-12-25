@@ -106,7 +106,7 @@ What follows are things learned in this pack. Treat them as leads to check with 
   which gets copper and iron veins and cassiterite sand for tin (cassiterite ore wants level 3, redstone 2, small
   diamond ore 3, diamond ore 4). `mend` at a Tool Station with flint; **never throw a Tinkers tool away**
   (mended, it keeps its level).
-- `gather` takes the best tool carried and stops with a few uses left (`spare`). Gravel gives flint.
+- `gather` takes the weakest tool carried that does it, to spare the good pick (unless that is nearly worn out or far slower), and stops with a few uses left (`spare`). Gravel gives flint.
 - GregTech hand tools: mortar (2 flint + 5 stone; grinds ingots to dust), hammer (6 iron + stick; ore to crushed,
   ingots to plates: 2 ingots a plate, about 64 uses), then file, wrench, saw, knife, screwdriver.
 
