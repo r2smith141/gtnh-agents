@@ -30,7 +30,7 @@ class Line:
             if c in self.unseen:
                 return {"ok": True, "seen": False}
             id = self.blocks.get(c, "minecraft:stone" if c[1] <= 62 else "minecraft:air")
-            return {"ok": True, "seen": True, "id": id, "air": id == "minecraft:air"}
+            return {"ok": True, "seen": True, "id": id, "air": id == "minecraft:air", "hardness": 0.6 if id in ("minecraft:grass", "BiomesOPlenty:bopGrass") else 0.2 if "leaves" in id else 0}
         if o == "look":
             self.yaw = a["yaw"]
         if o == "hold":
@@ -82,6 +82,10 @@ check("  and the leaves behind it, if it is not enough", go(l)["ok"] and l.asked
 l = Line({W: "minecraft:log", E: "minecraft:grass"}, pos=P)
 l.blind = [W]
 check("wood and ground are left alone, and the error stays", not go(l)["ok"] and "dig" not in l.asked, l.asked)
+for k in "BiomesOPlenty:bopGrass", "harvestcraft:pameggplantCrop", "minecraft:reeds", "minecraft:flower_pot":
+    l = Line({E: k}, pos=P)
+    l.blind = [E]
+    check("  nor is " + k, not go(l)["ok"] and "dig" not in l.asked, l.asked)
 l = Line({H: "minecraft:tallgrass", E: "minecraft:lava"}, pos=P)
 l.blind = [H]
 check("nothing is broken beside lava", not go(l)["ok"] and "dig" not in l.asked, l.asked)
