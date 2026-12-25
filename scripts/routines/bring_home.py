@@ -9,4 +9,5 @@ async def run(body, store, keep=()):
     body.got(put=a.get("put", {}))
     if a.get("ok") is False:
         raise Failed(a["error"], a["kind"], answer=a)
+    await body.pocket(store)
     return {}

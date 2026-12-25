@@ -66,7 +66,7 @@ class First(RouteWorld):
         elif j.get("routine") in ("ensure", "level_pick"):
             self.level[j["who"]] = j["args"].get("level", 0)
             if j["routine"] == "level_pick":
-                self.chest["minecraft:cobblestone@0"] += LEVEL_UP
+                self.chest["minecraft:cobblestone@0"] += 96      # (As much as the routine brings home.)
 
 
 def play(bodies, chest=None, stands=(), hours=2, log=None, only=("stone_kit", "earthworks", "iron_tools", "more_furnaces", "coke_oven")):
