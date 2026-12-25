@@ -137,7 +137,7 @@ def _milestones(sched, d, kind, team, only):
         if m.get("routine"):
             # (No building: one agent does all of it with a routine, begun when its things are there.)
             new.append(sched.post(goal=name[:200], team=team or m.get("team") or "production", routine=m["routine"], args={**m.get("args", {}), "store": sched.world.config()["base"]},
-                                  data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones} if new_ones else {}), **({"without": m["without"]} if m.get("without") else {})}))
+                                  data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones} if new_ones else {}), **{k: m[k] for k in ("without", "may_fail") if m.get(k)}}))
         elif m.get("stock"):
             goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True)
         else:

@@ -4,7 +4,7 @@
 Made-up recipes and simulated time: it shows that the counting, the order and the sharing out hold together, not that
 the pack's recipes are read rightly nor how long anything takes in the game.
 """
-import contextlib, io, json, math, os, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, io, json, math, os, subprocess, sys, tempfile, threading, time, unittest, unittest.mock
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -555,6 +555,105 @@ class Playing(unittest.TestCase):
         stuck = [j for j in fake.all.values() if j["status"] == "blocked" and j.get("routine")]
         self.assertEqual({"director"}, {j["team"] for j in stuck})
         self.assertEqual([0] * len(stuck), [data(j)["tries"] for j in stuck])
+
+    def test_one_who_stands_still_does_not_stop_the_others(self):
+        fake = Fake(8)
+        fake.breaks = {"gather": ["still: nothing moved for 90 s"]}
+        id = self.goal(fake, {"minecraft:log@0": 200})
+        self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done", hours=1)
+
+    def test_a_way_is_not_blocked_if_another_has_gone_it_since(self):
+        for since, blocked in ((60, False), (-60, True)):
+            fake = Fake(4)
+            s = self.sched(fake)
+            self.goal(fake, {"minecraft:log@0": 64})
+            s.tick()
+            step = next(data(j)["step"] for j in fake.all.values() if j.get("routine") == "gather")
+            for body in list(fake.runs):
+                fake.stop(body, "")
+            for j in fake.all.values():
+                if "step" in data(j):
+                    fake.do_job(id=j["id"], status="dropped")
+            fake.do_job(goal="stuck", routine="gather", args={"what": "minecraft:log@0"}, status="blocked", note="died: fell", data={"step": step, "tries": 2})
+            fake.do_job(goal="done", routine="gather", args={"what": "minecraft:log@0"}, status="done", data={"step": step})
+            fake.all["j%d" % fake.last]["updated"] += 1000 * since
+            self.assertEqual(blocked, bool(s.think(s.look()).missing))
+
+    def test_what_may_fail_is_not_waited_for(self):
+        fake = Fake(4)
+        fake.breaks = {"rounds": ["died: fell"] * 3}
+        a = fake.do_job(goal="Look", routine="rounds", args={}, data={"may_fail": True})["job"]["id"]
+        b = fake.do_job(goal="Go on", routine="rounds", args={}, data={"after": [a]})["job"]["id"]
+        self.play(fake, self.sched(fake), lambda: fake.all[b]["status"] == "done", hours=1)
+        self.assertIn("gone on without it", fake.all[a]["note"])
+
+    def test_only_blocks_are_scouted_for(self):
+        fake = Fake(4)
+        fake.breaks = {"rounds": ["unseen: no water has been seen"]}
+        id = fake.do_job(goal="Tools", routine="rounds", args={"what": "pickaxe"}, data={})["job"]["id"]
+        self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done", hours=1)
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout"])
+
+    def test_a_furnace_that_is_named_hides_no_others(self):
+        fake = Fake(4)
+        fake.furnaces = [[5, 64, i] for i in range(8)]
+        for told, n in (({"at": [[5, 64, 0], [60, 64, 0]]}, 9), ({"at": [[5, 64, 0]], "count": 1}, 1)):
+            self.assertEqual(n, self.sched(fake, self.world(machines={"furnace": told})).look().machines["furnace"])
+
+    def test_lost_pickaxes_are_levelled_again(self):
+        class Lost(Fake):
+            def do_agents(self):
+                a = super().do_agents()
+                for b in a["agents"]:
+                    b["inventory"] = [i for i in b["inventory"] if "pickaxe" not in i["id"]]
+                return a
+        fake = Lost(4, {"minecraft:flint@0": 64, "minecraft:planks@0": 64, "minecraft:stick@0": 64})
+        s = self.sched(fake, self.world(reached=["level_1 1"]))
+        fake.at_flint_tools = lambda body, run, a: (fake.chest.update({"TConstruct:pickaxe@0": a["count"]}), fake.end(body))
+        fake.at_level_pick = lambda body, run, a: fake.end(body)
+        s.tick()
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") in ("flint_tools", "level_pick")])
+        fake.now += 301
+        s.tick()
+        self.assertEqual(["flint_tools", "level_pick", "level_pick"], [j["routine"] for j in fake.all.values() if data(j).get("urgency") == 1])
+        self.play(fake, s, lambda: sum(j.get("routine") == "level_pick" and j["status"] == "done" for j in fake.all.values()) >= 2, hours=1)
+
+    def test_a_board_all_but_full(self):
+        fake = Fake(16)
+        s = self.sched(fake)
+        hold = self.goal(fake, {"gt:orphan@0": 1})
+        for i in range(195):
+            fake.do_job(goal="wait %d" % i, routine="rounds", args={}, data={"after": [hold]})
+        id = self.goal(fake, {"minecraft:log@0": 200, "minecraft:iron_ore@0": 100, "minecraft:iron_ingot@0": 20})
+        self.play(fake, s, lambda: fake.all[id]["status"] == "done", hours=2)
+
+    def test_a_file_that_somebody_has_open(self):
+        """Windows refuses to replace it."""
+        real, refused = os.replace, []
+
+        def replace(a, b):
+            if len(refused) < 3:
+                refused.append(b)
+                raise PermissionError(13, "Access is denied", b)
+            return real(a, b)
+        world = self.world()
+        with unittest.mock.patch("os.replace", replace):
+            world.change(lambda c: c.update(extras=2))
+        self.assertEqual((3, 2), (len(refused), world.config()["extras"]))
+
+    def test_a_round_that_breaks_off_is_not_the_last(self):
+        s, rounds = self.sched(Fake(2)), []
+
+        def tick():
+            rounds.append(1)
+            if len(rounds) > 1:
+                raise KeyboardInterrupt
+            raise ValueError("odd")
+        s.tick = tick
+        with unittest.mock.patch("time.sleep"), unittest.mock.patch("traceback.print_exc"), self.assertRaises(KeyboardInterrupt):
+            s.run()
+        self.assertEqual(2, len(rounds))
+        self.assertLess(s.world.silent(), 60)
 
     def test_unseen_is_scouted_for(self):
         fake, world = Fake(4), self.world()
