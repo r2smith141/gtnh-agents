@@ -54,8 +54,9 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **Somebody is always there** for the blast furnaces, as a machine stands still while its chunk is not loaded. From the first
   one told on (`machine`, `release --machine`), one agent who keeps the chunks of them all loaded stays at the base. Who is
   the last there gets only work that keeps him there (crafts, furnaces, machines) till another has come, and one goes if
-  there is none. `stay X Z [X Z ...] [--view N]` names other places, for the server's view-distance. It takes more than four
-  agents to each place, or nobody is kept.
+  there is none. `stay X Z [X Z ...] [--view N]` names other places, for the server's view-distance. Blast furnaces too far from
+  there move the place, or add one, and the director finds a blocked job that says so. The same if some have no place told,
+  or stand still for want of agents: it takes more than four to each place.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
 - **Failures** (`died`, `time`, `missing`, `still`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody

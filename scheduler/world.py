@@ -112,7 +112,7 @@ class World:
            "reached": [], "extras": 4, "kits": {},
            # Where somebody always has to be, [[x, z]], for the blast furnaces (none told: at the base), and how many chunks each way
            # he keeps loaded.
-           "stay": [], "reach": 5,
+           "stay": [], "reach": 5, "told": "",     # (told: what the director last heard of it)
            # What idle hands lay in, up to so many for every eight agents.
            "levels": {"ore:logWood": 64, "minecraft:cobblestone@0": 128, "minecraft:gravel@0": 32, "minecraft:flint@0": 8, "minecraft:coal@0": 32, "any:food": 32}}
 

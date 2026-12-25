@@ -297,19 +297,53 @@ class Scheduler:
         s.banks = banks(s.places.get(FURNACE) or [], s.machines.get(FURNACE, 0), s.config["base"])
         self.running(s)
         s.tied, s.given = {}, []
+        s.kept, s.news = self.posts(s)
         self.tie(s)
         return s
 
     # ---- somebody always there
 
     def posts(self, s):
-        """[(a place, the chunks of the blast furnaces that somebody there keeps going)]. A machine stands still while its chunk is
-        not loaded, and the server loads those about a body: so many each way as `stay` was told, five at a view-distance of 6."""
-        reach, blast = s.config["reach"], {chunk(p) for p in s.places.get(BLAST, ())}
-        at = [(p, {c for c in blast if apart(chunk(p), c) <= reach}) for p in [[x, s.config["base"][1], z] for x, z in s.config["stay"]] or [s.config["base"]]]
-        at = [(p, held) for p, held in at if held]
+        """([(a place, the chunks of the blast furnaces that somebody there keeps going)], what the director is to know of it). A
+        machine stands still while its chunk is not loaded, and the server loads those about a body: so many each way as `stay` was
+        told, five at a view-distance of 6. The places told, or the base; what lies too far from them is given a place too."""
+        reach, base, blast = s.config["reach"], s.config["base"], {chunk(p) for p in s.places.get(BLAST, ())}
+        near = lambda c: {b for b in blast if apart(c, b) <= reach}
+        way = lambda c: (math.dist(c, chunk(base)), c)
+        about = {(x + a, z + b) for x, z in blast for a in range(-reach, reach + 1) for b in range(-reach, reach + 1)}
+        told = [chunk((x, 0, z)) for x, z in s.config["stay"]]
+        at = [c for c in told or [chunk(base)] if near(c)]
+        left = blast - {b for c in at for b in near(c)}
+        # (If nobody has said where, one place for all is better than two.)
+        if left and not told and (one := [c for c in about if near(c) == blast]):
+            at, left = [min(one, key=way)], set()
+        while left:
+            at.append(min(about, key=lambda c: (-len(near(c) & left), way(c))))
+            left -= near(at[-1])
+        news = ["Somebody stays at %d %d now: blast furnaces there are too far from %s" % (16 * x + 8, 16 * z + 8, "where `stay` keeps somebody" if told else "the base") for x, z in at if (x, z) not in (told or [chunk(base)])]
         # (With few hands every one is worth more than that.)
-        return at if s.pos and len(s.bodies) > 4 * len(at) else []
+        most = (len(s.bodies) - 1) // 4 if s.pos else 0
+        at = sorted(at, key=lambda c: -len(near(c)))
+        if s.pos and (still := blast - {b for c in at[:most] for b in near(c)}):
+            news.append("%d agents are too few to keep blast furnaces going in %d chunks: %s" % (len(s.bodies), len(still), "; ".join("%d %d" % (16 * x + 8, 16 * z + 8) for x, z in sorted(still))))
+        if (lost := s.machines.get(BLAST, 0) - len(s.places.get(BLAST, ()))) > 0:
+            news.append("Nobody has said where %d of the blast furnaces are, so nobody sees to it that they go on" % lost)
+        # (He goes to the middle of the chunk where one step to the side would be too far.)
+        place = lambda c: base if c == chunk(base) and all(apart(c, b) < reach for b in near(c)) else [16 * c[0] + 8, base[1], 16 * c[1] + 8]
+        return [(place(c), near(c)) for c in at[:most]], news
+
+    def tell(self, s):
+        """The director hears once of each change of where somebody stays that nobody asked for."""
+        key = "; ".join(s.news)[:300]
+        for j in s.jobs:
+            if "somebody stays" in data(j) and j["status"] in GOING and j.get("note") != key:
+                self.post(id=j["id"], status="dropped", note="no longer so")
+        if key and key != s.config["told"]:
+            self.log(key)
+            if not self.add(goal="Know where somebody stays for the blast furnaces, then drop this", team="director", status="blocked", note=key, data={"somebody stays": True}):
+                return
+        if key != s.config["told"]:
+            self.world.change(lambda c: c.update(told=key))
 
     def stays(self, s, j, held):
         """Whether whoever does a job stays where he keeps those chunks loaded."""
@@ -325,7 +359,7 @@ class Scheduler:
         """Where nobody else stays, one of the free bodies there is `tied`: he gets only work that keeps him there, till another has come."""
         s.free += [b for b in s.tied if b not in s.free]
         s.tied, s.bare = {}, []
-        for place, held in self.posts(s):
+        for place, held in s.kept:
             there = lambda b: b in s.pos and self.keeps(s, s.pos[b], held)
             if any(j["status"] == "taken" and there(j.get("who")) and self.stays(s, j, held) for j in (*s.jobs, *s.given)):
                 continue
@@ -677,6 +711,7 @@ class Scheduler:
             for k, n in FIRST.items():
                 s.chest.take(k, n * (j["args"].get("count") or 1))
         s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
+        self.tell(s)
         self.guard(s)
         self.stow(s, plan)
         self.laid(s)

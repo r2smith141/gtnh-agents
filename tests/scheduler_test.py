@@ -1226,6 +1226,43 @@ class Playing(unittest.TestCase):
         self.assertTrue(left_alone([[-48, 64, 0]], bodies=4))
         self.assertEqual(0, left_alone([[-48, 64, 0], [160, 64, 0]], bodies=12, stay=[[-16, 0], [128, 0]], reach=2))
 
+    def test_blast_furnaces_too_far_from_who_stays(self):
+        """Six chunks one way and five the other: one place in the middle for all. Nobody has to say so, and the director hears of it once."""
+        def kept(blast, bodies=12, count=None, **told):
+            fake = Fake(bodies)
+            fake.pos = {n: list(BASE) for n in fake.names}
+            world = self.world(levels={}, machines={"primitiveblastfurnace": {"at": blast, **({"count": count} if count else {})}}, **told)
+            s = self.sched(fake, world)
+            for _ in range(20):
+                fake.now += 5
+                fake.work()
+                s.tick()
+            notes = [j["note"] for j in fake.all.values() if "somebody stays" in data(j)]
+            # (Another scheduler, and nothing is said again, though the director has dropped it.)
+            for j in list(fake.all.values()):
+                if "somebody stays" in data(j):
+                    self.assertEqual(("director", "blocked"), (j["team"], j["status"]))
+                    fake("job", id=j["id"], status="dropped")
+            s = self.sched(fake, world)
+            s.tick()
+            seen = s.look()
+            for place, held in seen.kept:
+                self.assertTrue(all(max(abs(place[0] // 16 - x), abs(place[2] // 16 - z)) <= seen.config["reach"] for x, z in held))
+            self.assertEqual({(x // 16, z // 16) for x, _, z in blast} if bodies > 4 * len(seen.kept) and bodies > 4 else set(), {c for _, held in seen.kept for c in held})
+            self.assertFalse([j for j in fake.all.values() if "somebody stays" in data(j) and j["status"] != "dropped"])
+            return [p for p, _ in seen.kept], notes
+        self.assertEqual(([BASE], []), kept([[-64, 64, 0], [48, 64, 48]]))
+        places, notes = kept([[-48, 64, 0], [0, 64, 96]])
+        self.assertEqual(([[8, 64, 24]], 1), (places, len(notes)))
+        self.assertIn("stays at 8 24 now", notes[0])
+        # (No one place does for these; and what was told stays, with one more.)
+        self.assertEqual(2, len(kept([[-64, 64, 0], [160, 64, 0]])[0]))
+        places, notes = kept([[-32, 64, 0], [160, 64, 0]], stay=[[-20, 5]], reach=2)
+        self.assertEqual((2, 1), (len(places), len(notes)))
+        self.assertIn([-24, 64, 8], places)
+        self.assertIn("too few", kept([[-48, 64, 0]], bodies=4)[1][0])
+        self.assertIn("where 2 of", kept([[-48, 64, 0]], count=3)[1][0])
+
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
         store, slots = fake.do_store, lambda: sum(-(-n // 64) for n in fake.chest.values())
