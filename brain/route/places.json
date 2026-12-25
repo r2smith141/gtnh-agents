@@ -1,5 +1,5 @@
 {
- "about": "Where the route builds, in chunks east and south of the chunk with the world's spawn, 0 0. One list for the first base, the blast furnaces and base_mv (chunks 0 0 and 1 0). A milestone with two chunks builds a pair of blast furnaces in each. All of it is within five chunks of 0 0, and smog.py finds the blast furnaces free of smog here. The ground is not known: move all of it together, by two chunks at the most, or one pair within its own chunk.",
+ "about": "Where the route builds, in chunks east and south of a middle chunk, 0 0. One list for the first base, the blast furnaces and base_mv (chunks 0 0 and 1 0). A milestone with two chunks builds a pair of blast furnaces in each. All of it is within five chunks of 0 0, so at view-distance 6 one body in that chunk keeps it all loaded. smog.py finds the blast furnaces free of smog here, and tells the places in blocks: --first X Z for a first base that stands there. The ground is not known: a pair may stand anywhere within its own chunk.",
  "places": {
   "stone_kit": [[-2, -2]],
   "smeltery": [[-2, -2]],
