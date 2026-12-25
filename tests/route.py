@@ -155,8 +155,6 @@ if '--modules' in sys.argv:
         for m in data['milestones']:
             if m.get('module') == name:
                 want.update(m['needs'])
-        if name == 'twin_blast_furnace':
-            want = collections.Counter({k: n // 2 for k, n in want.items()})     # the route builds two of them
         for k, n in want.items():
             have = blocks.count(f'"{items[k]["id"]}"') or blocks.count(f'"{items[k]["id"].split("@0")[0]}"')
             print(f'  {name:20} {k:22} route {n:3}  module {have:3}' + ('' if n == have else '   DIFFERENT'))

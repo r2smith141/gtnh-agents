@@ -172,10 +172,10 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Gypsum Ore | 240 | 1,440 |
 | Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 984 |
-| Gravel | 327 | 1,031 |
+| Gravel | 330 | 1,034 |
 | Raw Cassiterite Sand Ore | 123 | 413 |
 | Raw Sulfur Ore | 98 | 478 |
-| Logs | 269 | 797 |
+| Logs | 287 | 815 |
 | Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |

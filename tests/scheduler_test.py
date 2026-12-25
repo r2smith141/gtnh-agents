@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
 from scheduler.__main__ import milestones
 from scheduler.book import BACK, Book, tidy, whole
-from scheduler.dispatch import Scheduler, data
+from scheduler.dispatch import Scheduler, Seen, data
 from scheduler.plan import Planner, Want
 from scheduler.world import Down, Mod, Runner, World
 
@@ -897,6 +897,23 @@ class Playing(unittest.TestCase):
             s.tick()
         self.assertFalse([j for j in fake.all.values() if data(j).get("extra")])
 
+    def test_one_more_goes_where_its_smoke_does_no_harm(self):
+        chunk = lambda p: (p[0] // 16, p[2] // 16)
+        kits = {"primitiveblastfurnace": {"needs": {"minecraft:chest@0": 2}, "gives": 1}, "furnace": {"needs": {"minecraft:furnace@0": 8}, "gives": 8}, "cauldron": {"needs": {}, "gives": 1}}
+
+        def where(name, **places):
+            s = Seen()
+            s.config, s.places = {"base": [0, 64, 0], "reach": 5}, places
+            return sched.clear(s, name, kits[name])
+        sched = self.sched(Fake(1))
+        sched.book = Book()
+        self.assertIsNone(where("cauldron"))
+        self.assertEqual((0, 0), chunk(where("furnace", furnace=[[1, 64, i] for i in range(16)])))
+        self.assertNotEqual((0, 0), chunk(where("furnace", furnace=[[1, 64, i % 16] for i in range(24)])))
+        self.assertEqual((5, 0), chunk(where("primitiveblastfurnace", primitiveblastfurnace=[[82, 64, 3]])))
+        c = chunk(where("primitiveblastfurnace", primitiveblastfurnace=[[2, 64, 3], [6, 64, 3]]))
+        self.assertEqual(3, max(map(abs, c)))
+
     def test_what_can_be_begun_is_read_and_begun_first(self):
         """The far goals of a route have the book still read for them, slowly: what comes before them is under way."""
         class Slow(Fake):
@@ -1178,6 +1195,36 @@ class Playing(unittest.TestCase):
             s.tick()
         self.assertEqual(["done"], [j["status"] for j in told()])
         self.assertFalse(s.shut)
+
+    def test_somebody_is_always_there_for_the_blast_furnaces(self):
+        """A furnace three chunks off works only while somebody stays at the base: whoever is the last there leaves when another has come."""
+        def left_alone(blast, bodies=6, **told):
+            fake = Fake(bodies)
+            fake.pos = {n: [200, 64, 200] for n in fake.names}
+            start = fake.start
+
+            def go(body, job):
+                a, j = start(body, job), fake.all[job]
+                there = (j["args"].get("orders") or [{}])[0].get("to")
+                fake.pos[body] = [there[0], 64, there[1]] if there else [200, 64, 0] if j["routine"] == "gather" else list(BASE)
+                return a
+            fake.start = go
+            self.goal(fake, {"ore:plankWood": 200, "ore:logWood": 300})
+            s, alone = self.sched(fake, self.world(levels={}, machines={"primitiveblastfurnace": {"at": blast}} if blast else {}, **told)), []
+            for i in range(300):
+                fake.now += 2
+                fake.work()
+                s.tick()
+                if i > 2:
+                    for x, z in told.get("stay") or [(0, 0)]:
+                        alone.append(all(max(abs(p[0] // 16 - x // 16), abs(p[2] // 16 - z // 16)) > 2 for p in fake.pos.values()))
+            self.assertTrue((bodies < 5 or any(l[2] == "craft" for l in fake.log)) and sum(l[2] == "gather" for l in fake.log) > 5, fake.log)
+            return sum(alone)
+        self.assertTrue(left_alone([]))
+        self.assertEqual(0, left_alone([[-48, 64, 0], [-46, 64, 0]]))
+        # (With so few hands it is not worth one. And two places want two, when a body keeps only two chunks loaded.)
+        self.assertTrue(left_alone([[-48, 64, 0]], bodies=4))
+        self.assertEqual(0, left_alone([[-48, 64, 0], [160, 64, 0]], bodies=12, stay=[[-16, 0], [128, 0]], reach=2))
 
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})

@@ -114,12 +114,12 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Raw Brown Limonite Ore | 712 | 917 |
 | Sand | 576 | 644 |
 | Cobblestone | 370 | 574 |
-| Gravel | 247 | 327 |
+| Gravel | 247 | 330 |
 | Raw Cassiterite Sand Ore | 96 | 123 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
 | Raw Coal Ore | 66 | 212 |
-| Logs | 257 | 269 |
+| Logs | 257 | 287 |
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
 | Raw Redstone Ore | 27 | 56 |
