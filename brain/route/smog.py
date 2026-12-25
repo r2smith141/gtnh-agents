@@ -22,7 +22,7 @@ SMOG, POISON = 550_000, 750_000
 STEAM_WORKS, SECOND_BANK, MV_WEST, MV_EAST = (0, 2), (2, 0), (4, 0), (5, 0)
 TWINS = [(3 * (i % 4), -3 - 3 * (i // 4)) for i in range(12)]       # every third chunk, 48 blocks from the next
 PLACES = {
-    'more_furnaces': [SECOND_BANK], 'coke_ovens_4_9': [SECOND_BANK], 'more_steam_machines': [STEAM_WORKS],
+    'more_furnaces': [SECOND_BANK], 'coke_ovens_4_12': [SECOND_BANK], 'more_steam_machines': [STEAM_WORKS],
     'power_1': [MV_WEST], 'power_2': [MV_EAST], 'power_3': [MV_WEST], 'electric_blast_furnace': [MV_WEST],
     'blast_furnace_1': TWINS[:1], 'blast_furnace_2': TWINS[:1], 'blast_furnaces_3_4': TWINS[1:2],
     **{f'blast_furnaces_{4 * i + 1}_{4 * i + 4}': TWINS[2 * i:2 * i + 2] for i in range(1, 6)}}

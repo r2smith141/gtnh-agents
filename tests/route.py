@@ -136,7 +136,7 @@ check(set(smog.PLACES) <= set(whole.milestones), f'smog.py places what is not on
 for n in (16, 32):
     at, last = smog.sources(whole, n, smog.PLACES)
     _, over = smog.smog(at, last)
-    check(all(limit == smog.SMOG and c == smog.MV_WEST and minute > last - 30 for (c, limit), minute in over.items()),
+    check(all(limit == smog.SMOG and c == smog.MV_WEST and minute > last - 40 for (c, limit), minute in over.items()),
           f'{n} agents: smog {over}')
 
 if '--modules' in sys.argv:
