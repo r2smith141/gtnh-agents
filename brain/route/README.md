@@ -280,7 +280,7 @@ and gypsum, 2 for yellow limonite, banded iron, iron ore and magnetite. So coppe
 levelled once, as long as it goes for brown limonite. Each of the iron ores but yellow limonite, which was not tried, gives an ingot in a plain furnace.
 
 **Small ore gives no raw ore**, only crushed ore, impure dust or gems (GregTech's source). So those who are to bring raw ore are sent to veins
-alone, and the diamonds come out of small diamond ore, with a pickaxe of level 3. Diamond ore wants level 4.
+alone, and the diamonds come out of small diamond ore, with a pickaxe of level 3. Diamond ore wants level 4, to which a bronze pickaxe rises after some 670 blocks.
 
 By source a Tinkers shovel of any level gets zinc gravel too.
 
