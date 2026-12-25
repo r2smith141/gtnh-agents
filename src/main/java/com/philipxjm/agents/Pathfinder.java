@@ -431,7 +431,12 @@ final class Pathfinder {
         double bx = Math.max(n.x, m.x) + 0.5D + Terrain.HALF, bz = Math.max(n.z, m.z) + 0.5D + Terrain.HALF;
         t.sawDoor = false;
         if (rise > 0.5D + EPS && !t.free(n.x + 0.5D - Terrain.HALF, f, n.z + 0.5D - Terrain.HALF, n.x + 0.5D + Terrain.HALF, f2 + Terrain.HEIGHT, n.z + 0.5D + Terrain.HALF)) return false;
-        if (!t.free(ax, top, az, bx, top + Terrain.HEIGHT, bz)) return false;
+        if (!t.free(ax, top, az, bx, top + Terrain.HEIGHT, bz)) {
+            // (Under a bank that hangs over the water a body floats lower: with its head against it, it still swims out.)
+            double low = Math.max(n.kind == FLOAT ? n.y : f, m.kind == FLOAT ? m.y : f2);
+            if (kind != SWIM || rise > 0.5D + EPS || low >= top || !t.free(ax, low, az, bx, low + Terrain.HEIGHT, bz)) return false;
+            top = low;
+        }
         if (t.any(Terrain.HAZARD, ax, top, az, bx, top + Terrain.HEIGHT, bz)) return false;
         boolean door = t.sawDoor;
         if (kind == DROP) {
