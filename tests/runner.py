@@ -239,6 +239,9 @@ async def main():
 
     r = await go("Ada", "gather", what="ore:logWood", count=8, store=[0, 64, 0])
     check("gather, and into the store", r["state"] == "done" and r["result"]["got"] == 8 and w.chest.get("minecraft:log@0") == 8, r)
+    # (Who goes for logs has blocks to climb with, if the store can spare them.)
+    check("  with blocks to climb with", w.agents["Ada"]["carries"] == {"minecraft:cobblestone@0": 8} and w.chest["minecraft:cobblestone@0"] == 56, (w.chest, w.agents["Ada"]))
+    w.chest["minecraft:cobblestone@0"] += w.agents["Ada"]["carries"].pop("minecraft:cobblestone@0", 0)
     r = await go("Ada", "craft", what="minecraft:chest", count=1, store=[0, 64, 0])
     check("craft by way of what the store holds only the raw stuff for", r["state"] == "done" and w.chest.get("minecraft:chest@0") == 1 and w.chest["minecraft:log@0"] == 4, (r, w.chest))
     del w.chest["minecraft:chest@0"]
@@ -304,6 +307,19 @@ async def main():
     a, b = await asyncio.gather(go("Cleo", "scout", 75, what="minecraft:gravel", far=256), go("Dov", "scout", 75, what="minecraft:gravel", far=256))
     cells = [tuple(c) for c in runner.memory["looked"]["minecraft:gravel"]]
     check("two scouts look nowhere twice, and say unseen", a.get("kind") == b.get("kind") == "unseen" and len(cells) == len(set(cells)) > 25 and a["result"]["looked"] and b["result"]["looked"], (a, b, len(cells)))
+    # (A place with fewer than he is told to find is passed over, and told of when there is none better.)
+    w.agents["Dov"]["pos"] = [0.5, 64.0, 0.5]
+    runner.memory["looked"].pop("minecraft:gravel")
+    w.blocks[(20, 64, 20)] = "minecraft:gravel@0"
+    w.seen.add((20, 64, 20))
+    r = await go("Dov", "scout", 75, what="minecraft:gravel", far=256, least=2)
+    check("a scout looks on past too small a find, and tells of it at last", r["state"] == "done" and r["result"]["found"] == {"minecraft:gravel": [20, 64, 20]} and r["result"]["many"] == {"minecraft:gravel": 1} and r["result"]["looked"] > 5, r)
+    runner.memory["looked"].pop("minecraft:gravel")
+    w.agents["Dov"]["pos"] = [0.5, 64.0, 0.5]
+    r = await go("Dov", "scout", 75, what="minecraft:gravel", far=256)
+    check("and stops at it if one is enough", r["state"] == "done" and r["result"]["looked"] == 0, r)
+    del w.blocks[(20, 64, 20)]
+    w.seen.discard((20, 64, 20))
     r = await go("Dov", "gather", what="ore:logWood", count=99)
     check("without scouting it says unseen, and what it got", r["state"] == "failed" and r["kind"] in ("unseen",), r)
 

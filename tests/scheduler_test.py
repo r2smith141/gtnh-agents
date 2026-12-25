@@ -704,6 +704,91 @@ class Playing(unittest.TestCase):
             self.assertTrue(fake.all[id]["note"].startswith("bug: "), fake.all[id])
             self.assertEqual(1, sum(id + " is left out" in l for l in said), said)
 
+    CLAY = [*GATHER, {"item": "minecraft:clay_ball@0", "what": "minecraft:clay", "seconds": 10, "batch": 16}]
+
+    def crowds(self, fake, s, rounds=60):
+        """How many are at each block, round by round."""
+        for _ in range(rounds):
+            fake.now += 5
+            fake.work()
+            s.tick()
+            yield Counter(j["args"]["what"] for j in fake.all.values() if j["status"] == "taken" and j.get("routine") == "gather")
+
+    def test_no_block_takes_all_hands(self):
+        """The logs for the last goal come before all by their rank; the clay for the next one gets its hands all the same."""
+        fake = Fake(16)
+        s = self.sched(fake, self.world(levels={}, gather=self.CLAY))
+        now = self.goal(fake, {"minecraft:clay_ball@0": 400})
+        self.goal(fake, {"ore:logWood": 4000}, after=[now], urgency=5)
+        seen = list(self.crowds(fake, s, 24))[2:]
+        self.assertTrue(all(c["minecraft:clay"] >= 7 for c in seen), seen)
+        # (And what the clay leaves over goes to the logs: nobody stands about.)
+        self.assertTrue(all(sum(c.values()) >= 12 for c in seen), seen)
+
+    def test_one_block_alone_takes_all(self):
+        fake = Fake(16)
+        s = self.sched(fake, self.world(levels={}))
+        self.goal(fake, {"ore:logWood": 4000})
+        self.assertEqual(14, max(sum(c.values()) for c in self.crowds(fake, s)))
+
+    def test_a_lone_block_far_off_is_no_find(self):
+        """One block of it, or a place beyond the hills, does not bring it back into the plan: the scouts go on, and find a better one."""
+        for poor in ([300, 40, 300], 1), ([850, 40, 60], 99):
+            self.setUp()        # (a world of its own)
+            fake, world = Fake(4), self.world()
+            what = "minecraft:iron_ore"
+            fake.unseen, fake.where = {what}, {what: "north"}
+            fake.finds = {what: poor}
+            goal, s = self.goal(fake, {"minecraft:iron_ingot@0": 32}), self.sched(fake, world)
+            self.play(fake, s, lambda: world.config()["poor"].get(what), hours=1)
+            self.assertEqual({"at": poor[0], "many": poor[1]}, world.config()["poor"][what])
+            self.assertEqual({}, world.config()["found"])
+            self.assertEqual({"blocked"}, {j["status"] for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == what})
+            fake.unseen, fake.where, fake.finds = {what}, {what: "southeast"}, {what: ([200, 40, 200], 8)}
+            self.play(fake, s, lambda: fake.all[goal]["status"] == "done", hours=2)
+            self.assertEqual([200, 40, 200], world.config()["found"][what])
+
+    def test_a_poor_find_is_taken_for_want_of_a_better(self):
+        """With nowhere left to look, and no other way to what the goal needs."""
+        fake, world = Fake(4), self.world()
+        what = "minecraft:iron_ore"
+        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([850, 40, 60], 2)}
+        goal = self.goal(fake, {"minecraft:iron_ingot@0": 32})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[goal]["status"] == "done", hours=3)
+        self.assertEqual(16, sum(l[2] == "scout" for l in fake.log))
+        self.assertEqual([850, 40, 60], world.config()["found"][what])
+        # (Dug out, it is not taken again and again.)
+        fake.unseen, tried = {what}, sum(l[2] == "gather" and "Iron Ore" in l[3] for l in fake.log)
+        fake.chest["minecraft:iron_ingot@0"] = 0
+        self.goal(fake, {"minecraft:iron_ingot@0": 1})
+        s = self.sched(fake, world)
+        for _ in range(100):
+            fake.now += 5
+            fake.at_gather = lambda body, run, a: fake.end(body, "unseen: none left")
+            fake.work()
+            s.tick()
+        self.assertLessEqual(sum(l[2] == "gather" and "Iron Ore" in l[3] for l in fake.log) - tried, 2)
+
+    def test_a_few_are_enough_for_a_small_need(self):
+        fake, world = Fake(4), self.world()
+        what = "minecraft:iron_ore"
+        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([300, 40, 300], 2)}
+        goal = self.goal(fake, {"minecraft:iron_ingot@0": 2})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[goal]["status"] == "done", hours=1)
+        self.assertLess(sum(l[2] == "scout" for l in fake.log), 4)
+
+    def test_who_fells_trees_keeps_blocks_to_climb_with(self):
+        """Eight are left with everybody while logs are wanted, four else."""
+        for needs, left in ({"ore:logWood": 64, "minecraft:cobblestone@0": 64}, 8), ({"minecraft:cobblestone@0": 64}, 4):
+            for n in left, left + 1:
+                fake = Fake(2)
+                fake.carried["Body00"]["minecraft:cobblestone@0"] = n
+                s = self.sched(fake, self.world(levels={}))
+                self.goal(fake, needs)
+                fake("job", goal="a wall", team="building", routine="rounds", data={"needs": {"minecraft:cobblestone@0": 640}})
+                s.tick()
+                self.assertEqual(n > left, any((data(j).get("step") or "").startswith("stow") for j in fake.all.values()), (needs, n))
+
     def test_nowhere_left_to_look(self):
         fake = Fake(4)
         fake.unseen = {"minecraft:iron_ore"}

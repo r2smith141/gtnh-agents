@@ -31,6 +31,8 @@ CHEST = "minecraft:chest@0"
 SMALL = 54              # slots of a store that is no more than a chest or two
 FIRST = {"minecraft:flint@0": 2, "ore:logWood": 7}      # what a new chest there takes, with its share of the first crafting table: 4 logs and 4 planks at 2 a log
 WHILE = 300             # seconds that others keep out of the way of whoever puts the first chests up
+ENOUGH, AFAR = 8, 600   # so many blocks in sight are a find worth a plan (or all that is needed, if less), and so many blocks from the base at most
+CLIMB = 8               # dirt or cobblestone left with everybody while trees are to be felled: to climb with
 FULLY = 60              # seconds till somebody who found the chests full tries to put his things away again
 
 
@@ -48,6 +50,11 @@ def names(job):
     """The things a job's `what` names: scouts may be told of several."""
     what = (job.get("args") or {}).get("what")
     return [what] if isinstance(what, str) else [k for k in what if isinstance(k, str)] if isinstance(what, (list, tuple)) else []
+
+
+def tree(block):
+    """Whether a block to gather is the wood of trees."""
+    return any(k.split(":")[-1].startswith("log") for k in block.split("|"))
 
 
 def went(job):
@@ -126,6 +133,7 @@ class Scheduler:
         self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
         self.mended = {}            # {who: when he was last sent to mend his tool}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
+        self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
@@ -586,36 +594,71 @@ class Scheduler:
         if j.get("routine") == "scout" or not what:
             return
         out = [by[i] for i in d.get("scouts") or () if i in by]
+        # (One block of it in the farthest corner turned the whole plan over. Such a find is kept in mind, and the search goes on.)
+        need, poor = min(ENOUGH, max(self.short.get(what, 0), j["args"].get("count") or 1)), []
+        for o in out:
+            place, many = self.runner.found(o["id"]).get(what) or (None, None) if self.runner and o["status"] == "done" else (None, None)
+            if place and (many is not None and many < need or self.afar(place)):
+                poor.append(o)
+                self.keep(what, place, many)
+            elif place:
+                d = {**d, "near": place}
+        out = [o for o in out if o not in poor]
         if any(o["status"] == "done" for o in out):
             for o in out:
-                place = self.runner.found(o["id"]).get(what) if self.runner and o["status"] == "done" else None
-                if place:
-                    d = {**d, "near": place}
                 if o["status"] == "open":
                     self.post(id=o["id"], status="dropped", expect="open", note="found elsewhere")
             if d.get("near"):
                 # (Where it was found, those who gather it later go too; till there is none left there either.)
                 self.world.change(lambda c: c.setdefault("found", {}).update({what: d["near"]}))
                 self.post(id=j["id"], args={**j["args"], "near": d["near"]})
-            return self.again({**j, "data": {**{k: v for k, v in d.items() if k not in ("scouts", "near", "claim", "team")}, "tries": 0}}, "it has been found", "blocked", d.get("team"))
+            return self.come(j, d, "it has been found")
         # (Others lack the same: those who look for them look for this one too.)
         out += [o for o in by.values() if o not in out and o.get("routine") == "scout" and what in names(o) and o["status"] in ("open", "taken")]
         going = [o for o in out if o["status"] in ("open", "taken")]
         gone = set(self.world.searched(what)) | {went(o) for o in going}
         left = [(h, far) for far in (256, 512) for h in HEADINGS if "%s %d" % (h, far) not in gone]
         idle = IDLE in (d.get("step") or "")
-        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
+        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
                for h, far in left[:2 - len(going)]]
         new = [o["id"] for o in new if o]
         by.update({i: {"id": i, "status": "open", "routine": "scout", "args": {"what": what, "far": far, "heading": h}} for i, (h, far) in zip(new, left)})
-        if new or {o["id"] for o in going} - set(d.get("scouts") or ()):
+        last = self.world.config()["poor"].get(what)
+        # (Once for each job that waits by then. When it is dug out, it is looked for as ever.)
+        if last and not going and not new and j["updated"] / 1000 <= last.get("taken", math.inf) and self.lost & set(d.get("for") or ()):
+            # (Nowhere left to look, and the goal has no other way: then it is the best there is.)
+            self.world.change(lambda c: (c.setdefault("found", {}).update({what: last["at"]}), c["poor"][what].setdefault("taken", self.clock())))
+            self.post(id=j["id"], args={**j["args"], "near": last["at"]})
+            return self.come(j, d, "there is no better place for it, nor another way")
+        if new or poor or {o["id"] for o in going} - set(d.get("scouts") or ()):
             self.post(id=j["id"], team="scouting", data={**d, "team": d.get("team") or j.get("team") or "director", "scouts": [o["id"] for o in going] + new})
+
+    def come(self, j, d, why):
+        """A job whose blocks were looked for goes back to its team, as new."""
+        self.again({**j, "data": {**{k: v for k, v in d.items() if k not in ("scouts", "near", "claim", "team")}, "tries": 0}}, why, "blocked", d.get("team"))
+
+    def afar(self, place):
+        base = self.world.config()["base"]
+        return bool(base) and math.dist(place[::2], base[::2]) > AFAR
+
+    def keep(self, what, place, many):
+        """A find too small or too far for a plan: the best of those is kept, for want of any other."""
+        old = self.world.config()["poor"].get(what)
+        worth = lambda p: (not self.afar(p["at"]), p["many"] or 0)
+        new = {"at": place, "many": many}
+        if not old or "taken" in old or worth(new) > worth(old):
+            self.world.change(lambda c: c.setdefault("poor", {}).update({what: new}))
+            self.log("%s of %s at %s: too little or too far to plan with, the search goes on" % (many or "some", what, " ".join(str(round(v)) for v in place)))
 
     # ------------------------------------------------------------------------------------------ handing out
 
     def act(self, s, plan):
         s.given, s.awaited = [], set()      # the jobs handed out this round; the bodies a job waits for
-        s.left, s.steps = {}, list(plan.steps.values())
+        s.left, s.plan, s.steps, s.shared = {}, plan, list(plan.steps.values()), True
+        # (For the scouts of the next rounds: how much of each block all want, and the goals to which there is no way.)
+        digs = [t for t in s.steps if t.recipe.at == GATHER]
+        self.short.update({t.recipe.args["what"]: sum(u.runs for u in digs if u.recipe.args["what"] == t.recipe.args["what"]) for t in digs})
+        self.lost = set(plan.missing)
         for j in s.jobs:
             if j["status"] == "open" and "step" in data(j) and data(j).get("phase") != "collect":
                 s.left.setdefault(data(j)["step"], []).append(j)
@@ -644,6 +687,9 @@ class Scheduler:
         s.away = sum(j["status"] == "taken" and j.get("routine") in ("gather", "scout") and IDLE not in (data(j).get("step") or "") for j in s.jobs)
         # (Those at work for the stock, who can be called off it.)
         s.idlers = [j for j in s.jobs if j["status"] == "taken" and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
+        # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
+        s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
+        s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
         s.waiting, s.digs = 0, sum(t.recipe.at == GATHER and not t.idle and s.planner.stands(t.recipe) for t in plan.steps.values())
         line = [(rank, 1, (step, rank, runs, wants)) for step in plan.steps.values() for rank, runs, wants in step.slices(600 if step.recipe.ticks < 1200 else 0, 8 * max((n for _, n in s.banks), default=0) if step.recipe.at == FURNACE else 0) if not step.idle or not (step.wants <= set(plan.missing) or goals and step.recipe.takes)]
         for j in s.jobs:
@@ -661,6 +707,9 @@ class Scheduler:
                     self.assign(s, x)
                 else:
                     self.wish(s, plan, *x)
+        s.shared = False
+        for x in sorted(s.over, key=lambda x: self.later(s, x[0], x[3])):
+            self.begin(s, *x)
         for js in s.left.values():
             for j in js:
                 self.post(id=j["id"], status="dropped", expect="open", note="not needed any more, or not to be begun yet")
@@ -849,6 +898,10 @@ class Scheduler:
             # short there and waited for.)
             if s.away >= len(s.bodies) - len(s.bodies) // 6:
                 return
+            share = self.share(s, step, wants)
+            if s.gets[r.args["what"]] >= share:
+                s.over.append((step, rank, total, wants))
+                return
             size, most = min(r.batch, max(1, int((30 if step.idle and s.goals else 300) / max(each, 0.01))), max(math.ceil((24 if many else 30) / max(each, 0.01)), math.ceil(total / hands))), total
             # (Nor more than the best tool there is still breaks.)
             for k in self.digs_with(s, r):
@@ -871,13 +924,36 @@ class Scheduler:
         rest = total
         while go > 0 and most > 0:
             runs = min(go, size)
+            if r.at == GATHER and s.gets[r.args["what"]] >= share:
+                s.over.append((step, rank, rest, wants))
+                break
             if r.at == GATHER and s.away >= len(s.bodies) - len(s.bodies) // 6 or not self.step(s, step, rank, wants, runs, solid, each):
                 break
-            s.away += r.at == GATHER
+            if r.at == GATHER:
+                s.away += 1
+                s.gets[r.args["what"]] += 1
             go, most, rest = go - runs, most - 1, rest - runs
         # What there is of its things but cannot be used yet is kept for its next turn.
         for k, q in solid.items():
             s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+
+    def later(self, s, step, wants):
+        """Whether nothing can be done yet with what a step gives: the goals it is for wait for others, or it goes into machines that
+        do not stand."""
+        def idle(w):
+            users = [s.plan.steps[u].recipe for u in step.users.get(w, ()) if u in s.plan.steps]
+            return w not in s.now_for or users and not any(s.planner.stands(r) for r in users)
+        return all(idle(w) for w in wants)
+
+    def share(self, s, step, wants):
+        """How many may gather one thing at a time while others are short as well: half of all who may be away, or a quarter if it is
+        for later only and something is wanted now. (By their ranks alone the logs for the last goals' charcoal, with the longest
+        chain behind them, took every hand, and nobody dug the clay that the first coke oven waited for.)"""
+        what, all_ = step.recipe.args["what"], len(s.bodies) - len(s.bodies) // 6
+        others = [t for t in s.steps if t.recipe.at == GATHER and not t.idle and t.recipe.args["what"] != what and s.planner.stands(t.recipe)] if s.shared and not step.idle else ()
+        if not others:
+            return all_
+        return max(1, math.ceil(all_ / (4 if self.later(s, step, wants) and not all(self.later(s, t, t.part) for t in others) else 2)))
 
     def sorted_out(self, s, step, rank, total, wants):
         """A step for any sort of a thing, as the recipes of the sorts there are."""
@@ -1153,9 +1229,11 @@ class Scheduler:
     def stow(self, s, plan):
         """What a free body still carries is of no use to the others: what is needed goes in the chests first."""
         needed = {k for t in plan.steps.values() for k in t.recipe.takes} | {tidy(k) for j, *_ in s.wishes if j.get("routine") for k in data(j).get("needs") or ()}
+        few = CLIMB if any(t.recipe.at == GATHER and tree(t.recipe.args["what"]) for t in plan.steps.values()) else 4
         for body in list(s.free):
-            # (The few blocks that the scripts leave each body for its own safety are not taken from it: `pocket` in scripts/gtnh/body.py.)
-            what = [i for i, n in s.carried[body].items() if n > (4 if i in ("minecraft:dirt@0", "minecraft:cobblestone@0") else 0) and any(self.book.kinds.match(k, i) for k in needed)]
+            # (The few blocks that the scripts leave each body for its own safety are not taken from it: `pocket` in scripts/gtnh/body.py.
+            # Who fells trees climbs with them, and the next errand may be for logs.)
+            what = [i for i, n in s.carried[body].items() if n > (few if i in ("minecraft:dirt@0", "minecraft:cobblestone@0") else 0) and any(self.book.kinds.match(k, i) for k in needed)]
             orders = [{"order": "stow", "what": what, "near": s.config["base"]}] if what else []
             # (Who made pickaxes for all, and found the chests full, has the rest of them in hand: he keeps one. New ones only, as
             # a pickaxe that has learnt something is its owner's.)

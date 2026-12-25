@@ -222,9 +222,11 @@ def play(bodies, extras=4, fast=(), step=5, log=None, hours=12, route=os.path.jo
     with open(route, encoding="utf-8") as f:
         d = json.load(f)
     fake = RouteWorld(bodies, d, fast)
+    # (Posted together with lv.json, as in play: flint for the first mortar is made by its recipe.)
+    start = os.path.join(ROOT, "brain", "route", "start.json")
     with tempfile.TemporaryDirectory() as tmp:
         world = World(tmp)
-        world.change(lambda c: c.update(base=BASE, extras=extras, machines={"furnace": {"at": []}}, routes=[route],
+        world.change(lambda c: c.update(base=BASE, extras=extras, machines={"furnace": {"at": []}}, routes=[start, route],
                                         gather=[{"item": "TConstruct:blankPattern@0", "seconds": 5}]))
         sched = fake.sched = Scheduler(fake, world, runner=fake, clock=fake.clock, log=lambda *a: None)
         errors = []

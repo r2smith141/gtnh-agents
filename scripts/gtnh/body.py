@@ -220,12 +220,12 @@ class Body:
         await self.pocket(store, radius)
         return a["put"]
 
-    async def pocket(self, store, radius=16):
+    async def pocket(self, store, radius=16, count=4, spare=128):
         """A few blocks to have on it, once the store has plenty: one of them gets a body out of oil, up a wall, or shuts off lava.
         Never a reason to fail."""
         a = await self.attempt("count", what=[POCKET], store=list(store), radius=radius)
-        if a.get("ok") is not False and a["carried"][POCKET] < 4 and a["stored"][POCKET] >= 128:
-            await self.attempt("fetch", take=[{"what": POCKET, "count": 4 - a["carried"][POCKET]}], near=list(store), radius=radius)
+        if a.get("ok") is not False and a["carried"][POCKET] < count and a["stored"][POCKET] >= spare:
+            await self.attempt("fetch", take=[{"what": POCKET, "count": count - a["carried"][POCKET]}], near=list(store), radius=radius)
 
     async def provide(self, store=None):
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""
