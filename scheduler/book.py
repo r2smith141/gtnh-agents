@@ -261,7 +261,12 @@ class Book:
 
     @staticmethod
     def _sorted(answer):
-        return {k: sorted(json.dumps(r, sort_keys=True) for r in v) if isinstance(v, list) else v for k, v in answer.items() if v}
+        """An answer in a form to be compared: the game lists neither the recipes nor what one makes in the same order each time."""
+        def flat(v):
+            if isinstance(v, list):
+                return sorted((flat(x) for x in v), key=lambda x: json.dumps(x, sort_keys=True))
+            return {k: flat(x) for k, x in v.items()} if isinstance(v, dict) else v
+        return {k: flat(v) for k, v in answer.items() if v}
 
     def _get(self, key, how):
         """how(ask), or None if there is no time to wait for it."""
