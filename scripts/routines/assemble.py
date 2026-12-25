@@ -11,11 +11,12 @@ import math
 from collections import Counter
 
 from gtnh import Failed
-from gtnh.standing import AIR, MACHINES, come_near, is_kind, look, near_look, off, remember
+from gtnh.standing import AIR, come_near, is_kind, look, near_look, off, remember
 
 FILL = "minecraft:dirt"         # what a body raises itself on
 TRIES = 6                       # of one step, with a wait between: another may be standing in the way
 HOME = 5                        # of the way back to the chests, the same
+PLAIN = "gregtech:gt.blockcasings"  # blocks with nothing in them: the only ones that a body walled in may take down
 BETWEEN = 12                    # ticks from one use to the next (two within 10 are one double click to a drawer)
 
 
@@ -253,7 +254,8 @@ async def bring_back(body, steps, store, tools):
 
 async def get_out(body, store):
     """Out of where blocks have closed a body in: one of them taken down that this routine put there, or two where it takes
-    two, and put back from outside. Whether it is out; "broke" says what was taken down, and "open" what is not back."""
+    two, and put back from outside. Whether it is out; "broke" says what was taken down, and "open" what is not back.
+    (Casings only: out of a chest, a drawer or a machine would fall what others, the player too, have put in since.)"""
     laid = body.memory("laid")
     x, y, z = map(math.floor, (await body.pulse())["pos"])
     sides = []
@@ -266,17 +268,17 @@ async def get_out(body, store):
             if b["id"] != AIR:
                 kind = laid.get(told(at))
                 # (Only what is known to be the agents' own, and still is what they put there.)
-                if not kind or not is_kind(b, kind):
+                if not kind or not kind.startswith(PLAIN) or not is_kind(b, kind):
                     break
                 shut.append((at, kind))
         else:
             if shut:
-                sides.append((any(k.startswith(MACHINES) for _, k in shut), len(shut), shut))
-    for machine, _, shut in sorted(sides):
+                sides.append((len(shut), shut))
+    for _, shut in sorted(sides):
         gone = []
         for at, kind in shut:
             a = await body.attempt("break", at=list(at), built=True)
-            if a.get("ok") is False and not machine:
+            if a.get("ok") is False:
                 # (With no tool for it the block is lost, and the body is not.)
                 a = await body.attempt("break", at=list(at), built=True, anyhow=True)
             if a.get("ok") is False:
@@ -289,8 +291,7 @@ async def get_out(body, store):
         out = (await body.attempt("goto", to=list(store), range=3, walk=True)).get("ok") is not False
         still = []
         for at, kind in gone:
-            # (A machine put back anyhow would look the wrong way: that is for the check at the end to have done.)
-            if out and not machine and (await body.attempt("place", at=list(at), what=kind)).get("ok") is not False:
+            if out and (await body.attempt("place", at=list(at), what=kind)).get("ok") is not False:
                 laid[told(at)] = kind
             else:
                 still.append(list(at))

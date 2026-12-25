@@ -65,7 +65,7 @@ look**: only what that found missing or wrong is posted. If the look has not bee
 is blocked stops the rest: read its note, `retry` or `drop` it, then `post` again.
 
 What agents may not do is left and told: they take up nothing that stands (but for one who is walled in with no other way
-out: a block that `assemble` itself put down there, which goes back after; the job then tells it as "broke"), so a wrong block, or a chest that looks the
+out: a casing that `assemble` itself put down there, which goes back after; the job then tells it as "broke"), so a wrong block, or a chest that looks the
 wrong way, is for a person. What is walled in is judged by what an agent saw of it last. What nobody saw is told as "unseen".
 
 It is cut into jobs for as many agents as there are (`--hands N` for fewer), in the way that is over soonest by the times

@@ -616,6 +616,17 @@ async def walled_in(port):
             stands = all(c in w.cells for c in ring)
             check("walled in, a body gets out by a block of the agents' own and puts it back" if ours else "and breaks nothing that somebody else put there",
                   out is ours and stands and not w.bad and bool(body.result.get("broke")) is ours and not body.result.get("open"), (out, stands, w.bad, body.result))
+        for kind in ("minecraft:chest", "StorageDrawers:fullDrawers2", "gregtech:gt.blockmachines@101"):
+            # (What is in it would fall out, and it may be the player's.)
+            name, _, meta = kind.partition("@")
+            w.agents["Ada"].update(cell=(x, y, z), pos=[x + .5, float(y), z + .5], carries={kind: 2})
+            w.cells.update({c: {"id": name, "meta": int(meta or 0), "mID": int(meta or 0)} for c in ring})
+            w.closed, w.bad = set(ring), []
+            g.runner.memory["laid"] = {"%d %d %d" % c: kind for c in ring}
+            body = Body(g.runner.line, "Ada", types.SimpleNamespace(memory=g.runner.memory, result={}, job=None, note=None))
+            body.say = lambda *a, **k: None
+            out = await get_out(body, list(CHEST))
+            check(f"nor {kind}, though the agents' own", not out and all(c in w.cells for c in ring) and not body.result.get("broke"), (out, body.result))
 
 
 async def refused(port):
