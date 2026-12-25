@@ -388,7 +388,9 @@ final class Control {
         route("/hold", q -> order(q, new Tasks.Hold(num(q, "forward", 0).floatValue(), num(q, "strafe", 0).floatValue(), flag(q, "jump"), flag(q, "sneak"), flag(q, "sprint"), ticks(q, "ticks", 20))));
         route("/walk", q -> {
             double[] to = doubles(q, "to", 2);
-            return order(q, new Tasks.Walk(to[0], to[1], num(q, "range", 0.3).doubleValue(), flag(q, "sprint"), ticks(q, "ticks", 600)));
+            Tasks.Walk walk = new Tasks.Walk(to[0], to[1], num(q, "range", 0.3).doubleValue(), flag(q, "sprint"), ticks(q, "ticks", 600));
+            walk.wary = true;
+            return order(q, walk);
         });
         route("/goto", q -> {
             // to: [x, y, z] or [x, z]; or block: [x, y, z], to come to where the block can be touched.

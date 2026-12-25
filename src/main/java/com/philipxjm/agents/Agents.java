@@ -146,6 +146,12 @@ public final class Agents {
         }
     }
 
+    /** What an agent took up itself, it knows of. */
+    @SubscribeEvent
+    public void onPickup(PlayerEvent.ItemPickupEvent event) {
+        for (Agent a : agents.values()) if (a.player == event.player) a.took.add(event.pickedUp.getEntityId());
+    }
+
     @SubscribeEvent
     public void onOre(net.minecraftforge.oredict.OreDictionary.OreRegisterEvent event) {
         Lookup.turn();

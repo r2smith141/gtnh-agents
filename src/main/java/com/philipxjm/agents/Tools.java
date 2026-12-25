@@ -186,7 +186,7 @@ final class Tools {
             "range:number:how near to 'to' is near enough, in blocks (0.75 unless given)", "maxFall:number:the highest drop taken, in blocks (3 unless given: more hurts)",
             "sprint:boolean:run (faster, hungrier; with 'walk')", "walk:boolean:on foot only: nothing broken or built on the way",
             "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
-        tool("walk", "Walk in a straight line to a point with no way found, jumping at what is in the way: for a step or two where 'goto' is too much. Use 'goto' to travel.",
+        tool("walk", "Walk in a straight line to a point with no way found, jumping at what is in the way: for a step or two where 'goto' is too much. It stops before lava, quicksand and the like it has seen. Use 'goto' to travel.",
             NAME, "to:xz!:[x, z]", "range:number:how near is near enough (0.3 unless given)", "sprint:boolean:run", "ticks:integer:give up after this many ticks (600 unless given)", WAIT);
         tool("hold", "Hold movement keys for some ticks, then let go (all let go: a wait). The agent moves the way it faces: 'look' first.", NAME,
             "forward:number:1 forward, -1 back", "strafe:number:1 left, -1 right", "jump:boolean:", "sneak:boolean:", "sprint:boolean:", "ticks:integer:for how long (20 unless given)", WAIT);

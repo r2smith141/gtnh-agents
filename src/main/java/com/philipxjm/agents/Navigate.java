@@ -193,6 +193,12 @@ final class Navigate extends Task {
         // ---- not where the way has it?
         stepAge++;
         boolean lost = d > 2.5D || (p.onGround && feet < Math.min(to.feet, at > 0 ? path.get(at - 1).feet : to.feet) - 1.2D);
+        // (Come to the place and standing higher or lower than the way has it: if what was remembered there is seen to have changed, the way is reckoned anew.)
+        if (stepAge > 5 && p.onGround && to.kind == Pathfinder.STAND && d < 0.3D && Math.abs(feet - to.feet) >= 0.3D && !(Math.abs(new Terrain(p).stand(to.x, to.y, to.z) - to.feet) < 0.01D)) {
+            path = null;
+            still(a);
+            return null;
+        }
         if (age - markAge >= 40) {
             boolean moved = Math.abs(p.posX - markX) + Math.abs(p.posY - markY) + Math.abs(p.posZ - markZ) > 0.15D;
             markX = p.posX;
@@ -430,7 +436,7 @@ final class Navigate extends Task {
         for (int f = -1; f < 4; f++) {
             int nx = x + (f == 0 ? 1 : f == 1 ? -1 : 0), nz = z + (f == 2 ? 1 : f == 3 ? -1 : 0);
             for (int yy = y; yy <= y + 1; yy++) {
-                Block b = w.getBlock(nx, yy, nz);
+                Block b = Sight.block(w, nx, yy, nz);
                 if (b instanceof BlockDoor || b instanceof BlockFenceGate) return true;
             }
         }

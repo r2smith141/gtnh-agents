@@ -118,7 +118,7 @@ final class Pathfinder {
                 // (Nor where another stands: two bodies do not come to rest in one place.)
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
-                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p, q)) return false;
                 }
                 // In sight from the middle of the place and from a little off it each way: a body does not come to
                 // rest on the very middle, and a sight had by a hair there is none.
