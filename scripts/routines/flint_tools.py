@@ -25,6 +25,7 @@ TOOLS = {"pickaxe": ("TConstruct:woodPattern@2", "TConstruct:pickaxeHead@3", Tru
 WOODS = [f"minecraft:log@{i}" for i in range(4)]  # (Barricades there are of these four only.)
 BARRICADES = [f"TConstruct:trap.barricade.{w}" for w in ("oak", "spruce", "birch", "jungle")]
 FENCES = ["minecraft:fence@0"] + [f"ExtraTrees:fence@{i}" for i in range(1, 6)]
+DRY = [62, 255]  # gravel and clay are dug only from the water's top up: under it bodies drown
 GRINDS, GRIND = 32, 400  # what a flint mortar is good for, and what one grinding wears of it
 KINDS = [BLANK, PAPER, PULP, MORTAR, MALLET, EMPTY, FULL, RAW, "minecraft:bucket", "minecraft:water_bucket", LOG, PLANK, STICK, FLINT, CLAY, STONE, COBBLE, GRAVEL,
          STRING, COTTON, FLAX, BENCH, FURNACE, STATION, BUILDER, STENCIL, BINDING, BINDING_CUT, "ore:fenceWood", "minecraft:coal", *WOODS, *BARRICADES, *(k for t in TOOLS.values() for k in t[:2])]
@@ -167,9 +168,9 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
         for kind, n in lacks.items():
             body.say(f"getting {n} {kind}")
             if kind == FLINT:
-                await body.attempt("gather", what=GRAVEL, count=3 * n, radius=96)
+                await body.attempt("gather", what=GRAVEL, count=3 * n, radius=96, y=DRY)
             elif kind == CLAY:
-                await body.attempt("gather", what="minecraft:clay", count=n, want=CLAY, radius=96)
+                await body.attempt("gather", what="minecraft:clay", count=n, want=CLAY, radius=96, y=DRY)
             elif kind == COBBLE:
                 if not await body.count("minecraft:wooden_pickaxe"):
                     if await body.count(LOG) < 4:
