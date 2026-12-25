@@ -21,10 +21,10 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
 | 8 | 5 h 24 | 9 h 16 | 9 h 54 |
-| 12 | 4 h 38 | 7 h 12 | 7 h 46 |
-| 16 | 4 h 18 | 6 h 29 | 7 h 02 |
-| 24 | 4 h 02 | 6 h 06 | 6 h 38 |
-| 32 or 48 | 3 h 54 | 5 h 58 | 6 h 30 |
+| 12 | 4 h 38 | 7 h 12 | 7 h 45 |
+| 16 | 4 h 17 | 6 h 28 | 7 h 01 |
+| 24 | 4 h 01 | 6 h 04 | 6 h 37 |
+| 32 or 48 | 3 h 50 | 5 h 54 | 6 h 26 |
 
 steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > MV circuits > MV
 
@@ -55,23 +55,23 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 |---|---|---|---|
 | 4 | 1043 | 1043 | 1043 |
 | 8 | 612 | 609 | 609 |
-| 12 | 478 | 471 | 470 |
-| 16 | 434 | 419 | 416 |
-| 20 | 422 | 401 | 396 |
-| **24** | 422 | 398 | 390 |
-| 28 | 432 | 399 | 393 |
-| 32 | 434 | 409 | 394 |
-| 48 | 552 | 437 | 397 |
+| 12 | 478 | 471 | 468 |
+| 16 | 434 | 418 | 414 |
+| 20 | 422 | 398 | 392 |
+| **24** | 421 | 397 | 386 |
+| 28 | 432 | 397 | 387 |
+| 32 | 434 | 402 | 392 |
+| 48 | 555 | 441 | 392 |
 
 **Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
 for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 9: 390 | 3: 1112; 6: 509 | 12: 390 |
-| Steam compressors, extractors, alloy smelters | 6, 3, 3: 390 | 3, 1, 1: 523 | 9, 4, 5: 380 |
-| Furnaces | 32: 390 | 16: 398 | 48: 386 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 390 | | one more: 398; 390; 398; 388 |
+| Coke ovens | 9: 386 | 3: 1112; 6: 505 | 12: 386 |
+| Steam compressors, extractors, alloy smelters | 6, 3, 3: 386 | 3, 1, 1: 521 | 9, 4, 5: 378 |
+| Furnaces | 48: 386 | 32: 386 | 64: 386 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 386 | | one more: 394; 386; 395; 384 |
 
 This second table is for 32 agents. A further LV machine costs more in steel than it saves before MV. One EBF is
 enough: it works 16 minutes on this route.
@@ -87,7 +87,8 @@ EBF stands, waiting for it would take longer than not waiting. After MV it is th
 |---|---|---|---|
 | Iron pick has gypsum | Stock for the third to sixth pair of blast furnaces, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Six more coke ovens (`coke_ovens`, twice) | 8 | the rest of the LV route |
-| Bronze picks levelled | Mica, asbestos, sphalerite, gold and lapis, each its own search | 8 | |
+| Iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
+| Bronze picks levelled | Gold | 2 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two extractors, two alloy smelters, four boilers, sixteen furnaces | 6 | |
 | Then, five times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
@@ -171,7 +172,10 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
 - **Coils take mica foil, not wool.** The wool of sixteen coils takes over an hour and a half in an alloy smelter.
 - **A distillery makes the lubricant.** A brewery wants a blaze rod, and there is none on Peaceful.
 - **The Twilight portal takes a Twilight Crystal,** a diamond and four LV circuits in the assembler. A bare diamond
-  does nothing in this pack. Take a second one for the way home.
+  does nothing in this pack. A throw can miss, so look whether the portal opened. Take a second crystal for the way home.
+- **Dying in the Twilight Forest is a risk.** An agent of the lab that died there woke there, and the portal did not take
+  it back for over a minute, nobody knows why. Another was found dead after its return, probably from a fall off the
+  test platform. So send agents fed, and never the only one who minds the machines.
 - **Glass is melted in the smeltery, tin is not.** An assembler takes the smeltery's `glass.molten`, but none of
   `tin.molten`, which is what the smeltery makes of tin. The coils want GregTech's `molten.tin`, so the
   route has a fluid extractor for the 16 ingots.
@@ -195,10 +199,11 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
 
 ## Quests that help
 
-*EBF Time* gives two duct tapes to each who claims, and by Richie's decision that is only Richie and one agent. One
-tape does the whole maintenance hatch, where the tools include a soldering iron, and that wants a battery. The quest
-wants the controller, the maintenance hatch and the muffler, so it can be claimed as the furnace is built. An assembler
-of LV cannot make duct tape.
+*EBF Time* gives two duct tapes, a loot bag and 75 Technician coins to each who claims, and by Richie's decision that is
+only Richie and one agent. One tape does the whole maintenance hatch, where the tools include a soldering iron, and that
+wants a battery. By the quest file it wants to see the controller, the maintenance hatch, the muffler, two energy hatches
+and the sixteen coils, and takes none of them. So whoever claims holds these **before they are placed.** The 128
+cupronickel wires, the casings and the buses in it are optional. An assembler of LV cannot make duct tape.
 
 ## Checked in the running game
 
@@ -229,14 +234,13 @@ of LV cannot make duct tape.
 | Resin in the centrifuge | recipe book: 3 raw rubber and 100 L of refined glue, 300 ticks at 5 EU |
 | Gallium arsenide and diodes | recipe book: 1 gallium and 1 arsenic, 1,200 ticks at 120 EU; a small pile, 4 fine copper wire and 1,000 L `glass.molten` give 2 diodes |
 | High pressure boiler | measured: a coal lasts about 950 ticks while it heats, and about 3,300 at full heat |
-| Pick levels | GregTech's material table, not mined: gold and silver 2, cryolite and realgar 1 |
+| Pick levels | mined, on the stone form of each ore: garnierite 3; gold and silver 2; cryolite, mica, asbestos, sphalerite and lapis 1. Realgar 1 is from GregTech's table |
+| Hammer and cauldron | a raw ore gives one impure dust, raw cryolite four; eight become clean for one level of water. Of six throws two came back unwashed and worked the second time |
+| Twilight portal | 2 by 2 water in grass with twelve flowers. A diamond did nothing, twice; the crystal opens it, though one throw missed. Agents went in and came back by the order `walk`; `through` does not know this portal |
+| Heat proof casings | `gt.blockframes@302` is the invar frame box, which they take; steel would be @305 |
 
 ## Still to check
 
-The most important first.
-
-1. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
-2. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
-   careful and asks for 3 (2 for lapis).
-3. *EBF Time* pays the two duct tapes.
-4. Cryolite, mica and the other new ores by hammer and cauldron, and the frame box id `gt.blockframes@302`.
+1. *EBF Time*, claimed in the game, pays the two duct tapes, and does not ask for the optional parts.
+2. Why the portal does not take back an agent that died in the Twilight Forest.
+3. Realgar: its pick level, and by hammer and cauldron.
