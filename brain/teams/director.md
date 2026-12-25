@@ -28,7 +28,7 @@ when `watch.py` has news.
 
     python -m scheduler --port 25660 route brain/route/start.json --post
     python -m scheduler --port 25660 route brain/route/lv.json --post
-    python -m scheduler --port 25660 route brain/route/mv.json --post --only stock_5_8 stock_9_12
+    python -m scheduler --port 25660 route brain/route/mv.json --post --only stock_7_8 stock_9_12
 
 **Before the first**, tell the scheduler what stands: the commands, in order, are in [the route's page](../route/README.md) under
 "Putting it up in the play world". The first puts up the way to a flint pickaxe for each agent, the second the way to LV, each

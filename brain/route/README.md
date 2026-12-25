@@ -98,7 +98,7 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
 | Blast furnace 1 lit | The frame of the Nether portal, not lit yet: `portal` with `light` false | 2 | |
 | Five steel | Flint and steel, light the portal, sulfur | 3 | the furnaces make 4 steel for the block mould, then 4 for the ball mould |
 | Block mould cast | Glass in the alloy smelter, the extractor of `boiler_steam` | 2 | raw rubber, which needs no sulfur |
-| Sulfur back | Cables, circuit, hull, turbine | 4 | stock for blast furnaces 3 and 4 |
+| Sulfur back | Cables, circuit, hull, turbine | 4 | blast furnaces 5 and 6, dug for since the first gypsum; stock for 3 and 4 |
 | Last | Wiremill, bender | 4 | |
 
 Names in `code` are the building modules.
@@ -109,17 +109,17 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
-| Clay | 2,288 | 3,968 |
+| Clay | 2,288 | 5,648 |
 | Raw Chalcopyrite Ore | 565 | 833 |
-| Raw Brown Limonite Ore | 712 | 917 |
-| Sand | 576 | 644 |
-| Cobblestone | 370 | 574 |
-| Gravel | 247 | 330 |
+| Raw Brown Limonite Ore | 712 | 1,029 |
+| Sand | 576 | 704 |
+| Cobblestone | 370 | 682 |
+| Gravel | 247 | 357 |
 | Raw Cassiterite Sand Ore | 96 | 123 |
-| Raw Gypsum Ore | 120 | 240 |
-| Raw Calcite Ore | 120 | 240 |
+| Raw Gypsum Ore | 120 | 360 |
+| Raw Calcite Ore | 120 | 360 |
 | Raw Coal Ore | 66 | 212 |
-| Logs | 257 | 287 |
+| Logs | 257 | 305 |
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
 | Raw Redstone Ore | 27 | 56 |
@@ -130,18 +130,23 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 Also two blank patterns for the brick forms (five from nothing, with the three for the flint pickaxe) and about 113 buckets of water (173 for all), not counting the 16 that fill
 each boiler. Water in the open is finite, so work by a large lake.
 
-The second column includes a second pair of blast furnaces.
+The second column includes a second and a third pair of blast furnaces.
 
 ## How many blast furnaces
 
-| Steel wait | 1 furnace | 2 | 4 |
-|---|---|---|---|
-| Turbine (32) | 128 min | 64 | 32 |
-| Wiremill and bender (69) | 276 min | 138 | 69 |
+| Steel wait | 1 furnace | 2 | 4 | 6 |
+|---|---|---|---|---|
+| Turbine (32) | 128 min | 64 | 32 | 21 |
+| Wiremill and bender (69) | 276 min | 138 | 69 | 46 |
 
 Build two for the turbine. The second is cheap, as it shares a wall: 20 casings and its controller. The second pair
 costs about 1,700 clay, 120 gypsum, 120 calcite and 60 stone dust, and saves about an hour of the wait for wiremill
 and bender. Skip it if gypsum or calcite is hard to find.
+
+The third pair is for the way on to MV, with 16 agents or more. Its clay, sand, gypsum and calcite are dug by whoever is
+free from the first gypsum on. In the scheduler's own simulation it brought the electric blast furnace 3 to 47 minutes sooner in each of
+twelve pairs of runs. `route.py`, which hands the work out in another order, finds 16 minutes lost with 16 agents and 2 to 3 won
+with more. With 8 or 12 it loses 17 there, and was not tried in the other.
 
 Press steel plates in the forge hammer: 3 ingots make 2 plates, by hand 4 do.
 
