@@ -4,7 +4,8 @@
   python scripts/run.py --port N serve                          the runner, till it is stopped (one a server)
   python scripts/run.py --port N routines                       what there is to run
   python scripts/run.py --port N bodies | runs
-  python scripts/run.py --port N start Ada gather '{"what": "ore:logWood", "count": 8}'     [--job j3] [--wait 50]
+  python scripts/run.py --port N start Ada gather '{"what": "ore:logWood", "count": 8}'     [--job j3] [--wait 50] [--team TEAM]
+                                                                (who is reserved for a team is started only with that --team)
   python scripts/run.py --port N wait r7 [seconds] | stop r7
   python scripts/run.py --port N order state '{"name": "Ada"}'  one order straight to the mod
 
@@ -21,11 +22,26 @@ from gtnh import Broken, Line  # noqa: E402
 from gtnh.runner import HERE, Runner  # noqa: E402
 
 
+def kept(port, body, team):
+    """Why this body is not to be started by this team: another has it for itself. (`python -m scheduler reserve NAME --team TEAM`)"""
+    try:
+        told = json.loads((HERE.parent / "brain" / "worlds" / f"127.0.0.1-{port}" / "scheduler.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if body not in (told.get("reserved") or ()):
+        return None
+    whose = (told.get("for") or {}).get(body)
+    if whose is None:
+        print(f"{body} is reserved, and it is not said for whom: is that you?", file=sys.stderr)
+    return f"NOT STARTED: {body} is reserved for {whose}. Take another; --team {whose} if that is you" if whose and whose != team else None
+
+
 async def main():
     sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--port", type=int, required=True, help="the control port of the server that is meant")
     p.add_argument("--job")
+    p.add_argument("--team")
     p.add_argument("--minutes", type=float)
     p.add_argument("--wait", type=float)
     p.add_argument("do")
@@ -35,6 +51,8 @@ async def main():
     if a.do == "serve":
         (HERE / "runs").mkdir(exist_ok=True)
         return await Runner(a.port, token, log=HERE / "runs" / f"{a.port}.jsonl").serve()
+    if a.do == "start" and rest and (why := kept(a.port, rest[0], a.team)):
+        sys.exit(why)
     line = await Line.open(a.port + (1000 if a.do == "order" else 2000), token)
 
     async def ask(order, **args):

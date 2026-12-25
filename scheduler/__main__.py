@@ -30,7 +30,7 @@
   limits                              what all of it waits for, link by link, and which machines are the busiest
   run [--no-runner] [--once]
 """
-import argparse, json, os, sys
+import argparse, json, os, sys, time
 
 from .book import FILL, GATHER, HAND, Book, tidy
 from .dispatch import LATER, Scheduler, data, span
@@ -80,10 +80,11 @@ def arguments():
     cmd("extras", A("n", type=int))
     cmd("limits")
     cmd("searched")
-    cmd("reserve", A("name"))
+    whose = (A("--team", choices=TEAMS, help="yours: nobody else takes him or gives him back"), A("--force", action="store_true", help="though he is another team's"))
+    cmd("reserve", A("name"), *whose)
     cmd("home", A("name"))
     cmd("avoid", A("box", type=int, nargs="*", metavar="X0 Z0 X1 Z1"), A("--clear", action="store_true"))
-    cmd("free", A("name"))
+    cmd("free", A("name"), *whose)
     cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
     cmd("retry", A("id"), A("--args", type=json.loads))
     cmd("drop", A("id"))
@@ -303,8 +304,19 @@ def main():
             known(sched, [a.name])
         # (What it is at now it brings to an end first.)
         put = lambda f, key, on: [n for n in f.get(key, []) if n != a.name] + [a.name] * on
-        world.change(lambda f: f.update(reserved=put(f, "reserved", c == "reserve"), home=put(f, "home", c == "home"),
-                                        since={n: t for n, t in {**f.get("since", {}), a.name: sched.clock()}.items() if n in f.get("reserved", []) or n == a.name}))
+        team, force = getattr(a, "team", None), getattr(a, "force", False)
+        def change(f):
+            whose = f.get("for", {}).get(a.name) if a.name in f.get("reserved", []) else None
+            if whose and team != whose and not force:
+                raise SystemExit("NOT DONE: %s is reserved for %s since %s. Take another, or ask them; `--team %s` if that is you" % (a.name, whose, time.strftime("%H:%M", time.localtime(f.get("since", {}).get(a.name, 0))), whose))
+            f.update(reserved=put(f, "reserved", c == "reserve"), home=put(f, "home", c == "home"),
+                     since={n: t for n, t in {**f.get("since", {}), a.name: sched.clock()}.items() if n in f.get("reserved", []) or n == a.name})
+            f["for"] = {**{n: t for n, t in f.get("for", {}).items() if n in f["reserved"] and n != a.name}, **({a.name: team} if team and c == "reserve" else {})}
+            # (Who did it: agents were off the list today, and nobody could tell since when.)
+            with open(os.path.join(world.dir, "reserved.log"), "a", encoding="utf-8") as log:
+                log.write("%s %s %s %s%s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), c, a.name, team or "(no team said)", ", by force, was %s's" % whose if whose and team != whose else ""))
+        world.change(change)
+        print("%s: %s. Reserved now: %s" % (a.name, {"reserve": "reserved", "home": "kept by the base", "free": "free"}[c], ", ".join(world.config()["reserved"]) or "nobody"))
     elif c == "stuck":
         with world.lock():
             for j in sched.jobs():
