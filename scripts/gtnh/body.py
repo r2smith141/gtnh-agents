@@ -21,6 +21,10 @@ WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavat
 POCKET = "minecraft:dirt|minecraft:cobblestone"
 QUIET, LOOK = 150, 5  # (Seconds at the place without one more of what is gathered, and it is given up; how often that is looked at.)
 COUNT = re.compile(r"\((\d+) of \d+\)$")
+LOW, FULL = 200, 280  # (Ticks of breath, 300 when full: below the first he leaves his work and comes up, till he has the second again.)
+WATER = re.compile(r"water|kelp|coral|sea_?grass|algae", re.I)
+LOOSE = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}  # (What lies in the beds of lakes and ponds.)
+DEEP = 8              # (So many blocks up it is looked for water.)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
 EARTH = "minecraft:dirt"
 
@@ -165,6 +169,104 @@ class Body:
     async def gather(self, what, count, **more):
         return await self.order("gather", what=what, count=count, **more)
 
+    async def air(self):
+        """The ticks of breath left. (Asked past the log of orders: it is looked at every few seconds.)"""
+        return (await self.line.order("state", name=self.name)).get("air", 300)
+
+    async def breath(self):
+        """Whether he was short of air, and has come up for it: whatever he was at is stopped (idle, a body swims up by itself)."""
+        if await self.air() >= LOW:
+            return False
+        await self.attempt("stop")
+        self.say("coming up for air")
+        for _ in range(40):
+            await self.sleep(1, "air")
+            if await self.air() >= FULL:
+                break
+        return True
+
+    async def under_water(self, at, wet):
+        """Whether water stands on a block or over the ones beside it, or it is not known what does. 'wet': those found so, kept by the caller."""
+        x, y, z = at
+        if tuple(at) in wet or (x, y + 1, z) in wet:
+            wet.add(tuple(at))
+            return True
+        for dx, dz in (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1):
+            for up in range(1, DEEP + 1):
+                b = await self.line.order("block", name=self.name, at=[x + dx, y + up, z + dz])
+                kind = b.get("id") or ""
+                if WATER.search(kind) or not dx and not dz and (b.get("seen") is False or not kind):
+                    wet.add(tuple(at))
+                    return True
+                if b.get("air") or kind.split("@")[0] not in LOOSE:
+                    break
+        return False
+
+    async def dry(self, what, count, want=None, near=None, radius=64, y=None, heard=None, keep=None):
+        """Gravel, sand or clay with no water on it, at whatever height, block by block; an answer like that of `get`. The mod's `gather`
+        takes the nearest it knows of, and that may be a pond's floor: one came up from under three deep of water with a quarter of
+        his breath. 'keep': a function that says of a place whether it may be dug."""
+        if near:
+            await self.come_to(near)
+        before = (await self.pulse())["carries"]
+        had = await self.count(want) if want else 0
+        got = broken = short = since = 0
+        bad, wet, error, kind = set(), set(), None, None
+        while got < count:
+            pos = (await self.pulse())["pos"]
+            seen = (await self.attempt("find", what=what, radius=96, limit=200, y=y)).get("nearest") or ()
+            hits = [h["at"] for h in seen if not h.get("built") and tuple(h["at"]) not in bad and (not near or max(abs(h["at"][0] - near[0]), abs(h["at"][2] - near[2])) <= radius)
+                    and (not keep or keep(h["at"]))]
+            # (The nearest first, and of a heap the upper ones.)
+            hits.sort(key=lambda c: abs(c[0] - pos[0]) + abs(c[2] - pos[2]) + abs(c[1] - pos[1]) - 2 * c[1])
+            at = None
+            for c in hits:
+                if not await self.under_water(c, wet):
+                    at = c
+                    break
+            if at is None:
+                error, kind = f"no more {what} has been seen within {radius} blocks but what lies under water ({len(hits)})", "unseen"
+                break
+            order = asyncio.ensure_future(self.attempt("break", at=at, ticks=800))
+            choked = False
+            try:
+                while not (await asyncio.wait({order}, timeout=2))[0]:
+                    if await self.breath():
+                        choked = True
+                        break
+                a = await order
+            finally:
+                order.cancel()
+            if choked:
+                # (Wherever it lies, the way to it is under water.)
+                bad.add(tuple(at))
+                short += 1
+            elif a.get("ok"):
+                broken, short = broken + 1, 0
+            elif a.get("kind") in ("busy", "args"):
+                error, kind = a.get("error"), a["kind"]
+                break
+            else:
+                bad.add(tuple(at))
+                short += 1
+            was, got = got, max(0, await self.count(want) - had) if want else broken
+            since = 0 if got > was else since + bool(a.get("ok"))
+            if heard:
+                heard(got)
+            if since >= 72:
+                error, kind = f"{broken} {what} broken and no {want} came of the last {since}", "unseen"
+                break
+            if short >= 5:
+                error, kind = f"five of {what} one after another could not be got: {a.get('error') or 'under water'}", "unreachable"
+                break
+            if not await self.free_slots():
+                error, kind = "the hands are full", "full"
+                break
+        carries = (await self.pulse())["carries"]
+        gained = {k: n - before.get(k, 0) for k, n in carries.items() if n > before.get(k, 0) and not WEARS.search(k)}
+        out = {"ok": error is None, "got": got, "broken": broken, "gained": gained}
+        return out if error is None else {**out, "error": error, "kind": kind, **({"stalled": True} if kind == "unreachable" else {})}
+
     async def watched(self, what, count, want=None, quiet=QUIET, bare=None, heard=None, **more):
         """`gather`, stopped when nothing new comes of it: who climbs, digs and lays blocks about a treetop looks busy for as long as he
         likes. The way to the place does not count, nor the way to the next block as long as it gets shorter (twice 'quiet' at the most).
@@ -182,6 +284,7 @@ class Body:
                 except KeyError:
                     continue    # (Out of the world just now: the order's own answer says why.)
                 doing = p.get("doing") or ""
+                choked = await self.breath()
                 if m := COUNT.search(doing):
                     there = True
                     if int(m.group(1)) > best:
@@ -189,7 +292,7 @@ class Body:
                         if heard:
                             heard(best)
                 there = there or doing.startswith("picking up")     # (That tells of no number, and may go on without one.)
-                if not there:
+                if not there and not choked:
                     last = gain = now
                     continue
                 if want and (n := (await self.counts([what]))[what]) > most:
@@ -201,7 +304,7 @@ class Body:
                     if left > 6 and left < ways.get(to, 1e9) - 2:
                         ways[to], last = left, now
                 most_quiet = min(quiet, bare) if bare and not await self.count(POCKET) else quiet
-                if now - last < most_quiet and now - gain < 2 * quiet:
+                if not choked and now - last < most_quiet and now - gain < 2 * quiet:
                     continue
                 await self.attempt("stop")
                 a = await order
@@ -211,7 +314,7 @@ class Body:
                 gained = {k: n - before.get(k, 0) for k, n in carries.items() if n > before.get(k, 0) and not WEARS.search(k)}
                 got = max(0, await self.count(want) - had[want]) if want else best
                 return {"ok": False, "kind": "unreachable", "stalled": True, "got": got, "broken": best, "gained": gained,
-                        "error": f"nothing new of {want or what} in {round(now - gain)} s at {' '.join(str(round(v)) for v in p['pos'])}, it was {doing or 'at nothing'}"}
+                        "error": f"he ran short of air at {' '.join(str(round(v)) for v in p['pos'])}, it was {doing or 'at nothing'}" if choked else f"nothing new of {want or what} in {round(now - gain)} s at {' '.join(str(round(v)) for v in p['pos'])}, it was {doing or 'at nothing'}"}
             return await order
         finally:
             order.cancel()

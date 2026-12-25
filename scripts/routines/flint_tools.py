@@ -168,9 +168,9 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
         for kind, n in lacks.items():
             body.say(f"getting {n} {kind}")
             if kind == FLINT:
-                await body.attempt("gather", what=GRAVEL, count=3 * n, radius=96, y=DRY)
+                await body.dry(GRAVEL, 3 * n, radius=96, y=DRY)
             elif kind == CLAY:
-                await body.attempt("gather", what="minecraft:clay", count=n, want=CLAY, radius=96, y=DRY)
+                await body.dry("minecraft:clay", n, want=CLAY, radius=96, y=DRY)
             elif kind == COBBLE:
                 if not await body.count("minecraft:wooden_pickaxe"):
                     if await body.count(LOG) < 4:

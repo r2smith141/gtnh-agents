@@ -523,16 +523,16 @@ async def main():
                 return {"ok": False, "error": "24 minecraft:gravel broken and no minecraft:flint came of them: they do not drop it here (or too seldom to be got so)", "got": 0, "broken": 24, "gained": {"minecraft:gravel@0": 24}}
             return {"got": 1, "broken": 5, "gained": {"minecraft:flint@0": 1}} if n == 3 else {"ok": False, "error": "24 x broken and no y came of them", "got": 0, "broken": 24, "gained": {}}
         w.do_gather = none
-        r = await go("Ada", "gather", what="minecraft:gravel", want="minecraft:flint", count=1)
-        check("gather: gravel without flint is dug on for, " + ("and it comes" if n == 3 else "up to 72"), r["state"] == ("done" if n == 3 else "failed") and len(tries) == 3, (r, tries))
+        r = await go("Ada", "gather", what="minecraft:tallgrass", want="minecraft:flint", count=1)
+        check("gather: what seldom gives is broken on for, " + ("and it comes" if n == 3 else "up to 72"), r["state"] == ("done" if n == 3 else "failed") and len(tries) == 3, (r, tries))
         w.do_gather = gather
     # What lies in lake beds is dug from the water's top up, though a place under water was named; other things anywhere.
     w.log.clear()
     await go("Ada", "gather", what="minecraft:gravel", count=1, near=[20, 50, 0])
     w.agents["Ada"]["carries"]["minecraft:dirt@0"] = 8     # (With blocks to climb by he need not dig for any.)
     await go("Ada", "gather", what="minecraft:log", count=1)
-    asked = [(q["what"], q.get("y"), q.get("near")) for o, q in w.log if o == "gather"]
-    check("gather: gravel only from above the water", [y for k, y, _ in asked] == [[62, 255], None] and (asked[0][2] is None or asked[0][2][1] >= 62), asked)
+    asked = [(o, q["what"], q.get("y")) for o, q in w.log if o == "gather" or o == "find" and q["what"] == "minecraft:gravel"]
+    check("gather: gravel only from above the water, and block by block", [k for o, k, _ in asked if o == "gather"] == ["minecraft:log"] and all(y == [62, 255] for o, k, y in asked if o == "find") and len(asked) > 1, asked)
     for x in (4, 6):
         w.blocks[(x, 64, 40)] = "Natura:N Crops@8"
         w.seen.add((x, 64, 40))
