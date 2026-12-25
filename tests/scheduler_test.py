@@ -530,6 +530,8 @@ class Playing(unittest.TestCase):
             fake.now += 5
             fake.work(), s.tick()
         self.assertEqual(2, len([l for l in fake.log if l[2] == "tidy"]))
+        # (Without a store he fetches no dirt to stand on, and keeps the logs.)
+        self.assertEqual({"near": BASE, "store": BASE}, next(j["args"] for j in fake.all.values() if j.get("routine") == "tidy"))
         id = self.goal(fake, {"minecraft:planks@0": 8})
         self.play(fake, s, lambda: fake.all[id]["status"] == "done")
 

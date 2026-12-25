@@ -813,7 +813,7 @@ class Scheduler:
         takes = self.runner.takes("tidy")
         if takes is None or any(j.get("routine") == "tidy" and j["status"] in GOING for j in s.jobs):
             return
-        self.assign(s, self.post(goal="Take down logs left hanging in the trees", routine="tidy", team="production", args={"near": s.config["base"]} if "near" in takes else {},
+        self.assign(s, self.post(goal="Take down logs left hanging in the trees", routine="tidy", team="production", args={k: s.config["base"] for k in ("near", "store") if k in takes},
                                  data={"urgency": 3 * LATER, "idle": True}))
 
     def stow(self, s, plan):
