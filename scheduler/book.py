@@ -174,7 +174,8 @@ class Kinds:
 class Reader:
     """Puts questions to the mod one after another, on a thread of its own, so that nobody has to wait for a long book."""
 
-    def __init__(self, ask):
+    def __init__(self, ask, pause=0):
+        self.pause = pause      # seconds the server is left alone after each question
         self.ask, self.asked, self.line, self.news = ask, {}, queue.SimpleQueue(), threading.Condition()
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -190,6 +191,7 @@ class Reader:
             with self.news:
                 self.asked[key] = a
                 self.news.notify_all()
+            time.sleep(self.pause)
 
     def get(self, key, how, until):
         """The answer, or None if it is not there by then: the question stays in the line."""
@@ -221,6 +223,7 @@ class Book:
         self.answers, self.known, self.dirty, self.deaf = {}, {}, False, False
         self.unread = set()     # recipes that could not be made out, each told of once
         self.reader, self.until, self.late = None, 0, 0     # `late`: how often an answer was not there in time
+        self.pause = 0          # seconds between one question and the next, while a long book is read beside the game
         self.kept_only = False  # what is not kept is not asked for, but left out: a scheduler asks for it already
         self.saved = -math.inf  # when the answers were last written down
         self.stubborn = 0       # how often in a row the mod gave no more than its first recipes
@@ -235,7 +238,7 @@ class Book:
         """From now on wait so long at most for the mod's answers, all of them together. What is not known by then is left out,
         `late` goes up, and it is asked for meanwhile. The first time, a book kept from before is held against the mod's."""
         if self.ask and not self.reader and not self.kept_only:
-            self.reader = Reader(self.ask)
+            self.reader = Reader(self.ask, self.pause)
             some = [k for k, a in self.answers.items() if not k.startswith("items\t") and "error" not in a and not any(len(v) >= FIRST for v in a.values())]
             some = random.sample(some, min(6, len(some)))
             self.sample = {k: self._sorted(self.answers[k]) for k in some}

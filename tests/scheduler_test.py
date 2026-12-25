@@ -350,6 +350,15 @@ class Reading(unittest.TestCase):
             self.assertNotIn("are not this server's", told.getvalue())
             self.assertEqual({"wiremill"}, {m for _, m in asked})
 
+    def test_a_long_book_is_read_with_pauses(self):
+        asked = []
+        b = book(self.slow(0, asked))
+        b.pause = 0.1
+        b.hurry(0.25)
+        for k in ("gt:hull@0", "gt:steel@0", "gt:ash@0", "gt:head@0", "gt:hammer@0"):
+            b.ways(k)
+        self.assertIn(len(asked), (2, 3))
+
     def test_a_long_book_is_not_written_down_each_round(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "recipes.json")
