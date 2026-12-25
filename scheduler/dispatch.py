@@ -380,7 +380,8 @@ class Scheduler:
                         s.level[a["name"]] = max(s.level.get(a["name"], 0), int(tool.get("HarvestLevel") or 0))
                     (s.tools if tool else s.carried)[a["name"]][item] += st["count"]
         busy = {j.get("who") for j in s.jobs if j["status"] == "taken"} | set(s.config["reserved"])
-        s.free = [a["name"] for a in bodies if a["name"] not in busy and not a.get("task")]
+        # (The runner sends the idle out of the way: they walk, and are free all the same. It is asked who is.)
+        s.free = [a["name"] for a in bodies if a["name"] not in busy and (self.runner or not a.get("task"))]
         if self.runner and s.free:
             free = self.runner.free()
             if free is not None:
