@@ -1051,6 +1051,26 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual({"rounds", "craft"}, {l[2] for l in fake.log})
 
+    def test_the_pickaxes_made_for_all_go_in_the_chests(self):
+        """Who made them and found no room has them in hand: he keeps one, and one that has learnt something is not touched."""
+        fake, agents, store = Fake(2), Fake.do_agents, Fake.do_store
+        level, room = {"Body00": 0, "Body01": 1}, {"freeSlots": 0}
+
+        def do_agents():
+            a = agents(fake)
+            for b in a["agents"]:
+                b["inventory"][-1].update(count=3, tool={"HarvestLevel": level[b["name"]]})
+            return a
+        fake.do_agents, fake.do_store = do_agents, lambda **q: {**store(fake, **q), **room}
+        s = self.sched(fake, self.world(levels={}))
+        s.tick()
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "rounds"])
+        room["freeSlots"] = 40
+        fake.now += 5
+        s.tick()
+        job, = [j for j in fake.all.values() if j.get("routine") == "rounds"]
+        self.assertEqual(("Body00", ["stow", "fetch"], 1), (job["who"], [o["order"] for o in job["args"]["orders"]], job["args"]["orders"][1]["count"]))
+
     def test_a_body_that_is_gone(self):
         fake = Fake(2)
         id, s = self.goal(fake, {"ore:logWood": 40}), self.sched(fake)
