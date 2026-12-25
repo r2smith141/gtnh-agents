@@ -284,9 +284,29 @@ async def main():
         w.blocks[(-12 - i % 13, 64, 10 + i // 13)] = "minecraft:stone@0"
         w.seen.add((-12 - i % 13, 64, 10 + i // 13))
     had = w.chest.get("minecraft:stone@0", 0)
-    r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=60)
-    check("level_pick: digs till the pickaxe has learnt it, and keeps it", r["state"] == "done" and r["result"]["level"] == 1 and 100 <= r["result"]["dug"] < 150 and "TConstruct:pickaxe@0" in w.agents["Ada"]["carries"], r)
+    w.learns, w.wear, stood = 300, 0, list(w.blocks.values()).count("minecraft:cobblestone@0")
+    w.blocks[(4, 64, 4)] = "TConstruct:ToolStationBlock@0"
+    w.seen.add((4, 64, 4))
+    for x in range(-9, 10):
+        for z in range(-9, 10):
+            w.blocks.setdefault((x, 63, z), "minecraft:planks@0")
+    w.chest["minecraft:flint@0"] = 8
+    w.homes = [[-4, 60, -4, 4, 68, 4]]
+    r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
+    check("level_pick: uses the pickaxe till it has learnt it, mends it on the way, and keeps it",
+          r["state"] == "done" and r["result"]["level"] == 1 and 300 <= r["result"]["dug"] < 320 and w.has(w.agents["Ada"]["carries"], "TConstruct:pickaxe") == 1 and not w.has(w.chest, "TConstruct:pickaxe"), (r, w.agents["Ada"], w.chest))
     check("  and does not fill the store with stone", 96 <= w.chest.get("minecraft:stone@0", 0) - had < 96 + 48, (had, w.chest))
+    check("  and leaves no block standing", list(w.blocks.values()).count("minecraft:cobblestone@0") == stood, w.blocks)
+    stow, w.dug = w.do_stow, 0
+
+    async def full(a, q):
+        return {"ok": False, "error": "no room in the chests about for 1 of the 1 things", "opened": 1, "put": {}}
+    w.do_stow, w.chest["minecraft:flint@0"], w.mends = full, 8, False
+    for k in [k for k in w.blocks if w.blocks[k] == "minecraft:stone@0"][20:]:
+        del w.blocks[k]
+    r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
+    check("  a full chest does not stop it, nor too little stone in sight, nor a mod that cannot mend", r["state"] == "done" and r["result"]["dug"] >= 300, r)
+    w.do_stow, w.homes = stow, []
 
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])

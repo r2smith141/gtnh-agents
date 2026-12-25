@@ -16,6 +16,8 @@ def near(a, b, far):
 
 
 FOOD = "any:food"
+# What wears with use, and has another number each time: not a thing gained, though the count says so.
+WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
 POCKET = "minecraft:dirt|minecraft:cobblestone"
 
 
@@ -57,6 +59,8 @@ class Body:
                                "ok": a.get("ok"), **({"kind": a["kind"], "error": a.get("error")} if "kind" in a else {})})
         if a.get("kind") == "died":
             raise Failed("died", "died", answer=a)
+        if order == "gather" and "gained" in a:
+            a["gained"] = {k: n for k, n in a["gained"].items() if not WEARS.search(k)}
         return a
 
     async def order(self, order, /, **args):

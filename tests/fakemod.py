@@ -39,7 +39,7 @@ class World:
         self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
         self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
         self.seen.add((8, 65, 0))
-        self.log, self.dug = [], 0
+        self.log, self.dug, self.wear, self.learns, self.homes, self.mends = [], 0, 0, 100, [], True
 
     def spawn(self, name):
         self.agents[name] = {"name": name, "pos": [0.5, 64.0, 2.5], "carries": {}, "task": None, "doing": None, "health": 20.0, "food": 20}
@@ -94,6 +94,8 @@ class World:
         got, gained, picked = 0, {}, 0
         c = q.get("near") or a["pos"]
         while got < q["count"]:
+            if self.wear >= 113 - q.get("spare", 10) and self.has(a["carries"], "TConstruct:pickaxe"):
+                return {"ok": False, "error": "the Flint Pickaxe is all but worn out: to be mended, or another brought", "got": got, "gained": gained}
             hits = [k for k in self.seen if match(q["what"], self.blocks.get(k, "")) and max(abs(k[0] - c[0]), abs(k[2] - c[2])) <= q.get("radius", 32)]
             if not hits:
                 why = f" that could be got ({picked} could not: the block changed under the dig)" if picked else ""
@@ -110,11 +112,49 @@ class World:
                         picked, got = picked + 1, got - 1  # (Counted in blocks broken, it is none.)
                 else:
                     self.seen.discard(at)
-                    self.dug += 1
+                    self.use_pick(a, gained)
                 a["carries"][kind] = a["carries"].get(kind, 0) + 1
                 gained[kind] = gained.get(kind, 0) + 1
                 got += 1
         return {"got": got, "gained": gained}
+
+    def use_pick(self, a, gained=None):
+        """A Tinkers' pickaxe that is carried learns by a block, and wears: its number is another then."""
+        for k in [k for k in a["carries"] if k.startswith("TConstruct:pickaxe@")]:
+            self.dug += 1
+            self.wear += 1
+            del a["carries"][k]
+            a["carries"][k := "TConstruct:pickaxe@%d" % (self.wear * 100 // 113)] = 1
+            if gained is not None:
+                for old in [g for g in gained if g.startswith("TConstruct:pickaxe")]:
+                    del gained[old]
+                gained[k] = 1
+
+    def mended(self, a):
+        """One flint gives the pickaxe that is carried 96 uses back."""
+        self.shift(a["carries"], {}, "minecraft:flint", 1)
+        for k in [k for k in a["carries"] if k.startswith("TConstruct:pickaxe")]:
+            del a["carries"][k]
+        self.wear = max(0, self.wear - 96)
+        a["carries"][k := "TConstruct:pickaxe@%d" % (self.wear * 100 // 113)] = 1
+        return {k: 1}
+
+    async def do_mend(self, a, q):
+        if not self.mends:
+            return {"ok": False, "error": "the Flint Pickaxe would not go into the Tool Station"}
+        self.mended(a)
+        return {"mended": [{"id": "TConstruct:pickaxe", "left": 113 - self.wear}]}
+
+    async def do_break(self, a, q):
+        at = tuple(q["at"])
+        if at not in self.blocks or self.wear >= 113:
+            return {"ok": False, "error": f"nothing to break at {at}"}
+        if any(all(h[i] <= at[i] <= h[i + 3] for i in range(3)) for h in self.homes):
+            return {"ok": False, "error": f"the block at {at} is part of the agents' own home"}
+        kind = self.blocks.pop(at)
+        a["carries"][kind] = a["carries"].get(kind, 0) + 1
+        self.use_pick(a)
+        return {}
 
     async def do_explore(self, a, q):
         for at in [[128, 64, 0], [300, 64, 290]]:
@@ -221,6 +261,10 @@ class World:
     async def do_tend(self, a, q):
         await self.walk(a, q["at"])
         took, put = {}, {}
+        if self.blocks.get(tuple(q["at"])) == "TConstruct:ToolStationBlock@0":
+            if q.get("put"):
+                took = self.mended(a)
+            return {"took": took, "put": put, "holds": []}
         for k in q.get("take", []):
             took.update(self.shift(self.smeltery, a["carries"], k, 1 << 30))
         for p in q.get("put", []):
@@ -273,7 +317,7 @@ class World:
             return {"ok": False, "error": f"no agent named {q.get('name')}"}
         if order == "state":
             return {"name": a["name"], "pos": a["pos"], "health": a["health"], "food": a["food"],
-                    "inventory": [{"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 0, "tool": {"HarvestLevel": int(self.dug >= 100)}}] if self.has(a["carries"], "TConstruct:pickaxe") else []}
+                    "inventory": [{"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 0, "tool": {"HarvestLevel": int(self.dug >= self.learns), "TotalDurability": 113, "Damage": self.wear}}] if self.has(a["carries"], "TConstruct:pickaxe") else []}
         if order == "stop":
             if a["task"]:
                 a["task"].cancel("stopped")
@@ -286,7 +330,7 @@ class World:
         if order in ("close", "look", "equip", "pin"):
             return {}
         if order == "base":
-            return {"built": []}
+            return {"built": [], "homes": self.homes}
         if order == "block":
             k = self.blocks.get(tuple(q["at"]))
             at = q["at"]
