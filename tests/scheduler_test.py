@@ -563,7 +563,7 @@ class Playing(unittest.TestCase):
             for f in ("start.json", "lv.json"):
                 with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
                     b.load_route(json.load(file))
-            banned = {r.key for r in b.sources if r.args["what"] == "~limonite"}
+            banned = {r.key for r in b.sources if r.args["what"] == "~brown limonite"}
             plan = Planner(b, {"furnace": 2, "pick level 1": 1, "pick level 2": 1}, banned=banned).plan([Want("w", {"minecraft:iron_ingot@0": 5})], {"minecraft:coal@0": 64, **stock}, {"TConstruct:pickaxe@0": 1})
             self.assertEqual({}, plan.missing)
             dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}

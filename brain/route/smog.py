@@ -3,8 +3,8 @@
 
   ./smog.py                  the places of places.json, with 16, 24 and 32 agents
   ./smog.py --after 180      and three hours on, with every blast furnace, boiler and the EBF at work
-  ./smog.py --first 100 -200    where each milestone builds, in blocks, when the first base has that block in its chunk
-  ./smog.py --middle 100 -200   and when the middle of it all has, round which the MV base goes
+  ./smog.py --places         where each milestone builds, in blocks
+  ./smog.py --middle 100 -200   and where it would with this block in the middle chunk, round which the MV base goes
 
 Every chunk has a count of its own. Over 550,000 whoever is in it gets slow, weak and tired at mining, over 750,000
 poisoned and blind as well. The rates are those of the pack's Pollution.cfg, and the rule by which it fades and spreads
@@ -22,7 +22,8 @@ SMOG, POISON = 550_000, 750_000
 # Where things stand: chunks east and south of the middle one, by the milestone that builds there. One
 # with several takes an equal share in each. What is not named stands with the first base.
 with open(os.path.join(HERE, 'places.json')) as f:
-    PLACES = {id: [tuple(c) for c in chunks] for id, chunks in json.load(f)['places'].items()}
+    WORLD = json.load(f)
+PLACES = {id: [tuple(c) for c in chunks] for id, chunks in WORLD['places'].items()}
 FIRST = PLACES['stone_kit'][0]
 
 
@@ -82,11 +83,13 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     a.add_argument('--agents', type=int, nargs='+', default=[16, 24, 32])
     a.add_argument('--after', type=int, default=0, help='minutes to go on after the route')
-    a.add_argument('--first', type=int, nargs=2, metavar=('X', 'Z'), help='only tell the places, for a first base here')
+    a.add_argument('--places', action='store_true', help='only tell the places')
     a.add_argument('--middle', type=int, nargs=2, metavar=('X', 'Z'), help='only tell the places, for a middle here')
     a = a.parse_args()
-    if a.first or a.middle:
-        middle = [n // 16 for n in a.middle] if a.middle else [n // 16 - c for n, c in zip(a.first, FIRST)]
+    if a.places or a.middle:
+        middle = [n // 16 for n in a.middle or WORLD['middle']]
+        if not a.middle:
+            print(WORLD['about'].split('. ')[0] + '.')
         for id, chunks in PLACES.items():
             at = [[(n + d) * 16 for n, d in zip(middle, c)] for c in chunks]
             print(f'{id:24}' + ', '.join(f'x {x} to {x + 15}, z {z} to {z + 15}' for x, z in at))
