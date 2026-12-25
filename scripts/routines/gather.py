@@ -1,7 +1,8 @@
 """Get a number of something out of the world, going to look for it if need be, and put it in the store.
 'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after.
 'worn': {kind: [id@meta of those that count for none, having too few uses left]}; 'fresh': {kind: the one to fetch for it}.
-'quiet': so many seconds at the place without one more of it, and he comes home with what he has: more for what breaks slowly."""
+'quiet': so many seconds at the place without one more of it, and he comes home with what he has: more for what breaks slowly.
+'avoid': [[x0, z0, x1, z1], ...], where nothing is gathered, nor within a few blocks of it: lava, an oil pool."""
 from gtnh import Failed
 from gtnh.body import POCKET, near as close
 
@@ -17,7 +18,15 @@ ABOUT = 32  # (So far about the place he is told of he looks for logs: from a po
 WET, DRY = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}, [62, 255]
 
 
-async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None, worn=None, fresh=None, quiet=150):
+NARROW = 8  # (No nearer than that to what is to be kept away from.)
+
+
+def gap(p, boxes):
+    """How many blocks a place is from the nearest of these stretches, the longer way of the two."""
+    return min((max(b[0] - p[0], p[0] - b[2], b[1] - p[2], p[2] - b[3], 0) for b in boxes), default=1e9)
+
+
+async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None, worn=None, fresh=None, quiet=150, avoid=()):
     got, gained, looked, lent, climbs = 0, {}, 0, {}, 0
     logs = any(k.split(":")[-1].startswith("log") for k in what.split("|"))
     raw = str(want).startswith("gregtech:gt.metaitem.03@")
@@ -26,7 +35,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         if near and near[1] < y[0]:
             # (The place he was given is under water: the dry one nearest to it, of those seen.)
             seen = (await body.order("find", what=what, radius=96, y=y, limit=200)).get("nearest") or ()
-            dry = [h["at"] for h in seen if not h.get("built")]
+            dry = [h["at"] for h in seen if not h.get("built") and gap(h["at"], avoid) >= NARROW]
             near = min(dry, key=lambda p: sum((a - b) ** 2 for a, b in zip(p, near))) if dry else [near[0], y[0], near[2]]
 
     async def give_back():
@@ -44,7 +53,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
     async def in_sight(reach):
         """What is seen of it: (where it may be got, whether there is any at all). Small ore gives crushed ore or dust, never raw ore."""
         seen = (await body.attempt("find", what=what, radius=reach, limit=200, **({"y": y} if y else {}))).get("nearest") or ()
-        return [h["at"] for h in seen if not h.get("built") and not (raw and str(h.get("label")).startswith("Small "))], bool(seen)
+        return [h["at"] for h in seen if not h.get("built") and gap(h["at"], avoid) >= NARROW and not (raw and str(h.get("label")).startswith("Small "))], bool(seen)
 
     async def blocks():
         """Whether he has blocks to climb with, dug where he stands if need be: a pillar or two and the eight he set out with are gone."""
@@ -71,7 +80,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         if good:
             near = good[0]
         elif any_:
-            raise Failed(f"no {what} has been seen within 96 blocks but small ore, which gives none raw", "unseen")
+            raise Failed(f"no {what} has been seen within 96 blocks but small ore, which gives none raw, or in ground to keep away from", "unseen")
 
     async def lacks(kinds):
         worn_out = await body.counts(all_worn) if (all_worn := [i for k in kinds for i in (worn or {}).get(k, ())]) else {}
@@ -97,7 +106,15 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             if logs and (not near or close((await body.pulse())["pos"], near, 24)) and not await blocks():
                 # (None to be had: only what he reaches from the ground.)
                 low = [(y or (0, 255))[0], min((y or (0, 255))[1], int((await body.pulse())["pos"][1]) + OVER)]
-            a = await body.get(what=what, count=min(count - got, 48), want=want, near=near, radius=radius, y=low, quiet=quiet, bare=BARE if logs else None,
+            reach = radius
+            if avoid:
+                # (He digs anywhere within so many blocks of the place. So the place is outside, and the way about it ends before it.)
+                if not near or gap(near, avoid) < NARROW and near is not told:
+                    near = store or (await body.pulse())["pos"]
+                if gap(near, avoid) < NARROW:
+                    raise Failed(f"{[round(v) for v in near]} is in ground to keep away from, or right by it", "args")
+                reach = min(radius, int(gap(near, avoid)))
+            a = await body.get(what=what, count=min(count - got, 48), want=want, near=near, radius=reach, y=low, quiet=quiet, bare=BARE if logs else None,
                                heard=lambda n: body.got(got=got + n))
             got += a.get("got", 0)
             if not want and not a.get("broken") and "changed under the dig" in a.get("error", ""):

@@ -47,6 +47,7 @@ class Body:
         return {"ok": True, "count": len(hits), "nearest": hits[:limit]}
 
     async def get(self, count, near, **a):
+        self.radius = a.get("radius")
         self.went.append(near)
         return {"ok": True, "got": count}
 
@@ -91,6 +92,20 @@ async def main():
     b = Body(at(0, 40, built=True) + at(30, 12), [0, 64, 0])
     a = await scout(b, "minecraft:clay", far=256, least=8)
     check("  enough of them are a find at once", a["many"] == {"minecraft:clay": 12} and b.result["looked"] == 0, a)
+    ZONE = [[25, -50, 80, 50]]
+    ORE = dict(label="Cassiterite Sand Ore")
+    b = Body(at(30, 9, **ORE), [0, 64, 0])
+    a = await outcome(gather(b, "~cassiterite", 4, want="gregtech:gt.metaitem.03@5937", store=HOME, avoid=ZONE))
+    check("ore seen only where nobody is to go is not gone to: it is looked for elsewhere", a == "unseen" and not b.went, (a, b.went))
+    b = Body([], [28, 64, 0])
+    await gather(b, "minecraft:stone", 4, store=HOME, avoid=ZONE)
+    check("  standing in there himself he looks about the store", b.went == [HOME] and b.radius == 25, (b.went, b.radius))
+    b = Body(at(30, 9, **ORE) + at(-60, 9, **ORE), [0, 64, 0])
+    await gather(b, "~cassiterite", 4, want="gregtech:gt.metaitem.03@5937", store=HOME, avoid=ZONE)
+    check("  what lies elsewhere is", b.went and b.went[0][0] <= -55, b.went)
+    b = Body([], [0, 64, 0])
+    a = await outcome(gather(b, "minecraft:stone", 4, near=[20, 64, 0], store=HOME, avoid=ZONE))
+    check("  sent right to it, he does not go", a == "args" and not b.went, (a, b.went))
     RAW, small = "gregtech:gt.metaitem.03@5855", dict(label="Small Chalcopyrite Ore")
     b = Body(at(10, 9, **small) + at(40, 9, label="Chalcopyrite Ore"), [0, 64, 0])
     await gather(b, "~chalcopyrite", 32, want=RAW, store=HOME)

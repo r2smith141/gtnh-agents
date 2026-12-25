@@ -1371,7 +1371,7 @@ class Scheduler:
             if s.room - fills < (0 if r.at != GATHER else s.spare[0] if step.idle else s.spare[2] if rank >= 0.9 * s.top else s.spare[1]):
                 return False
         if r.at == GATHER:
-            routine, args = "gather", {**r.args, "count": runs, "store": base}
+            routine, args = "gather", {**r.args, "count": runs, "store": base, **({"avoid": s.config["avoid"]} if s.config["avoid"] else {})}
             d["secs"] = round(runs * each)
             if r.tools:
                 args["tools"] = list(r.tools)
@@ -1517,6 +1517,18 @@ class Scheduler:
         bodies = self.near(s, j, bodies)
         if bodies is None:
             return False
+        if bodies and (zones := s.config["avoid"]):
+            # (Jobs put up by hand, and those from before the ground was closed, know nothing of it.)
+            args = j.get("args") or {}
+            if j.get("routine") in ("gather", "harvest"):
+                places = [args.get("near"), *(args.get("at") or ())] if j["routine"] == "harvest" else [args.get("near")]
+                if bad := next((p for p in places if p and gap(p, zones) < (NARROW if j["routine"] == "gather" else 1)), None):
+                    self.log("%s is not given out: %s is in ground that is kept away from" % (j["id"], bad))
+                    self.post(id=j["id"], status="blocked", expect="open", note="args: %s is in ground that is kept away from, or right by it" % (bad,))
+                    return False
+            if j.get("routine") in ("gather", "scout") and args.get("avoid") != zones:
+                if (j := self.post(id=j["id"], expect="open", args={**args, "avoid": zones})) is None:
+                    return False
         for body in bodies:
             if self.runner:
                 a = self.runner.start(body, j["id"])
