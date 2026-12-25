@@ -90,7 +90,7 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
 | | The first six iron: a hammer. Then the cauldron, for redstone and calcite, then one each of the other hand tools; then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
 | | Sixteen more furnaces, two banks: bricks, copper and tin all wait for furnaces in the first hour and a half | 2 | |
-| The first bronze pick ready | 2 diamonds and redstone at once; two more heads | 3 | rubber trees |
+| The first bronze pick ready | 2 diamonds and redstone at once; four more heads | 3 | rubber trees |
 | First tools and that pick | `boiler_steam` with one boiler and the alloy smelter alone; red alloy for the pistons | 5 | |
 | Diamonds, red alloy and cauldron in | One macerator on the steam of that boiler; stone dust at once | 2 | two more diamonds |
 | Next | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | the other two boilers of `boiler_steam`, for which there may be no copper before |

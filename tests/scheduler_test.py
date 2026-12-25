@@ -655,7 +655,7 @@ class Playing(unittest.TestCase):
             plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1, "TConstruct:pickaxe@0": 1})
             self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
             if m["id"] == "better_pick":
-                self.assertEqual([2], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
+                self.assertEqual([4], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
 
     def test_milestones(self):
         fake = Fake(4)
@@ -1831,6 +1831,25 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake, world), lambda: fake.all[id]["status"] == "done")
         low = [j["args"]["y"][0] for j in fake.all.values() if j.get("routine") == "scout"]
         self.assertTrue(low and set(low) == {world.config()["base"][1] - 6}, low)
+
+    def test_closed_ground_holds_for_jobs_from_before(self):
+        """Put up by hand, or before the ground was closed: what lies in it is not given out, and the rest is told of it."""
+        fake = Fake(4)
+        world, zone = self.world(), [[270, 262, 287, 281]]
+        ids = {}
+        for name, routine, args in (("in", "gather", {"what": "~tin", "count": 1, "near": [278, 60, 272]}), ("by", "gather", {"what": "~tin", "count": 1, "near": [265, 60, 272]}),
+                                    ("anywhere", "gather", {"what": "~tin", "count": 1}), ("look", "scout", {"what": "~tin", "heading": "east"})):
+            ids[name] = fake.do_job(goal=name, routine=routine, args=args, team="production")["job"]["id"]
+        # (Written by hand, and not as it should be: no reason for all to stand still.)
+        fake.do_job(goal="odd", routine="harvest", args={"at": [278, 60, 272], "ripe": "x"}, team="production")
+        world.change(lambda c: c.update(avoid=zone))
+        self.sched(fake, world).tick()
+        got = {n: fake.all[i] for n, i in ids.items()}
+        for n in "in", "by":
+            self.assertEqual("blocked", got[n]["status"], n)
+            self.assertIn("kept away from", got[n]["note"])
+        for n in "anywhere", "look":
+            self.assertEqual(("taken", zone), (got[n]["status"], got[n]["args"].get("avoid")), n)
 
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
