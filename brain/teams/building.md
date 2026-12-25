@@ -66,9 +66,8 @@ Never post jobs that take a goal's things while it is still held: it would have 
   and three chunks from the next, four or five from the base (farther off nobody at the base keeps them loaded at view-distance 6): closer together their smoke slows and then poisons whoever is
   there. On the MV route their places, and all others, are in
   `brain/route/places.json`: `brain/route/smog.py --first X Z` tells them in blocks for a first base at X Z. The furnaces
-  stand still unless somebody is in reach. The scheduler keeps one agent at the first base for that, once it was told where they stand
-  (`machine`). From `blast_furnaces_9_12` on some are out of reach of there: tell it the middle chunk, `stay X Z` with the X Z that
-  smog.py gives for `power_1`. For any other base `modules/modules.py sites X Z` lists the chunks.
+  stand still unless somebody is in reach. The scheduler keeps one agent there for that, once it was told where each of them stands
+  (`machine`), and moves the place as more are told of. A blocked job tells the director of it. For any other base `modules/modules.py sites X Z` lists the chunks.
 
 ## Mind
 
