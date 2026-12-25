@@ -687,6 +687,36 @@ class Playing(unittest.TestCase):
         self.assertLessEqual(len(gone), 7)
         self.assertIn("southeast 256", world.searched("minecraft:iron_ore"))
 
+    def test_a_scout_for_several_things(self):
+        """One that a team sent for two things at once: the way is noted for both, however he fared, and nobody is held up."""
+        for status, note in ("done", ""), ("blocked", "unseen: no b, c found within 512 blocks"):
+            fake, world = Fake(2), self.world()
+            id = fake("job", goal="look", team="scouting", routine="scout", args={"what": ["mod:b", "mod:c"], "heading": "north"})["job"]["id"]
+            fake("job", id=id, status=status, note=note)
+            goal = self.goal(fake, {"minecraft:cobblestone@0": 4})
+            self.play(fake, self.sched(fake, world), lambda: fake.all[goal]["status"] == "done")
+            self.assertEqual([["north 512"]] * 2, [world.searched(k) for k in ("mod:b", "mod:c")])
+            self.assertEqual("done" if status == "done" else "dropped", fake.all[id]["status"])
+
+    def test_one_odd_job_does_not_stop_the_others(self):
+        """What the scheduler can make nothing of is blocked with the error, said once, and all the rest goes on."""
+        fake, said = Fake(4), []
+        odd = [fake("job", goal="odd", team="director", **q)["job"]["id"] for q in (
+            {"data": {"needs": ["minecraft:cobblestone@0"]}}, {"data": {"needs": {"minecraft:cobblestone@0": "four"}}},
+            {"routine": "scout", "args": {"what": "mod:b", "heading": "north", "far": "a long way"}, "status": "done"},
+            {"data": {"every": "day"}, "status": "done"})]
+        goal, s = self.goal(fake, {"minecraft:cobblestone@0": 4}), self.sched(fake)
+        s.log = said.append
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.play(fake, s, lambda: fake.all[goal]["status"] == "done")
+            for _ in range(5):
+                fake.now += 5
+                s.tick()
+        for id in odd:
+            self.assertEqual("blocked", fake.all[id]["status"], fake.all[id])
+            self.assertTrue(fake.all[id]["note"].startswith("bug: "), fake.all[id])
+            self.assertEqual(1, sum(id + " is left out" in l for l in said), said)
+
     def test_nowhere_left_to_look(self):
         fake = Fake(4)
         fake.unseen = {"minecraft:iron_ore"}
