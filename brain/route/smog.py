@@ -88,6 +88,8 @@ def main():
     a = a.parse_args()
     if a.places or a.middle:
         middle = [n // 16 for n in a.middle or WORLD['middle']]
+        if not a.middle:
+            print(WORLD['about'].split('. ')[0] + '.')
         for id, chunks in PLACES.items():
             at = [[(n + d) * 16 for n, d in zip(middle, c)] for c in chunks]
             print(f'{id:24}' + ', '.join(f'x {x} to {x + 15}, z {z} to {z + 15}' for x, z in at))

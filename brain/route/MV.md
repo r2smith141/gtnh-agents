@@ -106,6 +106,9 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 | Every second chunk each way | smog in the last hour and a half |
 | **Every third chunk each way** | none, nor three hours later |
 
+- **DO NOT BUILD THE MV BASE AT THE PLACES BELOW YET.** The ground survey of 2026-12-25 shows four fifths of x 144 to 191, z 384 to 431 to be
+  liquid, most likely the lake south of the hut. A dry place is being looked for. The places of the blast furnaces past the first pair
+  hang on it and are not surveyed either. What holds is the shape and the rules, not the coordinates.
 - **`places.json` is the one list of where all of this stands,** in chunks from a middle one, and `smog.py --places` tells it in
   blocks. In the play world the middle is the chunk of x 160, z 400. The MV base goes round it, x 144 to 191 and z 384 to 431. The
   steam base has the row north-west, the coke ovens and the starter camp lie between, and the blast furnaces stand in a ring about it all,
