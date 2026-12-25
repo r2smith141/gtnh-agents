@@ -25,6 +25,7 @@ APART = 24              # furnaces farther from each other are lit and emptied b
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
+TALL, GROVE, MAPS = 5, 8, 30        # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -132,6 +133,8 @@ class Scheduler:
         self.unlevelled = None      # since when nobody has had a pickaxe of level 1, though there was one
         self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
         self.mended = {}            # {who: when he was last sent to mend his tool}
+        self.groves = set()         # the logs lately seen that stand low, a good few together
+        self.lands = {}             # {a square of the map: (when, {(x, z): the ground's top block there})}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
@@ -1169,7 +1172,10 @@ class Scheduler:
                 # (A house is not dug up, and dead trees are left standing.)
                 fit = lambda h: what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"]))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
-            hits = thin(sorted(hits, key=lambda p: math.dist(p, base))) if known else None
+            hits = sorted({tuple(p) for p in hits}, key=lambda p: math.dist(p, base))
+            if tree(what):
+                hits = self.standing(s, hits)
+            hits = thin([list(p) for p in hits]) if known else None
             self.spots[what] = s.now, hits, more
         if hits is None:
             return told
@@ -1185,8 +1191,34 @@ class Scheduler:
             free = [Beside(p) for p in thin(ring) if not crowded(p) and all(math.dist(p, q) > SPOT for q in barren)]
         if not free:
             return FULL if places else None
-        free.sort(key=lambda p: math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
+        # (A single log left low is not worth the way while there are trees: thin() has the trees first.)
+        poor = lambda p: tree(what) and bool(self.groves) and tuple(p) not in self.groves
+        free.sort(key=lambda p: 1000 * poor(p) + math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
         return free[min(tries, len(free) - 1)]
+
+    def standing(self, s, logs):
+        """Of the logs seen, those of trees that stand: where a good few can be got from the ground. (Of trees felled near the
+        chests the tops are left hanging. Those are the nearest, and to each a way has to be reckoned and built: 32 of them took
+        up to twenty minutes, 32 of standing trees two to five.) All of them, if there are no others."""
+        low = []
+        asked = 0
+        for x, y, z in logs:
+            square = x // SPOT, z // SPOT
+            when, land = self.lands.get(square, (0, None))
+            if land is None or s.now - when > 600:
+                if asked >= MAPS or not s.pos:
+                    continue        # (Farther off than all those: next time.)
+                asked += 1
+                middle = [c * SPOT + SPOT // 2 for c in square]
+                a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
+                land = {(a["west"] + i, a["north"] + k): a["low"] + FIGURES.index(c) for k, row in enumerate(a["rows"]) for i, c in enumerate(row) if c in FIGURES} if a.get("ok") and a.get("rows") else {}
+                self.lands[square] = s.now, land
+            about = sorted(land[p] for p in ((x + i, z + k) for i in (-3, 0, 3) for k in (-3, 0, 3)) if p in land)
+            if about and y - about[len(about) // 2] <= TALL:
+                low.append((x, y, z))
+        groves = [p for p in low if sum(math.dist(p, q) <= SPOT for q in low) >= GROVE]
+        self.groves = set(groves)
+        return groves + [p for p in low if p not in self.groves] or logs
 
     def near(self, s, j, bodies):
         """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of
@@ -1291,6 +1323,9 @@ class Scheduler:
                 down = repr(e)
             # (With time warped more happens in a second.)
             time.sleep(max(0.25, rest * min(1, 20 / self.pace)) if down is None else 5)
+
+
+FIGURES = "0123456789abcdefghijklmnopqrstuvwxyz"     # a height on the mod's map of the ground
 
 
 def thin(places):

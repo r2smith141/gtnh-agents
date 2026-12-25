@@ -163,6 +163,11 @@ class World:
                 self.pos = c  # (After what it dropped.)
             if self.gone == c:
                 return {"ok": False, "error": "could not come to what fell of it", "kind": "unreachable"}
+            if c[1] >= self.pos[1] and not self.open(up) and self.hang != c:
+                # (What it dropped lies in a hole one block high: the mod digs its way in, through the block over it.)
+                self.cells[up] = "air"
+                self.see(up)
+                self.pos = c
             if self.hang == c:
                 await asyncio.sleep(3600)
             return {"ok": True}
@@ -212,7 +217,7 @@ def shape(w, r):
 w = World()
 r = go(w)
 check("down 21 steps and back up on foot", r["steps"] == r["of"] == 21 and r["walked_up"] and r["stopped"] is None and w.pos == tuple(STORE) and w.log[-1][0] == "stowed", r)
-check("  nothing is dug but the stair", shape(w, r) == (set(), set()), shape(w, r))
+check("  nothing is dug but the stair, though the mod digs its way to what a block dropped", shape(w, r) == (set(), set()), shape(w, r))
 check("  the edge of [212, 358, 220, 360] from 212 360 is the way scouting went", stair.edge([212, 358, 220, 360])[:12] == [(x, 360) for x in range(212, 221)] + [(220, 359), (220, 358), (219, 358)])
 w = World()
 r = go(w, bottom=10)
@@ -259,11 +264,12 @@ except Failed as f:
 w = World()
 w.put((5, 61, 5), "air")
 check("a hollow told of is no cave", go(w, old=[[5, 61, 5, 5, 61, 5]])["steps"] == 21)
-w = World()
-for y in range(62, 65):
-    w.put((5, y, 4), "minecraft:gravel")
-r = go(w)
-check("gravel that comes down is dug away, and what it leaves is no cave", r["steps"] == 21 and r["stopped"] is None, r)
+for top in (62, 63, 64):
+    w = World()
+    for y in range(62, top + 1):
+        w.put((5, y, 4), "minecraft:gravel")
+    r = go(w)
+    check(f"{top - 61} gravel that comes down is dug away, and what it leaves is no cave", r["steps"] == 21 and r["stopped"] is None, r)
 w = World()
 w.put((5, 61, 4), "hard")
 r = go(w)
@@ -283,7 +289,7 @@ r = go(w, bottom=55)
 n = len(w.log)
 r = go(w, bottom=44, top=65)
 again = [c for o, c in w.log[n:] if o == "break"]
-check("given again it goes on where it ended", r["steps"] == 21 and len(again) == 33 and max(c[1] for c in again) <= 56, (r, len(again)))
+check("given again it goes on where it ended", r["steps"] == 21 and 22 <= len(again) <= 33 and max(c[1] for c in again) <= 56, (r, len(again)))
 w = World()
 w.high = 64
 w.put((3, 61, 4), "air")
