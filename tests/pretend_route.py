@@ -28,7 +28,7 @@ FIND = {"clay_ball": 10, "sand": 10, "raw_gypsum": 20, "raw_calcite": 20, "resin
 # Whose the milestones are; all others are the building team's.
 TEAMS = {"production": ("earthworks", "coke_stock", "stone_dust", "gypsum_calcite", "firebricks", "cast_iron", "second_pair_stock", "lv_steel", "turbine_steel"),
          "scouting": ("zinc", "diamonds", "rubber_trees", "nether_sulfur"),
-         "engineering": ("turbine_rubber", "turbine_cables", "turbine_circuit", "more_rubber", "ball_mold", "flint_and_steel"),
+         "engineering": ("turbine_rubber", "turbine_cables", "turbine_circuit", "more_rubber", "block_mold", "ball_mold", "flint_and_steel"),
          "director": ("steam_turbine", "wiremill", "bender")}
 
 
