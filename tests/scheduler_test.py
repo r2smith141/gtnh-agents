@@ -1263,7 +1263,7 @@ class Playing(unittest.TestCase):
         """Tops by the chests, trees farther off: to the trees. With nothing but tops left, to those."""
         tops = [[x, 71, z] for x in range(4) for z in range(4)]
         trees = [[70 + 4 * i, 64 + y, 4 * k] for i in range(2) for k in range(2) for y in range(8)]
-        for sights, far in (tops + trees, True), (tops + trees[:4], True), (tops, False):
+        for sights, far in (tops + trees, True), (tops + trees[:4], True), (tops, False), (tops + [[20, 64, 0]] + trees, True):
             fake = Fake(3)
             fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
             fake.sights = {"ore:logWood": sights}
