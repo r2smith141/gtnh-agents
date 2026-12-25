@@ -57,11 +57,11 @@
     {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [16, 0, 15]},
     {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [17, 0, 15]}],
    "expect": [
-    {"field": "getStoredSteam", "at": [13, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [14, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [15, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [16, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [17, 0, 17], "min": 20000}]},
+    {"field": "getStoredSteam", "at": [13, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [14, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [15, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [16, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [17, 0, 17], "min": 10000}]},
    "ticks": 2600,
    "steps": [
     {"put": "gregtech:gt.metaitem.01@32308", "count": 1, "at": [16, 0, 17]},
@@ -101,11 +101,11 @@
     {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [16, 0, 15]},
     {"put": "minecraft:coal", "count": 8, "slot": 2, "at": [17, 0, 15]}],
    "expect": [
-    {"field": "getStoredSteam", "at": [13, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [14, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [15, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [16, 0, 17], "min": 20000},
-    {"field": "getStoredSteam", "at": [17, 0, 17], "min": 20000}]},
+    {"field": "getStoredSteam", "at": [13, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [14, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [15, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [16, 0, 17], "min": 10000},
+    {"field": "getStoredSteam", "at": [17, 0, 17], "min": 10000}]},
    "ticks": 6800,
    "steps": [
     {"put": "gregtech:gt.metaitem.01@32308", "count": 1, "at": [16, 0, 17]},

@@ -189,7 +189,7 @@ kinds:
       - [TTT, TMT, TTT]
 
 steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBronze.java, MTEBasicMachine.java)
-  tank: 32000           # L
+  tank: 32000           # L. A lab test's getStoredSteam counts by 2 L, so a full one says 16000 (seen in the lab)
   start: 1000           # L in it before it takes up a recipe
   slow: 2               # a recipe takes twice its ticks, at the recipe's own EU
   traps:

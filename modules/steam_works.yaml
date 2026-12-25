@@ -59,7 +59,7 @@ tend:
 tests:
   - name: all_five_at_once
     about: Lit cold and left until all five hold 20000 L, both smelters make 6 glass and the three compressors press 15 clay each, and none stops for want of steam.
-    first: &hot
+    first: &hot         # getStoredSteam counts by 2 L, so 10000 is 20000 L
       ticks: 9000
       steps:
         - {fluid: water, count: 16000, at: [0, 0, 1]}
@@ -83,11 +83,11 @@ tests:
         - {put: "minecraft:coal", count: 8, slot: 2, at: [3, 0, 3]}
         - {put: "minecraft:coal", count: 8, slot: 2, at: [4, 0, 3]}
       expect:
-        - {field: getStoredSteam, at: [0, 0, 5], min: 20000}
-        - {field: getStoredSteam, at: [1, 0, 5], min: 20000}
-        - {field: getStoredSteam, at: [2, 0, 5], min: 20000}
-        - {field: getStoredSteam, at: [3, 0, 5], min: 20000}
-        - {field: getStoredSteam, at: [4, 0, 5], min: 20000}
+        - {field: getStoredSteam, at: [0, 0, 5], min: 10000}
+        - {field: getStoredSteam, at: [1, 0, 5], min: 10000}
+        - {field: getStoredSteam, at: [2, 0, 5], min: 10000}
+        - {field: getStoredSteam, at: [3, 0, 5], min: 10000}
+        - {field: getStoredSteam, at: [4, 0, 5], min: 10000}
     ticks: 2600         # 6 glass are 2400 ticks; a smelter that starts one over is too late
     steps:
       - {put: "gregtech:gt.metaitem.01@32308", count: 1, at: [3, 0, 5]}

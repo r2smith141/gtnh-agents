@@ -60,6 +60,7 @@ def rules():
     broken("twin_blast_furnace", "feeding a furnace without naming a slot is found", "name the slot", lambda r: r["tests"][0]["steps"][0].pop("slot"))
     broken("twin_blast_furnace", "a furnace port by hopper is found", "served only by hand", lambda r: r["ports"][0].update(by="hopper"))
     broken("boiler_steam", "a pipe on a boiler's front is found", "front of the machine", lambda r: r["legend"]["B"].update(facing="south"))
+    broken("steam_works", "waiting for more steam than a machine says it holds is found", "counts by 2 L", lambda r: r["tests"][0]["first"]["expect"][0].update(min=20000))
     broken("ore_line", "a screwdriver on the wrong side is found", "front of a machine", lambda r: r["setup"][0].update(side="south"))
     broken("brickworks", "a compressor off the steam is found", "no steam", lambda r: cell(r, 1, 2, 1, "."))
     broken("storage", "an overflow too near is found", "it would take what the drawer should", lambda r: (cell(r, 6, 2, 2, "."), cell(r, 6, 1, 2, "."), cell(r, 6, 0, 2, "O"), r["legend"]["p"]["joins"].append("O"), r["legend"].pop("q")))
