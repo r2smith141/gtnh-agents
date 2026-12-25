@@ -21,7 +21,7 @@ class Body:
     def __init__(self, blocks, pos):
         self.blocks, self.pos, self.kept, self.went, self.result = blocks, pos, {}, [], {}
 
-    def say(self, *_): pass
+    def say(self, *w): self.said = [*getattr(self, "said", []), *w]
     def got(self, **k): self.result.update(k)
     def memory(self, name): return self.kept.setdefault(name, {})
     async def view(self): return None
@@ -48,6 +48,8 @@ class Body:
 
     async def get(self, count, near, **a):
         self.radius = a.get("radius")
+        if a.get("heard"):
+            a["heard"](1)
         self.went.append(near)
         return {"ok": True, "got": count}
 
@@ -92,6 +94,9 @@ async def main():
     b = Body(at(0, 40, built=True) + at(30, 12), [0, 64, 0])
     a = await scout(b, "minecraft:clay", far=256, least=8)
     check("  enough of them are a find at once", a["many"] == {"minecraft:clay": 12} and b.result["looked"] == 0, a)
+    b = Body([], [0, 64, 0])
+    await gather(b, "~Garden", 32, want="any:food", store=HOME)
+    check("what he has got so far is told while he is at it", "gathering any:food: 1 of 32" in b.said, b.said)
     ZONE = [[25, -50, 80, 50]]
     ORE = dict(label="Cassiterite Sand Ore")
     b = Body(at(30, 9, **ORE), [0, 64, 0])
