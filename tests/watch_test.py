@@ -10,6 +10,7 @@ from pretend import BASE, Fake, serve
 from scheduler.__main__ import TEAMS
 from scheduler.dispatch import Scheduler
 from scheduler.world import World
+import watch
 from watch import news
 
 GATHER = [{"item": "minecraft:iron_ore@0", "what": "minecraft:iron_ore", "seconds": 10, "batch": 16}]
@@ -124,6 +125,17 @@ class Watching(unittest.TestCase):
         self.assertIn(id, run("--goals"))
         self.assertIn("NOT the play server", subprocess.run([sys.executable, sys.modules["watch"].__file__, "--server", "--port", str(server.server_address[1])],
                                                             capture_output=True, text=True, timeout=30).stderr)
+
+    def test_a_reserved_one_that_stands_about_is_told_of_once(self):
+        """Not one at a run (a level_pick, a furnace), nor one who is not reserved."""
+        go = lambda free, was, now: watch.standing(["Ada", "Bo", "Cy"], ["Ada", "Bo"], free, was, now)
+        out, was = go({"Ada", "Cy"}, {}, 1000)
+        self.assertEqual([], out)
+        out, was = go({"Ada", "Cy"}, was, 1130)
+        self.assertEqual(1, len(out))
+        self.assertIn("Ada is reserved", out[0])
+        self.assertEqual([], go({"Ada", "Cy"}, was, 1300)[0])
+        self.assertEqual({}, go({"Cy"}, was, 1310)[1])
 
     def test_no_port_is_guessed(self):
         r = subprocess.run([sys.executable, sys.modules["watch"].__file__, "--goals"], capture_output=True, text=True, timeout=30)

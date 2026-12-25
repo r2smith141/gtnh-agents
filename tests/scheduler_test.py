@@ -1370,6 +1370,33 @@ class Playing(unittest.TestCase):
             self.assertTrue(at and None not in at)
             self.assertEqual({far}, {p[0] > 40 for p in at}, at)
 
+    def test_a_stand_nobody_has_looked_at_goes_before_two_logs_left_low(self):
+        two, stand = [[20, 66, 0], [20, 67, 0]], [[90, 64 + y, 4 * k] for k in range(2) for y in range(8)]
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        s = self.sched(fake, self.world(levels={}))
+        seen = s.look()
+        ground = fake.do_ground
+        fake.do_ground = lambda **q: ground(**q) if q["at"][0] < 60 else {"ok": False, "error": "not seen"}
+        s.standing(seen, [tuple(p) for p in two + stand])
+        self.assertTrue(s.groves <= {tuple(p) for p in stand})
+
+    def test_nobody_is_sent_again_where_nothing_new_came(self):
+        near, far = ([[x + 4 * i, 64 + y, 0] for i in range(2) for y in range(8)] for x in (30, 90))
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": near + far}
+        s = self.sched(fake, self.world(levels={}))
+        first = s.look()
+        first.given = []
+        self.assertLess(s.spot(first, "ore:logWood")[0], 40)
+        id = fake.do_job(goal="g", routine="gather", args={"what": "ore:logWood", "count": 9, "near": [30, 64, 0]}, status="open", data={})["job"]["id"]
+        fake.do_job(id=id, status="blocked", note="unreachable: nothing new of ore:logWood in 150 s at 31 70 2, it was going to x at 1 2 3 (0 of 9)")
+        s.tick()
+        look, s.look = s.look, lambda: (x := look(), setattr(x, "given", []))[0]
+        self.assertEqual([30, 64, 0], s.dry["ore:logWood"][0][1])
+        self.assertGreater(s.spot(s.look(), "ore:logWood")[0], 80)
+
     def picks(self, fake, level):
         """The first body has a pickaxe of this level, the others of level 1."""
         agents = fake.do_agents

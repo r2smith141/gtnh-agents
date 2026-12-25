@@ -30,6 +30,8 @@ WALK = 2.3              # blocks a second, pauses for doors and trees and all (1
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
 TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
+NOTHING = re.compile(r"^nothing new of .* at (-?\d+) (-?\d+) (-?\d+), it was")     # (gtnh/body.py says so of who looked busy and got none)
+DRY = 1200              # for so many seconds nobody is sent where that was, if there is any elsewhere
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
 RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
@@ -176,6 +178,7 @@ class Scheduler:
         self.lands = {}             # {a square of the map: (when, {(x, z): the ground's top block there})}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
+        self.dry = {}               # {what is gathered: [(when, a place where somebody got no more of it)]}
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
         self.pause = 0              # seconds between one question for a recipe and the next
         self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
@@ -742,6 +745,10 @@ class Scheduler:
                         self.post(id=j["id"], data={**d, "noted": True}, **({"status": "dropped", "note": "none there"} if j["status"] == "blocked" else {}))
                 elif j["status"] == "blocked" and (ours or j.get("routine")):
                     kind, words = why(j)
+                    if (n := NOTHING.search(words)) and j.get("routine") == "gather" and (j.get("args") or {}).get("what") and not d.get("dry"):
+                        # (He looked busy and got none. The next ones go elsewhere, as long as there is anywhere else.)
+                        d["dry"] = True
+                        self.dry.setdefault(j["args"]["what"], []).append((now, j["args"].get("near") or [int(v) for v in n.groups()]))
                     if (m := WALLED.search(words)) and int(m.group(1)) <= FEW and j.get("who") and not d.get("claim"):
                         self.shut_in(j, words, alive, jobs)
                     elif d.get("beside") and kind in ("unseen", "unreachable"):
@@ -1520,7 +1527,9 @@ class Scheduler:
         if not free:
             return FULL if places else None
         # (A single log left low is not worth the way while there are trees: thin() has the trees first.)
-        poor = lambda p: tree(what) and bool(self.groves) and tuple(p) not in self.groves
+        # (Nor to those two rather than to a stand whose ground nobody has looked at; and last of all to where one has just got none.)
+        dry = [p for t, p in self.dry.get(what, ()) if s.now - t < DRY]
+        poor = lambda p: 10 * any(math.dist(p[::2], q[::2]) <= SPOT for q in dry) + (tree(what) and bool(self.groves) and tuple(p) not in self.groves)
         free.sort(key=lambda p: 1000 * poor(p) + math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
         return free[min(tries, len(free) - 1)]
 
@@ -1552,7 +1561,7 @@ class Scheduler:
             if len(about) >= 5 and y - about[len(about) // 2] <= TALL:
                 low.append((x, y, z))
         groves = grove(low)
-        self.groves = set(groves)
+        self.groves = set(groves) or set(grove(later))
         # (While there is ground nobody has looked at, a log or two left low are not all there is.)
         return groves + later + [p for p in low if p not in self.groves] or logs
 
