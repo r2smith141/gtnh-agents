@@ -67,7 +67,7 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
             for dy in (0, 1, -1):
                 cell = [home[0] + dx, home[1] + dy, home[2] + dz]
                 b, over, under = [await body.block([cell[0], cell[1] + i, cell[2]]) for i in (0, 1, -1)]
-                if not (b.get("air") and over.get("air")) or under.get("air", True) or not under.get("hardness", 0) or "tile" in under or not await ground.fits(*cell):
+                if not (b.get("air") and over.get("air")) or under.get("air", True) or not under.get("hardness", 0) or "tile" in under or under["id"] == BENCH or not await ground.fits(*cell):
                     continue
                 a = await body.attempt("place", at=cell, what=kind)
                 if a.get("ok"):
@@ -125,9 +125,9 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
         do["furnace"] = bool(fires) and not stands["furnace"] and bool(take(FURNACE, 1))
         lacks[COBBLE] = take(COBBLE, do["stone"] + 6 * do["furnace"])
         do["mallet"] = bool(need) and bool(take(MALLET, 1))
-        # (One goes into the Tool Station; one is to work at, if none stands here, and by the water.)
-        work = bool(do["rounds"]) or not stands["bench"] and bool(need or do["mortars"] or do["furnace"])
-        benches = do["benches"] = take(BENCH, ("station" in need) + work)
+        # (One goes into the Tool Station; one is to work at, if none stands here, and stays; one is for the water's side.)
+        do["bench"] = not stands["bench"] and bool(need or do["mortars"] or do["furnace"] or do["blanks"])
+        benches = do["benches"] = take(BENCH, ("station" in need) + do["bench"] + bool(do["rounds"]))
         do["fences"] = take("ore:fenceWood", 2) if "stencil" in need else 0
         do["barricades"] = max(0, 2 - max(has[b] for b in BARRICADES)) if "builder" in need else 0
         for b in BARRICADES:
@@ -200,7 +200,7 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
                 bench = await near_by(BENCH)
             await craft(PAPER, 2)
         if bench:
-            await body.break_(bench)
+            await body.attempt("break", at=bench)  # (Refused among what is built: then it stays.)
 
     async def near_by(kind):
         """A thing put down on dry ground where the body stands; None if it will not go (craft finds a place itself then)."""
@@ -241,6 +241,9 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
         await craft(FLINT, do["flint"])
     if do["benches"]:
         await craft(BENCH, do["benches"])
+    # (Left standing by the store: put down and taken up for each thing made, it takes five seconds a time.)
+    if do["bench"]:
+        await put_down(BENCH, "bench")
     if do["furnace"]:
         await craft(FURNACE)
     if (do["stone"] or do["fire"]) and not stands["furnace"]:
@@ -303,6 +306,8 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
         if await body.count(made_of) < have:
             raise Failed(f"the Part Builder gave too few {made_of}", "other")
 
+    if (short := sum(do["heads"].values()) - await body.count(FLINT)) > 0:
+        raise Failed(f"short of {short} {FLINT} for the heads: some went elsewhere on the way", "missing", {FLINT: short})
     for t, n in do["heads"].items():
         if n:
             await parts(TOOLS[t][0], FLINT, n, TOOLS[t][1], 0)
@@ -325,10 +330,24 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
             for k, m in a["took"].items():
                 made[k] = made.get(k, 0) + m
             body.got(made=made)
+    out = {"made": made, "tables": {k: v for k, v in stands.items() if v}}
     if store:
         body.say("putting it in the store")
-        carried = (await body.pulse())["carries"]
-        ours = [k for k in carried if any(k.startswith(p) for p in ("TConstruct:", "IguanaTweaksTConstruct:", "ExtraTrees:fence", "gregtech:gt.metatool.01", PULP, "minecraft:stick", "minecraft:planks",
-                                                                   "minecraft:paper", "minecraft:flint", "minecraft:log", "minecraft:crafting_table", "minecraft:string"))]
-        await body.stow(store, ours)
-    return {"made": made, "tables": {k: v for k, v in stands.items() if v}}
+        # The tools first, then what makes the next ones, and what was left over last: a chest may be all but full.
+        turns = (tuple(made), ("TConstruct:", "gregtech:gt.metatool.01", "IguanaTweaksTConstruct:"),
+                 ("ExtraTrees:fence", "minecraft:fence", PULP, STICK, "minecraft:planks", PAPER, FLINT, "minecraft:log", BENCH, STRING))
+        full = False
+        for turn in turns:
+            ours = [k for k in (await body.pulse())["carries"] if k.startswith(turn)]
+            try:
+                await body.stow(store, ours)
+            except Failed as f:
+                if f.kind != "full":
+                    raise
+                full = True
+        if full:
+            # (The tools are made: the job is done, and is not to be done again for want of room.)
+            every = tuple(p for turn in turns for p in turn)
+            out["in_hand"] = {k: n for k, n in (await body.pulse())["carries"].items() if k.startswith(every)}
+            out["note"] = "the chests are full: what is in in_hand found no room"
+    return out

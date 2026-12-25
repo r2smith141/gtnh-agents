@@ -113,7 +113,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `collect` | `what`, `count`, `from` (furnace or machine), `store`?, `wait`? (120 s) | `got` |
 | `machine` | `at`, `put`: [{what, count, slot?}], `machine`? (a name, for the log), `take`?, `store`?, `leave`?, `wait`? | `made`; with `leave`: `ready_in`, `running` |
 | `cast` | `what`, `metal` (the item melted), `count` (how many of it), `mb`, `at` (table or basin), `into`?, `cast`? (laid on it, and put back), `store`?, `smeltery`? (the controller; the nearest seen), `wait`? (300 s) | `made` |
-| `flint_tools` | `what`? ("pickaxe", "shovel", "hatchet", or several: {"pickaxe": 16, "shovel": 2}), `count`? (of a single `what`; 1), `store`?, `at`? (where the tables stand or are to stand, looked for within 16 blocks; the store unless given), `gather`? | `made`, `tables`; short of raw things: `missing` with all of them in `lacks`, before anything is made |
+| `flint_tools` | `what`? ("pickaxe", "shovel", "hatchet", or several: {"pickaxe": 16, "shovel": 2}), `count`? (of a single `what`; 1), `store`?, `at`? (where the tables stand or are to stand, looked for within 16 blocks; the store unless given), `gather`? | `made`, `tables`; chests full: done all the same, tools put away first, `in_hand`: what found no room; short of raw things: `missing` with all of them in `lacks`, before anything is made |
 | `haul` | `take`: [{what, count}], `from`, `to` | `moved` |
 | `bring_home` | `store`, `keep`?: [kinds] | `put` |
 | `scout` | `what` (one kind or a list), `far`? (512), `heading`?, `pin`? | `found`: {kind: place}, `looked` |

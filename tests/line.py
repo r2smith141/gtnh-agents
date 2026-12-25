@@ -304,7 +304,7 @@ async def part_flint(line, x, z, runner, bare=False):
     await floor(line, name, x, z)
     store, table = [x - 6, Y, z - 6], "TConstruct:ToolStationBlock"
     # (What another try left standing would be used.)
-    old = [h["at"] for h in (await line.order("find", name=name, what=f"{table}|minecraft:furnace|minecraft:crafting_table", radius=48, limit=40))["nearest"] if h["at"][1] == Y]
+    old = [h["at"] for h in (await line.order("find", name=name, what=f"{table}|minecraft:furnace|minecraft:crafting_table|minecraft:chest", radius=48, limit=40))["nearest"] if h["at"][1] == Y]
     con = [f"clear {name}"] + [f"setblock {a[0]} {a[1]} {a[2]} minecraft:air" for a in old] + [f"setblock {store[0]} {Y} {store[2]} minecraft:chest"]
     if bare:
         con += [f"setblock {x + 7} {Y - 1} {z + j} minecraft:water" for j in range(-6, 7)]
@@ -324,13 +324,24 @@ async def part_flint(line, x, z, runner, bare=False):
         console(f"give {name} Natura:barleyFood 4 3")
         await there(line, name)
         await line.order("stow", name=name, near=store, radius=4)
+    if not bare:
+        # (A chest with no room but what the makings leave, as after a first session.)
+        room = (await line.order("store", name=name, near=store, radius=16))["freeSlots"]
+        for i in range(0, room, 16):
+            console(*[f"give {name} minecraft:wool 64 {k}" for k in range(i, min(i + 16, room))] if room <= 16 else [f"give {name} minecraft:dirt 64"] * min(16, room - i))
+            await there(line, name)
+            await line.order("stow", name=name, near=store, radius=4)
+        print("      free in the chest:", (await line.order("store", name=name, near=store, radius=16))["freeSlots"], flush=True)
     had = (await line.order("store", name=name, near=store, radius=16)).get("holds", {}).get("TConstruct:pickaxe@0", 0)
     r = await go("flint_tools", seconds=900, count=n, store=store)
     print("     ", r.get("result"), flush=True)
+    hand = (r.get("result") or {}).get("in_hand", {})
     # (All the chests it may go to: those of other tries stand near.)
     h = (await line.order("store", name=name, near=store, radius=16)).get("holds", {})
     print("      the store holds:", h, flush=True)
-    check(f"flint: {n} pickaxes in the store ({r.get('seconds')} s)", r["state"] == "done" and h.get("TConstruct:pickaxe@0", 0) - had == n, r)
+    check(f"flint: {n} pickaxes, in the store or told to be in the hand ({r.get('seconds')} s)", r["state"] == "done" and h.get("TConstruct:pickaxe@0", 0) - had + hand.get("TConstruct:pickaxe@0", 0) == n, r)
+    has = (await line.order("pulse"))["agents"][name]["carries"]
+    check("flint: what is in the hand and what is told of it agree", all(has.get(k) == m for k, m in hand.items()) and bool(hand) != bare, (hand, has))
     r = await go("ensure", seconds=60, items={"TConstruct:pickaxe": 1}, store=store, gather=False)
     check("flint: and one taken along", r["state"] == "done" and (await line.order("pulse"))["agents"][name]["carries"].get("TConstruct:pickaxe@0") == 1, r)
 
