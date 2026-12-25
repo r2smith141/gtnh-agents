@@ -25,7 +25,7 @@ async def main():
     names = "Ada", "Bram", "Cleo", "Dov"
     for n in names:
         w.spawn(n)
-    once, asked = w.at_once, []
+    once, asked, onfoot = w.at_once, [], []
 
     def at_once(order, q):
         if order == "ground":
@@ -39,6 +39,13 @@ async def main():
             return {"seen": True, "id": "minecraft:grass" if y < 64 else "minecraft:air", "meta": 0, "air": y >= 64}
         return once(order, q)
     w.at_once = at_once
+    goes = w.do_goto
+
+    def do_goto(a, q):
+        if q.get("range") == 0.7:
+            onfoot.append(q.get("walk"))
+        return goes(a, q)
+    w.do_goto = do_goto
     mod = await w.serve(PORT)
     runner = Runner(PORT)
     runner.LOOK, runner.larder = 0.05, STORE
@@ -83,6 +90,20 @@ async def main():
     w.agents["Bram"]["health"] = 5
     await asyncio.sleep(1)
     check("who is hurt too", far("Bram") <= 3.5, here("Bram"))
+    w.agents["Bram"]["health"] = 20
+    w.tell({"event": "ended", "name": "Bram", "order": "tend", "answer": {"ok": True}})
+    await asyncio.sleep(1.5)
+    check("nor whose orders are over between two looks", far("Bram") <= 3.5, here("Bram"))
+    runner.aside.hand.clear()
+    await asyncio.sleep(1.5)
+    check("  and he goes once nobody has him in hand", far("Bram") > 10, here("Bram"))
+    looked = runner.aside.look
+    runner.aside.look = lambda bodies: 1 / 0
+    line = runner.line
+    await asyncio.sleep(0.3)
+    check("a fault in it does not cost the runner its line", runner.line is line and line is not None and not line.closed.done())
+    runner.aside.look = looked
+    check("they go on foot, and break nothing on the way", onfoot and all(onfoot), onfoot)
     keep.cancel()
     mod.close()
     print("all well" if not failed else "%d failed" % failed)
