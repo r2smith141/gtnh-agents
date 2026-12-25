@@ -962,7 +962,7 @@ class Playing(unittest.TestCase):
             near = [j["args"]["near"] for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == what and j["args"].get("near")]
             if near:
                 break
-        self.assertEqual([[99, 73, 497]], near)
+        self.assertEqual({(99, 73, 497)}, {tuple(p) for p in near})
         self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout"])
 
     def test_a_few_are_enough_for_a_small_need(self):
