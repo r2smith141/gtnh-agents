@@ -94,6 +94,27 @@ class Planning(unittest.TestCase):
             self.plan({"ore:plankWood": 2}, banned=[ways[one].key])
             self.assertIn(other, self.made)
 
+    def test_logs_that_make_no_planks_do_not_count(self):
+        """The route says any log makes oak planks. The pack knows better: birch makes birch planks, and a dead log none."""
+        fake = Fake()
+
+        def ask(order, **q):
+            a = fake(order, **q)
+            if order == "items" and q["what"] == "ore:logWood":
+                a["items"].append({"kind": "x:dead@0", "label": "Dead Log"})
+            return a
+        for ask, sorts in (ask, {"minecraft:log@0", "minecraft:log@2"}), (None, set()):
+            b = book(ask)
+            b.load_route({"recipes": [{"out": {"minecraft:planks@0": 2}, "in": {"ore:logWood": 1}, "at": "hand", "each": True}]})
+            b.kinds.learn("ore:plankWood", "minecraft:planks@0")
+            plan = Planner(b).plan([Want("w", {"minecraft:stick@0": 8})], {"x:dead@0": 30, "minecraft:log@2": 1})
+            made = next(s for s in plan.steps.values() if "minecraft:stick@0" not in s.recipe.out and s.recipe.at == "hand") if ask else None
+            if ask:
+                self.assertEqual((4, sorts), (made.runs, {k for k, _ in made.recipe.sorts}))
+                self.assertEqual({"ore:logWood": 3}, plan.gathered())
+            else:
+                self.assertEqual([()], [r.sorts for r in b.ways("ore:plankWood") if r.at == "hand"])
+
     def test_any_log_will_do_where_any_plank_does(self):
         self.plan({"minecraft:chest@0": 2})
         self.assertEqual({"ore:logWood": 8}, self.plan({"minecraft:chest@0": 2}).gathered())

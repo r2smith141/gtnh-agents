@@ -195,8 +195,8 @@
   "steel_small_spring": {"name": "Small Steel Spring", "id": "gregtech:gt.metaitem.02@23305"}
  },
  "recipes": [
-  {"id": "planks", "out": {"planks": 2}, "in": {"ore:logWood": 1}, "at": "hand", "ticks": 0, "source": "GT5 ProcessingLog:104, GregTech.cfg nerfedWoodPlank=true", "checked": true, "note": "By hand two; with a saw four, which counts for sticks and pipes in bulk."},
-  {"id": "planks_sawn", "out": {"planks": 4}, "in": {"ore:logWood": 1}, "tools": ["ore:craftingToolSaw"], "at": "hand", "ticks": 0, "source": "GT5 ProcessingLog:89", "checked": true, "alt": true},
+  {"id": "planks", "out": {"planks": 2}, "in": {"ore:logWood": 1}, "at": "hand", "each": true, "ticks": 0, "source": "GT5 ProcessingLog:104, GregTech.cfg nerfedWoodPlank=true", "checked": true, "note": "By hand two; with a saw four, which counts for sticks and pipes in bulk."},
+  {"id": "planks_sawn", "out": {"planks": 4}, "in": {"ore:logWood": 1}, "tools": ["ore:craftingToolSaw"], "at": "hand", "each": true, "ticks": 0, "source": "GT5 ProcessingLog:89", "checked": true, "alt": true},
   {"id": "stick", "out": {"stick": 2}, "in": {"ore:plankWood": 2}, "at": "hand", "ticks": 0, "source": "the pack's own list", "checked": true},
   {"id": "chest", "out": {"chest": 1}, "in": {"ore:logWood": 4, "ore:plankWood": 4, "flint": 1}, "at": "hand", "ticks": 0, "source": "NHCore ScriptMinecraft:529", "checked": true},
   {"id": "furnace", "out": {"furnace": 1}, "in": {"ore:cobblestone": 6, "flint": 3}, "at": "hand", "ticks": 0, "source": "NHCore ScriptMinecraft:551", "checked": true},

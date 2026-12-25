@@ -86,6 +86,9 @@ for yourself, `free NAME` gives it back.
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.
 
+A route's recipe with `"each": true` (planks of any log) stands for one of each sort: which logs make which planks is taken from
+the pack's own recipes, and logs that make none, like dead ones, are not counted.
+
 No more than three gather within 16 blocks of each other (`CROWD`, `SPOT` in dispatch.py): in the game eleven in one gravel hill
 dug the ground from under each other, and two died. The next ones are sent to the next place where it has been seen, by the
 mod's `find`. With no other place known they get other work.

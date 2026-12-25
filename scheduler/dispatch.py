@@ -865,7 +865,9 @@ class Scheduler:
             for name in who:
                 a = self.mod("find", name=name, what=what, radius=96, limit=200)
                 known = known or bool(a.get("ok"))
-                hits += [h["at"] for h in a.get("nearest") or () if not h.get("built")]
+                # (A house is not dug up, and dead trees are left standing.)
+                fit = lambda h: what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"]))
+                hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
             hits = thin(sorted(hits, key=lambda p: math.dist(p, base))) if known else None
             self.spots[what] = s.now, hits
         if hits is None:
