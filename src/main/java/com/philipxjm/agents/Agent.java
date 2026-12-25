@@ -847,7 +847,7 @@ final class Agent {
                 } catch (NoSuchFieldException e) {
                     // Further up, or not this machine's.
                 }
-                for (String f : new String[] { "isActive", "isAllowedToWork", "getProgress", "getMaxProgress", "getFrontFacing" }) try {
+                for (String f : new String[] { "isActive", "isAllowedToWork", "getStoredSteam", "getSteamCapacity", "getProgress", "getMaxProgress", "getFrontFacing" }) try {
                     g.put(f, te.getClass()
                         .getMethod(f)
                         .invoke(te));

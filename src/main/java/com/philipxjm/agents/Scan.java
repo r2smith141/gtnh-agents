@@ -87,8 +87,17 @@ final class Scan {
         return find(p.worldObj, p.posX, p.posY + p.getEyeHeight(), p.posZ, spec, radius, y0, y1, limit, exposedOnly);
     }
 
+    /** The same, but of places: none nearer than 'apart' to one listed before it, and nothing that somebody built. */
+    static Found find(EntityPlayerMP p, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly, int apart) {
+        return find(p.worldObj, p.posX, p.posY + p.getEyeHeight(), p.posZ, spec, radius, y0, y1, limit, exposedOnly, apart);
+    }
+
     /** The same about a point that need not be where anyone stands. */
     static Found find(World w, double cx0, double ey, double cz0, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly) {
+        return find(w, cx0, ey, cz0, spec, radius, y0, y1, limit, exposedOnly, 0);
+    }
+
+    private static Found find(World w, double cx0, double ey, double cz0, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly, int apart) {
         Found out = new Found();
         final int px = Terrain.floor(cx0), pz = Terrain.floor(cz0);
         y0 = Math.max(0, y0);
@@ -122,10 +131,28 @@ final class Scan {
                 out.hits.add(new Hit(x, y, z, b, meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
             });
             // (Kept small as it goes: a search for stone would else hold a million hits.)
-            if (out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
+            if (apart > 0) thin(w, out.hits, apart);
+            else if (out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
         }
+        // (A nearer one that came later stands before those it shuts out.)
+        if (apart > 0) thin(w, out.hits, apart);
         trim(out.hits, limit);
         return out;
+    }
+
+    private static void thin(World w, List<Hit> hits, int apart) {
+        Collections.sort(hits);
+        List<Hit> kept = new ArrayList<>();
+        each: for (Hit h : hits) {
+            for (Hit k : kept) {
+                long dx = h.x - k.x, dy = h.y - k.y, dz = h.z - k.z;
+                if (dx * dx + dy * dy + dz * dz < (long) apart * apart) continue each;
+            }
+            if (Built.kept(w, h.x, h.y, h.z) && !Built.owned(w, h.x, h.y, h.z)) continue;
+            kept.add(h);
+        }
+        hits.clear();
+        hits.addAll(kept);
     }
 
     private static void trim(List<Hit> hits, int limit) {

@@ -48,6 +48,7 @@ class Recipe:
     spill: float = 0                            # a casting: mB melted for it and not poured
     table: bool = False                         # wants a crafting table
     sorts: tuple = ()                           # one for any sort of a thing: ((the sort, its recipe), ...)
+    steam: float = 0                            # litres a run draws out of the boilers
     gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
 
     @functools.cached_property
@@ -302,7 +303,7 @@ class Book:
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
         made = self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
-                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
+                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")), steam=r.get("steam") or 0,
                                     table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
         self.route += made
         if r.get("each"):

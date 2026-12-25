@@ -2,6 +2,7 @@
 'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after.
 'worn': {kind: [id@meta of those that count for none, having too few uses left]}; 'fresh': {kind: the one to fetch for it}."""
 from gtnh import Failed
+from gtnh.body import near as close
 
 LONG = True  # (Fed first, and with food along.)
 
@@ -14,6 +15,12 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         kinds = {k.rsplit("@", 1)[0] for k in lent}
         if left := [k for k in (await body.pulse())["carries"] if k.rsplit("@", 1)[0] in kinds]:
             await body.stow(store, left)
+
+    async def there():
+        """To the place first: the mod walks there only from more than half the radius away, and else digs what it meets on the way.
+        (Should there be no way, it finds its own to what it digs.)"""
+        if near and not close((await body.pulse())["pos"], near, 8):
+            await body.attempt("goto", to=[near[0], near[2]], range=6)
 
     if store and not near:
         near = (await body.state())["pos"]
@@ -31,6 +38,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 await body.stow(store, lent)
             raise Failed("no tool for it: " + ", ".join(lack), "missing", lack)
     try:
+        await there()
         while got < count:
             body.say(f"gathering {want or what}: {got} of {count}")
             # (By the half hundred, so that full hands are emptied in time.)
@@ -50,6 +58,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 looked += 1
                 body.say(f"looking for {what}")
                 near = (await body.order("explore", what=what, far=scout, y=y))["nearest"][0]["at"]
+                await there()
                 continue
             if a["kind"] == "time" and a.get("got"):
                 continue
