@@ -1121,6 +1121,9 @@ class Scheduler:
                 return False
             if place and gap(place, s.config["avoid"]) >= NARROW:
                 args["near"] = place
+            elif s.config["avoid"] and not raw(args.get("want")):
+                # (Told of no place he would look about wherever he stands, in there too.)
+                args["near"] = list(base)
             # (Nor does he look farther about it than up to where nobody is to go.)
             if (room := gap(args.get("near") or base, s.config["avoid"])) < WIDE:
                 args["radius"] = max(NARROW, int(room))

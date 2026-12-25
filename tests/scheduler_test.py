@@ -1297,6 +1297,16 @@ class Playing(unittest.TestCase):
             x = (a.get("near") or [0])[0]
             self.assertLessEqual(x + a.get("radius", 64), 20, a)
             self.assertNotEqual([30, 64, 0], a.get("near"))
+        # All that is seen lies in there: about the base, then, and not about whoever stands by it.
+        fake, world = Fake(3), self.world(levels={})
+        fake.pos = {n: [30 + i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": near}
+        world.change(lambda c: c.update(avoid=[[20, -20, 45, 20]]))
+        self.goal(fake, {"ore:logWood": 90})
+        self.sched(fake, world).tick()
+        jobs = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(jobs)
+        self.assertEqual([([0, 64, 0], 20)] * len(jobs), [(a.get("near"), a.get("radius")) for a in jobs])
 
     def test_one_log_is_no_place_while_there_are_stands(self):
         """Not even when at each of those there are as many as may be."""

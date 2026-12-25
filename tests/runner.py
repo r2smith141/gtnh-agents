@@ -503,6 +503,7 @@ async def main():
     # What lies in lake beds is dug from the water's top up, though a place under water was named; other things anywhere.
     w.log.clear()
     await go("Ada", "gather", what="minecraft:gravel", count=1, near=[20, 50, 0])
+    w.agents["Ada"]["carries"]["minecraft:dirt@0"] = 8     # (With blocks to climb by he need not dig for any.)
     await go("Ada", "gather", what="minecraft:log", count=1)
     asked = [(q["what"], q.get("y"), q.get("near")) for o, q in w.log if o == "gather"]
     check("gather: gravel only from above the water", [y for k, y, _ in asked] == [[62, 255], None] and (asked[0][2] is None or asked[0][2][1] >= 62), asked)
