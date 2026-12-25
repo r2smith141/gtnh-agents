@@ -242,6 +242,24 @@ class Planning(unittest.TestCase):
         self.assertEqual({"minecraft:log@0": 2}, plan.gathered())
         self.assertIn("still being read", plan.missing["w"]["minecraft:flint@0"])
 
+    def test_a_bucket_that_comes_back_is_not_paid_for(self):
+        """Clay blocks take a bucket of water, which comes back, and one use of a mortar; clay balls take four. With buckets in the chest
+        the blocks are the way to clay dust, even for a bucket of clay dust, and no iron is looked for to make more buckets."""
+        b = Book()
+        for name in ("start", "lv"):
+            with open(os.path.join(ROOT, "brain", "route", name + ".json"), encoding="utf-8") as f:
+                kind = b.load_route(json.load(f))
+        fired = "IguanaTweaksTConstruct:clayBucketFired@0"
+        ways = {r.key: r for r in b.ways(kind("clay_dust"))}
+        small = next(k for k, r in ways.items() if kind("clay_small_dust") in r.takes)
+        for bucket, had, banned in ((fired, 7, ()), ("bucket", 6, ()), (fired, 7, (small,))):
+            plan = Planner(b, {"furnace": 16, "crafting table": 1}, 16, banned).plan([Want("w", {kind("clay_dust"): 36})], {kind(bucket): had, kind("mortar"): 1})
+            self.assertEqual(({}, {kind("clay_ball"): 144}), (plan.missing, {k: n for k, n in plan.gathered().items() if "gravel" not in k and "log" not in k and "cobble" not in k}), bucket)
+            self.assertIn(kind("clay_block"), {k for s in plan.steps.values() for k in s.recipe.out})
+        # Without one the first is made of clay dust got the other way.
+        plan = Planner(b, {"furnace": 16, "crafting table": 1}, 16).plan([Want("w", {kind("clay_dust"): 36})], {kind("mortar"): 1})
+        self.assertEqual({}, plan.missing)
+
     def test_the_buckets_of_the_route_go_round(self):
         """What a craft of the route takes out of a full bucket leaves the empty one, by the name the route has for it."""
         for name in "start.json", "lv.json":
