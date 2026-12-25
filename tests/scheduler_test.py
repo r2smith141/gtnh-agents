@@ -648,6 +648,17 @@ class Playing(unittest.TestCase):
         self.play(fake, s, lambda: fake.chest["minecraft:coal@1"] >= 16, hours=1)
         self.assertNotEqual("done", fake.all[stuck]["status"])
 
+    def test_what_a_later_goal_waits_with_is_not_kept_from_the_first(self):
+        """The third blast furnace kept the last clay dust till it had brick dust, for which the last mortar was not to be worn out before
+        its turn. The first furnace waited for that clay dust, and the third for the first: sixteen stood still for good."""
+        crafts = [("gt:clay@0", 1, {"minecraft:cobblestone@0": 1}, 1), ("gt:brick@0", 1, {"minecraft:iron_ore@0": 1}, 1), ("gt:fire@0", 1, {"gt:clay@0": 1, "gt:brick@0": 1}, 0),
+                  ("gt:concrete@0", 1, {"gt:clay@0": 1}, 0)]
+        with unittest.mock.patch("pretend.CRAFTS", [*CRAFTS, *crafts]), unittest.mock.patch.dict("pretend.SMELTS", {"gt:fire@0": "gt:baked@0"}):
+            fake = Fake(4, {"gt:hammer@0": 1, "gt:clay@0": 8, "minecraft:cobblestone@0": 64, "minecraft:iron_ore@0": 64, "minecraft:coal@0": 64})
+            first = self.goal(fake, {"gt:concrete@0": 8})
+            self.goal(fake, {"gt:baked@0": 40}, after=[first], urgency=1)
+            self.play(fake, self.sched(fake, self.world()), lambda: fake.all[first]["status"] == "done", hours=1)
+
     def test_a_chest_nobody_has_opened_is_looked_into(self):
         """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
         fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []
