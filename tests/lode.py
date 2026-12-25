@@ -49,17 +49,17 @@ def box(x0, x1, y0, y1, z0, z1, what):
 
 
 # A floor, a wall of stone with a lode of clay in it that shows one block, and another block of clay in the open, farther off.
-box(-3, 24, Y - 1, Y - 1, -3, 3, "stone")
+box(-13, 12, Y - 1, Y - 1, -3, 3, "stone")
 box(3, 9, Y, Y + 4, -3, 3, "stone")
 lode = [(3, 0), (4, 0), (5, 0), (5, 1), (6, 1), (7, 1)]
 for x, z in lode:
     box(x, x, Y + 1, Y + 1, z, z, "clay")
-box(-3, -3, Y, Y, 3, 3, "clay")
+box(-13, -13, Y, Y, 3, 3, "clay")
 console("tp %s %.1f %d %.1f" % (N, X + .5, Y, Z + .5), "give %s minecraft:iron_pickaxe" % N, "give %s minecraft:iron_shovel" % N, "gamemode 0 " + N, wait=4)
 r = ask("gather", name=N, what="minecraft:clay", count=6, radius=16, y=[Y - 2, Y + 6], wait=60)
 left = [c for c in lode if ask("block", name=N, at=[X + c[0], Y + 1, Z + c[1]]).get("id") == "minecraft:clay"]
 check("the lode is followed to its end", r.get("ok") is True and r.get("broken") == 6 and not left, [r, left])
-check("and the block farther off is left", ask("block", name=N, at=[X - 3, Y, Z + 3]).get("id") == "minecraft:clay")
+check("and the block farther off is left", ask("block", name=N, at=[X - 13, Y, Z + 3]).get("id") == "minecraft:clay")
 
 console("setblock %d %d %d minecraft:redstone_ore" % (X, Y, Z + 2), "tp %s %.1f %d %.1f" % (N, X + .5, Y, Z + .5), wait=2)
 r = ask("break", name=N, at=[X, Y, Z + 2], wait=20)

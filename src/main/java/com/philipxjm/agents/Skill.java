@@ -996,8 +996,8 @@ abstract class Skill extends Routine {
                     + (plan.spared > 0 ? ": of what stands in the way, part is somebody's building, which is not broken through (a door, or a way round, is wanted)" : "");
                 break;
             }
-            // (Half a way dug to one block of many is time lost. A quarter more is let: the time is an estimate.)
-            if (whole && plan.found && plan.time > 1.25F * (end - age)) {
+            // (Half a way dug to one block of many is time lost. A quarter more is let: the time is an estimate. Asked once, before the first step: a way begun is gone on with.)
+            if (whole && tries == 0 && plan.time > 1.25F * (end - age)) {
                 tooLong = true;
                 why = "the way to " + words + " would have to be dug, some " + (int) (plan.time / 20F) + " s of it, and that is more than is given to one block";
                 break;
