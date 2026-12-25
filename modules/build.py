@@ -55,6 +55,8 @@ STEEP = 60              # degrees; from 65 on a machine takes it for looking up 
 HIGHEST = 6             # blocks a body raises itself
 MOST = (12, 8, 6, 4)    # steps in one job, at the most: `shared` takes what is over soonest
 LEAST = (3, 2, 1)       # steps that are ready to be begun, for each body that is sent: the same
+LOOK = 60               # cells that one body looks over: of more, several look at a part each, up to LOOKS
+LOOKS = 4
 JOBS = 80               # of one module, at the most (the board holds 200 for everybody)
 # Seconds, from the first build on the full pack (boiler_steam, 2026-12-25): a block put down, a click, a thing put in, each
 # with the way to it; to the chests and back; from one job over till the next begins.
@@ -981,12 +983,18 @@ class Crew:
         return base
 
     def check(self, site, after=(), urgency=0):
-        """The looks at it: one job, or several for what is too much to tell in one. Those of one time carry one number."""
-        spec, parts, batch = site.spec(), [[]], int(self.sched.clock() * 1000)
-        for c in spec["cells"]:
-            if len(json.dumps(parts[-1])) > FEW:
-                parts.append([])
-            parts[-1].append(c)
+        """The looks at it: one job, or several, each at its own stretch of the lot's longer side, for a big module or for what
+        is too much to tell in one. Those of one time carry one number."""
+        spec, parts, batch = site.spec(), [], int(self.sched.clock() * 1000)
+        cells, long = spec["cells"], 0 if site.size[0] >= site.size[2] else 2
+        each = math.ceil(len(cells) / min(LOOKS, math.ceil(len(cells) / LOOK)))
+        along = sorted(cells, key=lambda c: c["at"][long])
+        for i in range(0, len(along), each):
+            parts.append([])
+            for c in sorted(along[i:i + each], key=cells.index):
+                if len(json.dumps(parts[-1])) > FEW:
+                    parts.append([])
+                parts[-1].append(c)
         out = []
         for i, cells in enumerate(parts, 1):
             box = [f(c["at"][k] for c in cells) for f in (min, max) for k in range(3)]
@@ -1118,7 +1126,7 @@ def run(a, site, crew, mod):
         if found["unseen"]:
             yield "nobody has had these in sight since they were walled in: " + ", ".join(map(str, found["unseen"]))
         if not over:
-            yield "%s found it whole. `check` has it looked at again." % names(looks)
+            yield "%s found it whole%s. `check` has it looked at again." % (names(looks), ", but for those that nobody saw" if found["unseen"] else "")
             return
         todo, hand = amends(site, found)
         for w in hand:

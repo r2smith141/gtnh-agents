@@ -507,6 +507,10 @@ class Game:
         self.site = build.Site(build.read(name), AT, south)
         return await asyncio.to_thread(lambda: list(build.run(a, self.site, self.crew, self.sched.mod)))
 
+    async def runs(self):
+        """What the runner tells of its runs."""
+        return (await asyncio.to_thread(self.sched.runner.order, "runs")).get("runs", ())
+
     def deliver(self):
         """What the materials' goal asks for, as production would bring it: no more than that, once."""
         for j in self.world.jobs.values():
@@ -546,6 +550,10 @@ async def whole(name, south, port):
         wrong = right(g.world, g.site.module, AT, south)
         parts = sum(j.get("routine") == "assemble" for j in g.world.jobs.values())
         check(f"{name}, its south to the {south}: {parts} jobs, up to {g.world.at_once_most} bodies at once", not left and not wrong and not g.world.bad, (left, wrong[:3], g.world.bad[:3]))
+        looks = [r["result"] for r in (await g.runs()) if (r.get("result") or {}).get("checked")]
+        # (A pipe out of sight whose last joint came of what was put against it: nobody saw that, and the look says so.)
+        dark = [(at, g.site.blocks[tuple(at)].id) for r in looks for at in r["unseen"] if not g.site.blocks[tuple(at)].pipe]
+        check("  and all but some pipes were seen, when they were put there or after", looks and not dark, dark)
         if south == "south":
             stays = {k: n for k, n in g.world.chest.items() if n and "metatool" not in k and FILL not in k}
             check("  all that was asked for is used up, and tools and earth come back", not stays and not any(a["carries"] for a in g.world.agents.values()), (stays, [a["carries"] for a in g.world.agents.values()]))

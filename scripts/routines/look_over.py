@@ -4,10 +4,13 @@ What is walled in is judged by what the builders saw of it last; of what nobody 
 
 cells: [{"at", "is": kind, "want"?: [[name, value, the bits that count], ...], "once"?: [names of uses]}, ...]
 clear: cells that are to be empty. site: what it is called."""
+import asyncio
+
 from gtnh import Failed
-from gtnh.standing import AIR, MACHINES, come_near, is_kind, kept, look, near_look, off
+from gtnh.standing import AIR, MACHINES, come_near, is_kind, kept, look, near_look, off, recalled
 
 NEAR = 8        # cells no further than this are looked at again from each new place
+ATONCE = 32     # cells asked about together: an answer takes a tick of the server, for one or for many
 SETTLES = 15    # seconds a multiblock is given to find itself whole
 SLOW = {"mMachine", "isAllowedToWork"}
 
@@ -17,13 +20,16 @@ async def seen(body, cells):
     last seen there."""
     out, left = {}, list(cells)
 
-    async def glance(at):
-        b = await look(body, at)
-        if b.get("seen") and b.get("inSight") is not False:
-            out[at] = b
-        return at in out
+    async def glance(cells):
+        """Those of them that are not in sight."""
+        for i in range(0, len(cells), ATONCE):
+            some = cells[i:i + ATONCE]
+            for at, b in zip(some, await asyncio.gather(*(look(body, at) for at in some))):
+                if b.get("seen") and b.get("inSight") is not False:
+                    out[at] = b
+        return [at for at in cells if at not in out]
 
-    left = [at for at in left if not await glance(at)]
+    left = await glance(left)
     while left:
         x, y, z = (await body.pulse())["pos"]
         at = min(left, key=lambda c: (c[0] + .5 - x) ** 2 + (c[1] - y) ** 2 + (c[2] + .5 - z) ** 2)
@@ -31,13 +37,14 @@ async def seen(body, cells):
         left.remove(at)
         # (On foot: no way is broken only to look.)
         await body.attempt("goto", block=list(at), walk=True)
-        if not await glance(at):
+        if await glance([at]):
             b = await look(body, at)
             # (In reach and not in sight. If nobody ever saw what it is, it is looked at from other spots.)
             if b.get("seen") and b.get("id") == MACHINES and "%d %d %d" % at not in body.memory("seen"):
                 b = await near_look(body, at)
             out[at] = b
-        left = [c for c in left if max(abs(a - b) for a, b in zip(c, at)) > NEAR or not await glance(c)]
+        await glance([c for c in left if max(abs(a - b) for a, b in zip(c, at)) <= NEAR])
+        left = [c for c in left if c not in out]
     return out
 
 
@@ -45,7 +52,7 @@ def judge(b, c, known, before):
     """What is to be said of one cell: ("missing", "wrong" or "unseen", what), or None if it is as it should be."""
     if not b.get("seen") or b["id"] == AIR or b.get("air"):
         return "missing", {"at": c["at"], "is": c["is"]}
-    if b.get("inSight") is False and b["id"] == MACHINES and (was := before.get("%d %d %d" % tuple(c["at"]))):
+    if b.get("inSight") is False and (was := recalled(b, before, c["at"])):
         b = {**b, "keeps": was}
     same = is_kind(b, c["is"])
     if same is False:
@@ -74,7 +81,7 @@ async def run(body, site, cells, clear=()):
     await come_near(body, next(iter(cells)), 8)
     there = await seen(body, [*cells, *map(tuple, clear)])
     before = body.memory("seen")
-    before.update({"%d %d %d" % at: kept(b) for at, b in there.items() if b.get("inSight") is not False and b.get("id") == MACHINES and kept(b)})
+    before.update({"%d %d %d" % at: kept(b) for at, b in there.items() if b.get("inSight") is not False and b.get("id") and kept(b)})
     found = {at: judge(there[at], c, known, before) for at, c in cells.items()}
     slow = [at for at, f in found.items() if f and {s[0] for s in f[1].get("shows", ())} & SLOW]
     if slow and not any(f and f[0] == "missing" for f in found.values()):
