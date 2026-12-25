@@ -1,10 +1,14 @@
 """Smelt things in the furnaces about a place. With 'leave' the body lights them and is done: 'collect' brings it out."""
 import math
+import time
 
 from gtnh import Failed
 
 # How many things one of each burns for.
 FUELS = [("minecraft:coal", 8), ("ore:logWood", 1.5), ("ore:plankWood", 1.5)]
+
+
+SLOWEST = 180   # seconds: so long the last furnace may take for its sixteen, and some over
 
 
 def enough(count, each, furnaces):
@@ -62,10 +66,27 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
     if leave:
         # (Shared out evenly, ten seconds each; a little over.)
         return {"loaded": a["loaded"], "ready_in": round(-(-a["loaded"] // max(1, a["furnaces"])) * 10 + 5), "furnaces": a["furnaces"]}
-    made = sum(a["took"].values())
-    body.got(made=made, gained=a["took"])
-    if store:
-        await body.stow(store, a["took"])
+    took = dict(a["took"])
+    made, news = sum(took.values()), time.monotonic()
+    while made < count and time.monotonic() - news < SLOWEST:
+        # (All of it went in and the order is over before it came out: it ends at once where a dozen or more lie in the last furnace,
+        # others stand empty and fuel is left over; and calls a furnace short of fuel whose coal caught fire as it was put in.)
+        # (What another left there comes out too, as by 'collect': so it is over when there is enough of one kind.)
+        await body.sleep(5, "the furnaces")
+        b = await body.attempt("smelt", near=place)
+        if b.get("ok") is False:
+            break
+        if b.get("took"):
+            news = time.monotonic()
+            for k, n in b["took"].items():
+                took[k] = took.get(k, 0) + n
+            made = max(took.values())
+            body.got(made=made, gained=took)
+        elif not b.get("burning"):
+            break
+    body.got(made=made, gained=took)
+    if store and took:
+        await body.stow(store, took)
     if made < count:
         raise Failed("; ".join(a.get("notes", [])) or f"{made} of {count} came out", "missing")
     return {"made": made}
