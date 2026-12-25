@@ -786,6 +786,27 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertEqual(["Body02"], world.config()["reserved"])
 
+    def test_who_is_one_teams_is_not_another_teams_to_take(self):
+        """Agents were taken off the list, and started by hand by others, in the middle of what a team had them at."""
+        server, where = serve(Fake(2)), tempfile.mkdtemp()
+        self.addCleanup(server.server_close), self.addCleanup(server.shutdown)
+        at = str(server.server_address[1])
+        def do(*words):
+            r = subprocess.run([sys.executable, "-B", "-m", "scheduler", "--port", at, "--dir", where, *words], cwd=ROOT, capture_output=True, text=True)
+            return not r.returncode, r.stdout + r.stderr
+        listed = lambda: World(where).config()["reserved"]
+        self.assertTrue(do("reserve", "Body00", "--team", "building")[0])
+        for words in ("reserve", "Body00", "--team", "production"), ("free", "Body00", "--team", "production"), ("free", "Body00"), ("home", "Body00"):
+            ok, said = do(*words)
+            self.assertEqual((False, True, ["Body00"]), (ok, "reserved for building" in said, listed()), words)
+        self.assertTrue(do("free", "Body00", "--team", "building")[0])
+        self.assertEqual([], listed())
+        # (No team said: as it always was.)
+        self.assertTrue(do("reserve", "Body01")[0] and do("free", "Body01")[0])
+        self.assertTrue(do("reserve", "Body01", "--team", "building")[0] and do("free", "Body01", "--force")[0])
+        with open(os.path.join(where, "reserved.log"), encoding="utf-8") as f:
+            self.assertEqual(6, len(f.readlines()))
+
     def test_later_goals_get_their_plates_when_it_is_their_turn(self):
         fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": 1})
         first = self.goal(fake, {"ore:logWood": 30})

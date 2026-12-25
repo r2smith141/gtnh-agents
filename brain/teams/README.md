@@ -120,10 +120,12 @@ it: `job {id, status: "done"}`. The director settles what two teams do not agree
 Seldom needed: a job with the routine `rounds` runs any list of the mod's orders. If you must think between the steps,
 keep one agent for yourself. It ends what it is at first. Give it back after:
 
-    python -m scheduler --port 25660 reserve Cleo
-    python -m scheduler --port 25660 free Cleo
+    python -m scheduler --port 25660 reserve Cleo --team TEAM
+    python -m scheduler --port 25660 free Cleo --team TEAM
 
-Say so in your notes. One agent a team at the most. After ten minutes at nothing it is given back by itself, unless it is
+With your team said, no other can take or free Cleo, and `scripts/run.py start Cleo ...` wants the same `--team`. The answer says
+who is reserved now: read it. Before you start a run by hand on anybody, reserve them. Who did what when is in the world's
+`reserved.log`. Say so in your notes. One agent a team at the most. After ten minutes at nothing it is given back by itself, unless it is
 below ground: say `reserve` again if you still need it.
 
 ## Rules for all
