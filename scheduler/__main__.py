@@ -18,6 +18,8 @@
   stay X Z [X Z ...] [--view N]       from the first blast furnace on somebody is always there, so that it stays loaded: not told, that is
                                       the base. N is the server's view-distance (6). It takes more than four agents to each place
   searched                            what ground has been gone over for what
+  search BLOCK off | on               no more scouts for BLOCK, as the blocked job's `what` names it, and those out are called home; the
+                                      plan goes by other ways where there are any. on: they go again, where nobody has been yet
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
   reserve NAME | free NAME            keep an agent for yourself, and give it back
@@ -75,6 +77,7 @@ def arguments():
     cmd("stay", A("at", type=int, nargs="*"), A("--view", type=int, default=6))
     cmd("limits")
     cmd("searched")
+    cmd("search", A("block"), A("whether", choices=("on", "off")))
     cmd("reserve", A("name"))
     cmd("free", A("name"))
     cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
@@ -240,6 +243,11 @@ def main():
         world.change(lambda f: f.setdefault("levels", dict(world.NEW["levels"])).update({tidy(a.kind): a.n}))
     elif c == "searched":
         print(json.dumps(world.searched(), indent=1))
+    elif c == "search":
+        block = tidy(a.block)
+        world.change(lambda f: f.update(unsought=[k for k in f.get("unsought", []) if k != block] + [block] * (a.whether == "off")))
+        # (So that a slip of the pen is seen.)
+        print("not looked for: " + (", ".join(world.config()["unsought"]) or "nothing"))
     elif c in ("reserve", "free"):
         names = [b["name"] for b in sched.need("agents")["agents"]]
         if c == "reserve" and a.name not in names:

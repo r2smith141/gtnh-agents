@@ -59,6 +59,8 @@ it does not start, or it might be the test server's that answers. The way it tal
   or stand still for want of agents: it takes more than four to each place.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
+- **`search BLOCK off`**: no scouts go for it any more, those out come home, and the blocked job stays blocked, so that the plan
+  takes another way, charcoal for coal say. `search BLOCK on` lifts it.
 - **Failures** (`died`, `time`, `missing`, `still`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
   has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Anything else, and what fails three times, stays `blocked` with the team whose goal it was
   for. If nobody claims it, it is tried once more after 10 minutes, then after 20, then every 30; not what is `unseen`, has cost three lives, or is wrong by its

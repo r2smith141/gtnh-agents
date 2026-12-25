@@ -53,6 +53,11 @@ def names(job):
     return [what] if isinstance(what, str) else [k for k in what if isinstance(k, str)] if isinstance(what, (list, tuple)) else []
 
 
+def unsought(job, off):
+    """Whether it is a scout of the scheduler's own for what a planner wants looked for no more."""
+    return job.get("routine") == "scout" and bool(data(job).get("for") and names(job)) and {tidy(k) for k in names(job)} <= set(off)
+
+
 def went(job):
     """Which way a scout was sent and how far, as `searched` keeps it. (512 is the routine's own.)"""
     return "%s %d" % (job["args"].get("heading") or "about", job["args"].get("far") or 512)
@@ -514,7 +519,7 @@ class Scheduler:
             d = data(j)
             if j["status"] not in GOING or "step" in d or not (d.get("needs") or d.get("lay") or d.get("gives") or d.get("keep") or j.get("routine")):
                 continue
-            if j.get("routine") and j["status"] != "open" and not d.get("gives"):
+            if j.get("routine") and j["status"] != "open" and not d.get("gives") or unsought(j, s.config["unsought"]):
                 continue
             # (A milestone may be named before its team has put it on the board. A job that the board has forgotten is over.)
             waits = [going.get(a) or names.get(a) or a for a in d.get("after") or () if a in going or a in names or a not in over and not re.match(r"j\d+$", a)]
@@ -656,12 +661,19 @@ class Scheduler:
             # (Begun anew: those the director was told of before are shut in still, as far as anybody knows.)
             self.asked = True
             self.shut = {**{data(j)["shut in"]: [2, j["updated"] / 1000] for j in jobs if data(j).get("shut in") and j["status"] in GOING}, **self.shut}
+        off = self.world.config()["unsought"]
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
         for j in sorted(jobs, key=lambda j: j.get("routine") != "scout"):
             with self.by_itself(j):
                 d, idle = data(j), now - j["updated"] / 1000
                 ours, ended = "step" in d, tick - idle * pace      # (the tick it changed at, as near as can be told)
-                if j["status"] == "taken" and j.get("routine") and idle > 60:
+                if j["status"] in ("open", "taken") and unsought(j, off):
+                    # (A planner's word. One of a team's own goes on: it was sent for a reason.)
+                    if j["status"] == "open":
+                        self.post(id=j["id"], status="dropped", expect="open", note="not to be looked for any more")
+                    elif self.runner:
+                        self.runner.stop(j["who"], "it is not to be looked for any more")
+                elif j["status"] == "taken" and j.get("routine") and idle > 60:
                     who = j.get("who")
                     if who not in alive or free is not None and who in free and not alive[who].get("task"):
                         self.again(j, "%s left it" % who, "taken")
@@ -759,6 +771,8 @@ class Scheduler:
                 self.world.change(lambda c: c.setdefault("found", {}).update({what: d["near"]}))
                 self.post(id=j["id"], args={**j["args"], "near": d["near"]})
             return self.again({**j, "data": {**{k: v for k, v in d.items() if k not in ("scouts", "near", "claim", "team")}, "tries": 0}}, "it has been found", "blocked", d.get("team"))
+        if tidy(what) in self.world.config()["unsought"]:
+            return      # (The job stays blocked, and so the plan goes another way.)
         # (Others lack the same: those who look for them look for this one too.)
         out += [o for o in by.values() if o not in out and o.get("routine") == "scout" and what in names(o) and o["status"] in ("open", "taken")]
         going = [o for o in out if o["status"] in ("open", "taken")]

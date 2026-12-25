@@ -9,6 +9,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
+import scheduler.__main__
 from scheduler.__main__ import milestones
 from scheduler.book import BACK, Book, tidy, whole
 from scheduler.dispatch import Scheduler, Seen, data
@@ -816,6 +817,34 @@ class Playing(unittest.TestCase):
             self.assertEqual("blocked", fake.all[id]["status"], fake.all[id])
             self.assertTrue(fake.all[id]["note"].startswith("bug: "), fake.all[id])
             self.assertEqual(1, sum(id + " is left out" in l for l in said), said)
+
+    def test_a_planner_ends_a_search(self):
+        """No coal to be found, and a planner has it looked for no more: the scouts come home, steel is planned with charcoal, and the
+        search goes on, where nobody has been, once he lifts it. A scout that a team sent is left alone."""
+        fake = Fake(4, {"minecraft:iron_ingot@0": 4})
+        fake.unseen, fake.where = {"~coal"}, {}
+        world = self.world(levels={}, routes=[os.path.join(ROOT, "brain", "route", f) for f in ("start.json", "lv.json")],
+                           machines={m: {"at": [[9 + i, 64, 9]]} for i, m in enumerate(("cokeoven", "primitiveblastfurnace"))})
+        fake.at_scout = fake.at_machine = lambda body, run, a: None
+        s = self.sched(fake, world)
+        goal = self.goal(fake, {"gregtech:gt.metaitem.01@11305": 1}, keep=True)
+        scouts = lambda *status: [j for j in fake.all.values() if j.get("routine") == "scout" and j["status"] in status]
+        self.play(fake, s, lambda: len(scouts("taken")) == 2, hours=1)
+        team = fake.do_job(goal="look", team="scouting", routine="scout", args={"what": ["~coal"], "heading": "north"})["job"]["id"]
+        with unittest.mock.patch.object(sys, "argv", ["scheduler", "--port", "1", "--dir", world.dir, "search", "~coal", "off"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            scheduler.__main__.main()
+        self.assertEqual("not looked for: ~coal\n", out.getvalue())
+        for _ in range(12):
+            fake.now += 5
+            fake.work()
+            plan = s.tick()
+        self.assertEqual([team], [j["id"] for j in scouts("open", "taken")])
+        self.assertNotIn(goal, plan.missing)
+        self.assertTrue(any("minecraft:coal@1" in t.recipe.out for t in plan.steps.values()) or any("minecraft:coal@1" in (data(j).get("makes") or {}) for j in fake.all.values()))
+        fake.do_job(id=team, status="dropped")
+        fake.runs = {b: r for b, r in fake.runs.items() if r["job"] != team}
+        world.change(lambda c: c.update(unsought=[]))
+        self.play(fake, s, lambda: len(scouts("open", "taken")) == 2, hours=1)
 
     def test_nowhere_left_to_look(self):
         fake = Fake(4)
