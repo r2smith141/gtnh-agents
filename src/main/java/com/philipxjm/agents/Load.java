@@ -34,7 +34,7 @@ final class Load {
     /** The least worth beginning with, and the most one agent takes at a turn. */
     private static final long CRUMB = 300_000L, SLICE = 3_000_000L;
     /** Who has waited for so many ticks has a turn whatever comes of the tick. */
-    private static final int PATIENCE = 20;
+    static final int PATIENCE = 20;
 
     private static long tickBegan = System.nanoTime(), tickEnded = tickBegan, allowed, thought, beside;
     /** What was thought over the bound in the last tick; how many asked for time in this tick and in the last. */
@@ -46,7 +46,7 @@ final class Load {
     /** An agent that looks for a way: for how many ticks it was left without time for it. */
     static final class Think {
 
-        private int waited;
+        int waited;
     }
 
     /** A server tick begins. */
@@ -88,6 +88,19 @@ final class Load {
         }
         t.waited = 0;
         return Math.min(SLICE, turn);
+    }
+
+    /** All who asked for it look for their ways together ({@link Together}). */
+    static void together() {
+        if (!Together.on()) return;
+        long at = System.nanoTime();
+        Together.run(Math.max(bound ? allowed : 40_000_000L, CRUMB));
+        thought(System.nanoTime() - at);
+    }
+
+    /** One's part of the time there is. */
+    static long part(long all, int among) {
+        return Math.min(SLICE, Math.max(CRUMB, all / Math.max(1, among)));
     }
 
     /** How much of a tick all the agents together may reckon, in milliseconds; 0 for no bound. */
@@ -153,6 +166,11 @@ final class Load {
     private static final float[] whole = new float[KEPT];
     private static final long[] now = new long[PARTS.length];
     private static long ticks, since, sinceAt, gcAt;
+
+    /** The number of this tick. */
+    static long tick() {
+        return ticks;
+    }
 
     static void add(int part, long nanos) {
         now[part] += nanos;

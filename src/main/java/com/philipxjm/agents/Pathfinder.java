@@ -19,7 +19,7 @@ import com.philipxjm.agents.sight.Sight;
  * so a path crosses slabs, stairs, fences and machines as they are. A search runs a few milliseconds a tick; one that
  * runs out of nodes gives the way to the nearest place it found, and whoever walks it searches again from there.
  */
-final class Pathfinder {
+final class Pathfinder implements Together.Seeker {
 
     /** How a place is reached from the one before it. */
     static final int START = 0, WALK = 1, JUMP = 2, DROP = 3, DIAGONAL = 4, SWIM = 5, UP = 6, DOWN = 7;
@@ -115,6 +115,10 @@ final class Pathfinder {
                 if (far(n) > 3.8D) return false;
                 if (n.x == bx && n.z == bz && (n.y == by || n.y + 1 == by)) return false; // in it, not at it
                 if (beside && n.x == bx && n.z == bz && n.y == by + 1) return false;
+                return Together.world(() -> seen(n));
+            }
+
+            private boolean seen(Node n) {
                 // (Nor where another stands: two bodies do not come to rest in one place.)
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
@@ -246,6 +250,20 @@ final class Pathfinder {
         if (!c.is(Terrain.WATER) && !c.is(Terrain.LADDER)) return NONE;
         if (!t.bodyFree(x, y, z) || t.any(Terrain.HAZARD, x + 0.2D, y, z + 0.2D, x + 0.8D, y + Terrain.HEIGHT, z + 0.8D)) return NONE;
         return c.is(Terrain.WATER) ? new Node(x, y, z, FLOAT, y + 0.4D) : new Node(x, y, z, CLING, y);
+    }
+
+    /** What went wrong while others searched too: for the one who asked for the way. */
+    RuntimeException thrown;
+
+    @Override
+    public void seek(long nanos) {
+        try {
+            step(nanos);
+        } catch (RuntimeException e) {
+            thrown = e;
+        } catch (StackOverflowError e) {
+            thrown = new RuntimeException("looking for a way: " + e, e);
+        }
     }
 
     /** Search for no longer than the time given. True once the search is over (found or not). */

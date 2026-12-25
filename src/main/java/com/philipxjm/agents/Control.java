@@ -87,6 +87,7 @@ final class Control {
             if (q.has("view")) net.minecraft.server.MinecraftServer.getServer()
                 .getConfigurationManager()
                 .func_152611_a(Math.max(3, Math.min(Load.view(), num(q, "view", 8).intValue())));
+            if (q.has("threads")) Together.threads = Math.max(1, Math.min(16, num(q, "threads", 4).intValue()));
             if (q.has("look")) Load.look(Math.max(0, Math.min(40, num(q, "look", 10).intValue())));
             if (q.has("eyes")) Load.eyes(num(q, "eyes", 700).intValue());
             return Load.told(flag(q, "anew"));

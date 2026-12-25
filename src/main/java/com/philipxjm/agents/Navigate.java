@@ -91,13 +91,26 @@ final class Navigate extends Task {
                 if (search.start == null) return over(a, false, "the agent is nowhere a body can stand (inside a block, or over nothing)");
             }
             thought++;
-            // (Out of the time all of them share: with none left this tick, it stands and thinks on in the next.)
-            long slice = Load.slice(a.think);
-            if (slice == 0L) return null;
-            long since = System.nanoTime();
-            boolean done = search.step(slice);
-            Load.thought(System.nanoTime() - since);
-            if (!done) return null;
+            if (search.thrown != null) {
+                RuntimeException e = search.thrown;
+                search = null;
+                throw e;
+            }
+            if (Together.on()) {
+                // (All look together, before the agents' turns.)
+                if (!search.over) {
+                    Together.want(search, a.think);
+                    return null;
+                }
+            } else {
+                // (Out of the time all of them share: with none left this tick, it stands and thinks on in the next.)
+                long slice = Load.slice(a.think);
+                if (slice == 0L) return null;
+                long since = System.nanoTime();
+                boolean done = search.step(slice);
+                Load.thought(System.nanoTime() - since);
+                if (!done) return null;
+            }
             Pathfinder s = search;
             search = null;
             searched += s.expanded;
@@ -449,7 +462,11 @@ final class Navigate extends Task {
 
             @Override
             public boolean met(Node n) {
-                if (n.kind != Pathfinder.STAND || byDoor(p.worldObj, n.x, Terrain.floor(n.feet + 0.01D), n.z)) return false;
+                return n.kind == Pathfinder.STAND && Together.world(() -> clear(n));
+            }
+
+            private boolean clear(Node n) {
+                if (byDoor(p.worldObj, n.x, Terrain.floor(n.feet + 0.01D), n.z)) return false;
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
                     if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;

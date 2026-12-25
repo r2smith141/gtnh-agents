@@ -472,7 +472,10 @@ final class Portal {
 
                 @Override
                 public boolean met(Pathfinder.Node n) {
-                    if (n.kind != Pathfinder.STAND) return false;
+                    return n.kind == Pathfinder.STAND && Together.world(() -> clear(n));
+                }
+
+                private boolean clear(Pathfinder.Node n) {
                     World w = w();
                     // (Nor where another stands: several come through one portal, and each steps out to a place of its own.)
                     for (Object o : w.playerEntities) {

@@ -484,6 +484,10 @@ abstract class Skill extends Routine {
             public boolean met(Pathfinder.Node n) {
                 if (far(n) > 4.5D) return false;
                 if (n.x == x && n.z == z && n.feet < y + 1 && n.feet + Terrain.HEIGHT > y) return false;
+                return Together.world(() -> seen(n));
+            }
+
+            private boolean seen(Pathfinder.Node n) {
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
                     if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p, q)) return false;
@@ -738,14 +742,18 @@ abstract class Skill extends Routine {
     private void breathe() {
         long now = System.nanoTime();
         if (now - reckoning < share) return;
-        Load.thought(now - reckoning);
-        pause();
+        if (!thinking()) Load.thought(now - reckoning);
         reckon();
     }
 
     /** Begin a reckoning, or go on with it: when there is time for it. */
     private void reckon() {
-        while ((share = Load.slice(a.think)) == 0L) pause();
+        if (Together.on()) share = think();
+        else {
+            settle();
+            if (reckoning != 0L) pause();
+            while ((share = Load.slice(a.think)) == 0L) pause();
+        }
         reckoning = System.nanoTime();
     }
 
@@ -767,15 +775,21 @@ abstract class Skill extends Routine {
                 if (++still >= 2) break;
             } else still = 0;
             was = c;
-            reckon();
-            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
-            // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
-            int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
-            if (!plan.found && deep > 3) {
-                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising, this::breathe);
-                if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
+            reckoning = 0L;
+            Burrow.Plan plan = null;
+            try {
+                reckon();
+                plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
+                // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
+                int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
+                if (!plan.found && deep > 3) {
+                    Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising, this::breathe);
+                    if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
+                }
+                if (!thinking()) Load.thought(System.nanoTime() - reckoning);
+            } finally {
+                settle();
             }
-            Load.thought(System.nanoTime() - reckoning);
             if (plan.steps.isEmpty()) {
                 why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)"
                     + (plan.spared > 0 ? ": of what stands in the way, part is somebody's building, which is not broken through (a door, or a way round, is wanted)" : "");

@@ -70,6 +70,7 @@ public class AgentsMod {
         linePort = cfg.getInt("line", "control", 0, -1, 65535, "Port of the line scripts hold open (orders and events; this machine only). 0: the control API's + 1000. -1: none.");
         maxAgents = cfg.getInt("max", "agents", 8, 0, 64, "How many agents may be in the world at once.");
         Load.think(cfg.getInt("think", "agents", 15, 0, 40, "How much of a tick (50 ms) all the agents together may spend on looking for ways, on foot or dug, in milliseconds: less when the rest of the tick leaves less. Those that are looking have equal parts of it, and none waits for ever. Less, and many at once stand longer before they set out. 0: no bound."));
+        Together.threads = cfg.getInt("threads", "agents", 4, 1, 16, "How many threads look for ways at once, the server's own among them, which waits for the others. 1: only the server's.");
         Load.look(cfg.getInt("look", "agents", 10, 0, 40, "How much of a tick (50 ms) all the agents together may spend on looking about, in milliseconds: with many of them each looks for less than sight.micros, and what is far is seen later. 0: no bound."));
         rejoin = cfg.getBoolean("rejoin", "agents", true, "Bring the agents that were in the world back when the server starts again.");
         for (String m : cfg.getString("masters", "agents", "", "Players the agents take tasks from in chat, by name, with commas between (operators always may). Empty: anyone on the server.").split(",")) {

@@ -38,7 +38,7 @@ final class Terrain {
     /** Blocks no agent walks into or stands on, beyond the plain ones (lava, fire, cactus, web): from the config. */
     static final Set<Block> AVOID = new HashSet<>();
 
-    private static final java.util.Map<Block, Boolean> HURTS = new java.util.IdentityHashMap<>();
+    private static final java.util.Map<Block, Boolean> HURTS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * What later versions of the game brought that hurts or holds a body walking into or onto it, and mods bring back
@@ -57,7 +57,7 @@ final class Terrain {
     }
 
     private static Block quick;
-    private static boolean sought;
+    private static volatile boolean sought;
 
     /**
      * Quicksand (Biomes O' Plenty's: the other sort of its mud). It looks like ground and holds nobody up: a body goes
@@ -65,9 +65,9 @@ final class Terrain {
      */
     static boolean quicksand(Block b, int meta) {
         if (!sought) {
-            sought = true;
             Object o = Block.blockRegistry.getObject("BiomesOPlenty:mud");
             quick = o == Blocks.air ? null : (Block) o;
+            sought = true;
         }
         return b == quick && b != null && meta == 1;
     }
@@ -176,7 +176,7 @@ final class Terrain {
         }
     }
 
-    private static final java.util.Map<Long, Kind> KINDS = new java.util.HashMap<>();
+    private static final java.util.Map<Long, Kind> KINDS = new java.util.concurrent.ConcurrentHashMap<>();
     private static final double[] CUBE = { 0D, 0D, 0D, 1D, 1D, 1D };
 
     /**
@@ -187,6 +187,13 @@ final class Terrain {
     static Kind kind(World w, Block b, int meta, int x, int y, int z, net.minecraft.entity.Entity body) {
         long key = (long) Block.getIdFromBlock(b) << 32 | meta;
         Kind known = KINDS.get(key);
+        // (Rock is rock wherever it lies, and grass is nothing: the world need not be asked.)
+        if (known != null && (b.isNormalCube() || Land.nothing(b))) return known;
+        return Together.world(() -> asked(w, b, meta, key, known, x, y, z, body));
+    }
+
+    /** The same, asked of the world. */
+    private static Kind asked(World w, Block b, int meta, long key, Kind known, int x, int y, int z, net.minecraft.entity.Entity body) {
         if (!Sight.fresh(w, x, y, z)) {
             if (known != null) return known;
             Kind k = new Kind();
@@ -195,7 +202,6 @@ final class Terrain {
             if (b == Blocks.bedrock) k.hard = -1F;
             return k;
         }
-        if (known != null && b.isNormalCube()) return known; // (rock is rock wherever it lies)
         Kind k = new Kind();
         try {
             k.ladder = b.isLadder(w, x, y, z, (net.minecraft.entity.EntityLivingBase) body);
