@@ -11,6 +11,8 @@ CROPS, COTTON, FLAX, STRING = "Natura:N Crops", "Natura:barleyFood@3", "BiomesOP
 # ('blockMeta' tells how far it has grown; 'meta' is the number of the thing in a hand. What was seen from afar may be long ago, so
 # such a plant is looked at from beside it. Picked, it stays and grows again.)
 RIPE, NEAR = 8, 24
+# (The same block is barley at 0 to 3 and cotton at 4 to 8: asked for by number, so that nobody walks to barley, nor does it fill the answer.)
+PLANTS = "|".join(f"{CROPS}@{n}" for n in range(4, RIPE + 1))
 AGAIN = 1200  # (Seconds till a plant that was not ripe is worth another look.)
 STEP = 96
 
@@ -37,16 +39,16 @@ async def run(body, store, string=2, heading=None, far=512):
 
     async def pick():
         """Whatever of it is known of hereabouts and nobody has tried lately."""
-        for what in (CROPS, FLAX):
+        for what in (PLANTS, FLAX):
             for hit in await body.find(what, radius=96, limit=16):
                 key = " ".join(str(v) for v in hit["at"])
                 if time.time() - tried.get(key, 0) < AGAIN:
                     continue
                 tried[key] = time.time()
-                if what == CROPS and hit.get("distance", NEAR + 1) <= NEAR and hit.get("blockMeta", RIPE) != RIPE:
+                if what == PLANTS and hit.get("distance", NEAR + 1) <= NEAR and hit.get("blockMeta", RIPE) != RIPE:
                     continue
-                body.say(f"going to the {what} at {key}")
-                if what == CROPS:
+                body.say(f"going to the {'cotton' if what == PLANTS else 'flax'} at {key}")
+                if what == PLANTS:
                     if (await body.attempt("goto", to=hit["at"], range=3)).get("ok") is False:
                         continue
                     b = await body.block(hit["at"])

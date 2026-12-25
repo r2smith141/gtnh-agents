@@ -444,6 +444,18 @@ async def main():
     w.log.clear()
     await go("Ada", "wild_fibre", store=[0, 64, 0], string=9, heading="south", far=40)
     check("  a plant close by that is seen to be unripe is not gone to", not any(o == "goto" and q["to"] == [6, 64, 40] for o, q in w.log), w.log)
+    # Twenty of barley, the same block, nearer than one of cotton: only the cotton is gone to.
+    barley = {(x, 64, z) for x in range(1, 11) for z in (44, 46)}
+    w.blocks.update({at: "Natura:N Crops@3" for at in barley} | {(30, 64, 45): "Natura:N Crops@8"})
+    w.seen.update(barley | {(30, 64, 45)})
+    w.log.clear()
+    w.agents["Ada"]["pos"] = [0.0, 64.0, 40.0]
+    await go("Ada", "wild_fibre", store=[0, 64, 0], string=9, heading="south", far=40)
+    to = {tuple(q["to"]) for o, q in w.log if o == "goto" and len(q["to"]) == 3}
+    check("  barley is not gone to, and cotton behind it is", not to & barley and (30, 64, 45) in to, to)
+    for at in (*barley, (30, 64, 45)):
+        del w.blocks[at]
+        w.seen.discard(at)
     w.found = found
     r = await go("Ada", "wild_fibre", store=[0, 64, 0], string=2, heading="north")
     check("  and nobody goes when there is enough", r["state"] == "done" and r["result"]["enough"] and w.agents["Ada"]["pos"][2] > -48, (r, w.agents["Ada"]))
