@@ -63,6 +63,15 @@ def pools():
         r = ask("goto", name=name, to=[x + 3, y + deep + 1, z], walk=True, wait=20)
         check("out of a pool %d deep over %s" % (deep, bed), r.get("arrived") is True and under == ["unseen"], [under, r])
         ask("stop", name=name)
+        if bed == "soul_sand":
+            # (Told to go while its feet are in the bed's own cell: it swims in the one above.)
+            console("tp %s %.1f %.2f %.1f" % (name, x + 0.5, y + 0.9, z + 0.5))
+            for _ in range(100):
+                if ask("state", name=name)["pos"][0] < x + 1:
+                    break
+            r = ask("goto", name=name, to=[x + 3, y + deep + 1, z], walk=True, wait=20)
+            check("out of it again, from the bed", r.get("arrived") is True, r)
+            ask("stop", name=name)
         console("gamemode 1 " + name)
     ask("despawn", name=name)
 
