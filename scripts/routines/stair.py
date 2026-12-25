@@ -187,8 +187,16 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
 
     async def back(i):
         """On the step again: whoever breaks a block goes after what it drops."""
-        if [int(v // 1) for v in (await body.pulse())["pos"]] != list(steps[i]):
+        if [int(v // 1) for v in (await body.pulse())["pos"]] == list(steps[i]):
+            return
+        try:
             await stand(i)
+        except Failed as f:
+            if f.kind != "unreachable":
+                raise
+            # (Down in a cave under the stair, where the drop fell: out of it by a pillar, or as the mod finds a way.)
+            x, y, z = steps[i]
+            await body.goto([x + 0.5, y, z + 0.5], range=0.4)
 
     async def shut(cells, i):
         """Shut what was opened on something, from the step before it. Whether it is shut."""
@@ -197,6 +205,8 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
         except Failed as f:
             if f.kind in ("died", "busy"):
                 raise
+            if (await body.pulse())["pos"][1] < steps[i][1] - 0.5:
+                return False  # (Shut from below, the hole would be shut over his own head.)
         good = True
         for c in reversed(cells):
             if not firm(await body.block(list(c))):
