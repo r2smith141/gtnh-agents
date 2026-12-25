@@ -176,7 +176,10 @@ class Body:
         best, most, there, ways = 0, had.get(what, 0), False, {}
         try:
             while not (await asyncio.wait({order}, timeout=LOOK))[0]:
-                p, now = await self.pulse(), time.monotonic()
+                try:
+                    p, now = await self.pulse(), time.monotonic()
+                except KeyError:
+                    continue    # (Out of the world just now: the order's own answer says why.)
                 doing = p.get("doing") or ""
                 if m := COUNT.search(doing):
                     there = True

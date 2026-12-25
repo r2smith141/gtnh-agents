@@ -745,10 +745,12 @@ class Scheduler:
                         self.post(id=j["id"], data={**d, "noted": True}, **({"status": "dropped", "note": "none there"} if j["status"] == "blocked" else {}))
                 elif j["status"] == "blocked" and (ours or j.get("routine")):
                     kind, words = why(j)
-                    if (n := NOTHING.search(words)) and j.get("routine") == "gather" and (j.get("args") or {}).get("what") and not d.get("dry"):
+                    if (n := NOTHING.search(words)) and j.get("routine") == "gather" and (j.get("args") or {}).get("what"):
                         # (He looked busy and got none. The next ones go elsewhere, as long as there is anywhere else.)
-                        d["dry"] = True
-                        self.dry.setdefault(j["args"]["what"], []).append((now, j["args"].get("near") or [int(v) for v in n.groups()]))
+                        # (Once for each time it came to that, though it stands blocked for many rounds.)
+                        here, old = (j["updated"] / 1000, j["args"].get("near") or [int(v) for v in n.groups()]), self.dry.get(j["args"]["what"], [])
+                        if here not in old:
+                            self.dry[j["args"]["what"]] = [h for h in old if now - h[0] < DRY] + [here]
                     if (m := WALLED.search(words)) and int(m.group(1)) <= FEW and j.get("who") and not d.get("claim"):
                         self.shut_in(j, words, alive, jobs)
                     elif d.get("beside") and kind in ("unseen", "unreachable"):
@@ -1527,9 +1529,10 @@ class Scheduler:
         if not free:
             return FULL if places else None
         # (A single log left low is not worth the way while there are trees: thin() has the trees first.)
-        # (Nor to those two rather than to a stand whose ground nobody has looked at; and last of all to where one has just got none.)
+        # (Nor to those two rather than to a stand whose ground nobody has looked at; and where one has just got none, only if there is nowhere else.)
         dry = [p for t, p in self.dry.get(what, ()) if s.now - t < DRY]
-        poor = lambda p: 10 * any(math.dist(p[::2], q[::2]) <= SPOT for q in dry) + (tree(what) and bool(self.groves) and tuple(p) not in self.groves)
+        free = [p for p in free if not any(math.dist(p[::2], q[::2]) <= SPOT for q in dry)] or free
+        poor = lambda p: tree(what) and bool(self.groves) and tuple(p) not in self.groves
         free.sort(key=lambda p: 1000 * poor(p) + math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
         return free[min(tries, len(free) - 1)]
 
