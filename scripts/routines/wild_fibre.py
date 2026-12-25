@@ -24,7 +24,6 @@ async def run(body, store, string=2, heading=None, far=512):
     length = math.hypot(*way)
     hands, tried = body.memory("fibre in hand"), body.memory("fibre tried")  # {name: [cotton, flax]}; {"x y z": when}
     stored = [0, 0, 0]
-    start = (await body.state())["pos"]
 
     async def enough():
         nonlocal stored
@@ -63,7 +62,16 @@ async def run(body, store, string=2, heading=None, far=512):
                     return True
         return False
 
+    async def bring():
+        await body.come_to(store)
+        await body.stow(store, [k for k, n in zip((COTTON, FLAX), hands[body.name]) if n])
+        hands[body.name] = [0, 0]
+
     try:
+        if not await enough() and any(hands[body.name]):
+            # (Left in his hands by a search that was cut short: home with it, before he goes anywhere else.)
+            await bring()
+        start = (await body.state())["pos"]
         done, looked = await enough() or await pick(), 0
         while not done and (looked + 1) * STEP <= far:
             looked += 1
@@ -75,11 +83,14 @@ async def run(body, store, string=2, heading=None, far=512):
             await body.sleep(2, "a look round")
             done = await enough() or await pick()
         if any(hands[body.name]):
-            await body.come_to(store)
-            await body.stow(store, [k for k, n in zip((COTTON, FLAX), hands[body.name]) if n])
-            hands[body.name] = [0, 0]
+            await bring()
         else:
-            await body.come_to(store, far=24)
+            try:
+                await body.come_to(store, far=24)
+            except Failed as f:
+                if f.kind in ("died", "busy"):
+                    raise
+                # (He has looked, and brings nothing: that he is not home yet is no reason to look all over again.)
     finally:
         hands.pop(body.name, None)
     # Twisted at once, whichever of the two there is: a goal would wait for all of one kind.

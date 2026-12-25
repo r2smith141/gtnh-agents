@@ -182,9 +182,17 @@ class Body:
 
     async def come_to(self, place, far=6):
         """Near a place, if it is not near already. (What is far off is not loaded, and its chests are not known of.)"""
-        pos = (await self.pulse())["pos"]
-        if not near(pos, place, far):
-            await self.goto(place, range=3)
+        left = None
+        while not near(pos := (await self.pulse())["pos"], place, far):
+            # (An order walks 2400 ticks at the most, some 400 blocks: from further off it is given again, as long as it brings him nearer.)
+            now = max(abs(pos[0] - place[0]), abs(pos[2] - place[2]))
+            if left is not None and now > left - 16:
+                raise Failed(a["error"], a["kind"], answer=a)
+            left, a = now, await self.attempt("goto", to=list(place), range=3)
+            if a.get("ok") is not False:
+                return
+            if a["kind"] != "time":
+                raise Failed(a["error"], a["kind"], answer=a)
 
     async def fetch(self, store, take, radius=16):
         """Out of the chests about a place: take is {kind: how many}. What was got, though it be less: {id@meta: n}."""
