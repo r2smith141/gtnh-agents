@@ -18,9 +18,9 @@ bad = 0
 class Boiler:
     """As GregTech has it: hot and without water it notes so, and what is poured in then is its end."""
 
-    def __init__(self, water=16000, heat=400, burning=100, fuel=0, chest=None, user=(5000, False), blind=False):
+    def __init__(self, water=16000, heat=400, burning=100, fuel=0, chest=None, user=(5000, False), blind=False, stopped=False):
         self.water, self.heat, self.burning, self.fuel, self.user, self.blind = water, heat, burning, fuel, user, blind
-        self.chest, self.has, self.result, self.log, self.slot, self.boom = dict({COAL: 64, FIRED: 4} if chest is None else chest), {}, {}, [], None, False
+        self.chest, self.has, self.result, self.log, self.slot, self.boom, self.stopped = dict({COAL: 64, FIRED: 4} if chest is None else chest), {}, {}, [], None, False, stopped
 
     def move(self, a, b, k, n):
         a[k] = a.get(k, 0) - n
@@ -65,25 +65,33 @@ class Boiler:
                 if p["slot"] == 0:
                     assert p == {"what": WET, "count": 1, "slot": 0} and self.slot is None
                     self.has[WET] -= 1
-                    self.slot = FIRED
-                    self.pour()
+                    self.slot = WET if self.stopped else FIRED
+                    if not self.stopped:
+                        self.pour()
                 else:
                     assert p["slot"] == 3 and p["what"] == COAL
                     self.has[COAL] -= p["count"]
                     self.fuel += p["count"]
             for t in a.get("take") or ():
-                if t == FIRED:
+                if t == WET or isinstance(t, dict) and t["slot"] == 0:
+                    if self.slot == WET:
+                        self.has[WET], self.slot = self.has.get(WET, 0) + 1, None
+                elif t == FIRED:
+                    if self.slot != FIRED:
+                        continue
                     self.has[FIRED], self.slot = self.has.get(FIRED, 0) + 1, None
                 else:
                     self.has[COAL], self.fuel = self.has.get(COAL, 0) + t["count"], self.fuel - t["count"]
-            return {"holds": [{"slot": 3, "id": "minecraft:coal", "meta": 1, "count": self.fuel}] if self.fuel else []}
+            lies = [{"slot": 0, "id": WET.split("@")[0], "meta": 0, "count": 1}] if self.slot == WET else []
+            return {"holds": lies + ([{"slot": 3, "id": "minecraft:coal", "meta": 1, "count": self.fuel}] if self.fuel else [])}
         return {"ok": True}
 
     async def attempt(self, order, **a):
         if order == "stow":
             for k in a["what"]:
                 self.move(self.has, self.chest, k, self.has.get(k, 0))
-        return {"ok": True}
+            return {"ok": True}
+        return await self.order(order, **a)
 
     def pour(self):
         self.boom |= self.heat > 100 and not self.water
@@ -130,6 +138,16 @@ async def main():
         b = Boiler(water=0, heat=heat, fuel=3)
         a, clean = await visit(b)
         check(f"dry at {heat} degrees: no water, the fuel out, and it says so", clean and b.water == 0 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))
+    b = Boiler(water=0, heat=80, fuel=3)
+    a, clean = await visit(b)
+    check("dry, not yet boiling but with a fire under it: no water either", clean and b.water == 0 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))
+    b = Boiler(water=0, heat=300, stopped=True)
+    b.slot = WET
+    a, clean = await visit(b)
+    check("hot and dry with a full bucket left in its window: that is taken out", clean and b.water == 0 and b.chest[WET] == 1, (a, b.water, b.chest))
+    b = Boiler(water=3000, stopped=True)
+    a, clean = await visit(b)
+    check("a bucket that it does not drink is not left in it", clean and b.water == 3000 and "poured nothing" in a["failed"], (a, b.slot, b.has))
     b = Boiler(water=0, heat=60, burning=0)
     a, clean = await visit(b)
     check("dry and cool: water first, then the fire", clean and b.water == 4000 and a["put"] == 4 and [o for o, q in b.log if q.get("put")] and b.log.index(next(x for x in b.log if x[1].get("put") and x[1]["put"][0]["slot"] == 3)) > max(i for i, x in enumerate(b.log) if x[1].get("put") and x[1]["put"][0]["slot"] == 0), (a, b.log))
