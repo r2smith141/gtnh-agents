@@ -185,9 +185,30 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
     lost = []
     open_now = []  # (The cells of the step that is being dug, as far as they are open: to be shut again if it comes to that.)
 
+    async def patch(i):
+        """What is open by the last steps that nobody opened for the stair, floors too, is shut. What stays open of it is told."""
+        some = steps[max(0, i - 8):i + 1]
+        cells = {c for s in some for c in opened(s)}
+        near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} - cells - mine - set(open_now)
+        holes = sorted(c for c, b in (await blocks(near)).items() if b.get("air") and not outside(c))
+        still = [list(c) for c in holes if (await body.attempt("place", at=list(c), what=FILL)).get("ok") is False]
+        if still:
+            body.got(open=still)
+
     async def back(i):
         """On the step again: whoever breaks a block goes after what it drops."""
-        if [int(v // 1) for v in (await body.pulse())["pos"]] != list(steps[i]):
+        if [int(v // 1) for v in (await body.pulse())["pos"]] == list(steps[i]):
+            return
+        try:
+            await stand(i)
+        except Failed as f:
+            if f.kind != "unreachable":
+                raise
+            # (Down in a cave by the stair, where the drop fell: out of it as the mod finds a way, and that may be through the
+            # floor of a step. So what it broke is shut behind him.)
+            x, y, z = steps[i]
+            await body.goto([x + 0.5, y, z + 0.5], range=0.4)
+            await patch(i)
             await stand(i)
 
     async def shut(cells, i):
@@ -197,6 +218,8 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
         except Failed as f:
             if f.kind in ("died", "busy"):
                 raise
+            if (await body.pulse())["pos"][1] < steps[i][1] - 0.5:
+                return False  # (Shut from below, the hole would be shut over his own head.)
         good = True
         for c in reversed(cells):
             if not firm(await body.block(list(c))):
@@ -231,7 +254,12 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
                 await back(i - 1)
                 if c not in open_now:
                     open_now.append(c)
-                br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
+                if c == new[2] and firm(b) and not re.search(r"ore", (b.get("id") or "").split(":")[-1], re.I):
+                    # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.)
+                    await body.attempt("equip", what=PICK)
+                    br = await body.attempt("dig", at=list(c))
+                else:
+                    br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
                 if br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
                     # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
                     lost.append(list(c))
@@ -275,9 +303,15 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
             if f.kind in ("died", "busy"):
                 raise
             body.got(walked_up=False)
+            feet = [int(v // 1) for v in (await body.pulse())["pos"]]
+            on = any(abs(feet[0] - s[0]) + abs(feet[2] - s[2]) <= 1 and abs(feet[1] - s[1]) <= 1 for s in steps[:i + 1])
             x, y, z = steps[0]
-            await body.attempt("goto", to=[x + 0.5, y, z + 0.5], range=2)
-            raise Failed(f"the stair cannot be walked up: {f.why}", "unreachable", answer=f.answer) from f
+            out = await body.attempt("goto", to=[x + 0.5, y, z + 0.5], range=2)
+            why = f"the stair cannot be walked up: {f.why}" if on else f"he was not on the stair any more, but at {feet}: whether it can be walked up is not known, and the way out may have opened a floor of it"
+            if stopped and out.get("ok") is not False:
+                # (No failure: failed, it would be given to the next one, who would come to the same cave.)
+                return body.got(note=why)
+            raise Failed(why, "unreachable", answer=f.answer) from f
         body.got(walked_up=True)
 
     try:
