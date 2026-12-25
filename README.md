@@ -177,7 +177,7 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/give {to, what, count}` | carried things handed to a player: gone to, thrown at their feet |
 | `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |
 | `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the best tool carried, the drops picked up, till there is enough |
-| `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up |
+| `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up (not what fell out of another agent's block in the last ten seconds) |
 | `/place {what, at, from?, side?}` | a carried block put into a cell; where no face is in sight from the ground a scaffold is built of the dirt or cobblestone carried, and taken down again |
 | `/cast {at, from?}` | one block of obsidian made where it is wanted: a bucket of lava poured into the cell, a bucket of water at the feet, the water taken up again |
 | `/portal {at, axis?, light?}` | a Nether portal built on level ground of ten such casts (10 buckets of lava, 1 of water, 8 dirt) and lit with flint and steel |
@@ -349,6 +349,7 @@ The tests drive a live server and are tied to the author's two test servers (see
                              # Nether (cast, portal, nether: through a portal and back)
     tests/home.sh            # what counts as the agents' own home, by geometry alone (no server)
     tests/home.py            # that home, full chests, fuel and tables on a small server of its own
+    tests/drops.py           # what falls out of a block an agent broke is left to it by the others for ten seconds (the same small server)
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
     tests/scheduler_test.py  # the scheduler, on a pretend server (needs no server)
     tests/pretend_start.py 6 16    # the first minutes with so many agents in many made-up worlds: how long till stone tools and a furnace
