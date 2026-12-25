@@ -18,7 +18,7 @@ bad = 0
 class Boiler:
     """As GregTech has it: hot and without water it notes so, and what is poured in then is its end."""
 
-    def __init__(self, water=16000, heat=500, burning=100, fuel=0, chest=None, user=(5000, False), blind=False):
+    def __init__(self, water=16000, heat=400, burning=100, fuel=0, chest=None, user=(5000, False), blind=False):
         self.water, self.heat, self.burning, self.fuel, self.user, self.blind = water, heat, burning, fuel, user, blind
         self.chest, self.has, self.result, self.log, self.slot, self.boom = dict({COAL: 64, FIRED: 4} if chest is None else chest), {}, {}, [], None, False
 
@@ -120,7 +120,7 @@ async def main():
     b = Boiler(heat=20, burning=0)
     a, clean = await visit(b)
     check("cold, with water in it: it is lit", clean and a["put"] == 4, a)
-    b = Boiler(water=5500)
+    b = Boiler(water=5500, heat=500)
     a, clean = await visit(b)
     check("low water: topped up out of clay buckets by its window, hot as it is, and the buckets go back", clean and b.water == 9500 and b.chest[FIRED] == 4, (a, b.water, b.chest))
     b = Boiler(water=5500, chest={COAL: 9, BUCKET: 2})
