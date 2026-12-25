@@ -1384,7 +1384,7 @@ class Playing(unittest.TestCase):
     def test_who_alone_has_the_best_pickaxe_stays_by_the_base(self):
         def sent(level, needs=None, **job):
             fake = Fake(6)      # (The last one is who has to be at the base.)
-            fake.pos = {n: [(60, 100, 100, 100, 100, 0)[i], 64, 0] for i, n in enumerate(fake.names)}
+            fake.pos = {n: [(96, 100, 100, 100, 100, 0)[i], 64, 0] for i, n in enumerate(fake.names)}
             self.picks(fake, level)
             s = self.sched(fake, self.world(levels={}, gather=[*GATHER, {"item": "gt:deep@0", "what": "gt:deepore", "seconds": 5, "tool_level": 2}]))
             ids = [fake.do_job(status="open", team="scouting", data={}, **job)["job"]["id"] for _ in range(5)]
