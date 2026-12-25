@@ -187,6 +187,7 @@ public final class Agents {
         }
         long began = System.nanoTime();
         Load.agentsBegin(agents.size());
+        Load.together();
         for (Agent a : Load.turns(agents.values())) {
             try {
                 if (!a.conn.isChannelOpen()) {

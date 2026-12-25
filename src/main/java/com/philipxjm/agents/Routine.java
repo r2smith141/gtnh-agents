@@ -111,6 +111,43 @@ abstract class Routine extends Task {
         }
     }
 
+    // (Its part in looking for ways together: its own thread goes on for a while, with the others', the server standing.)
+    private final Semaphore rest = new Semaphore(0);
+    private volatile boolean thinking;
+    private volatile long given;
+
+    /** Whether it thinks beside others just now, and has not the server's turn. */
+    protected final boolean thinking() {
+        return thinking;
+    }
+
+    /** Wait for time to think beside the others; how long it is. */
+    protected final long think() {
+        settle();
+        while (true) {
+            Together.want(this::seek, a.think);
+            pause();
+            if (thinking) return given;
+        }
+    }
+
+    /** Be done with thinking beside others: on in the server's turn only. */
+    protected final void settle() {
+        if (!thinking) return;
+        thinking = false;
+        rest.release();
+        go.acquireUninterruptibly();
+        if (stopped) throw new Stopped();
+    }
+
+    private void seek(long nanos) {
+        if (over || stopped) return;
+        given = nanos;
+        thinking = true;
+        go.release();
+        rest.acquireUninterruptibly();
+    }
+
     /** Let the world go on a tick. */
     protected final void pause() {
         back.release();

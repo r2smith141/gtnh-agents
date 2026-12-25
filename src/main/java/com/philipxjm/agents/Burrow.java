@@ -93,11 +93,15 @@ final class Burrow {
             private int top(int x, int z) {
                 Integer got = tops.get(key(x, 0, z));
                 if (got != null) return got;
-                int t = Scan.top(w, x, z);
-                for (int d = 4; t == 0 && d <= 16; d += 4) for (int f = 2; f < 6; f++) t = Math.max(t, Scan.top(w, x + Skill.FX[f] * d, z + Skill.FZ[f] * d));
-                if (t == 0) t = w.provider.getAverageGroundLevel();
+                int t = Together.world(() -> lie(x, z));
                 tops.put(key(x, 0, z), t);
                 return t;
+            }
+
+            private int lie(int x, int z) {
+                int t = Scan.top(w, x, z);
+                for (int d = 4; t == 0 && d <= 16; d += 4) for (int f = 2; f < 6; f++) t = Math.max(t, Scan.top(w, x + Skill.FX[f] * d, z + Skill.FZ[f] * d));
+                return t == 0 ? w.provider.getAverageGroundLevel() : t;
             }
 
             @Override
@@ -205,6 +209,7 @@ final class Burrow {
 
     private final EntityPlayerMP p;
     private final World w;
+    private final Land land;
     private final Goal goal;
     /** Blocks to spare for pillars. */
     private final int spare;
@@ -230,6 +235,7 @@ final class Burrow {
     private Burrow(EntityPlayerMP p, Goal goal, int spare) {
         this.p = p;
         this.w = p.worldObj;
+        this.land = new Land(w);
         this.goal = goal;
         this.spare = spare;
     }
@@ -242,6 +248,17 @@ final class Burrow {
         long k = key(x, y, z);
         Byte got = kinds.get(k);
         if (got != null) return got;
+        // (Without the world, where it need not be asked.)
+        byte v;
+        Block b = y < 0 || y > 255 || land.at(x, z) == null ? null : Sight.block(w, x, y, z);
+        if (b == net.minecraft.init.Blocks.air) v = OPEN;
+        else if (b instanceof net.minecraft.block.BlockLiquid) v = b.getMaterial() == Material.lava ? LAVA : WATER;
+        else v = Together.world(() -> look(x, y, z));
+        kinds.put(k, v);
+        return v;
+    }
+
+    private byte look(int x, int y, int z) {
         byte v;
         if (y < 0 || y > 255) v = FIXED;
         else {
@@ -250,7 +267,6 @@ final class Burrow {
             // an ore no tool carried breaks, nobody knows before. (Of the bedrock everyone does.)
             if (b == null) {
                 v = y <= 4 || w.provider.hasNoSky && y >= 123 || Built.spared(w, x, y, z) ? FIXED : SOLID;
-                kinds.put(k, v);
                 return v;
             }
             // (By what was last seen there, whether or not it is there still: that is found out on the way.)
@@ -280,7 +296,6 @@ final class Burrow {
                 }
             }
         }
-        kinds.put(k, v);
         return v;
     }
 
@@ -295,13 +310,14 @@ final class Burrow {
 
     /** The time to break a block with the best of what is carried. */
     private float time(int x, int y, int z) {
-        Block b = Sight.block(w, x, y, z);
-        boolean seen = b != null && Sight.fresh(w, x, y, z);
-        if (!seen) b = net.minecraft.init.Blocks.stone;
+        Block at = Sight.block(w, x, y, z);
+        net.minecraft.world.chunk.Chunk in = land.at(x, z);
+        boolean seen = at != null && in != null && Sight.fresh(w, in, x, y, z);
+        Block b = seen ? at : net.minecraft.init.Blocks.stone;
         int id = Block.getIdFromBlock(b) << 16 | (seen ? Sight.meta(w, x, y, z) : 0) & 0xFFFF;
         Float got = times.get(id);
         if (got != null) return got;
-        int t = Inv.best(p, b, seen ? Sight.meta(w, x, y, z) : 0, x, y, z).ticks();
+        int t = Together.world(() -> Inv.best(p, b, seen ? Sight.meta(w, x, y, z) : 0, x, y, z).ticks());
         float v = t > 600 ? INF : t + AIM;
         times.put(id, v);
         return v;
@@ -504,9 +520,13 @@ final class Burrow {
             if (n.closed) continue;
             n.closed = true;
             plan.looked++;
-            if (breath != null && (plan.looked & 7) == 0) breath.run();
+            if (breath != null && (plan.looked & 7) == 0) {
+                long tick = Load.tick();
+                breath.run();
+                if (Load.tick() != tick) s.land.anew();
+            }
             double l = goal.left(n.x, n.y, n.z);
-            if (goal.met(n.x, n.y, n.z)) {
+            if (Together.world(() -> goal.met(n.x, n.y, n.z))) {
                 best = n;
                 plan.found = true;
                 break;

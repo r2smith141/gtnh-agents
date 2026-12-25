@@ -112,21 +112,30 @@ public final class Sight {
         }
     }
 
+    private static final class Last {
+
+        final long key;
+        final Section[] sections;
+
+        Last(long key, Section[] sections) {
+            this.key = key;
+            this.sections = sections;
+        }
+    }
+
     /** What is known of one dimension. */
     private static final class Known {
 
         final Map<Long, Section[]> chunks = new ConcurrentHashMap<>();
-        long lastKey = Long.MIN_VALUE;
-        Section[] last;
+        /** The chunk asked for last, with its key: one thing, for those who ask at the same time. */
+        volatile Last last;
 
         Section[] chunk(int cx, int cz) {
             long k = (long) cx << 32 | cz & 0xFFFFFFFFL;
-            if (k == lastKey && last != null) return last;
+            Last l = last;
+            if (l != null && l.key == k) return l.sections;
             Section[] s = chunks.get(k);
-            if (s != null) {
-                lastKey = k;
-                last = s;
-            }
+            if (s != null) last = new Last(k, s);
             return s;
         }
 
@@ -211,6 +220,14 @@ public final class Sight {
         if (c == UNSEEN || !w.blockExists(x, y, z)) return false;
         Block b = w.getBlock(x, y, z);
         return c == AIR ? b == Blocks.air : b == blocks[c] && w.getBlockMetadata(x, y, z) == metas[c];
+    }
+
+    /** The same, of a cell in a chunk that is at hand. */
+    public static boolean fresh(World w, Chunk in, int x, int y, int z) {
+        char c = of(w).get(x, y, z);
+        if (c == UNSEEN) return false;
+        Block b = in.getBlock(x & 15, y, z & 15);
+        return c == AIR ? b == Blocks.air : b == blocks[c] && in.getBlockMetadata(x & 15, y, z & 15) == metas[c];
     }
 
     /** The first cell seen to hold something, from a height down, in a column; -1 with none. */

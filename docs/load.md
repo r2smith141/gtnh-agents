@@ -34,7 +34,7 @@ a shorter tick, until `agents.look` is set lower. So of two settings that are co
 
 To try at 32 agents, each against the one before:
 
-    tests/load.py --steps 16,24,32 --settle 15 --count 55 --try "look=10; look=7; look=5; look=7 view=6"
+    tests/load.py --steps 16,24,32 --settle 15 --count 55 --try "look=10 threads=1; look=10 threads=4; look=7; look=5; look=7 view=6"
 
 `agents.look` leaves the look within an arm's length out: that comes on top. `sight.range` 96 is six chunks, so with
 view-distance 6 all of it is loaded, but for what lies at the very end while a body is on its way into the next chunk.
