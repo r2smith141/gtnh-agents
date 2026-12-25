@@ -190,15 +190,20 @@ class Body:
         if tuple(at) in wet or (x, y + 1, z) in wet:
             wet.add(tuple(at))
             return True
-        for dx, dz in (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1):
+
+        async def over(dx, dz):
             for up in range(1, DEEP + 1):
                 b = await self.line.order("block", name=self.name, at=[x + dx, y + up, z + dz])
                 kind = b.get("id") or ""
                 if WATER.search(kind) or not dx and not dz and (b.get("seen") is False or not kind):
-                    wet.add(tuple(at))
                     return True
                 if b.get("air") or kind.split("@")[0] not in LOOSE:
-                    break
+                    return False
+            return False
+        # (All five at once: an answer takes a tick, and with two hundred in sight he would stand so long that he is taken for stuck.)
+        if any(await asyncio.gather(*(over(*d) for d in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))))):
+            wet.add(tuple(at))
+            return True
         return False
 
     async def dry(self, what, count, want=None, near=None, radius=64, y=None, heard=None, keep=None):
@@ -212,14 +217,17 @@ class Body:
         got = broken = short = since = 0
         bad, wet, error, kind = set(), set(), None, None
         while got < count:
+            await self.breath()     # (What is broken in less than two seconds is over before it is looked at below.)
             pos = (await self.pulse())["pos"]
             seen = (await self.attempt("find", what=what, radius=96, limit=200, y=y)).get("nearest") or ()
             hits = [h["at"] for h in seen if not h.get("built") and tuple(h["at"]) not in bad and (not near or max(abs(h["at"][0] - near[0]), abs(h["at"][2] - near[2])) <= radius)
                     and (not keep or keep(h["at"]))]
-            # (The nearest first, and of a heap the upper ones.)
-            hits.sort(key=lambda c: abs(c[0] - pos[0]) + abs(c[2] - pos[2]) + abs(c[1] - pos[1]) - 2 * c[1])
-            at = None
+            # (The nearest first, and of a heap the uppermost.)
+            hits.sort(key=lambda c: abs(c[0] - pos[0]) + abs(c[2] - pos[2]) + abs(c[1] - pos[1]))
+            known, at = {tuple(c) for c in hits}, None
             for c in hits:
+                while (c[0], c[1] + 1, c[2]) in known:
+                    c = [c[0], c[1] + 1, c[2]]
                 if not await self.under_water(c, wet):
                     at = c
                     break
