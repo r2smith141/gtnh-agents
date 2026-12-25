@@ -145,6 +145,16 @@ public final class Built {
         changed(w, x, z);
     }
 
+    /** Whether a block is an agent's own to take up again, as far as they know: one that is gone, or another now, is so still till that is seen. */
+    static boolean mine(World w, int x, int y, int z) {
+        if (Sight.fresh(w, x, y, z)) return owned(w, x, y, z);
+        synchronized (LOCK) {
+            Block b = OWN.isEmpty() ? null : OWN.get(key(w, x, y, z)), seen = b == null ? null : Sight.block(w, x, y, z);
+            return b != null && (seen == null || seen == b);
+        }
+    }
+
+    /** The same by the world itself: for the survey of it. */
     static boolean owned(World w, int x, int y, int z) {
         synchronized (LOCK) {
             if (OWN.isEmpty()) return false;
@@ -771,7 +781,7 @@ public final class Built {
     /** Whether a cell was seen to hold a made block (and not one an agent put down for the moment). */
     private static boolean madeSeen(World w, int x, int y, int z) {
         Block b = Sight.block(w, x, y, z);
-        return b != null && b != Blocks.air && made(b, Sight.meta(w, x, y, z)) && !owned(w, x, y, z);
+        return b != null && b != Blocks.air && made(b, Sight.meta(w, x, y, z)) && !mine(w, x, y, z);
     }
 
     /** What is seen of a site, looked over again every second (a great one every ten: what is near is asked of besides). */
@@ -875,7 +885,7 @@ public final class Built {
      */
     static String guard(World w, int x, int y, int z) {
         if (!AgentsMod.protect) return null;
-        if (owned(w, x, y, z)) return null;
+        if (mine(w, x, y, z)) return null;
         Home home = homeAt(w, x, y, z);
         Block seen = home == null ? null : Sight.block(w, x, y, z);
         if (home != null && (seen == null || !grows(seen))) return "the block at " + x + " " + y + " " + z + " is part of " + home.words() + " (its walls, or the ground it stands on)";
@@ -890,7 +900,7 @@ public final class Built {
 
     /** Whether the block in a cell is spared: in a site or a claim, and not an agent's own to take up again. */
     static boolean spared(World w, int x, int y, int z) {
-        return (kept(w, x, y, z) || wall(w, x, y, z)) && !owned(w, x, y, z);
+        return (kept(w, x, y, z) || wall(w, x, y, z)) && !mine(w, x, y, z);
     }
 
     /** Whether a cell is in a claim, or in what has been seen of a site (whatever stands in it). */

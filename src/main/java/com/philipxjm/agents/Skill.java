@@ -367,6 +367,13 @@ abstract class Skill extends Routine {
         return at;
     }
 
+    /** Whether a dropped thing out of sight is not to be had, going by what was seen where it should lie: lava, or a whole block there since. */
+    private boolean lost(double[] at) {
+        int x = Terrain.floor(at[0]), y = Terrain.floor(at[1] + 0.05D), z = Terrain.floor(at[2]);
+        Block in = Sight.block(w(), x, y, z), under = Sight.block(w(), x, y - 1, z);
+        return in != null && (in.getMaterial() == net.minecraft.block.material.Material.lava || in.isNormalCube()) || under != null && under.getMaterial() == net.minecraft.block.material.Material.lava;
+    }
+
     /**
      * Pick up the items lying within a range of a point, or fallen from there (those the words name; all with null)
      * that were seen: each walked to, the nearest first. The number picked up.
@@ -406,13 +413,17 @@ abstract class Skill extends Routine {
             }
             if (!within(e)) {
                 double[] at = lies(d);
+                if (!visible(e) && lost(at)) { // (fallen into lava, or a block put where it lay: not gone after)
+                    skip.add(id);
+                    continue;
+                }
                 double sx = d.x, sy = d.y, sz = d.z;
-                Map<String, Object> r = go(Pathfinder.near(at[0], at[1], at[2], 0.9D), "the item at " + Agent.r(at[0]) + " " + Agent.r(at[1]) + " " + Agent.r(at[2]), 400, 4000, false);
+                Map<String, Object> r = go(Pathfinder.near(at[0], at[1], at[2], 0.9D), "the item at " + Agent.r(at[0]) + " " + Agent.r(at[1]) + " " + Agent.r(at[2]), Math.min(400, Math.max(20, end - age)), 4000, false);
                 spot(x, y, z, range);
                 // (No way on foot: from the top of a pillar, down through it.)
-                if (!ok(r) && !within(e) && spotted.containsKey(id)) {
+                if (!ok(r) && !within(e) && spotted.containsKey(id) && age < end && (visible(e) || !lost(lies(d)))) {
                     at = lies(d);
-                    r = tunnel(Burrow.cell(Terrain.floor(at[0]), Terrain.floor(at[1] + 0.2D), Terrain.floor(at[2])), "the item", 600);
+                    r = tunnel(Burrow.cell(Terrain.floor(at[0]), Terrain.floor(at[1] + 0.2D), Terrain.floor(at[2])), "the item", Math.min(600, Math.max(40, end - age)));
                     spot(x, y, z, range);
                 }
                 if (!within(e)) {

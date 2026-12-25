@@ -344,6 +344,34 @@ r = me("wait", wait=40)
 check("collect: it goes there though the thing has burnt", abs(me("state")["pos"][0] - FALL - 0.5) < 2.6 and r.get("pickedUp") == 1, [me("state")["pos"], FALL, r])
 me("despawn")
 
+print("-- a dropped thing in a hole that lava runs into, and that is shut")
+X, Y, Z = fresh_place()
+HOLE = X + 9
+lines = []
+for x in range(-2, 14):
+    for y in range(-2, 6):
+        for z in range(-2, 3):
+            open_ = z == 0 and (0 <= x <= 8 and y in (1, 2) or x in (9, 10) and y == 2)
+            lines.append("setblock %d %d %d minecraft:%s" % (X + x, Y + y, Z + z, "air" if open_ else "stone"))
+console(*lines)
+time.sleep(4)
+me("spawn")
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 0.5), "give %s minecraft:diamond_pickaxe" % NAME, "give %s minecraft:cobblestone 32" % NAME)
+time.sleep(2)
+console("summon Item %.1f %.1f %.1f {Item:{id:264,Count:1,Damage:0}}" % (HOLE + 1.5, Y + 2.2, Z + 0.5))
+time.sleep(1.5)
+me("collect", range=16, what="minecraft:diamond", wait=0)
+time.sleep(0.2)
+console("setblock %d %d %d minecraft:lava" % (HOLE + 1, Y + 2, Z))
+time.sleep(0.7)
+console("setblock %d %d %d minecraft:stone" % (HOLE, Y + 2, Z))
+r = me("wait", wait=40)
+s = me("state")
+check("collect: what lava came over is given up soon", "running" not in r and r.get("pickedUp") == 0 and r.get("ticks", 0) < 120, r)  # (over before it was waited for: no ticks told)
+check("collect: and the wall before the lava is left alone", cell(HOLE, Y + 2, Z).startswith("minecraft:stone") and s["health"] >= 20, [cell(HOLE, Y + 2, Z), cell(HOLE + 1, Y + 2, Z), s["health"]])
+me("stop")
+me("despawn")
+
 print("-- a place to touch a block from, and what lies between")
 X, Y, Z = fresh_place()
 # Two halls with rock between, and in it, behind a niche of the near hall, a block that is seen from the far one only.

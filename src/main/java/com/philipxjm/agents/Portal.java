@@ -133,22 +133,27 @@ final class Portal {
          */
         protected final void cast(int x, int y, int z, int[] from) {
             World w = w();
-            if (w.getBlock(x, y, z) == Blocks.obsidian) return;
+            // (By what was seen of the cell; what it holds now is seen from beside it.)
+            Block seen = Sight.block(w, x, y, z);
+            if (seen == Blocks.obsidian) return;
+            if (seen != null && seen.getMaterial() != Material.air && !seen.getMaterial().isReplaceable())
+                throw new Failed("there is " + Agent.blockName(seen) + " at " + x + " " + y + " " + z + ": the cell to cast in must be empty");
             if (w.provider.isHellWorld) throw new Failed("water does not last in this world (it boils off as it is poured): obsidian is cast where water can lie");
-            if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + ": the cell to cast in must be empty");
             if (bucket(p(), Blocks.flowing_lava) < 0) throw new Failed("no bucket of lava is carried");
             if (bucket(p(), Blocks.flowing_water) < 0) throw new Failed("no bucket of water is carried (one is poured beside the lava and taken up again)");
+            if (from == null) from = beside(x, y, z);
+            if (from[1] != y || Math.abs(from[0] - x) + Math.abs(from[2] - z) != 1) throw new Failed("the cell to stand in must be beside the cell cast in, at its height");
+            say("casting obsidian at " + x + " " + y + " " + z);
+            shut();
+            stand(from[0], from[1], from[2]);
+            if (w.getBlock(x, y, z) == Blocks.obsidian) return;
+            if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + ": the cell to cast in must be empty");
             // (Nor onto anybody: lava is poured into a cell nobody stands in.)
             for (Object o : w.playerEntities) {
                 EntityPlayerMP q = (EntityPlayerMP) o;
                 if (q != p() && !q.isDead && q.boundingBox.intersectsWith(net.minecraft.util.AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1)))
                     throw new Failed(q.getCommandSenderName() + " stands at " + x + " " + y + " " + z + ": no lava is poured there");
             }
-            if (from == null) from = beside(x, y, z);
-            if (from[1] != y || Math.abs(from[0] - x) + Math.abs(from[2] - z) != 1) throw new Failed("the cell to stand in must be beside the cell cast in, at its height");
-            say("casting obsidian at " + x + " " + y + " " + z);
-            shut();
-            stand(from[0], from[1], from[2]);
             // (Grass or a flower in the cell stood in hides the block under the feet: swept away, as a hand would.)
             Block here = w.getBlock(from[0], from[1], from[2]);
             if (!here.isAir(w, from[0], from[1], from[2]) && !here.getMaterial().isLiquid() && here.getCollisionBoundingBoxFromPool(w, from[0], from[1], from[2]) == null
@@ -221,11 +226,11 @@ final class Portal {
         Map<String, Object> run() {
             mustHaveSeen(x, y, z);
             Map<String, Integer> before = Inv.totals(p());
-            boolean was = w().getBlock(x, y, z) == Blocks.obsidian;
+            boolean was = Sight.block(w(), x, y, z) == Blocks.obsidian;
             cast(x, y, z, from);
             Map<String, Object> m = Agent.yes();
             m.put("cast", new int[] { x, y, z });
-            if (was) m.put("note", "obsidian stood there already");
+            if (was) m.put("note", "obsidian stood there already, when it was last seen");
             Map<String, Integer> now = Inv.totals(p());
             m.put("gained", Inv.gained(before, now));
             m.put("lost", Inv.gained(now, before));

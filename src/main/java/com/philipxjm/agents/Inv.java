@@ -9,6 +9,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
 
+import com.philipxjm.agents.sight.Sight;
+
 /** What an agent carries: counted, chosen from, and brought to hand by the clicks a player makes in its inventory. */
 final class Inv {
 
@@ -74,12 +76,15 @@ final class Inv {
      * How fast a block breaks with a stack in hand (the part of it broken each tick; null the bare hand), as the game
      * would reckon it for this player.
      */
-    static float speed(EntityPlayerMP p, ItemStack with, Block b, int x, int y, int z) {
+    static float speed(EntityPlayerMP p, ItemStack with, Block b, int meta, int x, int y, int z) {
         int cur = p.inventory.currentItem;
         ItemStack keep = p.inventory.mainInventory[cur];
         p.inventory.mainInventory[cur] = with;
         try {
-            return b.getPlayerRelativeBlockHardness(p, p.worldObj, x, y, z);
+            if (Sight.fresh(p.worldObj, x, y, z) && p.worldObj.getBlock(x, y, z) == b) return b.getPlayerRelativeBlockHardness(p, p.worldObj, x, y, z);
+            // (Only thought to be there: reckoned as the game does, but asked of no place in the world, since what stands there now is not known.)
+            float hard = b.getBlockHardness(p.worldObj, x, -1, z);
+            return hard < 0F ? 0F : p.getBreakSpeed(b, false, meta, x, -1, z) / hard / (ForgeHooks.canHarvestBlock(b, p, meta) ? 30F : 100F);
         } catch (RuntimeException e) {
             return 0F;
         } finally {
@@ -145,14 +150,14 @@ final class Inv {
     /** The same for a block that is only thought to be there. */
     static Tool best(EntityPlayerMP p, Block b, int meta, int x, int y, int z) {
         Tool best = new Tool();
-        best.speed = speed(p, null, b, x, y, z);
+        best.speed = speed(p, null, b, meta, x, y, z);
         best.harvests = harvests(p, null, b, meta);
         // (The slot in hand, if it is as good as a bare one, saves a change of hands.)
         ItemStack[] inv = p.inventory.mainInventory;
         for (int i = 0; i < inv.length; i++) {
             ItemStack st = inv[i];
             if (st == null || st.getMaxStackSize() > 1 || spent(st)) continue; // (a tool is one to a slot)
-            float s = speed(p, st, b, x, y, z);
+            float s = speed(p, st, b, meta, x, y, z);
             if (s <= 0F) continue; // (one that does not dig at all, as this pack has the plain pickaxes)
             boolean h = harvests(p, st, b, meta);
             // (Of two tools as good, the one with more uses left in it: a second pick carried is gone over to.)
@@ -166,7 +171,7 @@ final class Inv {
         // (And the one in hand kept while it is not far behind: no change of hands at every block.)
         int cur = p.inventory.currentItem;
         if (best.slot >= 0 && best.slot != cur && inv[cur] != null && inv[cur].getMaxStackSize() == 1 && !spent(inv[cur]) && harvests(p, inv[cur], b, meta) == best.harvests) {
-            float s = speed(p, inv[cur], b, x, y, z);
+            float s = speed(p, inv[cur], b, meta, x, y, z);
             if (s >= best.speed * 0.96F && left(inv[cur]) + 16 >= left(inv[best.slot])) {
                 best.slot = cur;
                 best.speed = s;
