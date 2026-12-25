@@ -378,8 +378,8 @@ async def main():
     r = await go("Bram", "cast", **{**casting, "at": [30, 64, 0]})
     check("cast: no faucet there", r["state"] == "failed" and r["kind"] == "missing" and "faucet" in r["why"], r)
     w.fuel = False
-    r = await go("Bram", "cast", **casting, wait=2)
-    check("cast: no fuel, and the metal is out again", r["state"] == "failed" and r["kind"] == "time" and w.chest["minecraft:iron_ingot@0"] == 2 and w.chest["cast@0"] == 1, (r, w.chest))
+    r = await go("Bram", "cast", **casting)
+    check("cast: no lava, and nothing is begun", r["state"] == "failed" and r["kind"] == "missing" and "lava" in r["why"] and w.chest["minecraft:iron_ingot@0"] == 2 and w.chest["cast@0"] == 1, (r, w.chest))
     r = await go("Bram", "haul", take=[{"what": "minecraft:cobblestone", "count": 40}], **{"from": [0, 64, 0], "to": [0, 64, 0]})
     check("haul", r["state"] == "done" and r["result"]["moved"] == {"minecraft:cobblestone": 40}, r)
     r = await go("Bram", "haul", take=[{"what": "minecraft:dirt", "count": 4}], **{"from": [0, 64, 0], "to": [0, 64, 0]})
