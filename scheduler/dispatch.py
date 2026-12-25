@@ -22,6 +22,7 @@ APART = 24              # furnaces farther from each other are lit and emptied b
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
+CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
 
@@ -34,6 +35,9 @@ def why(job):
     """(kind, words) of a blocked job's note, which the runner writes as "kind: why"."""
     kind, _, words = (job.get("note") or "").partition(": ")
     return (kind, words) if words and " " not in kind else ("other", job.get("note") or "")
+
+
+FULL = object()             # (no place for one more)
 
 
 class Pool(Counter):
@@ -73,6 +77,7 @@ class Scheduler:
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
         self.tidied = 0
+        self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen)}
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
@@ -743,8 +748,11 @@ class Scheduler:
             d["secs"] = round(runs * each)
             if r.tools:
                 args["tools"] = list(r.tools)
-            if s.config["found"].get(args["what"]):
-                args["near"] = s.config["found"][args["what"]]
+            place = self.spot(s, args["what"], d["tries"]) if s.free else s.config["found"].get(args["what"])
+            if place is FULL:
+                return False
+            if place:
+                args["near"] = place
         elif r.at == FILL:
             routine, args = "rounds", {"orders": [{"order": "fetch", "take": [{"what": k, "count": n} for k, n in takes.items()], "near": base},
                                                   {"order": "use", "on": "minecraft:water", "with": next(iter(takes)), "times": runs},
@@ -840,6 +848,32 @@ class Scheduler:
         s.waiting += not (s.free or IDLE in (data(j).get("step") or "") or data(j).get("idle"))
         return False
 
+    def spot(self, s, what, tries=0):
+        """A place where some of it has been seen and where few are at work: the one with the shortest way there and to the chests.
+        FULL if there are enough hands at every one, None if none is known (then he goes and sees). Tried in vain, the next one."""
+        base, told = s.config["base"], s.config["found"].get(what)
+        at = [(j, (j.get("args") or {}).get("near") or s.pos.get(j.get("who"))) for j in (*s.jobs, *s.given) if j["status"] == "taken" and j.get("routine") in ("gather", "harvest")]
+        when, hits = self.spots.get(what, (0, None))
+        if hits is None or s.now - when > 30:
+            # (Each tells of the nearest two hundred about him: those who dig for it already, and one at the chests.)
+            who = [j["who"] for j, _ in at if j["args"].get("what") == what and j.get("who") in s.pos][-3:] + sorted((b for b in s.free if b in s.pos), key=lambda b: math.dist(s.pos[b], base))[:1]
+            hits, known = [], False
+            for name in who:
+                a = self.mod("find", name=name, what=what, radius=96, limit=200)
+                known = known or bool(a.get("ok"))
+                hits += [h["at"] for h in a.get("nearest") or () if not h.get("built")]
+            hits = thin(sorted(hits, key=lambda p: math.dist(p, base))) if known else None
+            self.spots[what] = s.now, hits
+        if hits is None:
+            return told
+        busy = [p for _, p in at if p]
+        places = hits + [told] * bool(told and all(math.dist(told, p) > SPOT for p in hits))
+        free = [p for p in places if sum(math.dist(p, b) <= SPOT for b in busy) < CROWD]
+        if not free:
+            return FULL if places else None
+        free.sort(key=lambda p: math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
+        return free[min(tries, len(free) - 1)]
+
     def near(self, s, j, bodies):
         """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of
         them could walk. Who has no place to go to, nor anything to fetch, digs where he is: the farthest out goes first."""
@@ -923,6 +957,15 @@ class Scheduler:
                 down = str(e)
             # (With time warped more happens in a second.)
             time.sleep(max(0.25, rest * min(1, 20 / self.pace)) if down is None else 5)
+
+
+def thin(places):
+    """Of places, the first and each that is farther than a spot's width from those kept already."""
+    out = []
+    for p in places:
+        if all(math.dist(p, q) > SPOT for q in out):
+            out.append(p)
+    return out
 
 
 def banks(places, count, base):

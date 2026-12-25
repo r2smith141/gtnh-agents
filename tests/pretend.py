@@ -4,7 +4,7 @@ No Minecraft in it. The board keeps to the rules of Board.java and to scripts/IN
 expect). Bodies carry out their jobs in simulated time, from chests that hold only what was brought, and a job whose
 things are not there fails, so a scheduler that counts wrong is found out. The recipes are NOT the pack's.
 """
-import http.server, json, os, socketserver, sys, threading
+import http.server, json, math, os, socketserver, sys, threading
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -59,6 +59,7 @@ class Fake:
         self.unseen, self.where, self.breaks = set(), {}, {}     # kinds nobody has seen; {kind: the heading it lies in}; {routine: failures still to come (kind, why)}
         self.asked = Counter()
         self.table, self.pos = True, {}      # a crafting table stands; {body: where it is}
+        self.sights = {}                # {what: places where it has been seen}
         self.warp, self.held, self.clogs = 1, False, None     # so many times the usual pace; the metal left in the smeltery
 
     # ---- the mod's orders
@@ -75,6 +76,12 @@ class Fake:
             inv.append({"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 35, "label": "Pickaxe", "tool": {"HarvestLevel": 1}})
             out.append({"name": n, "alive": True, "task": "at it" if n in self.runs else None, "inventory": inv, **({"pos": self.pos[n]} if n in self.pos else {})})
         return {"ok": True, "agents": out}
+
+    def do_find(self, name, what, radius=32, limit=16):
+        if what not in self.sights:
+            return {"ok": False, "error": "nothing is told of places here"}
+        hits = sorted((p for p in self.sights[what] if math.dist(p, self.pos[name]) <= radius), key=lambda p: math.dist(p, self.pos[name]))
+        return {"ok": True, "count": len(hits), "nearest": [{"at": p} for p in hits[:limit]]}
 
     def do_store(self, name, near, radius):
         return {"ok": True, "holds": {k: n for k, n in self.chest.items() if n > 0}}

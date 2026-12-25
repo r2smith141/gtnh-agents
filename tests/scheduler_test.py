@@ -775,6 +775,23 @@ class Playing(unittest.TestCase):
         # (Nor is it asked what cobblestone and logs are made of.)
         self.assertFalse({"minecraft:cobblestone@0", "ore:logWood"} & set(fake.asks))
 
+    def test_no_crowd_at_one_place(self):
+        """Three at each place where it has been seen, and nobody more, till another is seen."""
+        fake = Fake(12)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        hill = [[x, 64, z] for x in range(30, 42) for z in range(4)]
+        fake.sights = {"ore:logWood": hill + [[-50, 64, 0]]}
+        self.goal(fake, {"ore:logWood": 600})
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(3):
+            s.tick()
+        at = Counter(tuple(j["args"]["near"]) for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken")
+        self.assertEqual({(30, 64, 0): 3, (-50, 64, 0): 3}, dict(at))
+        fake.sights["ore:logWood"].append([0, 64, 60])
+        fake.now += 40
+        s.tick()
+        self.assertEqual(9, sum(j.get("routine") == "gather" and j["status"] == "taken" for j in fake.all.values()))
+
     def test_chests_that_are_being_put_up_are_room(self):
         fake = Fake(4)
         store = fake.do_store
