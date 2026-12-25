@@ -231,7 +231,7 @@ class Scheduler:
 
     def running(self, s):
         """What the jobs under way have taken and will bring; which machines they hold."""
-        s.idly = Counter()
+        s.idly, helped = Counter(), set()
         s.coming, s.held, s.using, s.used = Counter(), Pool(self.book.kinds), Counter(), []
         for j in s.jobs:
             d = data(j)
@@ -241,8 +241,13 @@ class Scheduler:
                 continue
             # (What nobody can get out of a machine is not counted on; the machine is taken all the same.)
             makes = {} if j["status"] == "blocked" else d.get("makes") or {}
-            if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * d["secs"]:
-                # (He is long over his time, and hands are free: only what he has already is counted on, and another goes too.)
+            secs = d.get("secs") or 0
+            over = s.now - j["updated"] / 1000 - secs if s.free and secs and j["status"] == "taken" else 0
+            if over > 30 + secs or over > 15 and IDLE not in d["step"] and d["step"] not in helped:
+                # (He is over his time, and hands are free: only what he has already is counted on, and another goes too. The same
+                # few stones took 15 s or 100 in the game, by where one happened to dig. One of a step gets help soon, the
+                # others, and who came to help, only when they are long over.)
+                helped.add(d["step"])
                 mine = s.carried.get(j.get("who"), Pool(self.book.kinds))
                 makes = {k: min(n, mine.have(k)) for k, n in makes.items()}
             (s.idly if IDLE in (d.get("step") or "") else s.coming).update(makes)
@@ -585,7 +590,8 @@ class Scheduler:
             full, empty = (sum(s.chest.have(k) for k in d) for d in (r.out, r.takes))
             go = kept = min(go, max(0, math.ceil((full + empty) / 2) - full))
         if r.at == GATHER:
-            # As many as can go at once, if it is worth the way: half a minute's work each. (A log in a job of five took 4 to
+            # As many as can go at once, if it is worth the way: half a minute's work each, less with hands to spare: whoever is
+            # slow then holds up less. (A log in a job of five took 4 to
             # 9 s, in a job of one to three up to 34: the walk is the same.)
             # What is for the stock is got a little at a time while there are goals: he is soon to be had again.
             if step.idle and s.goals and len(s.free) <= len(s.bodies) // 3:
@@ -603,7 +609,7 @@ class Scheduler:
             # short there and waited for.)
             if s.away >= len(s.bodies) - len(s.bodies) // 6:
                 return
-            size, most = min(r.batch, max(1, int((30 if step.idle and s.goals else 300) / max(each, 0.01))), max(math.ceil((24 if many else 30) / max(each, 0.01)), math.ceil(total / hands))), total
+            size, most = min(r.batch, max(1, int((30 if step.idle and s.goals else 300) / max(each, 0.01))), max(math.ceil((12 if many and not step.idle else 24 if many else 30) / max(each, 0.01)), math.ceil(total / hands))), total
         elif r.at in (HAND, FILL):
             size, most = max(1, min(120, int(1200 / max(1, sum(solid.values()))))), total
         elif r.at == FURNACE:
@@ -813,7 +819,7 @@ class Scheduler:
         takes = self.runner.takes("tidy")
         if takes is None or any(j.get("routine") == "tidy" and j["status"] in GOING for j in s.jobs):
             return
-        self.assign(s, self.post(goal="Take down logs left hanging in the trees", routine="tidy", team="production", args={"near": s.config["base"]} if "near" in takes else {},
+        self.assign(s, self.post(goal="Take down logs left hanging in the trees", routine="tidy", team="production", args={k: s.config["base"] for k in ("near", "store") if k in takes},
                                  data={"urgency": 3 * LATER, "idle": True}))
 
     def stow(self, s, plan):

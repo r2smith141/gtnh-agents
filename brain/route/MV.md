@@ -21,10 +21,10 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
 | 8 | 5 h 24 | 9 h 16 | 9 h 54 |
-| 12 | 4 h 38 | 7 h 12 | 7 h 46 |
-| 16 | 4 h 18 | 6 h 29 | 7 h 02 |
-| 24 | 4 h 02 | 6 h 06 | 6 h 38 |
-| 32 or 48 | 3 h 54 | 5 h 58 | 6 h 30 |
+| 12 | 4 h 38 | 7 h 12 | 7 h 45 |
+| 16 | 4 h 17 | 6 h 28 | 7 h 01 |
+| 24 | 4 h 01 | 6 h 04 | 6 h 37 |
+| 32 or 48 | 3 h 50 | 5 h 54 | 6 h 26 |
 
 steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > MV circuits > MV
 
@@ -55,23 +55,23 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 |---|---|---|---|
 | 4 | 1043 | 1043 | 1043 |
 | 8 | 612 | 609 | 609 |
-| 12 | 478 | 471 | 470 |
-| 16 | 434 | 419 | 416 |
-| 20 | 422 | 401 | 396 |
-| **24** | 422 | 398 | 390 |
-| 28 | 432 | 399 | 393 |
-| 32 | 434 | 409 | 394 |
-| 48 | 552 | 437 | 397 |
+| 12 | 478 | 471 | 468 |
+| 16 | 434 | 418 | 414 |
+| 20 | 422 | 398 | 392 |
+| **24** | 421 | 397 | 386 |
+| 28 | 432 | 397 | 387 |
+| 32 | 434 | 402 | 392 |
+| 48 | 555 | 441 | 392 |
 
 **Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
 for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 9: 390 | 3: 1112; 6: 509 | 12: 390 |
-| Steam compressors, extractors, alloy smelters | 6, 3, 3: 390 | 3, 1, 1: 523 | 9, 4, 5: 380 |
-| Furnaces | 32: 390 | 16: 398 | 48: 386 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 390 | | one more: 398; 390; 398; 388 |
+| Coke ovens | 9: 386 | 3: 1112; 6: 505 | 12: 386 |
+| Steam compressors, extractors, alloy smelters | 6, 3, 3: 386 | 3, 1, 1: 521 | 9, 4, 5: 378 |
+| Furnaces | 48: 386 | 32: 386 | 64: 386 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 386 | | one more: 394; 386; 395; 384 |
 
 This second table is for 32 agents. A further LV machine costs more in steel than it saves before MV. One EBF is
 enough: it works 16 minutes on this route.
@@ -87,7 +87,8 @@ EBF stands, waiting for it would take longer than not waiting. After MV it is th
 |---|---|---|---|
 | Iron pick has gypsum | Stock for the third to sixth pair of blast furnaces, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Six more coke ovens (`coke_ovens`, twice) | 8 | the rest of the LV route |
-| Bronze picks levelled | Mica, asbestos, sphalerite, gold and lapis, each its own search | 8 | |
+| Iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
+| Bronze picks levelled | Gold | 2 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two extractors, two alloy smelters, four boilers, sixteen furnaces | 6 | |
 | Then, five times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
@@ -95,7 +96,7 @@ EBF stands, waiting for it would take longer than not waiting. After MV it is th
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
 | 246 steel more | Distillery, fluid extractor, then the second assembler, alloy smelter, two electrolyzers, mixer, forming press | 12 | lubricant, alumina and gallium the moment their machine stands |
-| 72 steel more | The sixteen coils with their tin, then the pump on the distillery, then the four energy hatches | 3 | |
+| 72 steel more | The sixteen coils with their tin, then a soft mallet on the distillery, then the four energy hatches | 3 | |
 | 157 steel more | Ten boilers (`steam_boilers`); casings, buses, the other hatches; the EBF with its four turbines (`electric_blast_furnace_steam`) | 14 | phenolic boards |
 | EBF lit | One gallium arsenide, then eleven runs of aluminium | 1 | 154 steel; ten more boilers, polarizer |
 | Last | MV circuits, turbine, electrolyzer, extruder | 8 | |
@@ -120,7 +121,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Gravel | 324 | 955 |
 | Raw Cassiterite Sand Ore | 245 | 784 |
 | Raw Sulfur Ore | 98 | 473 |
-| Logs | 173 | 453 |
+| Logs | 173 | 456 |
 | Raw Redstone Ore | 39 | 438 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
@@ -155,8 +156,8 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   twenty minutes of every blast furnace. `base_mv` is laid out that way.
 - **Build `base_mv` from the start:** NW and the workshop's cable, the workshop a machine at a time, SW2 and NE, and SE
   last. Then only the wiremill and bender move once, from the LV turbine. LV pumps as covers on the reactor, the
-  distillery and the fluid extractor push the fluid into the assembler beside each. They go on only with a sneaking click, and the one
-  on the distillery not before the coils are made (see below).
+  distillery and the fluid extractor push the fluid into the assembler beside each. They go on only with a sneaking click, before
+  the assembler hides that side.
 - The MV turbine takes about 341 L for 128 EU, so 23 of the thirty boilers keep it.
 - The module `electric_blast_furnace` is built another way: batteries against three hatches, filled by one `lv_power`
   with its own battery buffer.
@@ -171,7 +172,9 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
 - **Coils take mica foil, not wool.** The wool of sixteen coils takes over an hour and a half in an alloy smelter.
 - **A distillery makes the lubricant.** A brewery wants a blaze rod, and there is none on Peaceful.
 - **The Twilight portal takes a Twilight Crystal,** a diamond and four LV circuits in the assembler. A bare diamond
-  does nothing in this pack. Take a second one for the way home.
+  does nothing in this pack. A throw can miss, so look whether the portal opened. Take a second crystal for the way home.
+- **To go through the portal, aim at the middle of one of its cells** and stop walking on arrival. The body must sink into
+  it: an agent of the lab that stood on the rim was not taken back.
 - **Glass is melted in the smeltery, tin is not.** An assembler takes the smeltery's `glass.molten`, but none of
   `tin.molten`, which is what the smeltery makes of tin. The coils want GregTech's `molten.tin`, so the
   route has a fluid extractor for the 16 ingots.
@@ -181,12 +184,12 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   a faucet stands over the second assembler for glue and glass, and another over the distillery for creosote: a bucket
   or cell is used on the tank, then a click on the faucet lets it run. The centrifuge pushes its glue by a pump on its
   top into a seared tank on that, where two cells take it. The fluid extractor stands beside the second assembler and
-  pumps the tin straight into it. **This is from the sources and has not been tried.** A fluid canner with a pump would
-  do the same as a tank and faucet, but is one more LV machine.
+  pumps the tin straight into it. All of this has been seen to work.
 - **The second assembler takes its fluids in this order:** tin for the coils, lubricant for the energy hatches, glue for
   the buses and boards, glass for the diodes. It holds one fluid at a time. Melt just
   the sixteen tin that the coils want, because what is left over keeps the lubricant out. The lubricant waits in the
-  distillery until the pump goes on. Two cells of glue
+  distillery: two sneaking clicks with a screwdriver set its pump to give only while the distillery is turned off, and one
+  click on the distillery with a soft mallet turns it off when the coils are done. Two cells of glue
   leave 272 L over, which goes when the assembler is taken up with a wrench.
 - **The gallium for the diodes comes from electrolyzed sphalerite,** in an LV electrolyzer. It came 9 times in 64 runs, so
   22 sphalerite dust is the average to count on, and 60 give one about 19 times in 20.
@@ -195,10 +198,11 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
 
 ## Quests that help
 
-*EBF Time* gives two duct tapes to each who claims, and by Richie's decision that is only Richie and one agent. One
-tape does the whole maintenance hatch, where the tools include a soldering iron, and that wants a battery. The quest
-wants the controller, the maintenance hatch and the muffler, so it can be claimed as the furnace is built. An assembler
-of LV cannot make duct tape.
+*EBF Time* gives two duct tapes, a loot bag and 75 Technician coins to each who claims, and by Richie's decision that is
+only Richie and one agent. One tape does the whole maintenance hatch, where the tools include a soldering iron, and that
+wants a battery. By the quest file it wants to see the controller, the maintenance hatch, the muffler, two energy hatches
+and the sixteen coils, and takes none of them. So whoever claims holds these **before they are placed.** The 128
+cupronickel wires, the casings and the buses in it are optional. An assembler of LV cannot make duct tape.
 
 ## Checked in the running game
 
@@ -214,25 +218,27 @@ of LV cannot make duct tape.
 | Reactor to assembler | a pump as a cover, put on while sneaking |
 | Fluids an assembler takes | poured in by the lab: `molten.tin`, `molten.glass` and `glass.molten`, but no `tin.molten`, the smeltery's tin |
 | Bucket on an assembler | nothing goes in, neither by using it on the machine nor in its slots |
+| Seared tank and faucet | a bucket of water or of `glass.molten` empties into the tank; at a click the faucet pours into a distillery and an assembler |
+| Empty cell | takes 1,000 L of refined glue, water or creosote, and 144 L of `molten.tin`; no `tin.molten` |
+| Pumps on extractor and distillery | they bring tin and lubricant into the assembler; the distillery's waits until the distillery is turned off |
+| `base_mv` as a whole | ran: 4 aluminium, 20 alumina and 16 plates |
 | Molten tin | a basic fluid extractor gives 144 L an ingot, 24 ticks at 30 EU |
 | Lubricant | ran: 25 creosote to 8 in a basic distillery with circuit 24 |
 | Energy hatch and buses | recipe book: 2,000 L of lubricant for a hatch, 720 L of refined glue for a bus |
 | Gallium | ran: 64 runs of a basic electrolyzer on 2 sphalerite dust gave 9; 200 ticks at 30 EU |
-| The `workshop` module | passed its four tests |
+| Centrifuge's pump | brings 100 L of refined glue up into the tank on it |
+| Glass for the diodes | 1,000 L of `glass.molten` ran from the tank by the faucet into the assembler |
+| The `workshop` module | passed all seven tests |
 | Coil and its mica foil | recipe book: as counted here, all four steps |
 | Resin in the centrifuge | recipe book: 3 raw rubber and 100 L of refined glue, 300 ticks at 5 EU |
 | Gallium arsenide and diodes | recipe book: 1 gallium and 1 arsenic, 1,200 ticks at 120 EU; a small pile, 4 fine copper wire and 1,000 L `glass.molten` give 2 diodes |
 | High pressure boiler | measured: a coal lasts about 950 ticks while it heats, and about 3,300 at full heat |
-| Pick levels | GregTech's material table, not mined: gold and silver 2, cryolite and realgar 1 |
+| Pick levels | mined, on the stone form of each ore: garnierite 3; gold and silver 2; cryolite, mica, asbestos, sphalerite and lapis 1. Realgar 1 is from GregTech's table |
+| Hammer and cauldron | a raw ore gives one impure dust, raw cryolite four; eight become clean for one level of water. Of six throws two came back unwashed and worked the second time |
+| Twilight portal | 2 by 2 water in grass with twelve flowers. A diamond did nothing, twice; the crystal opens it, though one throw missed. Agents went in and came back by the order `walk`; `through` does not know this portal |
+| Heat proof casings | `gt.blockframes@302` is the invar frame box, which they take; steel would be @305 |
 
 ## Still to check
 
-The most important first.
-
-1. A bucket or cell used on a seared tank fills it, and its faucet pours into the assembler or distillery below. A pump on
-   top of the centrifuge fills a seared tank, and one on the side of the fluid extractor the assembler.
-2. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
-3. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
-   careful and asks for 3 (2 for lapis).
-4. *EBF Time* pays the two duct tapes.
-5. Cryolite, mica and the other new ores by hammer and cauldron, and the frame box id `gt.blockframes@302`.
+1. *EBF Time*, claimed in the game, pays the two duct tapes, and does not ask for the optional parts.
+2. Realgar: its pick level, and by hammer and cauldron.

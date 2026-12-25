@@ -1,6 +1,6 @@
 name: base_mv
 about: "Two chunks side by side for the way to MV. Thirty boilers on one steam line carry the electric furnace and the workshop at the same time, and the two storage walls stand beside them."
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-25
 
 lots:                   # those with a 2 are the lots of the chunk to the east. SE2 is free, for the MV turbine
   NW: {module: lv_power_direct}

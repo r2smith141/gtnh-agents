@@ -36,6 +36,8 @@ abstract class Skill extends Routine {
     boolean built;
     /** The one block this order may break though it is part of what somebody built. */
     protected int[] grant;
+    /** Set for one who is in a fluid that drags down: it digs its way out though that comes in after it. */
+    boolean wading;
     /** Set while a scaffold is raised to put a block from: a pillar may then stand where somebody has built. */
     private boolean raising;
 
@@ -164,7 +166,7 @@ abstract class Skill extends Routine {
             Block b = Sight.block(w, x, y - k, z);
             if (b == null) return true;
             net.minecraft.block.material.Material m = b.getMaterial();
-            if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire) return false;
+            if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire || Mire.drags(w, b)) return false;
             if (m == net.minecraft.block.material.Material.water || firm(w, x, y - k, z)) return true;
         }
         return false;
@@ -234,7 +236,7 @@ abstract class Skill extends Routine {
         land();
     }
 
-    private static boolean firm(World w, int x, int y, int z) {
+    static boolean firm(World w, int x, int y, int z) {
         Block b = w.getBlock(x, y, z);
         return !b.isAir(w, x, y, z) && b.getCollisionBoundingBoxFromPool(w, x, y, z) != null;
     }
@@ -263,6 +265,7 @@ abstract class Skill extends Routine {
             // (Nor the block stood on, with nothing under it to land on.)
             if (on(x, y, z) && !caught(w, x, y, z, 9)) return r != null ? r : Agent.no("the agent stands on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " over a drop with no bottom near (or lava): it is not broken from on top of it");
             if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
+            if (!wading && Mire.by(w, x, y, z)) return r != null ? r : Agent.no("oil, or the like of it, lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let it out, and nobody swims in that)");
             Inv.Tool tool = Inv.best(p(), x, y, z);
             if (drops && !tool.harvests) throw new Failed(
                 "nothing carried gets the drops of " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " (it wants a " + b.getHarvestTool(w.getBlockMetadata(x, y, z)) + " of level "
@@ -306,21 +309,54 @@ abstract class Skill extends Routine {
 
     // ---------------------------------------------------------------------------------------------- picking up
 
-    /** The dropped things seen in this order's course (by their entity ids), and where each was seen last: one that rolls out of sight is looked for there. */
-    private final java.util.Map<Integer, double[]> spotted = new java.util.HashMap<>();
+    /** A dropped thing as it was when it was last seen. What becomes of it out of sight nobody knows till its place is looked at. */
+    private static final class Dropped {
 
-    /** Look for dropped things about a point: only those in sight now, or at the body, are found out. */
-    private void spot(double x, double y, double z, double range) {
-        for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
-            EntityItem e = (EntityItem) o;
-            if (!e.isDead && (within(e) || p().canEntityBeSeen(e))) spotted.put(e.getEntityId(), new double[] { e.posX, e.posY, e.posZ, e.onGround ? 1D : 0D });
+        final EntityItem item;
+        ItemStack stack;
+        double x, y, z;
+        /** It lay still. */
+        boolean still;
+
+        Dropped(EntityItem item) {
+            this.item = item;
         }
     }
 
+    /** The dropped things seen in this order's course, by their entity ids: one that rolls out of sight is looked for where it was seen last. */
+    private final java.util.Map<Integer, Dropped> spotted = new java.util.HashMap<>();
+
+    private boolean visible(EntityItem e) {
+        return !e.isDead && e.getEntityItem() != null && (within(e) || p().canEntityBeSeen(e));
+    }
+
+    /** Look for dropped things about a point: only those in sight now, or at the body, are found out; and those whose place was come to and is empty are given up. */
+    private void spot(double x, double y, double z, double range) {
+        for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
+            EntityItem e = (EntityItem) o;
+            if (!visible(e)) continue;
+            Dropped d = spotted.computeIfAbsent(e.getEntityId(), k -> new Dropped(e));
+            d.stack = e.getEntityItem().copy();
+            d.x = e.posX;
+            d.y = e.posY;
+            d.z = e.posZ;
+            d.still = e.onGround;
+        }
+        spotted.values().removeIf(d -> !visible(d.item) && !a.took.contains(d.item.getEntityId()) && bare(lies(d)));
+    }
+
+    /** Whether the body has come to the place where a thing should lie, and sees it (and so sees that it is empty, if the thing itself is not in sight). */
+    private boolean bare(double[] at) {
+        double far = p().getDistanceSq(at[0], at[1], at[2]);
+        if (far < 1D || far > 6.25D) return far < 1D;
+        Vec3 eye = a.eye();
+        return w().rayTraceBlocks(eye, Vec3.createVectorHelper(at[0], at[1] + 0.2D, at[2])) == null;
+    }
+
     /** Where a dropped thing should lie, going by where it was seen last and by what is known to be under that. */
-    private double[] lies(EntityItem e) {
-        double[] at = spotted.get(e.getEntityId()).clone();
-        if (at[3] > 0D) return at; // (it lay still)
+    private double[] lies(Dropped d) {
+        double[] at = { d.x, d.y, d.z };
+        if (d.still) return at;
         int x = Terrain.floor(at[0]), y = Terrain.floor(at[1]), z = Terrain.floor(at[2]);
         at[1] = y;
         for (int n = 0; n < 40; n++) {
@@ -338,55 +374,63 @@ abstract class Skill extends Routine {
     protected final int collect(double x, double y, double z, double range, Spec only, int ticks) {
         int got = 0, end = age + ticks;
         List<Integer> skip = new ArrayList<>();
+        a.took.clear();
         // (Thrown out of a broken block, an item is a few ticks landing.)
         pause(4);
         while (age < end) {
             EntityPlayerMP p = p();
-            List<EntityItem> items = new ArrayList<>();
+            List<Dropped> items = new ArrayList<>();
+            // (Those it took up, on its way past them too.)
+            for (int id : a.took) {
+                Dropped d = spotted.remove(id);
+                if (d != null && (only == null || only.matches(d.stack))) got++;
+            }
+            a.took.clear();
             spot(x, y, z, range);
-            for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
-                EntityItem e = (EntityItem) o;
-                ItemStack st = e.getEntityItem();
-                if (e.isDead || st == null || !spotted.containsKey(e.getEntityId()) || skip.contains(e.getEntityId())) continue;
-                if (only != null && !only.matches(st)) continue;
-                if (Inv.room(p, st) <= 0) continue;
-                items.add(e);
+            for (Dropped d : spotted.values()) {
+                if (skip.contains(d.item.getEntityId()) || Math.abs(d.x - x) > range || Math.abs(d.z - z) > range || d.y > y + range || d.y < y - range - 12D) continue;
+                if (only != null && !only.matches(d.stack)) continue;
+                if (Inv.room(p, d.stack) <= 0) continue;
+                items.add(d);
             }
             if (items.isEmpty()) break;
-            items.sort(Comparator.comparingDouble(e -> {
-                double[] at = spotted.get(e.getEntityId());
-                return p.getDistanceSq(at[0], at[1], at[2]);
-            }));
-            EntityItem e = items.get(0);
-            int before = e.getEntityItem().stackSize;
-            say("picking up " + Spec.label(e.getEntityItem()));
+            items.sort(Comparator.comparingDouble(d -> p.getDistanceSq(d.x, d.y, d.z)));
+            Dropped d = items.get(0);
+            EntityItem e = d.item;
+            int id = e.getEntityId(), before = d.stack.stackSize;
+            say("picking up " + Spec.label(d.stack));
             // (Still falling: where it comes to rest is where it is gone for, not the air it is passing through.)
-            for (int i = 0; i < 80 && !e.isDead && !e.onGround && (i < 12 || Math.abs(e.motionY) > 0.01D); i++) { // (at the top of its hop, too, it hangs still)
+            for (int i = 0; i < 80 && visible(e) && !e.onGround && (i < 12 || Math.abs(e.motionY) > 0.01D); i++) { // (at the top of its hop, too, it hangs still)
                 pause();
                 spot(x, y, z, range);
             }
             if (!within(e)) {
-                double[] at = lies(e), seen = spotted.get(e.getEntityId());
+                double[] at = lies(d);
+                double sx = d.x, sy = d.y, sz = d.z;
                 Map<String, Object> r = go(Pathfinder.near(at[0], at[1], at[2], 0.9D), "the item at " + Agent.r(at[0]) + " " + Agent.r(at[1]) + " " + Agent.r(at[2]), 400, 4000, false);
+                spot(x, y, z, range);
                 // (No way on foot: from the top of a pillar, down through it.)
-                if (!ok(r) && !within(e) && !e.isDead) {
+                if (!ok(r) && !within(e) && spotted.containsKey(id)) {
+                    at = lies(d);
+                    r = tunnel(Burrow.cell(Terrain.floor(at[0]), Terrain.floor(at[1] + 0.2D), Terrain.floor(at[2])), "the item", 600);
                     spot(x, y, z, range);
-                    at = lies(e);
                 }
-                if (!ok(r) && !within(e) && !e.isDead) r = tunnel(Burrow.cell(Terrain.floor(at[0]), Terrain.floor(at[1] + 0.2D), Terrain.floor(at[2])), "the item", 600);
                 if (!within(e)) {
                     // (Not there any more: gone after again if it is seen from here, elsewhere than before.)
-                    spot(x, y, z, range);
-                    double[] now = spotted.get(e.getEntityId());
-                    double moved = Math.abs(now[0] - seen[0]) + Math.abs(now[1] - seen[1]) + Math.abs(now[2] - seen[2]);
-                    if (moved < 0.5D) skip.add(e.getEntityId());
+                    if (Math.abs(d.x - sx) + Math.abs(d.y - sy) + Math.abs(d.z - sz) < 0.5D) skip.add(id);
                     continue;
                 }
             }
             // In reach of it: it is taken when its delay runs out.
-            for (int i = 0; i < 50 && !e.isDead && e.getEntityItem() != null && e.getEntityItem().stackSize == before; i++) pause();
-            if (e.isDead || e.getEntityItem() == null || e.getEntityItem().stackSize < before) got++;
-            else skip.add(e.getEntityId());
+            for (int i = 0; i < 50 && !a.took.contains(id) && !e.isDead && e.getEntityItem() != null && e.getEntityItem().stackSize == before; i++) pause();
+            if (!a.took.contains(id)) {
+                spotted.remove(id);
+                if (!e.isDead) skip.add(id);
+            }
+        }
+        for (int id : a.took) {
+            Dropped d = spotted.remove(id);
+            if (d != null && (only == null || only.matches(d.stack))) got++;
         }
         return got;
     }
@@ -415,10 +459,12 @@ abstract class Skill extends Routine {
         for (int f = 0; f < 6; f++) {
             // The neighbour on the side opposite to the face clicked: its face f looks into the cell.
             int nx = x - FX[f], ny = y - FY[f], nz = z - FZ[f];
-            if (ny < 0 || ny > 255 || !w.blockExists(nx, ny, nz)) continue;
-            Block nb = w.getBlock(nx, ny, nz);
-            if (nb.isAir(w, nx, ny, nz) || nb.getMaterial()
-                .isLiquid() || nb.isReplaceable(w, nx, ny, nz)) continue;
+            if (ny < 0 || ny > 255 || self == null && !w.blockExists(nx, ny, nz)) continue;
+            // (From where the body is not yet, by what has been seen.)
+            Block nb = self == null ? w.getBlock(nx, ny, nz) : Sight.block(w, nx, ny, nz);
+            if (nb == null) continue;
+            if (nb.getMaterial() == net.minecraft.block.material.Material.air || nb.getMaterial()
+                .isLiquid() || (self == null || Sight.fresh(w, nx, ny, nz) ? nb.isAir(w, nx, ny, nz) || nb.isReplaceable(w, nx, ny, nz) : nb.getMaterial().isReplaceable())) continue;
             MovingObjectPosition hit = Agent.sight(w, eye, nx, ny, nz, reach, f, null, self);
             if (hit != null) return hit;
         }
@@ -440,7 +486,7 @@ abstract class Skill extends Routine {
                 if (n.x == x && n.z == z && n.feet < y + 1 && n.feet + Terrain.HEIGHT > y) return false;
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
-                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p, q)) return false;
                 }
                 // (In sight from the middle of the place and a little off it each way, as for a block to be touched.)
                 for (double[] o : Pathfinder.OFF) if (faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]), x, y, z, 4.2D, p) == null) return false;

@@ -36,13 +36,13 @@ final class Tasks {
         }
 
         static boolean wanted(EntityPlayerMP p) {
-            return p.getAir() < AIR && wet(p);
+            return p.getAir() < AIR && wet(p) && !Mire.in(p);
         }
 
         private static boolean open(World w, int x, int y, int z) {
-            return !w.getBlock(x, y, z)
-                .getMaterial()
-                .blocksMovement();
+            Block b = w.getBlock(x, y, z);
+            return !b.getMaterial()
+                .blocksMovement() && !Mire.drags(w, b);
         }
 
         private static boolean air(World w, int x, int y, int z) {
@@ -258,6 +258,8 @@ final class Tasks {
         private final int maxTicks;
         private double markX, markZ;
         private int markAge;
+        /** Stopped before what would hurt it or hold it, where that was seen (an order from outside; the steps of a way were looked over already). */
+        boolean wary;
 
         Walk(double x, double z, double range, boolean sprint, int maxTicks) {
             super("walk");
@@ -292,6 +294,11 @@ final class Tasks {
                 markZ = p.posZ;
                 markAge = age;
             }
+            String harm = wary ? ahead(p, dx / d, dz / d, d) : null;
+            if (harm != null) {
+                stop(a);
+                return over(a, false, harm + " in the way, " + Agent.r(d) + " short: 'goto' looks for a way round it");
+            }
             p.rotationYaw = (float) (Math.atan2(-dx, dz) * 180D / Math.PI);
             p.rotationPitch = 0F;
             a.forward = 1F;
@@ -299,6 +306,24 @@ final class Tasks {
             a.sprint = sprint && d > 2D;
             a.sneak = d < 0.4D;   // the last of it at a creep
             a.jump = p.isInWater() || p.isCollidedHorizontally && p.onGround;
+            return null;
+        }
+
+        /** What a step or two on would do it harm, as far as was seen: at the feet, at the head, or under where the ground ends. */
+        private String ahead(EntityPlayerMP p, double ux, double uz, double d) {
+            Terrain t = new Terrain(p, true);
+            int y = MathHelper.floor_double(p.boundingBox.minY + 0.01D);
+            // (In it already: any way out is a good one.)
+            if (Terrain.caught(p) != null || Mire.in(p) || p.isBurning() || p.handleLavaMovement()) return null;
+            double far = Math.min(d, sprint ? 2.2D : 1.3D);
+            for (double s = 0.4D; s <= far + 0.01D; s += 0.3D) for (int side = -1; side <= 1; side++) {
+                int cx = MathHelper.floor_double(p.posX + ux * s - uz * 0.3D * side), cz = MathHelper.floor_double(p.posZ + uz * s + ux * 0.3D * side);
+                for (int cy = y + 1; cy > y - 24; cy--) {
+                    Terrain.Cell c = t.cell(cx, cy, cz);
+                    if (c.is(Terrain.HAZARD)) return Agent.blockName(c.block) + " at " + cx + " " + cy + " " + cz;
+                    if (cy <= y && (c.is(Terrain.UNLOADED) || !c.is(Terrain.EMPTY) || c.is(Terrain.WATER))) break;
+                }
+            }
             return null;
         }
 

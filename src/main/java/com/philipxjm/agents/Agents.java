@@ -146,6 +146,17 @@ public final class Agents {
         }
     }
 
+    /** What an agent took up itself, it knows of. */
+    @SubscribeEvent
+    public void onPickup(PlayerEvent.ItemPickupEvent event) {
+        for (Agent a : agents.values()) if (a.player == event.player) a.took.add(event.pickedUp.getEntityId());
+    }
+
+    @SubscribeEvent
+    public void onOre(net.minecraftforge.oredict.OreDictionary.OreRegisterEvent event) {
+        Lookup.turn();
+    }
+
     @SubscribeEvent
     public void onTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
@@ -351,6 +362,7 @@ public final class Agents {
         if (agents.remove(key(a.name)) == null) return;
         // (Sent away, it is of the roster no more; the server stopping under it, it comes back with the server.)
         if (!stopping && roster.remove(a.name)) writeRoster();
+        if (a.reflex != null) a.reflex.stop(a);
         a.fail("left: " + why);
         Line.tell("left", "name", a.name, "why", why);
         AgentLog.info(a.name + " left: " + why);

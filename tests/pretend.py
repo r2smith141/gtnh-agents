@@ -143,7 +143,7 @@ class Fake:
 
     # ---- the runner's
     def takes(self, routine):
-        return {"near": None} if hasattr(self, "at_" + routine) else None
+        return {"near": None, "store": None} if hasattr(self, "at_" + routine) else None
 
     def free(self):
         with self.lock:

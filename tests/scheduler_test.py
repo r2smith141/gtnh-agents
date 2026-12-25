@@ -190,6 +190,25 @@ class Reading(unittest.TestCase):
         self.assertFalse(plan.reading or plan.missing)
         self.assertEqual(len(asked), len(set(asked)))
 
+    def test_a_slow_mod_is_given_a_rest(self):
+        # (Each question holds up the whole server while an old mod looks for the answer.)
+        for slow, rest in (0.09, 0.25), (0.01, 0):
+            at = []
+
+            def ask(order, **q):
+                at.append(time.monotonic())
+                time.sleep(slow)
+                return {"ok": True, "crafting": []}
+            b = book(ask)
+            b.hurry(0)
+            for i in range(4):
+                b._answer("gt:thing@%d" % i)
+            time.sleep(4 * (slow + rest) + 0.3)
+            b.close()
+            self.assertEqual(4, len(at))
+            for one, two in zip(at, at[1:]):
+                (self.assertGreater if rest else self.assertLess)(two - one, slow + rest if rest else 0.09)
+
     def test_a_book_of_another_server(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "recipes.json")
@@ -530,6 +549,8 @@ class Playing(unittest.TestCase):
             fake.now += 5
             fake.work(), s.tick()
         self.assertEqual(2, len([l for l in fake.log if l[2] == "tidy"]))
+        # (Without a store he fetches no dirt to stand on, and keeps the logs.)
+        self.assertEqual({"near": BASE, "store": BASE}, next(j["args"] for j in fake.all.values() if j.get("routine") == "tidy"))
         id = self.goal(fake, {"minecraft:planks@0": 8})
         self.play(fake, s, lambda: fake.all[id]["status"] == "done")
 
@@ -672,6 +693,24 @@ class Playing(unittest.TestCase):
             fake.work()
         self.assertEqual("done", fake.all[id]["status"])
         self.assertEqual(2, sum(l[2] == "gather" for l in fake.log))
+
+    def test_help_goes_soon_and_only_once(self):
+        """All who dig are slow: another goes for one of them soon after his time, and not one for each."""
+        fake = Fake(12)
+        self.goal(fake, {"ore:logWood": 8})
+        s = self.sched(fake, self.world(levels={}))
+        s.tick()
+        first = len(fake.runs)
+        self.assertGreater(first, 1)
+        longest = max(j["data"]["secs"] for j in fake.all.values() if j.get("routine") == "gather")
+        for run in fake.runs.values():
+            run["until"] = fake.now + 5000
+        for went, after in ((0, longest + 10), (1, longest + 20)):
+            start = fake.now if not went else start
+            while fake.now < start + after:
+                fake.now += 2
+                s.tick()
+            self.assertEqual(first + went, sum(l[2] == "gather" for l in fake.log))
 
     def test_a_slow_machine_is_waited_for(self):
         """Short of steam it takes longer than told: nobody gives it up after three looks, and nobody makes it all again."""

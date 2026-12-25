@@ -47,9 +47,13 @@ final class Agent {
 
     float forward, strafe;
     boolean jump, sneak, sprint;
+    /** The dropped things it has taken up since an order last asked ({@link Skill}), by their entity ids. */
+    final java.util.Set<Integer> took = new java.util.HashSet<>();
     Task task;
     /** The body's own doing, before the task: its head dug out of what came down on it, a way swum to air when its breath is all but out. */
     Task reflex;
+    /** Ticks till a way out of what drags it down is looked for again, none having been found. */
+    private int mired;
     int unburied;
     /** The task before, over: its answer can be asked for again. */
     Task last;
@@ -102,6 +106,14 @@ final class Agent {
             }
             AgentLog.info(name + (sunk ? " is in quicksand at " : " is buried at ") + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + (sunk ? ": digging itself free" : ": digging its head out"));
         }
+        // In what drags a body down, crude oil: out of it at once, by the way there is. (And not over and over where there is none.)
+        if (mired > 0) mired--;
+        if (alive && reflex == null && mired == 0 && !player.capabilities.isCreativeMode && Mire.in(player)) {
+            reflex = new Mire();
+            forward = strafe = 0F;
+            jump = false;
+            AgentLog.info(name + " is in oil, or the like of it, at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + ": making its way out");
+        }
         // And for its breath: under water with the air nearly out and none straight above (a bank's overhang, a
         // hole dug into a lake's bed), a way to air is found and swum, or dug.
         if (alive && reflex == null && Tasks.Surface.wanted(player)) {
@@ -117,11 +129,17 @@ final class Agent {
             } catch (RuntimeException e) {
                 over = no(String.valueOf(e.getMessage()));
             }
+            if (!alive) reflex.stop(this);
             if (over != null) {
                 String bad = Boolean.TRUE.equals(over.get("ok")) ? "" : ": " + over.get("error");
                 if (reflex instanceof Tasks.Unbury) {
                     AgentLog.info(name + " dug " + ((Tasks.Unbury) reflex).dug + " blocks off itself" + bad);
                     unburied += ((Tasks.Unbury) reflex).dug;
+                } else if (reflex instanceof Mire) {
+                    AgentLog.info(name + " is done with the oil at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + bad);
+                    forward = strafe = 0F;
+                    jump = false;
+                    if (!bad.isEmpty()) mired = 40;
                 } else {
                     AgentLog.info(name + " came up for air at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + bad);
                     forward = strafe = 0F;
@@ -342,14 +360,21 @@ final class Agent {
         return sight(w, eye, x, y, z, reach, wantSide, why, null);
     }
 
-    /** The same for an eye that is not where its body now stands (a place it thinks of going to): the body itself is not in its way. */
+    /**
+     * The same for an eye that is not where its body now stands (a place it thinks of going to): the body itself is not
+     * in its way, and the line goes by what has been seen. Through a cell nobody has seen there is none: that it is
+     * clear is found out by going to look, not by the choice of a place to look from.
+     */
     static MovingObjectPosition sight(World w, Vec3 eye, int x, int y, int z, double reach, int wantSide, String[] why, Entity self) {
-        Block b = w.getBlock(x, y, z);
-        if (b.isAir(w, x, y, z)) return not(why, "nothing at " + x + " " + y + " " + z);
-        b.setBlockBoundsBasedOnState(w, x, y, z);
-        double x0 = x + b.getBlockBoundsMinX(), x1 = x + b.getBlockBoundsMaxX();
-        double y0 = y + b.getBlockBoundsMinY(), y1 = y + b.getBlockBoundsMaxY();
-        double z0 = z + b.getBlockBoundsMinZ(), z1 = z + b.getBlockBoundsMaxZ();
+        // (What was seen and has changed since is, to who only thinks of it, what it was: a whole block of it.)
+        boolean old = self != null && !Sight.fresh(w, x, y, z);
+        Block b = old ? Sight.block(w, x, y, z) : w.getBlock(x, y, z);
+        if (b == null) return not(why, unseen(x, y, z));
+        if (b.getMaterial() == net.minecraft.block.material.Material.air || !old && b.isAir(w, x, y, z)) return not(why, "nothing at " + x + " " + y + " " + z);
+        if (!old) b.setBlockBoundsBasedOnState(w, x, y, z);
+        double x0 = x + (old ? 0D : b.getBlockBoundsMinX()), x1 = x + (old ? 1D : b.getBlockBoundsMaxX());
+        double y0 = y + (old ? 0D : b.getBlockBoundsMinY()), y1 = y + (old ? 1D : b.getBlockBoundsMaxY());
+        double z0 = z + (old ? 0D : b.getBlockBoundsMinZ()), z1 = z + (old ? 1D : b.getBlockBoundsMaxZ());
         double nx = Math.max(x0, Math.min(eye.xCoord, x1)), ny = Math.max(y0, Math.min(eye.yCoord, y1)), nz = Math.max(z0, Math.min(eye.zCoord, z1));
         double nearest = eye.distanceTo(Vec3.createVectorHelper(nx, ny, nz));
         if (nearest > reach) return not(why, "the block at " + x + " " + y + " " + z + " is out of reach (" + r(nearest) + " from the eye, " + r(reach) + " the arm)");
@@ -359,7 +384,7 @@ final class Agent {
         // The looker is the one the eye is in. A plant, which stops no one, is clicked through: this pack turns a
         // swing at grass or a crop into a blow at whoever stands near the line of it, so such a block is in sight
         // only with nobody within half a block of the line.)
-        final double wide = wide(w, x, y, z);
+        final double wide = old ? b.getMaterial().blocksMovement() ? 0D : 0.5D : wide(w, x, y, z);
         List<Entity> bodies = bodies(w, eye, x0, y0, z0, x1, y1, z1, wide, self);
         // (Water and lava are looked at as a bucket looks: the line stops at a source.)
         boolean liquid = b.getMaterial()
@@ -372,13 +397,9 @@ final class Agent {
             if (d < 1e-6) continue;
             double k = (reach + 0.5D) / d;
             // (The trace moves the vector it starts from: a fresh one each time.)
-            MovingObjectPosition hit = w.func_147447_a(
-                Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord),
-                Vec3.createVectorHelper(eye.xCoord + dx * k, eye.yCoord + dy * k, eye.zCoord + dz * k),
-                liquid,
-                false,
-                false);
-            if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) continue;
+            Vec3 end = Vec3.createVectorHelper(eye.xCoord + dx * k, eye.yCoord + dy * k, eye.zCoord + dz * k);
+            MovingObjectPosition hit = self != null ? thought(w, eye, end, x, y, z, liquid) : w.func_147447_a(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), end, liquid, false, false);
+            if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK || hit.sideHit < 0) continue;
             if (hit.blockX != x || hit.blockY != y || hit.blockZ != z) {
                 if (blocked == null) blocked = blockName(w.getBlock(hit.blockX, hit.blockY, hit.blockZ)) + " at " + hit.blockX + " " + hit.blockY + " " + hit.blockZ;
                 continue;
@@ -400,6 +421,44 @@ final class Agent {
         return not(why, "no part of the block at " + x + " " + y + " " + z + " is both in sight and within " + r(reach) + " of the eye");
     }
 
+    /** Where a line lands on a block, by what is known of the cells it goes through; null if it stops before, or one of them was never seen. Side -1: the line comes to the block's cell and not to its shape. */
+    private static MovingObjectPosition thought(World w, Vec3 eye, Vec3 end, int x, int y, int z, boolean liquid) {
+        int i = Terrain.floor(eye.xCoord), j = Terrain.floor(eye.yCoord), k = Terrain.floor(eye.zCoord);
+        double dx = end.xCoord - eye.xCoord, dy = end.yCoord - eye.yCoord, dz = end.zCoord - eye.zCoord;
+        int sx = dx > 0D ? 1 : -1, sy = dy > 0D ? 1 : -1, sz = dz > 0D ? 1 : -1;
+        double ax = dx == 0D ? Double.MAX_VALUE : Math.abs(1D / dx), ay = dy == 0D ? Double.MAX_VALUE : Math.abs(1D / dy), az = dz == 0D ? Double.MAX_VALUE : Math.abs(1D / dz);
+        double tx = dx == 0D ? Double.MAX_VALUE : ((dx > 0D ? i + 1 : i) - eye.xCoord) / dx, ty = dy == 0D ? Double.MAX_VALUE : ((dy > 0D ? j + 1 : j) - eye.yCoord) / dy,
+            tz = dz == 0D ? Double.MAX_VALUE : ((dz > 0D ? k + 1 : k) - eye.zCoord) / dz;
+        while (true) {
+            Block b = Sight.block(w, i, j, k);
+            if (b == null) return null;
+            boolean there = i == x && j == y && k == z;
+            MovingObjectPosition hit = null;
+            if (b.getMaterial() != net.minecraft.block.material.Material.air) {
+                Vec3 from = Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), to = Vec3.createVectorHelper(end.xCoord, end.yCoord, end.zCoord);
+                if (Sight.fresh(w, i, j, k)) {
+                    if (b.canCollideCheck(w.getBlockMetadata(i, j, k), liquid)) hit = b.collisionRayTrace(w, i, j, k, from, to);
+                } else if (there || b.getMaterial().blocksMovement()) {
+                    hit = net.minecraft.util.AxisAlignedBB.getBoundingBox(i, j, k, i + 1, j + 1, k + 1).calculateIntercept(from, to);
+                    if (hit != null) hit = new MovingObjectPosition(i, j, k, hit.sideHit, hit.hitVec);
+                }
+            }
+            if (hit != null) return there ? hit : null;
+            if (there) return new MovingObjectPosition(x, y, z, -1, end); // (come to it, and past its shape)
+            if (Math.min(tx, Math.min(ty, tz)) > 1D) return null;
+            if (tx <= ty && tx <= tz) {
+                i += sx;
+                tx += ax;
+            } else if (ty <= tz) {
+                j += sy;
+                ty += ay;
+            } else {
+                k += sz;
+                tz += az;
+            }
+        }
+    }
+
     /** How near the line to a block nobody may stand: to a thing with a body of its own as near as they like, to a plant half a block. */
     private static double wide(World w, int x, int y, int z) {
         return w.getBlock(x, y, z)
@@ -411,7 +470,7 @@ final class Agent {
         List<Entity> bodies = null;
         for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, net.minecraft.util.AxisAlignedBB.getBoundingBox(Math.min(eye.xCoord, x0) - 1D, Math.min(eye.yCoord, y0) - 2D, Math.min(eye.zCoord, z0) - 1D, Math.max(eye.xCoord, x1) + 1D, Math.max(eye.yCoord, y1) + 1D, Math.max(eye.zCoord, z1) + 1D))) {
             Entity e = (Entity) o;
-            if (e == self || e.isDead || !e.canBeCollidedWith()) continue;
+            if (e == self || e.isDead || !e.canBeCollidedWith() || self != null && !aware(self, e)) continue;
             // (Another agent before a thing with a body of its own, a table, a chest, a furnace: reached past, as
             // people at one bench reach past each other. A click on such a block is the block's whoever stands by.)
             if (wide == 0D && e instanceof net.minecraft.entity.player.EntityPlayerMP && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler != null
@@ -442,8 +501,10 @@ final class Agent {
      */
     static MovingObjectPosition grid(World w, Vec3 eye, int x, int y, int z, double reach, int side, int toward, ItemStack held, String[] why, Entity self) {
         String blocked = null;
-        boolean cubes = Gt.showsCubes(held), cube = cubes && Gt.pipe(w, x, y, z);
-        final double wide = wide(w, x, y, z);
+        // (For an eye only thought of, by what was seen: as in {@link #sight}.)
+        if (self != null && !Sight.known(w, x, y, z)) return not(why, unseen(x, y, z));
+        boolean old = self != null && !Sight.fresh(w, x, y, z), cubes = Gt.showsCubes(held), cube = old || cubes && Gt.pipe(w, x, y, z);
+        final double wide = old ? 0D : wide(w, x, y, z);
         List<Entity> bodies = bodies(w, eye, x, y, z, x + 1D, y + 1D, z + 1D, wide, self);
         double[] from = { eye.yCoord - y, eye.zCoord - z, eye.xCoord - x };   // by axis, as the sides are numbered
         int[] faces = { toward, 0, 1, 2, 3, 4, 5 };
@@ -460,7 +521,7 @@ final class Agent {
                 if (cell(f, axis, a1, a2, u, v) != toward) continue;
                 Vec3 to = Vec3.createVectorHelper(x + c[2], y + c[0], z + c[1]);
                 if (eye.distanceTo(to) > reach) continue;
-                String in = inTheWay(w, eye, to, x, y, z, f, cube, cubes);
+                String in = inTheWay(w, eye, to, x, y, z, f, cube, cubes, self != null);
                 Entity body = in == null && bodies != null ? between(bodies, eye, to, wide) : null;
                 if (body != null) in = body.getCommandSenderName() + " stands in the way";
                 if (in == null) return new MovingObjectPosition(x, y, z, f, to);
@@ -485,13 +546,14 @@ final class Agent {
 
     /**
      * Why a line from an eye does not land on a place on a block's outside: what it meets first, or that the block's
-     * shape does not come out as far as that. Null if it does. 'cube': the block is a whole cube; 'cubes': so are pipes.
+     * shape does not come out as far as that. Null if it does. 'cube': the block is a whole cube; 'cubes': so are pipes; 'thought': by what was seen alone.
      */
-    private static String inTheWay(World w, Vec3 eye, Vec3 place, int x, int y, int z, int face, boolean cube, boolean cubes) {
+    private static String inTheWay(World w, Vec3 eye, Vec3 place, int x, int y, int z, int face, boolean cube, boolean cubes, boolean thought) {
         // (A hair further than the place, so that what is there is met and not just come up to.)
-        double far = eye.distanceTo(place), on = cube ? 1D : (far + 0.02D) / far;
+        double far = eye.distanceTo(place), on = cube && !thought ? 1D : (far + 0.02D) / far;
         Vec3 to = Vec3.createVectorHelper(eye.xCoord + (place.xCoord - eye.xCoord) * on, eye.yCoord + (place.yCoord - eye.yCoord) * on, eye.zCoord + (place.zCoord - eye.zCoord) * on);
-        MovingObjectPosition hit = w.func_147447_a(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), Vec3.createVectorHelper(to.xCoord, to.yCoord, to.zCoord), false, false, false);
+        MovingObjectPosition hit = thought ? thought(w, eye, to, x, y, z, false) : w.func_147447_a(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), Vec3.createVectorHelper(to.xCoord, to.yCoord, to.zCoord), false, false, false);
+        if (thought && hit == null) return "what is before it, or what nobody has seen there, is in the way";
         if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && !(hit.blockX == x && hit.blockY == y && hit.blockZ == z)) return inWay(w, hit.blockX, hit.blockY, hit.blockZ);
         if (!cube && (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK || hit.sideHit != face)) return blockName(w.getBlock(x, y, z)) + " has nothing at that place: its shape is smaller than its cube";
         if (!cubes) return null;
@@ -500,13 +562,20 @@ final class Agent {
             double k = (double) i / steps;
             int bx = Terrain.floor(eye.xCoord + (to.xCoord - eye.xCoord) * k), by = Terrain.floor(eye.yCoord + (to.yCoord - eye.yCoord) * k), bz = Terrain.floor(eye.zCoord + (to.zCoord - eye.zCoord) * k);
             if (bx == x && by == y && bz == z) break;
-            if (Gt.pipe(w, bx, by, bz)) return inWay(w, bx, by, bz);
+            if ((!thought || Sight.fresh(w, bx, by, bz)) && Gt.pipe(w, bx, by, bz)) return inWay(w, bx, by, bz);
         }
         return null;
     }
 
     private static String inWay(World w, int x, int y, int z) {
         return blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " is in the way";
+    }
+
+    /** Whether a body knows where another is: it is an agent (they tell each other), near enough to be heard, or in sight. */
+    static boolean aware(Entity self, Entity other) {
+        if (self.getDistanceSqToEntity(other) <= Sight.hearing * Sight.hearing) return true;
+        if (other instanceof EntityPlayerMP && ((EntityPlayerMP) other).playerNetServerHandler != null && ((EntityPlayerMP) other).playerNetServerHandler.netManager instanceof AgentConnection) return true;
+        return self instanceof net.minecraft.entity.EntityLivingBase && ((net.minecraft.entity.EntityLivingBase) self).canEntityBeSeen(other);
     }
 
     private static MovingObjectPosition not(String[] why, String words) {

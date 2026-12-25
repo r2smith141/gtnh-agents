@@ -529,6 +529,8 @@ class Module:
             if len(word) != 1:
                 say("a step does one thing: %s" % s)
                 continue
+            if word[0] == "fluid" and s["fluid"] not in FACTS["fluids"].values():
+                say("%s is under fluids in facts.yaml by no such name" % s["fluid"])
             if s.get("tick", 0) >= t["ticks"]:
                 say("a step at tick %d comes after the end" % s["tick"])
             if word[0] == "rain":
@@ -541,6 +543,8 @@ class Module:
             elif word[0] == "put" and self.kind(at).get("hand_only") and "slot" not in s:
                 say("%s takes things only by hand: name the slot" % s["at"])
         for e in t["expect"]:
+            if "fluid" in e and e["fluid"] not in FACTS["fluids"].values():
+                say("%s is under fluids in facts.yaml by no such name" % e["fluid"])
             if "at" in e and e.get("block") is None and tuple(e["at"]) not in self.cells:
                 say("nothing stands at %s" % e["at"])
         if not t["expect"]:
