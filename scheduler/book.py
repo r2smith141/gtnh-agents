@@ -3,7 +3,7 @@
 A *kind* is written as everywhere in the mod: "mod:name@meta" (one item), "mod:name" (any meta), "ore:logWood",
 several with | between, and here also "fluid:water" (in mB).
 """
-import functools, hashlib, json, math, os, re
+import functools, hashlib, json, math, os, queue, random, re, sys, threading, time
 from dataclasses import dataclass, field
 
 from .world import Down
@@ -21,6 +21,9 @@ TOOLS = {"hammer": "HardHammer", "file": "File", "saw": "Saw", "wrench": "Wrench
          "soft_mallet": "SoftMallet", "mortar": "Mortar"}
 # What GregTech files its hand tools under: laid in the grid, worn a little, not used up.
 TOOL = re.compile(r"^ore:craftingTool\w+$")
+# The mod lists the first so many recipes of a sort, more if asked (one from before 2026-12-25 never does).
+FIRST, ALL = 40, 1000
+QUICK = 0.07            # seconds: a question that took longer is followed by a pause, so that the agents get their ticks
 IN_BRACKETS = re.compile(r"\[([^\[\]]+)\]")
 
 
@@ -36,6 +39,7 @@ class Recipe:
     batch: int = 64
     spill: float = 0                            # a casting: mB melted for it and not poured
     table: bool = False                         # wants a crafting table
+    sorts: tuple = ()                           # one for any sort of a thing: ((the sort, its recipe), ...)
     gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
 
     @functools.cached_property
@@ -150,6 +154,51 @@ class Kinds:
         return False
 
 
+class Reader:
+    """Puts questions to the mod one after another, on a thread of its own, so that nobody has to wait for a long book."""
+
+    def __init__(self, ask):
+        self.ask, self.asked, self.line, self.news = ask, {}, queue.SimpleQueue(), threading.Condition()
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self):
+        while True:
+            key, how = self.line.get()
+            if how is None:
+                return
+            begun = time.monotonic()
+            try:
+                a = how(self.ask)
+            except Exception as e:      # (Told to whoever wants the answer.)
+                a = e
+            took = time.monotonic() - begun
+            with self.news:
+                self.asked[key] = a
+                self.news.notify_all()
+            # (A mod from before the index of 2026-12-25 goes through every recipe there is for each question, and the whole server waits
+            # meanwhile. Up to a tick and a bit is only the wait for the server's turn.)
+            if took > QUICK:
+                time.sleep(min(2, 3 * took))
+
+    def get(self, key, how, until):
+        """The answer, or None if it is not there by then: the question stays in the line."""
+        with self.news:
+            if key not in self.asked:
+                self.asked[key] = None
+                self.line.put((key, how))
+            while self.asked[key] is None and time.monotonic() < until:
+                self.news.wait(max(0.001, until - time.monotonic()))
+            if self.asked[key] is None:
+                return None
+            a = self.asked.pop(key)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    def close(self):
+        self.line.put((None, None))
+
+
 class Book:
     """All that is known of how to come by things. `ask(order, **q)` reaches the mod (None: only what is given)."""
 
@@ -158,12 +207,53 @@ class Book:
         self.kinds, self.route, self.sources, self.hints = Kinds(), [], [], {}
         self.kits = {}          # {machine: {needs, gives, build (seconds)}}: what one more takes
         self.answers, self.known, self.dirty, self.deaf = {}, {}, False, False
+        self.unread = set()     # recipes that could not be made out, each told of once
+        self.reader, self.until, self.late = None, 0, 0     # `late`: how often an answer was not there in time
+        self.stubborn = 0       # how often in a row the mod gave no more than its first recipes
         if cache and os.path.exists(cache):
             with open(cache, encoding="utf-8") as f:
-                self.answers = json.load(f)
+                # (What was cut short is asked for anew: the mod may tell all of it by now.)
+                self.answers = {k: a for k, a in json.load(f).items() if not self._cut(k, a)}
         for kind, answer in self.answers.items():
             if not kind.startswith("items\t"):
                 self._names(kind.split("\t")[0], answer)
+
+    def hurry(self, seconds):
+        """From now on wait so long at most for the mod's answers, all of them together. What is not known by then is left out,
+        `late` goes up, and it is asked for meanwhile. The first time, a book kept from before is held against the mod's."""
+        if self.ask and not self.reader:
+            self.reader = Reader(self.ask)
+            some = [k for k, a in self.answers.items() if not k.startswith("items\t") and "error" not in a and not any(len(v) >= FIRST for v in a.values())]
+            some = random.sample(some, min(6, len(some)))
+            self.sample = {k: self._sorted(self.answers[k]) for k in some}
+            if some:
+                self.reader.line.put(("the sample", lambda ask: [self._sorted(self._recipes(ask, k)) for k in some]))
+        self.until = time.monotonic() + seconds
+        if self.reader and isinstance(self.reader.asked.get("the sample"), list):
+            now = self.reader.asked.pop("the sample")
+            wrong = [k for k, a in zip(self.sample, now) if a != self.sample[k]]
+            if wrong:
+                # (Another pack's, or another version's.)
+                print("the recipes kept in %s are not this server's (%s, for one): read anew" % (self.cachef, wrong[0]), file=sys.stderr, flush=True)
+                self.answers, self.known, self.kinds, self.dirty = {}, {}, Kinds(), True
+
+    @staticmethod
+    def _sorted(answer):
+        return {k: sorted(json.dumps(r, sort_keys=True) for r in v) if isinstance(v, list) else v for k, v in answer.items() if v}
+
+    def _get(self, key, how):
+        """how(ask), or None if there is no time to wait for it."""
+        if not self.reader:
+            return how(self.ask)
+        a = self.reader.get(key, how, self.until)
+        if a is None:
+            self.late += 1
+        return a
+
+    def close(self):
+        self.save()
+        if self.reader:
+            self.reader.close()
 
     # ---- what is given in files
 
@@ -250,7 +340,7 @@ class Book:
         key = (kind, tuple(sorted(machines)))
         if key in self.known:
             return self.known[key]
-        ways = []
+        ways, late = [], self.late
         self.members(kind)
         for s in self.sources:
             item = next(iter(s.out))
@@ -259,7 +349,9 @@ class Book:
                 ways.append(s)
             elif "@" in kind and "|" not in kind and self.kinds.match(item, kind) and "want" not in s.args:
                 # (Logs of any sort can be gathered: so can one sort.)
-                ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=s.ticks, args={**s.args, "what": kind}, batch=s.batch, gate=s.gate))
+                # Whoever may take none but oak walks past the others: three times as long (16 to 22 s a log against 4 to 7,
+                # measured in the game).
+                ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=3 * s.ticks, args={**s.args, "what": kind}, batch=s.batch, gate=s.gate))
         if kind.startswith("minecraft:water_bucket"):
             ways.append(Recipe(FILL, {"minecraft:water_bucket@0": 1}, {"minecraft:bucket@0": 1}))
         # (A liquid is in no chest to be counted, so only what is there for the taking counts as a way to one.)
@@ -267,8 +359,28 @@ class Book:
         ways += routed
         if not routed and self.ask and not kind.startswith("fluid:"):
             ways += self._asked(kind, machines)
-        self.known[key] = ways
+        ways = self._any(kind, ways) + ways
+        if self.late == late:
+            self.known[key] = ways
         return ways
+
+    def _any(self, kind, ways):
+        """Where each sort of a thing that is gathered has a recipe of its own (planks of every wood), one recipe for any
+        sort goes before them: {any log} makes {any plank}. It is carried out as whichever of its `sorts` there is stuff for."""
+        out = []
+        for source in self.sources:
+            any_, sisters = next(iter(source.out)), {}
+            for r in ways:
+                for k in r.takes if r.at in (HAND, FURNACE) else ():
+                    if k != any_ and "@" in k and self.kinds.match(any_, k):
+                        rest = tuple(sorted((o, n) for o, n in r.takes.items() if o != k))
+                        sisters.setdefault((r.at, r.takes[k], r.tools, r.yields(self.kinds, kind), rest), []).append((k, r))
+            for (at, n, tools, made, rest), those in sisters.items():
+                if len({k for k, _ in those}) > 1 and any_ not in dict(rest):
+                    one = {next(iter(r.out)) for _, r in those}
+                    r = those[0][1]
+                    out.append(Recipe(at, {one.pop() if len(one) == 1 else kind: made}, {any_: n, **dict(rest)}, tools, r.ticks, table=r.table, sorts=tuple(those)))
+        return out
 
     def members(self, kind):
         """Learn which items go by "ore:..." or "any:...". False if that cannot be told (and so not be counted)."""
@@ -277,8 +389,10 @@ class Book:
             if k.startswith(("ore:", "any:")):
                 key = "items\t" + k
                 if key not in self.answers and self.ask and not self.deaf:
-                    a = self.ask("items", what=k, limit=2000)
-                    if a.get("ok"):
+                    a = self._get(key, lambda ask, k=k: ask("items", what=k, limit=2000))
+                    if a is None:
+                        pass
+                    elif a.get("ok"):
                         self.answers[key], self.dirty = {"items": a["items"]}, True
                     else:
                         # (A mod from before `items` took "what".)
@@ -296,7 +410,8 @@ class Book:
         if any("more" in m for m in answer.get("machines", ())):
             # (Too many to list: those of the machines there are, asked for by name.)
             for m in machines:
-                if m not in (HAND, FURNACE):
+                # (What only goes by a machine's name here, no recipe is filed under.)
+                if m not in (HAND, FURNACE, FILL, BENCH) and not m.startswith("pick level "):
                     out += [r for r in self._read(kind, self._answer(kind, m)) if r.at == m]
         seen, ways = set(), []
         for r in out:
@@ -308,16 +423,43 @@ class Book:
     def _answer(self, kind, machine=None):
         key = kind + ("\t" + machine if machine else "")
         if key not in self.answers:
-            a = self.ask("recipes", what=kind, limit=40, **({"machine": machine} if machine else {}))
+            a = self._get(key, lambda ask: self._recipes(ask, kind, machine))
+            if a is None:
+                return {}
+            self.answers[key] = a
+            self.dirty = True
+            self._names(kind, a)
+        return self.answers[key]
+
+    @staticmethod
+    def _cut(key, answer):
+        """Which lists of an answer may go on. (Food and tools can be made in hundreds of ways, one as good as another, and the
+        cheapest come first. Of the machines those that stand are asked for one by one.)"""
+        if key.startswith(("any:", "ore:craftingTool", "items\t")):
+            return []
+        return [k for k in (("machines",) if "\t" in key else ("crafting", "furnace")) if len([r for r in answer.get(k, ()) if "more" not in r]) == FIRST]
+
+    def _recipes(self, ask, kind, machine=None):
+        """What the mod says makes a thing. It lists only the first recipes: where some were cut, all are asked for."""
+        def put(limit):
+            a = ask("recipes", what=kind, limit=limit, **({"machine": machine} if machine else {}))
             if a.get("code"):
                 raise Down("recipes %s: %s" % (kind, a.get("error")))
-            if not a.get("ok"):
-                # (No such thing: that is an answer, and stays one.)
-                a = {"error": a.get("error")}
-            self.answers[key] = {k: a[k] for k in ("crafting", "furnace", "machines", "error") if k in a}
-            self.dirty = True
-            self._names(kind, self.answers[key])
-        return self.answers[key]
+            # (No such thing: that is an answer, and stays one.)
+            return {k: a[k] for k in ("crafting", "furnace", "machines") if k in a} if a.get("ok") else {"error": a.get("error")}
+
+        first = put(FIRST)
+        cut = self._cut(kind + ("\t" + machine if machine else ""), first)
+        if not cut or self.stubborn > 2:
+            return first
+        more = put(ALL)
+        if all(len(more.get(k, ())) <= len(first[k]) for k in cut):
+            self.stubborn += 1
+            if self.stubborn > 2:
+                print("the mod gives no more than %d recipes for a thing: ways to some (%s) may be missing" % (FIRST, kind), file=sys.stderr, flush=True)
+            return first
+        self.stubborn = 0
+        return {**first, **{k: more[k] for k in cut if k in more}}
 
     def save(self):
         if self.cachef and self.dirty:
@@ -329,17 +471,33 @@ class Book:
 
     def _names(self, kind, answer):
         """Learn from an answer which items go by an ore name: those it says are made for it, and those cells name."""
-        for r in answer.get("crafting", []) + answer.get("furnace", []):
+        def made(r):
             self._made(kind, r["makes"])
             for cell in r.get("takes", ()):
                 if cell:
                     self._cell(cell)
+
+        def machine(r):
+            made = [self._words(w) for w in r.get("makes", ())]
+            # (Which of several outputs goes by the name is not said.)
+            if len(made) == 1:
+                self.kinds.learn(kind, made[0][0])
+
+        for r in answer.get("crafting", []) + answer.get("furnace", []):
+            self._try(kind, made, r)
         if "|" not in kind and kind.startswith("ore:"):
             for r in answer.get("machines", ()):
-                made = [self._words(w) for w in r.get("makes", ())]
-                # (Which of several outputs goes by the name is not said.)
-                if len(made) == 1:
-                    self.kinds.learn(kind, made[0][0])
+                self._try(kind, machine, r)
+
+    def _try(self, kind, how, r):
+        """how(r); None and a warning if the recipe cannot be made out. One that is odd must not stop all the others."""
+        try:
+            return how(r)
+        except (LookupError, TypeError, ValueError, AttributeError) as e:
+            words = json.dumps(r, default=str)
+            if words not in self.unread:
+                self.unread.add(words)
+                print("a recipe for %s was left out, it could not be read (%s: %s): %s" % (kind, type(e).__name__, e, words[:300]), file=sys.stderr, flush=True)
 
     def _made(self, kind, st):
         item = "%s@%s" % (st["id"], st["meta"])
@@ -371,7 +529,8 @@ class Book:
 
     def _words(self, w):
         """"3 Iron Ingot [minecraft:iron_ingot@0] (25% of the time)" or "144 mB molten.iron": (kind, how many)."""
-        m = re.match(r"(\d+) mB (\S+)$", w)
+        # (Some liquids go by names with spaces: "1000 mB formic acid". An item always has its id in brackets.)
+        m = re.match(r"(\d+) mB ([^\[\]]+)$", w)
         if m:
             return "fluid:" + m.group(2), int(m.group(1))
         ids = self._label(w)
@@ -382,39 +541,44 @@ class Book:
         return ids[-1], (int(n.group(1)) if n else 1) * (int(chance.group(1)) / 100 if chance else 1)
 
     def _read(self, kind, answer):
-        for r in answer.get("crafting", ()):
-            takes, tools = {}, []
-            for cell in r.get("takes", ()):
-                k = self._cell(cell) if cell else None
-                if k is None:
-                    continue
-                if TOOL.match(k):
-                    if k not in tools:
-                        tools.append(k)
-                else:
-                    takes[k] = takes.get(k, 0) + 1
-            yield Recipe(HAND, {self._made(kind, r["makes"]): r["makes"]["count"]}, takes, tuple(tools), table=bool(r.get("table")))
-        for r in answer.get("furnace", ()):
-            of = self._label(r["of"])[-1]
-            yield from self._fuelled(Recipe(FURNACE, {self._made(kind, r["makes"]): r["makes"]["count"]}, {of: 1}, ticks=200))
-        for r in answer.get("machines", ()):
-            if "more" in r:
+        for sort, how in (("crafting", self._crafted), ("furnace", self._smelted), ("machines", self._machined)):
+            for r in answer.get(sort, ()):
+                yield from self._try(kind, functools.partial(how, kind), r) or ()
+
+    def _crafted(self, kind, r):
+        takes, tools = {}, []
+        for cell in r.get("takes", ()):
+            k = self._cell(cell) if cell else None
+            if k is None:
                 continue
-            out, takes, tools = {}, {}, []
-            for w in r.get("makes", ()):
-                k, n = self._words(w)
-                if n > 0:
-                    out[k] = out.get(k, 0) + n
-            for w in r.get("takes", ()):
-                k, n = self._words(w)
-                if n:
-                    takes[k] = takes.get(k, 0) + n
-                else:
+            if TOOL.match(k):
+                if k not in tools:
                     tools.append(k)
-            made = Recipe(r["machine"], out, takes, tuple(tools), r.get("ticks", 0))
-            if r["machine"] in CASTING:
-                # (The mod says in words what melts to the metal, if one thing does.)
-                m = re.search(r"; 1 [^;]*\[([^\[\]]+)\] melts to (\d+) mB", r.get("note") or "")
-                yield from self._cast(made, {k: (m.group(1), int(m.group(2))) for k in takes if k.startswith("fluid:")} if m else {})
-            elif out:
-                yield made
+            else:
+                takes[k] = takes.get(k, 0) + 1
+        return [Recipe(HAND, {self._made(kind, r["makes"]): r["makes"]["count"]}, takes, tuple(tools), table=bool(r.get("table")))]
+
+    def _smelted(self, kind, r):
+        of = self._label(r["of"])[-1]
+        return self._fuelled(Recipe(FURNACE, {self._made(kind, r["makes"]): r["makes"]["count"]}, {of: 1}, ticks=200))
+
+    def _machined(self, kind, r):
+        if "more" in r:
+            return []
+        out, takes, tools = {}, {}, []
+        for w in r.get("makes", ()):
+            k, n = self._words(w)
+            if n > 0:
+                out[k] = out.get(k, 0) + n
+        for w in r.get("takes", ()):
+            k, n = self._words(w)
+            if n:
+                takes[k] = takes.get(k, 0) + n
+            else:
+                tools.append(k)
+        made = Recipe(r["machine"], out, takes, tuple(tools), r.get("ticks", 0))
+        if r["machine"] in CASTING:
+            # (The mod says in words what melts to the metal, if one thing does.)
+            m = re.search(r"; 1 [^;]*\[([^\[\]]+)\] melts to (\d+) mB", r.get("note") or "")
+            return self._cast(made, {k: (m.group(1), int(m.group(2))) for k in takes if k.startswith("fluid:")} if m else {})
+        return [made] if out else []

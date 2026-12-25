@@ -142,6 +142,9 @@ class Fake:
         return {"ok": True, "job": j}
 
     # ---- the runner's
+    def takes(self, routine):
+        return {"near": None, "store": None} if hasattr(self, "at_" + routine) else None
+
     def free(self):
         with self.lock:
             return {n for n in self.names if n not in self.runs}

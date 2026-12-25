@@ -9,7 +9,7 @@ class Down(Exception):
 
 
 class Mod:
-    def __init__(self, host="127.0.0.1", port=25620, token=""):
+    def __init__(self, port, host="127.0.0.1", token=""):
         self.base, self.token = "http://%s:%d/" % (host, port), token
 
     def __call__(self, order, timeout=60, **q):
@@ -61,6 +61,10 @@ class Runner:
     def start(self, body, job):
         return self.order("start", body=body, job=job)
 
+    def takes(self, routine):
+        """What a routine takes, {argument: "needed" or its default}; None if there is no such routine."""
+        return ((self.order("routines").get("routines") or {}).get(routine) or {}).get("takes")
+
     def free(self):
         """The bodies that are free."""
         a = self.order("bodies")
@@ -83,7 +87,7 @@ class Runner:
 class World:
     """A world's own directory: what the scheduler was told (scheduler.json), the recipes read, and the lock."""
 
-    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "found": {},
+    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "found": {}, "seen": [],
            # Milestones that are over (the board forgets old jobs); how many more of a machine may be under way at once, and their kits.
            "reached": [], "extras": 4, "kits": {},
            # What idle hands lay in, up to so many for every eight agents.

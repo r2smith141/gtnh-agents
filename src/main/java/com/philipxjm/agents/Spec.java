@@ -25,6 +25,8 @@ final class Spec {
         String id;
         int meta = -1;
         Pattern ore, label;
+        /** The ore name itself, if it is written without a *. */
+        String oreName;
         /** A thing by what it is for: "food", "fuel", "tool". */
         String use;
     }
@@ -40,8 +42,10 @@ final class Spec {
             w = w.trim();
             if (w.isEmpty()) continue;
             One o = new One();
-            if (w.startsWith("ore:")) o.ore = glob(w.substring(4), false);
-            else if (w.startsWith("any:")) {
+            if (w.startsWith("ore:")) {
+                o.ore = glob(w.substring(4), false);
+                if (w.indexOf('*') < 0) o.oreName = w.substring(4);
+            } else if (w.startsWith("any:")) {
                 o.use = w.substring(4).trim();
                 if (!o.use.equals("food") && !o.use.equals("fuel") && !o.use.equals("tool")) throw new IllegalArgumentException("\"" + w + "\": any:food, any:fuel or any:tool");
             } else if (w.startsWith("~")) o.label = Pattern.compile(Pattern.quote(w.substring(1).trim()), Pattern.CASE_INSENSITIVE);
@@ -66,6 +70,28 @@ final class Spec {
         StringBuilder sb = new StringBuilder();
         for (String part : g.split("\\*", -1)) sb.append(sb.length() == 0 ? "" : ".*").append(Pattern.quote(part));
         return Pattern.compile(sb.toString());
+    }
+
+    /**
+     * The kinds of these that the words may stand for: none is left out that `matches`. Null if it takes more than an id or
+     * an ore name to tell.
+     */
+    java.util.Set<Lookup.Kind> among(Lookup.Names names) {
+        java.util.Set<Lookup.Kind> out = new java.util.HashSet<>();
+        for (One o : any) {
+            if (o.id != null) {
+                java.util.Map<Integer, Lookup.Kind> of = names.byId.get(o.id);
+                if (of == null) continue;
+                if (o.meta < 0) out.addAll(of.values());
+                else if (of.containsKey(o.meta)) out.add(of.get(o.meta));
+            } else if (o.oreName != null) {
+                List<Lookup.Kind> of = names.byOre.get(o.oreName);
+                if (of != null) out.addAll(of);
+            } else if (o.ore != null) {
+                for (java.util.Map.Entry<String, List<Lookup.Kind>> e : names.byOre.entrySet()) if (o.ore.matcher(e.getKey()).matches()) out.addAll(e.getValue());
+            } else return null;
+        }
+        return out;
     }
 
     boolean matches(ItemStack st) {
