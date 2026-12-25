@@ -2,10 +2,10 @@
 """The scripts' line and the routines on a running server. Not on a world that matters: it builds a floor in the air and
 leaves it there.
 
-    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives] [tidy] [machine]     (the first four unless some are named)
+    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives] [tidy] [machine] [flint] [bare]     (the first four unless some are named)
 
 The server's console is written to by its console.in (run-headless.sh). Each part has a floor of its own and may be run
-beside the others. "cast" needs Tinkers' Construct on the server, "machine" GregTech; "lives" makes the world
+beside the others. "cast" needs Tinkers' Construct on the server, "machine" GregTech, "flint" and "bare" the whole pack; "lives" makes the world
 an easy one for a while, for hunger."""
 import asyncio
 import json
@@ -298,6 +298,38 @@ async def part_machine(line, x, z, runner):
     check("machine: a load that does not fit is taken out again", r["state"] == "failed" and [x["slot"] for x in a["holds"]] == [1], (r, a))
 
 
+async def part_flint(line, x, z, runner, bare=False):
+    """Flint pickaxes on the full pack: from what a first session left there, or (bare) from raw things only."""
+    name, n = ("Bare", 16) if bare else ("Flinta", 4)
+    await floor(line, name, x, z)
+    store, table = [x - 6, Y, z - 6], "TConstruct:ToolStationBlock"
+    con = [f"setblock {store[0]} {Y} {store[2]} minecraft:chest"]
+    if bare:
+        con += [f"setblock {x + 7} {Y - 1} {z + j} minecraft:water" for j in range(-6, 7)]
+        gifts = [("minecraft:log", 64, 0), ("minecraft:log", 46, 0), ("minecraft:gravel", 64, 0), ("minecraft:gravel", 26, 0), ("minecraft:clay_ball", 20, 0), ("minecraft:cobblestone", 16, 0), ("Natura:barleyFood", 6, 3)]
+    else:
+        con += [f"setblock {x - 6} {Y} {z - 2} {table} 10", f"setblock {x - 6} {Y} {z} {table} 0"]
+        con += ['give Flinta gregtech:gt.metatool.01 1 14 {GT.ToolStats:{PrimaryMaterial:"Wood",SecondaryMaterial:"Wood",MaxDamage:12800L}}',
+                'give Flinta gregtech:gt.metatool.01 1 24 {GT.ToolStats:{PrimaryMaterial:"Flint",SecondaryMaterial:"Stone",MaxDamage:12800L,Damage:12400L}}']
+        gifts = [("TConstruct:blankPattern", 3, 0), ("minecraft:flint", 13, 0), ("minecraft:gravel", 5, 0), ("minecraft:log", 21, 0), ("IguanaTweaksTConstruct:clayBucketFired", 1, 0), ("Natura:barleyFood", 2, 3)]
+    console(*con, *[f"give {name} {k} {c} {m}" for k, c, m in gifts])
+    await there(line, name)
+    go = routine(line, runner, name)
+    await line.order("stow", name=name, near=store, radius=4)
+    if not bare:
+        r = await go("flint_tools", seconds=60, count=n, store=store)
+        check("flint: says the string it is short of, and nothing else", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"minecraft:string": 2}, r)
+        console(f"give {name} Natura:barleyFood 4 3")
+        await there(line, name)
+        await line.order("stow", name=name, near=store, radius=4)
+    r = await go("flint_tools", seconds=900, count=n, store=store)
+    h = (await line.order("store", name=name, near=store, radius=4)).get("holds", {})
+    print("      the store holds:", h, flush=True)
+    check(f"flint: {n} pickaxes in the store ({r.get('seconds')} s)", r["state"] == "done" and h.get("TConstruct:pickaxe@0") == n, r)
+    r = await go("ensure", seconds=60, items={"TConstruct:pickaxe": 1}, store=store, gather=False)
+    check("flint: and one taken along", r["state"] == "done" and (await line.order("pulse"))["agents"][name]["carries"].get("TConstruct:pickaxe@0") == 1, r)
+
+
 async def part_tidy(line, x, z, runner):
     """A top left hanging comes down, a tree that stands is left."""
     await floor(line, "Tess", x, z)
@@ -409,7 +441,7 @@ async def main():
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 76, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
-             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
+             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "flint": lambda: part_flint(line, sx, sz + 24, runner), "bare": lambda: part_flint(line, sx + 24, sz + 24, runner, True), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
              "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
     for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
         if e is not None:
