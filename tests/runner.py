@@ -305,6 +305,7 @@ async def main():
     mod = await w.serve(PORT)
     runner = Runner(PORT, routines=here)
     runner.STUCK, runner.LOOK, runner.HOG, runner.REVIVE = 2, 0.2, 2, 1
+    runner.aside.look = lambda bodies: None     # (tests/aside.py; here it would be in the way of what is counted.)
     w.order_job = lambda **q: w.at_once("job", q)["job"]["id"]
     old = w.order_job(goal="left over", routine="gather", args={}, who="Ada")
     ready = asyncio.Event()
@@ -445,6 +446,10 @@ async def main():
     check("wrong arguments are refused at once", not r.get("ok") and r["kind"] == "args", r)
     r = await go("Ada", "rounds", orders=[{"order": "chat", "text": "/give me"}])
     check("no commands from scripts", r["kind"] == "args", r)
+    was, w.agents["Ada"]["carries"] = w.agents["Ada"]["carries"], {"minecraft:cobblestone@0": 90, "minecraft:coal@0": 12}
+    r = await go("Ada", "rounds", orders=[{"order": "smelt", "what": "minecraft:cobblestone", "count": 90, "fuel": "minecraft:coal", "near": [2, 64, 0], "stay": True}])
+    check("an order that stands waiting at a furnace is not taken for stuck", r["state"] == "done" and r["seconds"] > runner.STUCK + 1, r)
+    w.agents["Ada"]["carries"] = was
     r = await go("Ada", "live")
     (here / "live.py").write_text("async def run(body):\n    return {'v': 2}\n")
     s = await go("Ada", "live")
