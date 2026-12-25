@@ -92,7 +92,7 @@ def check_route(file, page, until=None):
                 check(t in carried, f'{id}: {x["id"]} wants a {t} before there is one')
     for g in data['gather']:
         t = g.get('tool')
-        check(not t or t in items or any(v['id'].startswith(t + '@') for v in items.values()), f'gather {g["item"]}: tool {t}')
+        check(not t or t in items or '|' in t or any(v['id'].startswith(t + '@') for v in items.values()), f'gather {g["item"]}: tool {t}')
     # The steel laid by is the steel used: nothing over, nothing short.
     steel = sum(m['needs'].get('steel_ingot', 0) for m in data['milestones'])
     plan = r.plan()

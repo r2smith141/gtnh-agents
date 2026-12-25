@@ -102,6 +102,7 @@ class Planner:
         self.book, self.machines, self.agents = book, {HAND: 1, FILL: 1, **(machines or {})}, max(1, agents)
         self.banned, self.pins, self.reach, self.before = set(banned), pins or {}, reach, prio or {}
         self._ways, self._owns, self.coming, self.givers = {}, {}, {}, {}
+        self.over, self.want = {}, None
         self.unsure = set()     # kinds that the book has not answered for yet
 
     # ------------------------------------------------------------------------------------------ what a way costs
@@ -186,9 +187,9 @@ class Planner:
             layer = below
         return seen
 
-    def _costs(self, graph):
+    def _costs(self, graph, shut=frozenset()):
         cost = {kind: INF if rs else self._dead(kind) for kind, rs in graph.items()}
-        ways = [(kind, r, self.nets(r, kind), self.own(r)) for kind, rs in graph.items() for r in rs]
+        ways = [(kind, r, self.nets(r, kind), self.own(r)) for kind, rs in graph.items() for r in rs if r.gate not in shut]
         most = {kind: self._dead(kind) for kind in graph if self._common(kind)}
         for _ in range(200):
             changed = False
@@ -245,6 +246,7 @@ class Planner:
         """With ways looked up for the `whole` of what is wanted, or only for what there is too little of: None if that was not
         enough, because one goal used up what another was thought to have."""
         self.pool, self.kept, self.digging, self.more = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {}), Counter(), False
+        self.had, self.promised = set(self.kept), {}
         self._ways.clear()
         self.unsure.clear()
         self.whole, self.short, self.vain = whole, False, 0
@@ -264,7 +266,9 @@ class Planner:
                     look.append(k)
         self.pool = pool
         self._of.clear()        # (Which items go by a kind may be known only once its ways are.)
-        self.cost = self._costs(self._explore(look))
+        graph = self._explore(look)
+        costs = {frozenset(): self._costs(graph)}
+        self.cost = costs[frozenset()]
         self.reading = out.reading = self.book.late > late
         for w in wants:
             if w.idle and idly:
@@ -274,6 +278,12 @@ class Planner:
             self.want, self.idle = w.id, w.idle
             # (What is to be built with it cannot be made in what will only stand when that is built.)
             self.shut = {name for name, by in self.givers.items() if not self.machines.get(name) and all(w.id in self.over[g] for g in by)}
+            # (Nor is a way cheap that begins behind it: iron for a bucket is out of reach for what the pickaxe for iron comes
+            # after, and clay is not. Of the machines this is found out only on the way, or it would be reckoned for every goal.)
+            shut = frozenset(name for name in self.shut if name.startswith("pick level"))
+            if shut not in costs:
+                costs[shut] = self._costs(graph, shut)
+            self.cost = costs[shut]
             for kind in narrow_first(w.needs):
                 self._need(kind, w.needs[kind], (), None)
                 if self.short:
@@ -320,7 +330,10 @@ class Planner:
         return sum(self.pool[i] for i in self._items(kind) if self.pool[i] > 0)
 
     def _owned(self, kind):
-        return any(n > 0 and self.book.kinds.match(kind, item) for item, n in self.kept.items()) or self._have(kind) >= 1
+        """Whether there is such a tool: had, or made on the way to this very want or to what it comes after. (One that another
+        goal is to make may itself wait for this one: the first flint must not take the mortar that the first furnace is for.)"""
+        return (any(self.kept[item] > 0 and self.book.kinds.match(kind, item) for item in self.had) or self._have(kind) >= 1
+                or any(self.kept[k] > 0 and self.book.kinds.match(kind, k) and not by.isdisjoint(self.over.get(self.want, ())) for k, by in self.promised.items()))
 
     def _take(self, kind, n):
         for item in sorted((i for i in self._items(kind) if self.pool[i] > 0), key=lambda i: -self.pool[i]):
@@ -411,6 +424,10 @@ class Planner:
         path = path + (next(iter(r.out)),)
         for k in self.tools(r):
             if not self.kept_of(k):
+                if self._have(k) >= 1:
+                    self.had.add(k)
+                else:
+                    self.promised.setdefault(k, set()).add(self.want)
                 self._need(k, 1, path, step.id)
                 # (Whatever goes by the name now is kept: `_need` took it from the pool.)
                 self.kept[k] += 1

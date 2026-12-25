@@ -73,7 +73,10 @@ rest to production (`--team` says otherwise, `"team"` in the file too). `--only 
 any order and at once. None is posted twice, also not when the board has forgotten it (`reached` in scheduler.json). Those
 marked `stock` are met when the things lie in the chests. The others are held for whoever builds with them, and what comes
 after waits for `release ID`; give `--machine NAME X Y Z` with it for each machine that stands now. Or turn the goal
-into the building job itself, its things still kept for it: `begin ID build ARGS --machine NAME X Y Z`. A milestone's
+into the building job itself, its things still kept for it: `begin ID build ARGS --machine NAME X Y Z`. A milestone
+with a `routine` (and its `args`) is no building but a job for one agent, or with `times` for so many, `each` with its own
+of some arguments; `without` a tool: only for those who do not carry one; `once`: what it takes besides for a machine that
+does not stand yet; `unless` that machine stands: not put up at all. A milestone's
 `shortcut`, a quest that can save some of it, is not scheduled: whoever does it puts what it gives in the chests.
 
 `limits` tells what all of it waits for, link by link, and which machines are the busiest. `reserve NAME` keeps an agent

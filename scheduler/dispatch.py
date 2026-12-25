@@ -184,6 +184,7 @@ class Scheduler:
         # The slots kept free: from what is laid in for the stock, from what is not the most pressing, from what is. (Less of
         # them where there is but a chest or two, or nothing would be brought there at all.)
         size = (s.room or 0) + sum(math.ceil(n / 64) for n in s.chest.values())
+        s.size = size
         s.spare = min(max(27, 2 * len(bodies)), size // 3), min(27, size // 5), min(9, size // 9)
         s.carried, s.tools, s.level, s.pos = {}, {}, {}, {a["name"]: a["pos"] for a in bodies if a.get("pos")}
         for a in bodies:
@@ -200,7 +201,7 @@ class Scheduler:
                 s.free = [n for n in s.free if n in free]
         s.bodies = [a["name"] for a in bodies if a["name"] not in s.config["reserved"]]
         s.machines, s.places = self.machines(s, bodies[0]["name"])
-        for level in range(2, 1 + max(s.level.values(), default=0)):
+        for level in range(1, 1 + max(s.level.values(), default=0)):
             s.machines[pick(level)] = sum(s.level.get(b, 0) >= level for b in s.bodies)
         s.banks = banks(s.places.get(FURNACE) or [], s.machines.get(FURNACE, 0), s.config["base"])
         self.running(s)
@@ -497,7 +498,13 @@ class Scheduler:
         goals = [t for t in plan.steps.values() if not t.idle]
         brings = sum(math.ceil(sum(t.recipe.out.values()) * t.runs / 64) for t in goals if t.recipe.at == GATHER)
         if s.room is not None and s.room < (min(brings, max(27, 2 * len(s.bodies))) if goals else 27) and not own["room"]:
-            self.post(goal="More chests: only %d slots are free" % s.room, team="building", data={"needs": {CHEST: 8}, "keep": True, "extra": "room", "urgency": 1})
+            goal = "More chests: only %d slots are free" % s.room
+            if s.size > 54:
+                self.post(goal=goal, team="building", data={"needs": {CHEST: 8}, "keep": True, "extra": "room", "urgency": 1})
+            else:
+                # (Next to a chest or two there is no room for the wood of eight more, and in a full one not even for the
+                # planks: one agent makes two in its hands, fetches itself what is short for them, and puts them up.)
+                self.post(goal=goal, team="building", routine="more_chests", args={"count": 2, "store": s.config["base"]}, data={"extra": "room", "urgency": 1, "then": 60})
         for j in s.jobs:
             m = data(j).get("extra")
             if m and m != "room" and j["status"] in GOING and not j.get("routine") and not plan.machines.get(m):
@@ -665,7 +672,7 @@ class Scheduler:
         old, tools = s.left.get(step.key) or [], s.planner.tools(r)
         if not s.free and s.posted >= self.ahead:
             return False
-        level = next((n for n in range(9, 1, -1) if r.gate == pick(n)), 0)
+        level = next((n for n in range(9, 0, -1) if r.gate == pick(n)), 0)
         bodies = [b for b in s.free if s.level.get(b, 0) >= level]
         if level and not bodies:
             return False
@@ -688,6 +695,9 @@ class Scheduler:
         if s.room is not None:
             # (What is brought from outside has to leave room for what is made of it: less of it for what all wait for.)
             fills = self.slots(s, makes)
+            if r.at == HAND:
+                # (Its things are taken out first: the last planks of a stack make place for the chest made of them.)
+                fills -= sum(math.ceil(s.chest[k] / 64) - math.ceil((s.chest[k] - n) / 64) for k, n in takes.items() if s.chest[k] >= n)
             if s.room - fills < (0 if r.at != GATHER else s.spare[0] if step.idle else s.spare[2] if rank >= 0.9 * s.top else s.spare[1]):
                 return False
         if r.at == GATHER:
@@ -755,6 +765,11 @@ class Scheduler:
 
     def assign(self, s, j, bodies=None):
         """Give an open job to a free body; it stays open, for the next one free, when there is none."""
+        if data(j).get("without"):
+            # (One for each agent, a pickaxe say: not for those who have theirs.)
+            bodies = [b for b in (s.free if bodies is None else bodies) if not s.tools[b].have(data(j)["without"])]
+            if not bodies:
+                return False
         bodies = self.near(s, j, s.free if bodies is None else bodies)
         if bodies is None:
             return False

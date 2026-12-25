@@ -8,7 +8,20 @@ goes on from here to the first MV machines.
 the end. The rest were read from the 2.9.0 sources, and those not found there say `"checked": false` in `lv.json`.
 Minutes are estimates.
 
-It starts with a flint pickaxe in hand. Making that is not counted: it takes three blank patterns (head, binding, rod).
+It starts with a flint pickaxe in hand for each agent. How they come by one is `start.json`, posted before `lv.json`
+and not counted in the times below:
+
+1. Eight agents look eight ways for wild cotton or flax, the string for the Part Builder's barricades. All turn back
+   when there are 6 cotton (or 18 flax), counted with what the store holds.
+2. One agent makes the Tinkers tables that do not stand yet, two patterns and four flint pickaxes (`flint_tools`),
+   then twelve more. Each agent then takes one.
+3. Four agents dig stone till their pickaxe has harvest level 1, which copper, iron and tin veins want. A new flint one
+   has level 0. The playbook's 300 blocks for it are **not measured**.
+
+Tell the scheduler first what stands, or it asks for it again: `machine "tool station" --at X Y Z`, and so for
+`"stencil table"`, `"part builder"` and `furnace`. In a pretend world (`tests/pretend_first.py`), with guessed times and
+16 agents, the first four pickaxes are there after about 7 minutes from the first session's chest and tables, and after
+about 28 from nothing. It has not been played.
 
 ## The goal
 

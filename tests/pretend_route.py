@@ -164,7 +164,7 @@ class RouteWorld(Fake):
                 self.busy[d["machine"]] += took
             elif d.get("makes"):
                 self.carried[body] = Counter(d["makes"])
-            elif d.get("needs"):
+            elif d.get("needs") or j["routine"] in ("wild_fibre", "more_chests"):
                 self.built(j, self.carried[body])
                 self.carried[body].clear()
             if self.slots() + len(self.carried[body]) > 27 * self.chests and self.carried[body]:

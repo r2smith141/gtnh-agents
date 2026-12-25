@@ -15,7 +15,9 @@ CASTING = ("casting table", "casting basin")
 TABLE, BENCH = "minecraft:crafting_table@0", "crafting table"
 # What a craft gives back of what it took: the same few buckets go round.
 BACK = {"minecraft:water_bucket@0": "minecraft:bucket@0", "minecraft:lava_bucket@0": "minecraft:bucket@0", "minecraft:milk_bucket@0": "minecraft:bucket@0",
-        "gregtech:gt.bucket.concrete@0": "minecraft:bucket@0"}
+        "gregtech:gt.bucket.concrete@0": "minecraft:bucket@0", "IguanaTweaksTConstruct:clayBucketWater@0": "IguanaTweaksTConstruct:clayBucketFired@0"}
+# What is had by holding a thing into water.
+WATER = {full: empty for full, empty in BACK.items() if "ucketWater@" in full or "water_bucket@" in full}
 # The hand tools by the names the route file has for them.
 TOOLS = {"hammer": "HardHammer", "file": "File", "saw": "Saw", "wrench": "Wrench", "screwdriver": "Screwdriver", "wire_cutter": "WireCutter", "knife": "Knife",
          "soft_mallet": "SoftMallet", "mortar": "Mortar"}
@@ -69,8 +71,8 @@ class Recipe:
 
 
 def pick(level):
-    """The gate that a thing wanting this pickaxe is behind. (Every agent starts with a flint one, level 1.)"""
-    return "pick level %d" % level if level > 1 else ""
+    """The gate that a thing wanting this pickaxe is behind. (Level 0 is any pickaxe, a wooden or a new flint one.)"""
+    return "pick level %d" % level if level > 0 else ""
 
 
 def tidy(kind):
@@ -357,8 +359,7 @@ class Book:
                 # Whoever may take none but oak walks past the others: three times as long (16 to 22 s a log against 4 to 7,
                 # measured in the game).
                 ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=3 * s.ticks, args={**s.args, "what": kind}, batch=s.batch, gate=s.gate))
-        if kind.startswith("minecraft:water_bucket"):
-            ways.append(Recipe(FILL, {"minecraft:water_bucket@0": 1}, {"minecraft:bucket@0": 1}))
+        ways += [Recipe(FILL, {full: 1}, {empty: 1}) for full, empty in WATER.items() if kind in (full, full.split("@")[0])]
         # (A liquid is in no chest to be counted, so only what is there for the taking counts as a way to one.)
         routed = [r for r in self.route if r.yields(self.kinds, kind) and not kind.startswith("fluid:")]
         ways += routed
