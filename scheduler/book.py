@@ -50,6 +50,7 @@ class Recipe:
     table: bool = False                         # wants a crafting table
     sorts: tuple = ()                           # one for any sort of a thing: ((the sort, its recipe), ...)
     gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
+    steam: float = 0                            # litres one run takes in a machine that runs on it
 
     @functools.cached_property
     def back(self):
@@ -311,7 +312,7 @@ class Book:
             return      # (Filling a bucket: `ways` knows of it.)
         made = self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
                                            tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
-                                    table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
+                                    table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4, steam=r.get("steam") or 0))
         self.route += made
         if r.get("each"):
             self.each.update(m.key for m in made)
