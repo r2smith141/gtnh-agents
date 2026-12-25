@@ -201,6 +201,7 @@ steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBr
 
 recipes:                # eu and ticks as the recipe says, before "slow"; "fixed" ones are set by the machine
   bronze: {at: steam_alloy_smelter, takes: {copper ingot: 3, tin ingot: 1}, gives: {bronze ingot: 4}, eu: 15, ticks: 200, source: GT5U AlloySmelterRecipes.java}
+  glass: {at: steam_alloy_smelter, takes: {glass dust: 1}, gives: {glass: 1}, eu: 15, ticks: 200, source: "NewHorizonsCoreMod ScriptGregtech.java (half of TierEU.RECIPE_LV, which is 30), with a block mold in the other slot, which is not used up"}
   iron_plate: {at: steam_forge_hammer, takes: {iron ingot: 3}, gives: {iron plate: 2}, eu: 16, ticks: 56, source: "GT5U ProcessingIngot.java; the ticks are the mass, 56 for iron (Element.java)"}
   raw_rubber: {at: steam_extractor, takes: {rubber wood: 1}, gives: {raw rubber dust: 1}, eu: 2, ticks: 300, source: GT5U ExtractorRecipes.java}
   crush_ore: {at: steam_macerator, takes: {raw ore: 1}, gives: {crushed ore: 2}, eu: 2, ticks: 400, source: GT5U ProcessingRawOre.java}
