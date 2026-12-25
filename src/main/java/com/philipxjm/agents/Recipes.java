@@ -45,6 +45,8 @@ final class Recipes {
         /** The grid's width and height; 0 for a recipe that takes its things in any places. */
         int w, h;
         Object[] in;
+        /** Its place among all. */
+        int no;
 
         int cells() {
             int n = 0;
@@ -84,33 +86,102 @@ final class Recipes {
     private static Map<Item, List<Entry>> byItem;
     private static Map<Object, String> oreNames;
     private static int unread;
+    /** Each recipe under what it makes, and each of a recipe's cells (one list for all cells that take the same) under what it takes. */
+    private static Lookup.File<Entry> made;
+    private static Lookup.File<List<Entry>> taken;
+    /** The furnace's recipes in the order the game has them, under what comes out and under what goes in; and how many there were. */
+    private static Lookup.File<ItemStack[]> smelted, burnt;
+    private static int smelts;
+    private static Pieces listing;
 
     private static synchronized void index() {
-        if (all != null) return;
+        if (all == null) listing().go(0);
+    }
+
+    /** Listing them all, in pieces. What was begun is gone on with. */
+    private static Pieces listing() {
+        if (listing != null) return listing;
         List<Entry> list = new ArrayList<>();
         Map<Item, List<Entry>> by = new HashMap<>();
-        for (Object o : CraftingManager.getInstance()
-            .getRecipeList()) {
-            Entry e = null;
-            try {
-                e = read((IRecipe) o);
-            } catch (RuntimeException x) {
-                // A recipe of a kind not known here.
+        Lookup.File<Entry> makes = new Lookup.File<>();
+        return listing = Pieces.line(Pieces.each(() -> (List<?>) CraftingManager.getInstance()
+            .getRecipeList(), o -> {
+                Entry e = null;
+                try {
+                    e = read((IRecipe) o);
+                } catch (RuntimeException x) {
+                    // A recipe of a kind not known here.
+                }
+                if (e == null) {
+                    unread++;
+                    return;
+                }
+                e.no = list.size();
+                list.add(e);
+                by.computeIfAbsent(e.out.getItem(), k -> new ArrayList<>())
+                    .add(e);
+                makes.under(e.out, makes.add(e));
+            }), Pieces.once(() -> {
+                Map<Object, String> names = new IdentityHashMap<>();
+                for (String n : OreDictionary.getOreNames()) names.put(OreDictionary.getOres(n), n);
+                oreNames = names;
+                byItem = by;
+                made = makes;
+                all = list;
+                AgentLog.info("recipes: " + list.size() + " read, " + unread + " of kinds not known");
+            }));
+    }
+
+    /** Listing them if that is not done yet, and filing them by what they take: anew each time, for an ore name may have come to stand for more. */
+    static synchronized Pieces reading() {
+        Lookup.File<List<Entry>> takes = new Lookup.File<>();
+        Lookup.File<ItemStack[]> out = new Lookup.File<>(), in = new Lookup.File<>();
+        Map<Object, List<Entry>> cells = new IdentityHashMap<>();
+        Map<Lookup.Kind, List<Entry>> plain = new HashMap<>();
+        return Pieces.line(listing(), Pieces.each(() -> all, e -> {
+            for (Object o : e.in) {
+                if (o == null) continue;
+                // (Thousands of recipes take any plank: the planks are gone through once for all of them.)
+                List<Entry> of = o instanceof ItemStack ? plain.get(Lookup.Kind.of((ItemStack) o)) : cells.get(o);
+                if (of == null) {
+                    of = new ArrayList<>(2);
+                    if (o instanceof ItemStack) plain.put(Lookup.Kind.of((ItemStack) o), of);
+                    else cells.put(o, of);
+                    int no = takes.add(of);
+                    for (ItemStack alt : alternatives(o)) {
+                        takes.under(alt, no);
+                        // (`takes` below holds what goes by any damage for the plain thing as well.)
+                        if (alt != null && alt.getItem() != null && alt.getItemDamage() == ANY) takes.under(new ItemStack(alt.getItem(), 1, 0), no);
+                    }
+                }
+                if (of.isEmpty() || of.get(of.size() - 1) != e) of.add(e);
             }
-            if (e == null) {
-                unread++;
-                continue;
-            }
-            list.add(e);
-            by.computeIfAbsent(e.out.getItem(), k -> new ArrayList<>())
-                .add(e);
-        }
-        Map<Object, String> names = new IdentityHashMap<>();
-        for (String n : OreDictionary.getOreNames()) names.put(OreDictionary.getOres(n), n);
-        oreNames = names;
-        byItem = by;
-        all = list;
-        AgentLog.info("recipes: " + list.size() + " read, " + unread + " of kinds not known");
+        }), Pieces.each(() -> ((Map<?, ?>) FurnaceRecipes.smelting()
+            .getSmeltingList()).entrySet(), (Map.Entry<?, ?> e) -> {
+                boolean both = e.getKey() instanceof ItemStack && e.getValue() instanceof ItemStack;
+                ItemStack[] io = both ? new ItemStack[] { (ItemStack) e.getKey(), (ItemStack) e.getValue() } : null;
+                int o = out.add(io), i = in.add(io);
+                if (!both) return;
+                out.under(io[1], o);
+                in.under(io[0], i);
+            }), Pieces.once(() -> {
+                smelts = out.size();
+                taken = takes;
+                smelted = out;
+                burnt = in;
+            }));
+    }
+
+    /** Every kind of thing they make or take. */
+    static List<Set<Lookup.Kind>> kinds() {
+        return java.util.Arrays.asList(made.kinds(), taken.kinds(), smelted.kinds(), burnt.kinds());
+    }
+
+    /** Whether the furnace's recipes are still those that were read. */
+    private static boolean sameSmelts() {
+        return FurnaceRecipes.smelting()
+            .getSmeltingList()
+            .size() == smelts;
     }
 
     private static Entry read(IRecipe r) {
@@ -162,7 +233,15 @@ final class Recipes {
     static List<Entry> taking(Spec what) {
         index();
         List<Entry> out = new ArrayList<>();
-        for (Entry e : all) for (Object o : e.in) if (o != null && takes(o, what)) {
+        Set<Lookup.Kind> kinds = Lookup.kinds(what);
+        List<Entry> some = all;
+        if (kinds != null) {
+            Set<Entry> found = new HashSet<>();
+            for (List<Entry> of : taken.under(kinds)) found.addAll(of);
+            some = new ArrayList<>(found);
+            some.sort((a, b) -> Integer.compare(a.no, b.no));
+        }
+        for (Entry e : some) for (Object o : e.in) if (o != null && takes(o, what)) {
             out.add(e);
             break;
         }
@@ -174,7 +253,8 @@ final class Recipes {
     static List<Entry> making(Spec want) {
         index();
         List<Entry> out = new ArrayList<>();
-        for (Entry e : all) if (want.matches(e.out)) out.add(e);
+        Set<Lookup.Kind> kinds = Lookup.kinds(want);
+        for (Entry e : kinds == null ? all : made.under(kinds)) if (want.matches(e.out)) out.add(e);
         out.sort((a, b) -> Double.compare(a.cost(), b.cost()));
         return out;
     }
@@ -182,7 +262,7 @@ final class Recipes {
     /** The recipes that make a stack's kind (any kind of the item, for a stack that stands for all of them). */
     static List<Entry> making(ItemStack pattern) {
         index();
-        List<Entry> of = byItem.get(pattern.getItem());
+        List<Entry> of = pattern.getItemDamage() == ANY ? byItem.get(pattern.getItem()) : made.under(Collections.singleton(Lookup.Kind.of(pattern)));
         if (of == null) return Collections.emptyList();
         List<Entry> out = new ArrayList<>();
         for (Entry e : of) if (OreDictionary.itemMatches(pattern, e.out, false)) out.add(e);
@@ -200,6 +280,11 @@ final class Recipes {
     /** The furnace's recipes that make what the words say: each the stack that goes in and what comes out. */
     static List<ItemStack[]> smelting(Spec want) {
         List<ItemStack[]> out = new ArrayList<>();
+        Set<Lookup.Kind> kinds = Lookup.kinds(want);
+        if (kinds != null && sameSmelts()) {
+            for (ItemStack[] io : smelted.under(kinds)) if (want.matches(io[1])) out.add(io.clone());
+            return out;
+        }
         for (Object o : FurnaceRecipes.smelting()
             .getSmeltingList()
             .entrySet()) {
@@ -207,6 +292,22 @@ final class Recipes {
             if (e.getKey() instanceof ItemStack && e.getValue() instanceof ItemStack && want.matches((ItemStack) e.getValue())) out.add(new ItemStack[] { (ItemStack) e.getKey(), (ItemStack) e.getValue() });
         }
         return out;
+    }
+
+    /** What a furnace makes of the first thing it takes that the words name; null if there is none. */
+    static ItemStack burnt(Spec of) {
+        Set<Lookup.Kind> kinds = Lookup.kinds(of);
+        if (kinds != null && sameSmelts()) {
+            for (ItemStack[] io : burnt.under(kinds)) if (of.matches(io[0])) return io[1];
+            return null;
+        }
+        for (Object o : FurnaceRecipes.smelting()
+            .getSmeltingList()
+            .entrySet()) {
+            Map.Entry<?, ?> e = (Map.Entry<?, ?>) o;
+            if (e.getKey() instanceof ItemStack && of.matches((ItemStack) e.getKey()) && e.getValue() instanceof ItemStack) return (ItemStack) e.getValue();
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

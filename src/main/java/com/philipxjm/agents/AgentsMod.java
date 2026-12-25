@@ -134,6 +134,7 @@ public class AgentsMod {
         if (!httpEnabled) return;
         try {
             http = new Control(bindHost, port, token);
+            Lookup.begin();
             AgentLog.info("control API on " + bindHost + ":" + port + " (MCP at /mcp" + (token.trim().isEmpty() ? "" : ", token asked for") + ")");
         } catch (Exception e) {
             AgentLog.error("control API failed to start", e);

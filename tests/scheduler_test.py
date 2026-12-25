@@ -190,6 +190,25 @@ class Reading(unittest.TestCase):
         self.assertFalse(plan.reading or plan.missing)
         self.assertEqual(len(asked), len(set(asked)))
 
+    def test_a_slow_mod_is_given_a_rest(self):
+        # (Each question holds up the whole server while an old mod looks for the answer.)
+        for slow, rest in (0.09, 0.25), (0.01, 0):
+            at = []
+
+            def ask(order, **q):
+                at.append(time.monotonic())
+                time.sleep(slow)
+                return {"ok": True, "crafting": []}
+            b = book(ask)
+            b.hurry(0)
+            for i in range(4):
+                b._answer("gt:thing@%d" % i)
+            time.sleep(4 * (slow + rest) + 0.3)
+            b.close()
+            self.assertEqual(4, len(at))
+            for one, two in zip(at, at[1:]):
+                (self.assertGreater if rest else self.assertLess)(two - one, slow + rest if rest else 0.09)
+
     def test_a_book_of_another_server(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "recipes.json")
