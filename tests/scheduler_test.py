@@ -1818,6 +1818,8 @@ class Playing(unittest.TestCase):
         for name, routine, args in (("in", "gather", {"what": "~tin", "count": 1, "near": [278, 60, 272]}), ("by", "gather", {"what": "~tin", "count": 1, "near": [265, 60, 272]}),
                                     ("anywhere", "gather", {"what": "~tin", "count": 1}), ("look", "scout", {"what": "~tin", "heading": "east"})):
             ids[name] = fake.do_job(goal=name, routine=routine, args=args, team="production")["job"]["id"]
+        # (Written by hand, and not as it should be: no reason for all to stand still.)
+        fake.do_job(goal="odd", routine="harvest", args={"at": [278, 60, 272], "ripe": "x"}, team="production")
         world.change(lambda c: c.update(avoid=zone))
         self.sched(fake, world).tick()
         got = {n: fake.all[i] for n, i in ids.items()}
