@@ -6,7 +6,7 @@ once it is out, and then the hole is shut again. The answer says where and why (
 it a second time. 'at': [x, z] of the middle; 'bottom': the height the feet are to come to; 'top': the height they start from (the
 ground at the start, unless given); 'box': [x0, z0, x1, z1] instead of 'at', 3 wide at least; 'start': [x, z] on its edge; from the
 south-west corner, where it starts unless told, it goes east. 'old': [[x0, y0, z0, x1, y1, z1], ...] known hollows, dug before, that are
-no caves. 'look': after so many steps it looks for 'ore', 'far' blocks round. 'spare': the uses a pickaxe is left with."""
+no caves; those that gravel left by sliding into the stair ('gaps' in the answer) are kept in mind for the next run. 'look': after so many steps it looks for 'ore', 'far' blocks round. 'spare': the uses a pickaxe is left with."""
 import asyncio
 import re
 from gtnh import Failed
@@ -182,7 +182,8 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
     async def small(c):
         return any(tuple(h["at"]) == c and str(h.get("label")).startswith("Small ") for h in await body.find(ore, radius=6, limit=200))
 
-    lost = []
+    lost, gaps = [], body.memory("stair gaps").setdefault(" ".join(map(str, (*box, x0, z0))), [])
+    old = [*old, *gaps]
     open_now = []  # (The cells of the step that is being dug, as far as they are open: to be shut again if it comes to that.)
 
     async def patch(i):
@@ -244,46 +245,59 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
         mine_now = {c for c in new if i == began + 1 and known[c].get("air")}
         if found := await danger(new, mine_now):
             return await stop_at(found, i)
-        for c in (new[1], new[0], new[2]):
-            for n in range(FALLS + 1):
-                b = await body.block(list(c))
-                if b.get("air"):
-                    break
-                if n == FALLS:
-                    return await stop_at(("loose ground that keeps coming down", c), i)
-                await back(i - 1)
-                if c not in open_now:
-                    open_now.append(c)
-                if c == new[2] and firm(b):
-                    # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.
-                    # An ore too: what it drops lies on the step, where he goes next. One too hard for the pickaxe is lost.)
-                    await body.attempt("equip", what=PICK)
-                    br = await body.attempt("dig", at=list(c))
-                else:
-                    br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
-                if br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
-                    # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
-                    lost.append(list(c))
-                    br = await body.attempt("break", at=list(c), anyhow=True)
-                if br.get("ok") is False:
-                    if br["kind"] == "busy":
-                        raise Failed(br["error"], "busy", answer=br)
-                    if (await body.block(list(c))).get("air"):
-                        # (It is out; only what fell of it was not to be had: it may lie in what has come in.)
-                        if found := await danger(new, {*mine_now, *open_now}):
-                            return await stop_at(found, i)
-                        break
-                    return await stop_at(("lava" if "lava lies" in br["error"] else br["error"], c), i)
-                dug += 1
-                # (Opened on the way to the drop: to be shut again with the others.)
-                for o, b in (await blocks([o for o in new if o not in open_now and o not in mine_now])).items():
-                    if b.get("air"):
-                        open_now.append(o)
-                # (What came down has left as much room above.)
-                fell = n + (not (await body.block(list(c))).get("air"))
+        dug_here = {}  # {cell: how often it was dug}
+        while True:
+            # (All three looked at each time: gravel slides into those that were open, a while after, and hides the one below.)
+            there = await blocks(new)
+            order = [new[1], new[0], new[2]]
+            c = next((c for c in order if not there[c].get("air")), None)
+            if c is None:
+                break
+            b = there[c]
+            if dug_here.get(c, 0) >= FALLS:
+                return await stop_at(("loose ground that keeps coming down", c), i)
+            await back(i - 1)
+            if c not in open_now:
+                open_now.append(c)
+            if c == new[2] and firm(b):
+                # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.
+                # An ore too: what it drops lies on the step, where he goes next. One too hard for the pickaxe is lost.)
+                await body.attempt("equip", what=PICK)
+                br = await body.attempt("dig", at=list(c))
+            else:
+                br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
+            if br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
+                # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
+                lost.append(list(c))
+                br = await body.attempt("break", at=list(c), anyhow=True)
+            if br.get("ok") is False:
+                if br["kind"] == "busy":
+                    raise Failed(br["error"], "busy", answer=br)
+                now = await blocks(new)
+                if now[c].get("air"):
+                    # (It is out; only what fell of it was not to be had: it may lie in what has come in.)
+                    if found := await danger(new, {*mine_now, *open_now}):
+                        return await stop_at(found, i)
+                    continue
+                if any(not now[o].get("air") for o in order[:order.index(c)]):
+                    continue  # (Something slid in before it: that first.)
+                return await stop_at(("lava" if "lava lies" in br["error"] else br["error"], c), i)
+            dug += 1
+            dug_here[c] = dug_here.get(c, 0) + 1
+            now = await blocks(new)
+            # (Opened on the way to the drop: to be shut again with the others.)
+            for o in new:
+                if now[o].get("air") and o not in open_now and o not in mine_now:
+                    open_now.append(o)
+                    dug_here.setdefault(o, 1)
+            # (What came down has left as much room above.)
+            if fell := sum(dug_here.values()) - sum(bool(now[o].get("air")) for o in dug_here):
                 mine.update((c[0], new[0][1] + k, c[2]) for k in range(1, fell + 1))
-                if found := await danger(new, {*mine_now, *open_now}):
-                    return await stop_at(found, i)
+                gap = [c[0], new[0][1] + 1, c[2], c[0], new[0][1] + fell, c[2]]
+                gaps[:] = [g for g in gaps if g[:3] != gap[:3]] + [gap]
+                body.got(gaps=gaps)
+            if found := await danger(new, {*mine_now, *open_now}):
+                return await stop_at(found, i)
         b = await body.block(list(floor))
         if not firm(b):
             if (b.get("air") and outside(floor)) or PLANT.search(b.get("id") or ""):
