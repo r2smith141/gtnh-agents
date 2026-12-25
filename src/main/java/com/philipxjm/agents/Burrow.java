@@ -93,11 +93,15 @@ final class Burrow {
             private int top(int x, int z) {
                 Integer got = tops.get(key(x, 0, z));
                 if (got != null) return got;
-                int t = Scan.top(w, x, z);
-                for (int d = 4; t == 0 && d <= 16; d += 4) for (int f = 2; f < 6; f++) t = Math.max(t, Scan.top(w, x + Skill.FX[f] * d, z + Skill.FZ[f] * d));
-                if (t == 0) t = w.provider.getAverageGroundLevel();
+                int t = Together.world(() -> lie(x, z));
                 tops.put(key(x, 0, z), t);
                 return t;
+            }
+
+            private int lie(int x, int z) {
+                int t = Scan.top(w, x, z);
+                for (int d = 4; t == 0 && d <= 16; d += 4) for (int f = 2; f < 6; f++) t = Math.max(t, Scan.top(w, x + Skill.FX[f] * d, z + Skill.FZ[f] * d));
+                return t == 0 ? w.provider.getAverageGroundLevel() : t;
             }
 
             @Override
@@ -513,7 +517,7 @@ final class Burrow {
                 if (Load.tick() != tick) s.land.anew();
             }
             double l = goal.left(n.x, n.y, n.z);
-            if (goal.met(n.x, n.y, n.z)) {
+            if (Together.world(() -> goal.met(n.x, n.y, n.z))) {
                 best = n;
                 plan.found = true;
                 break;
