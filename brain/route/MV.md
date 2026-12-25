@@ -169,7 +169,7 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 |---|---|---|---|
 | Iron pick has gypsum | Stock for the fourth to sixth pair of blast furnaces, beside that for the third, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Nine more coke ovens (`coke_ovens`, three times) | 8 | the rest of the LV route |
-| Iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
+| First iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
 | Bronze picks levelled | Gold | 2 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
@@ -193,8 +193,8 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 5,648 | 23,548 |
-| Raw Brown Limonite Ore | 1,031 | 3,582 |
+| Clay | 5,640 | 23,540 |
+| Raw Brown Limonite Ore | 1,011 | 3,562 |
 | Raw Chalcopyrite Ore | 833 | 3,587 |
 | Sand | 704 | 2,720 |
 | Cobblestone | 727 | 2,310 |
@@ -205,7 +205,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Gravel | 357 | 1,034 |
 | Raw Cassiterite Sand Ore | 123 | 544 |
 | Raw Sulfur Ore | 98 | 478 |
-| Logs | 275 | 778 |
+| Logs | 273 | 773 |
 | Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |

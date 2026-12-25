@@ -567,6 +567,28 @@ class Playing(unittest.TestCase):
             self.sched(fake).tick()
         self.assertEqual([8], [j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["status"] == "taken"])
 
+    def test_the_tool_goes_before_what_waits_for_it(self):
+        """All the iron there is makes the hammer that the plates want. Kept for the plates, it would be made into neither."""
+        for needs in ({"gt:plate@305": 1, "gt:hull@0": 1}, {"gt:hull@0": 1}, {"gt:plate@32": 4}):
+            fake = Fake(4, {"minecraft:iron_ingot@0": 6, "gt:steel@0": 10, "minecraft:stick@0": 1, "minecraft:chest@0": 1})
+            self.goal(fake, needs)
+            self.sched(fake).tick()
+            self.assertIn("gt:hammer@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"], needs)
+
+    def test_what_stands_already_is_no_goal(self):
+        """A machine built by hand, or a tool in the chests, before the route is posted anew."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        kind = Book().load_route(d)
+        fake = Fake(2)
+        s = self.sched(fake, self.world(machines={"smeltery": {"at": [[1, 64, 1]]}, "casting table": {"at": [[1, 64, 2]]}}, reached=["stone_kit"]))
+        goals = {data(j)["milestone"]: data(j) for j in milestones(s, d, kind)}
+        self.assertFalse({"smeltery", "casting_table", "stone_kit"} & set(goals))
+        self.assertEqual([], milestones(s, d, kind, only=["smeltery"]))
+        self.assertRaises(SystemExit, milestones, s, d, kind, only=["smelter"])
+        self.assertEqual([], goals["first_bronze_pick"]["after"])
+        self.assertTrue(goals["first_hammer"]["lay"] and goals["first_hammer"]["urgency"] == 1 and not goals["first_hammer"].get("keep"))
+
     def test_warped_time(self):
         """The game at twenty times its pace: what takes 6 minutes an ingot is fetched when it is done, not by the clock."""
         fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
@@ -633,7 +655,7 @@ class Playing(unittest.TestCase):
             plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1, "TConstruct:pickaxe@0": 1})
             self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
             if m["id"] == "better_pick":
-                self.assertEqual([5], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
+                self.assertEqual([2], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
 
     def test_milestones(self):
         fake = Fake(4)
