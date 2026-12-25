@@ -24,9 +24,29 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
                 await body.stow(store, before)
             raise Failed("not at hand: " + ", ".join(lack), "missing", lack)
     body.say(f"loading the {machine or 'machine'}")
-    a = await body.order("tend", at=at, put=moves(put))
-    if a.get("short"):
-        raise Failed("; ".join(a["short"]), "full")
+    stood = {}  # (what was in it before is not ours to take back)
+    lay = {}  # (slot: what lay there: its battery, its circuit)
+    for h in (await body.order("tend", at=at))["holds"]:
+        k = f"{h['id']}@{h['meta']}"
+        stood[k] = stood.get(k, 0) + h["count"]
+        lay[h["slot"]] = (k, h["count"])
+    try:
+        a = await body.order("tend", at=at, put=moves(put))
+        if a.get("short"):
+            raise Failed("; ".join(a["short"]), "full")
+    except Failed:
+        # Half loaded is of no use to anybody: what did go in comes out again.
+        for h in (await body.order("tend", at=at))["holds"]:
+            k = f"{h['id']}@{h['meta']}"
+            over = h["count"] - stood.get(k, 0)
+            stood[k] = max(0, -over)
+            if over > 0:
+                back = (await body.attempt("tend", at=at, take=[{"slot": h["slot"], "count": over}])) or {}
+                for w, n in (back.get("took") or {}).items():
+                    before[w] = before.get(w, 0) + n
+        if store and before:
+            await body.stow(store, before)
+        raise
     ours = {k for k in a["put"]}
     gt = (await body.block(at, machine=True)).get("gregtech", {})
     left = max(0, gt.get("mMaxProgresstime", 0) - gt.get("mProgresstime", 0)) / 20
@@ -45,7 +65,8 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
     if take:
         out = moves(take)
     else:
-        out = [{"slot": h["slot"], "count": h["count"]} for h in holds if f"{h['id']}@{h['meta']}" not in ours]
+        out = [{"slot": h["slot"], "count": h["count"]} for h in holds
+               if f"{h['id']}@{h['meta']}" not in ours and lay.get(h["slot"]) != (f"{h['id']}@{h['meta']}", h["count"])]
     if not out:
         raise Failed("it made nothing (no power, or not a recipe of its)", "other")
     made = (await body.order("tend", at=at, take=out))["took"]
