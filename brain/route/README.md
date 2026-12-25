@@ -53,7 +53,7 @@ Builder, 10 to 13 a Stencil Table. Then in this order, leaving out what does not
 
 ## What decides the time
 
-The longest chain is about 3 h 30 min to the turbine and 4 h 50 min to the bender. The first 100 minutes rest on
+The longest chain is about 3 h to the turbine and 4 h 20 min to the bender. The first 100 minutes rest on
 guesses at how long finding things takes; the steel waits after that are counted from the recipes.
 
 smeltery > bronze pick > alloy smelter > compressors > firebricks > blast furnaces > steel > turbine
@@ -111,7 +111,7 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
-| Clay | 2,232 | 5,640 |
+| Clay | 2,232 | 5,648 |
 | Raw Chalcopyrite Ore | 417 | 833 |
 | Raw Brown Limonite Ore | 516 | 1,011 |
 | Sand | 576 | 704 |
@@ -170,7 +170,24 @@ free from the first gypsum on. In the scheduler's own simulation it brought the 
 twelve pairs of runs. `route.py`, which hands the work out in another order, finds 16 minutes lost with 16 agents and 2 to 3 won
 with more. With 8 or 12 it loses 17 there, and was not tried in the other.
 
+`third_pair_stock` is not held back till the first furnace stands, as the second furnace and the second pair are (step 5 above): it is
+posted with the rest. In the simulation with 16 agents, two runs each, holding it back too gave the first furnace after 178 and 183 minutes against 179
+and 201, and the second after 275 both times against 229 and 243.
+
 Press steel plates in the forge hammer: 3 ingots make 2 plates, by hand 4 do.
+
+## Crushing ore
+
+A hammer crushes one raw ore or one crushed ore a craft and lasts 64 crafts, so the 72 gypsum and 72 calcite dust of
+the first furnace wear out four and a half. The steam forge hammer does the same crafts in a second each, for 640 L of
+steam and no wear, so all ore is crushed there as soon as it stands.
+
+The macerator gives two crushed from one raw ore, but takes 40 seconds. Between the first macerator and the forge hammer the
+scheduler has it crush gypsum and calcite; before that they are crushed by hand. Nothing should wait for it: waiting with the
+first gypsum made the first furnace 14 and 54 minutes later in two simulated runs, and with all later gypsum and calcite in it
+the bender came some 40 minutes later by `route.py`. Where the ore is hard to find, `pin` the crushed ore to `macerator`; that
+halves the digging. From crushed ore to dust it gives no more than the forge hammer, at 40 seconds each. (From GregTech's source;
+production read the macerator's recipe for gypsum in the game.)
 
 ## Steam
 

@@ -23,13 +23,13 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 50 | 15 h 12 | 18 h 09 | 18 h 38 |
-| 12 | 8 h 38 | 10 h 43 | 13 h 17 | 13 h 46 |
-| 16 | 7 h 21 | 9 h 18 | 11 h 38 | 12 h 08 |
-| 24 | 6 h 50 | 8 h 32 | 10 h 53 | 11 h 22 |
-| 32 | 6 h 34 | 8 h 05 | 10 h 26 | 10 h 55 |
+| 8 | 11 h 41 | 15 h 01 | 17 h 56 | 18 h 26 |
+| 12 | 8 h 27 | 10 h 53 | 13 h 21 | 13 h 50 |
+| 16 | 6 h 57 | 8 h 50 | 11 h 12 | 11 h 40 |
+| 24 | 6 h 21 | 8 h 18 | 10 h 38 | 11 h 08 |
+| 32 | 6 h 18 | 7 h 48 | 10 h 10 | 10 h 38 |
 
-So HV comes four and a half to five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
+So HV comes about four and a half hours after MV with 16 agents or more. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
 
 steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU > stainless > kanthal > coils > transistors > HV circuits
@@ -49,7 +49,7 @@ steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU
 ### More furnaces and boilers
 
 Minutes until all is done, with 16, 24 and 32 agents, counted before a third pair of blast furnaces went into the LV route
-(with it, and the MV base spread out, the plan takes 728, 682 and 655):
+(with it, the MV base spread out and the smaller first goals, the plan takes 700, 668 and 638):
 
 | | 16 | 24 | 32 |
 |---|---|---|---|
@@ -105,7 +105,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To MV | To HV |
 |---|---|---|
-| Clay | 23,540 | 29,436 |
+| Clay | 23,548 | 29,444 |
 | Raw Coal Ore | 2,062 | 12,778 |
 | Raw Chalcopyrite Ore | 3,587 | 7,064 |
 | Raw Brown Limonite Ore | 3,562 | 4,405 |
@@ -116,7 +116,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
 | Gravel | 1,034 | 1,350 |
-| Raw Cassiterite Sand Ore | 544 | 1,114 |
+| Raw Cassiterite Sand Ore | 544 | 985 |
 | Raw Redstone Ore | 468 | 981 |
 | Raw Sulfur Ore | 478 | 592 |
 | Raw Ruby Ore | 0 | 282 |
@@ -136,10 +136,10 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Emerald | 0 | 9 |
 | Ruby | 0 | 9 |
 | Green Sapphire | 0 | 9 |
-| Raw Salt Ore | 0 | 8 |
+| Raw Salt Ore | 0 | 4 |
 | Wheat | 0 | 4 |
 | Certus Quartz | 0 | 2 |
-| Raw Saltpeter Ore | 0 | 2 |
+| Raw Saltpeter Ore | 0 | 1 |
 | Zinc Gravel Ore | 1 | 1 |
 | Flawless Diamond | 0 | 1 |
 | Ender Pearl | 0 | 1 |

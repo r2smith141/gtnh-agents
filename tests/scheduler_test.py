@@ -638,6 +638,22 @@ class Playing(unittest.TestCase):
         self.assertEqual({}, plan.missing)
         self.assertFalse([k for t in plan.steps.values() for k in (*t.recipe.takes, *t.recipe.out) if k.startswith("gregtech:gt.metaitem.01@") and k.endswith("305")])
 
+    def test_ores_are_crushed_by_what_stands(self):
+        """A hammer lasts 64 crafts, and 72 gypsum dust would take two and a bit. The macerator halves the ore; the forge hammer, once it stands,
+        is forty times as fast, unless a pin says otherwise."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        b = Book()
+        kind = b.load_route(d)
+        raw, crushed, dust = kind("raw_gypsum"), kind("gypsum_crushed"), kind("gypsum_dust")
+        standing, tools = {"cauldron": 1, "pick level 1": 1, "pick level 2": 1}, {kind("hammer"): 1}
+        for more, pins, at, ore in (({}, {}, {"hand"}, 72), ({"macerator": 1}, {}, {"macerator", "hand"}, 36), ({"hammer": 1, "macerator": 1}, {}, {"hammer"}, 72),
+                                    ({"hammer": 1, "macerator": 1}, {crushed: "macerator"}, {"macerator", "hammer"}, 36)):
+            # (That one will stand once the goal is over is no reason to wait for it.)
+            plan = Planner(b, {**standing, **more}, pins=pins).plan([Want("w", {dust: 72}), Want("later", {}, gives={"hammer": 1})], {raw: 100}, tools)
+            steps = [t for t in plan.steps.values() if {crushed, kind("gypsum_impure_dust")} & set(t.recipe.out)]
+            self.assertEqual((at, ore), ({t.recipe.at for t in steps}, sum(t.runs for t in steps if raw in t.recipe.takes)), (more, pins))
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
