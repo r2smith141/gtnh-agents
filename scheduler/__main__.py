@@ -4,7 +4,7 @@
   machine NAME [--at X Y Z] [--label L] [--count N]
                                       a machine that stands; NAME as the mod's `recipes` gives it
   gather ITEM --what BLOCK --seconds S    how a thing is had that no recipe makes
-  pin KIND PART | unpin KIND          make KIND only by the recipe whose id has PART (`plan` shows the ids)
+  pin KIND PART | unpin KIND          make KIND only by the recipe whose id has PART (`plan` shows the ids); it waits for the machine for that
   route FILE [--post [--only ID ...] [--team T]]
                                       use a route file's recipes; with --post put its milestones on the board as goals
   want KIND N [KIND N ...]            a goal: so many in the chests (--keep: held till `release`)
@@ -33,7 +33,7 @@
 """
 import argparse, json, os, sys
 
-from .book import Book, tidy
+from .book import FILL, GATHER, HAND, Book, tidy
 from .dispatch import Scheduler, data, span
 from .world import Down, Mod, Runner, World
 
@@ -194,6 +194,19 @@ def limits(sched, s, plan):
         print("%-24s %d stand, %d to come; work for %s" % (m, s.machines.get(m, 0), s.planner.coming.get(m, 0), span(load / s.planner.many(m))))
 
 
+def pinned(sched, kind, part):
+    """What to say of a pin; one that no recipe answers to is refused, since nothing would be made till it is taken off."""
+    machines = sched.rules()["machines"]
+    ways = sched.book.ways(kind, tuple({*machines, part.split(":")[0].strip()}))
+    fits = [r for r in ways if part in r.id and not r.sorts]
+    if not fits:
+        raise SystemExit("not pinned: no recipe for %s has '%s' in its id. There are:\n%s" % (kind, part, "\n".join(sorted({"  " + r.id for r in ways})) or "  none"))
+    lack = {r.at for r in fits} - {HAND, FILL, GATHER, *machines}
+    if len(lack) < len({r.at for r in fits}):
+        return "pinned"
+    return "pinned; no %s is among the scheduler's machines, and till one is, %s is not made at all" % (" or ".join(sorted(lack)), kind)
+
+
 BESIDE = 300    # seconds since a scheduler began a round here, till it counts as one that does not run
 
 
@@ -224,6 +237,10 @@ def main():
         s = {"item": tidy(a.item), "what": tidy(a.what or a.item), "seconds": a.seconds, "batch": a.batch, **({"tools": [a.tool]} if a.tool else {})}
         world.change(lambda f: f.update(gather=[g for g in f.get("gather", []) if g["item"] != s["item"]] + [s]))
     elif c == "pin":
+        try:
+            print(pinned(sched, tidy(a.kind), a.part))
+        except Down as e:
+            print("not checked against the recipes, as the server does not answer: %s" % e, file=sys.stderr)
         world.change(lambda f: f.setdefault("pins", {}).update({tidy(a.kind): a.part}))
     elif c == "unpin":
         world.change(lambda f: f.get("pins", {}).pop(tidy(a.kind), None))

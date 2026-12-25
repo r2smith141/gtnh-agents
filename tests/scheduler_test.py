@@ -10,7 +10,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
 import scheduler.__main__
-from scheduler.__main__ import milestones
+from scheduler.__main__ import milestones, pinned
 from scheduler.book import BACK, Book, tidy, whole
 from scheduler.dispatch import Scheduler, Seen, data
 from scheduler.plan import Planner, Want
@@ -688,6 +688,44 @@ class Playing(unittest.TestCase):
             plan = Planner(b, {**standing, **more}, pins=pins).plan([Want("w", {dust: 72}), Want("later", {}, gives={"hammer": 1})], {raw: 100}, tools)
             steps = [t for t in plan.steps.values() if {crushed, kind("gypsum_impure_dust")} & set(t.recipe.out)]
             self.assertEqual((at, ore), ({t.recipe.at for t in steps}, sum(t.runs for t in steps if raw in t.recipe.takes)), (more, pins))
+
+    def test_what_is_pinned_is_not_made_in_another_way(self):
+        """Ten gypsum were hammered by hand while the macerator that they were pinned to was still to come, and the hammer broke."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        b = Book()
+        kind = b.load_route(d)
+        raw, crushed, dust = kind("raw_gypsum"), kind("gypsum_crushed"), kind("gypsum_dust")
+        standing, stock, tools = {"cauldron": 1, "pick level 1": 1, "pick level 2": 1}, {raw: 100}, {kind("hammer"): 1}
+        makes = lambda plan: {t.recipe.at for t in plan.steps.values() if crushed in t.recipe.out}
+        self.assertEqual({"hand"}, makes(Planner(b, standing).plan([Want("w", {dust: 8})], stock, tools)))
+        plan = Planner(b, standing, pins={crushed: "macerator"}).plan([Want("w", {dust: 8})], stock, tools)
+        self.assertEqual(set(), makes(plan))
+        self.assertEqual("it is pinned to 'macerator', and there is no macerator yet", plan.missing["w"][crushed])
+        # (One that is to come is waited for.)
+        plan = Planner(b, standing, pins={crushed: "macerator"}).plan([Want("w", {dust: 8}), Want("later", {}, gives={"macerator": 1})], stock, tools)
+        self.assertEqual(({"macerator"}, {}), (makes(plan), plan.missing))
+        plan = Planner(b, standing, pins={crushed: "mazerator"}).plan([Want("w", {dust: 8})], stock, tools)
+        self.assertEqual("it is pinned to 'mazerator', and no recipe is called that", plan.missing["w"][crushed])
+
+    def test_a_pin_by_another_name_and_one_that_is_blocked(self):
+        ways = {next(iter(r.out)): r for r in book(Fake()).ways("ore:plankWood")}
+        pins = {"minecraft:planks@0": "no such"}
+        plan = Planner(book(Fake()), {}, pins=pins).plan([Want("w", {"ore:plankWood": 2})], {"minecraft:log@0": 1, "minecraft:log@2": 1})
+        self.assertNotIn("minecraft:planks@0", [k for t in plan.steps.values() for k in t.recipe.out])
+        key = ways["minecraft:planks@2"].key
+        plan = Planner(book(Fake()), {}, pins={"minecraft:planks@2": "planks"}, banned=[key]).plan([Want("w", {"minecraft:planks@2": 2})], {"minecraft:log@2": 4})
+        self.assertIn("blocked", plan.missing["w"]["minecraft:planks@2"])
+
+    def test_a_pin_that_no_recipe_answers_to_is_refused(self):
+        b = Book()
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            crushed = b.load_route(json.load(f))("gypsum_crushed")
+        sched = types.SimpleNamespace(book=b, rules=lambda: {"machines": {"hammer": {}}})
+        self.assertEqual("pinned", pinned(sched, crushed, "hammer"))
+        self.assertIn("no macerator", pinned(sched, crushed, "macerator"))
+        with self.assertRaisesRegex(SystemExit, "not pinned.*(.|\n)*hammer"):
+            pinned(sched, crushed, "mazerator")
 
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
