@@ -23,11 +23,11 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 33 | 14 h 59 | 18 h 01 | 18 h 30 |
-| 12 | 8 h 05 | 10 h 36 | 13 h 14 | 13 h 43 |
-| 16 | 7 h 07 | 9 h 11 | 11 h 34 | 12 h 03 |
-| 24 | 6 h 41 | 8 h 27 | 10 h 50 | 11 h 19 |
-| 32 | 6 h 35 | 8 h 08 | 10 h 31 | 11 h 00 |
+| 8 | 11 h 12 | 14 h 36 | 17 h 32 | 18 h 01 |
+| 12 | 8 h 01 | 10 h 31 | 13 h 05 | 13 h 34 |
+| 16 | 7 h 07 | 9 h 11 | 11 h 32 | 12 h 01 |
+| 24 | 6 h 42 | 8 h 26 | 10 h 47 | 11 h 16 |
+| 32 | 6 h 34 | 8 h 06 | 10 h 27 | 10 h 56 |
 
 So HV comes four and a half to five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
@@ -35,10 +35,10 @@ boilers and no shortage of power is counted.
 steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU > stainless > kanthal > coils > transistors > HV circuits
 
 1. **Search and dig during the MV route.** Beginning the searches and the coke ovens only when the steel of MV is done
-   costs over two hours. None of it wants a new machine.
-2. **Steel is the first wait again,** 1,070 more ingots at two coke each. So keep the 24 blast furnaces at work without a
-   break when the steel of MV is done, and build twelve more coke ovens in the first two hours. With only six more the route
-   takes 25 to 50 minutes longer; with eighteen nothing is gained.
+   costs an hour and a half. None of it wants a new machine.
+2. **Steel is the first wait again,** 594 more ingots at two coke each. So keep the 24 blast furnaces at work without a
+   break when the steel of MV is done, and build six more coke ovens in the first two hours. Without them the route takes about
+   an hour longer; twelve gain nothing.
 3. **Kanthal is the second long wait:** 128 ingots at 45 seconds each, 96 minutes. Sixteen coils take all of it, and only silicon
    for transistors needs them (2,273 K, where cupronickel reaches 1,801).
 4. **Make the boilers' bronze parts ahead,** bricks, casings and 50 huge pipes, as soon as the second bender stands
@@ -52,16 +52,18 @@ Minutes until all is done, with 16, 24 and 32 agents:
 
 | | 16 | 24 | 32 |
 |---|---|---|---|
-| **The plan:** one EBF, two large boilers, twelve more coke ovens, steam lines of bronze | 723 | 679 | 660 |
-| The boilers' bronze parts not made ahead | 757 | 712 | 695 |
-| Steam lines of huge steel pipe, 288 steel | 780 | 727 | 725 |
-| A second EBF on 120 EU | 718 | 676 | 658 |
-| A second EBF on 480 EU, two large boilers | 719 | 667 | 664 |
-| A second EBF on 480 EU, three large boilers | 748 | 695 | 693 |
-| Six more coke ovens | 746 | 712 | 710 |
-| Searches and ovens only after the steel of MV | 859 | 822 | 819 |
+| **The plan:** one EBF, two large boilers, six more coke ovens, steam lines of bronze, plastic from saplings | 721 | 676 | 656 |
+| The boilers' bronze parts not made ahead | 753 | 709 | 691 |
+| Steam lines of huge steel pipe, 288 steel | 779 | 731 | 718 |
+| Plastic from wood in a pyrolyse oven, 476 steel | 746 | 712 | 710 |
+| The same with twelve more coke ovens | 723 | 679 | 660 |
+| No more coke ovens than MV has | 773 | 744 | 741 |
+| Twelve more coke ovens | 721 | 676 | 659 |
+| A second EBF on 120 EU | 713 | 674 | 656 |
+| A second EBF on 480 EU, three large boilers | 727 | 694 | 692 |
+| Searches and ovens only after the steel of MV | 808 | 774 | 770 |
 
-The second EBF saves twelve minutes at most, for its steel, wire and circuits, and gives another 400 of pollution a second. It pays after this
+The second EBF saves eight minutes at most, for its steel, wire and circuits, and gives another 400 of pollution a second. It pays after this
 route, when titanium and the next coils want hours of furnace time.
 
 ## The ender pearl
@@ -81,8 +83,8 @@ already made. So there are three ways, by the pack's files:
 
 | When | What | Agents | Can go on beside it |
 |---|---|---|---|
-| The twelve coke ovens of MV stand | Twelve more (`coke_ovens`) | 8 | everything of the MV route |
-| Sixteen blast furnaces stand | Rubies, cassiterite sand, clay, gold, resin, coal; salt, manganese, sphalerite, mica, asbestos and lapis | up to 24 | everything of the MV route |
+| The twelve coke ovens of MV stand | Six more (`coke_ovens`, twice) | 8 | everything of the MV route |
+| Sixteen blast furnaces stand | Rubies, cassiterite sand, clay, gold, resin, coal, saplings and a little grain; salt, manganese, sphalerite, mica, asbestos and lapis | up to 24 | everything of the MV route |
 | The same | An ender pearl, diamonds, certus quartz and saltpeter from the Nether | 14 | |
 | Twilight Forest open | Small emerald, ruby and green sapphire ore; nickel, silver, cryolite, one cobaltite | 24 | |
 | MV steel done | A second wiremill, bender and centrifuge; gallium arsenide | 5 | more steel; then the bronze parts of the large boilers |
@@ -90,7 +92,7 @@ already made. So there are three ways, by the pack's files:
 | Circuits and aluminium | Cutting machine, lathe, MV assembler, LV laser engraver | 16 | the water pump, two large boilers, four turbines |
 | Those stand | Silicon boule, wafers, emerald lens, low power chips, then two MV energy hatches | 3 | mixer, chemical bath, distillery |
 | Hatches, turbines, boilers | The EBF gets its new hatches | 6 | oxygen, coolant |
-| EBF on 480 EU | 27 stainless, then 128 kanthal | 1 | pyrolyse oven, plastic, MV laser engraver, chips |
+| EBF on 480 EU | 27 stainless, then 128 kanthal | 1 | Fermenter, MV chemical reactor, plastic, MV laser engraver, chips |
 | Kanthal | Sixteen coils into the furnace, a few silicon ingots, transistors | 3 | good integrated circuits, transformer |
 | Last | Four HV circuits, electrolyzer, macerator | 8 | |
 
@@ -102,30 +104,31 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To MV | To HV |
 |---|---|---|
-| Clay | 23,548 | 30,452 |
-| Raw Coal Ore | 2,070 | 14,207 |
-| Raw Chalcopyrite Ore | 2,801 | 6,612 |
-| Raw Brown Limonite Ore | 3,636 | 5,084 |
-| Sand | 2,720 | 4,656 |
-| Cobblestone | 2,104 | 2,176 |
-| Sticky Resin | 984 | 1,934 |
-| Logs | 815 | 1,627 |
+| Clay | 23,548 | 29,364 |
+| Raw Coal Ore | 2,070 | 12,848 |
+| Raw Chalcopyrite Ore | 2,801 | 6,134 |
+| Raw Brown Limonite Ore | 3,636 | 4,473 |
+| Sand | 2,720 | 3,811 |
+| Cobblestone | 2,104 | 2,140 |
+| Sticky Resin | 984 | 1,890 |
+| Logs | 815 | 1,491 |
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
-| Gravel | 1,034 | 1,330 |
-| Raw Cassiterite Sand Ore | 413 | 1,020 |
-| Raw Redstone Ore | 468 | 998 |
+| Gravel | 1,034 | 1,305 |
+| Raw Redstone Ore | 468 | 979 |
+| Raw Cassiterite Sand Ore | 413 | 948 |
 | Raw Sulfur Ore | 478 | 582 |
 | Raw Ruby Ore | 0 | 282 |
-| Raw Garnierite Ore | 134 | 244 |
-| Raw Gold Ore | 26 | 205 |
-| Raw Sphalerite Ore | 60 | 198 |
-| Raw Cryolite Ore | 14 | 97 |
+| Raw Gold Ore | 26 | 201 |
+| Raw Garnierite Ore | 134 | 192 |
+| Raw Sphalerite Ore | 60 | 176 |
+| Raw Cryolite Ore | 14 | 93 |
 | Raw Mica Ore | 24 | 78 |
+| Oak Sapling | 0 | 40 |
 | Lapis Lazuli | 4 | 37 |
 | Raw Silver Ore | 2 | 27 |
-| Raw Asbestos Ore | 8 | 26 |
-| Raw Realgar Ore | 2 | 18 |
+| Raw Asbestos Ore | 8 | 22 |
+| Raw Realgar Ore | 2 | 16 |
 | Raw Diamond Ore | 6 | 13 |
 | Dandelion | 12 | 12 |
 | Raw Pyrolusite Ore | 0 | 12 |
@@ -133,16 +136,18 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Ruby | 0 | 9 |
 | Green Sapphire | 0 | 9 |
 | Raw Salt Ore | 0 | 8 |
+| Wheat | 0 | 4 |
 | Certus Quartz | 0 | 2 |
 | Raw Saltpeter Ore | 0 | 2 |
 | Zinc Gravel Ore | 1 | 1 |
 | Flawless Diamond | 0 | 1 |
 | Ender Pearl | 0 | 1 |
 | Raw Cobaltite Ore | 0 | 1 |
-| Steel Ingot | 967 | 2,037 |
+| Dirt | 0 | 1 |
+| Steel Ingot | 967 | 1,561 |
 
-Four fifths of the added coal is for the boilers. The electricity from the first MV turbine on comes to 133 million EU, two
-fifths of it for kanthal in the furnace, and that burns some 7,200 coal. The goals ask for a third more. Charcoal does as well.
+Four fifths of the added coal is for the boilers. The electricity from the first MV turbine on comes to 128 million EU, two
+fifths of it for kanthal in the furnace, and that burns some 7,000 coal. The goals ask for a third more. Charcoal does as well.
 
 ## Power
 
@@ -172,12 +177,11 @@ Per second, by the pack's settings:
 | | Each | On this route |
 |---|---|---|
 | Electric blast furnace | 400 | one |
-| Pyrolyse oven | 300 | one, for a few minutes |
 | Large Bronze Boiler | 200 | two |
 | Bricked blast furnace | 200 | 24, together 4,800 |
 | High pressure boiler | 30 | thirty, together 900, until the large ones burn |
 | Small boiler, furnace | 20 | sixteen and 48 |
-| Coke oven | 10 | 24, together 240 |
+| Coke oven | 10 | 18, together 180 |
 
 A chunk standing alone clears about 520 a second (a simulation of GregTech's rule, not measured). So:
 
@@ -187,7 +191,7 @@ A chunk standing alone clears about 520 a second (a simulation of GregTech's rul
   line stand beside them, and two lots stay free for machines that do not smoke.
 - **The chip line of `base_hv` works only while the furnace rests,** since both hang on one steam line. The first ultra low power chips
   come before that base, so make them in the workshop of MV, whose turbine is free. So may the others be.
-- The pyrolyse oven gets a chunk of its own. The twelve new coke ovens stay out of the chunks of the blast furnaces.
+- The six new coke ovens stay out of the chunks of the blast furnaces.
 - Put the last blast furnaces out when the steel of this route is done. They smoke more than everything new together.
 - An MV muffler hatch takes one eighth off, each tier above another eighth; an LV one takes nothing. The quest *Cough Cough* shows a
   pollution scrubber for MV, which was not looked into.
@@ -202,9 +206,11 @@ A chunk standing alone clears about 520 a second (a simulation of GregTech's rul
 - **Lenses from small ore.** Nine gems make a block, that nine plates, and a plate a lens in an MV lathe. An exquisite gem makes
   one in an LV lathe. With an LV sifter, which wants plastic for its filters, common ruby ore does too.
 - **The lathe wants a flawless diamond,** which small diamond ore gives about one time in fifteen.
-- **Plastic from wood.** 96 logs give 9,000 L of wood gas and that 1,080 L of ethylene, all this route takes. The pyrolyse oven for it
-  costs about 500 steel. Look out for crude oil, or a brewing stand in a dungeon: ethanol makes ethylene
-  too, and either would save the oven.
+- **Plastic from saplings.** Forty saplings and a compost make 2,000 L of biomass in a Fermenter, a Forestry machine at the price of
+  an LV one. A distillery makes 1,000 L of ethanol of it, and an MV chemical reactor with sulfuric acid 1,000 L of ethylene.
+  The route takes 720 of them. The acid is three short runs in the LV reactor, from one sulfur, oxygen and water. The pack plays
+  Forestry in its hard mode, so a sapling gives 50 L. **If the Fermenter does not run on GregTech cable,** the way out is a pyrolyse oven:
+  wood gas from 96 logs, 476 steel, and 300 of pollution a second for some minutes.
 - **HV circuits by the first recipe,** a good integrated circuit with chips and plain transistors. Tin does for soldering
   alloy, at twice the amount.
 - **Rods in the extruder.** Its shape costs four steel and halves the metal of every rod.
@@ -218,11 +224,12 @@ quartz, diodes and resistors. Only Richie and one agent claim.
 ## What is known, and how
 
 - **From the pack's recipe list:** the machine hulls, HV circuit, good integrated circuit, HV motor, grinding head, transformer,
-  pyrolyse casing, wires and stainless parts.
+  sturdy casing, wires and stainless parts.
 - **From the sources only:** everything in the furnace, the baths, the mixer, the engraver and the electrolyzers; hatches, the
-  sizes of the pyrolyse oven and the large boiler, their steam and smoke; the water pump and its tank; ore heights and chest contents.
+  size of the large boiler, its steam and smoke; the Fermenter, ethanol, acid and ethylene; the water pump and its tank; ore heights and chest contents.
 - **Reckoned or guessed:** all times of finding and building; how often small ore gives a gem; the smaller melting, cutting and
-  grinding times marked `"checked": false`; that distilled water runs four times as fast in an MV distillery.
+  grinding times marked `"checked": false`; that distilled water runs four times as fast in an MV distillery;
+  how long the Fermenter takes.
 
 ## For the lab, the most important first
 
@@ -231,8 +238,8 @@ quartz, diodes and resistors. Only Richie and one agent claim.
 3. A Large Bronze Boiler: does it form with 24 bricks, 8 fireboxes and 4 pipe casings, how long does it heat, how much steam
    does a coal give? With three output hatches, does each get steam?
 4. Kanthal from dust to coil: 45 seconds in the furnace, the bath with coolant, the coil with 12 mica foil and molten cupronickel.
-5. The pyrolyse oven: its blocks, and 16 logs to 1,500 L of wood gas with circuit 5; then wood gas to ethylene in a
-   distillery with circuit 2.
+5. The Fermenter: does it run on a tin cable, how long does it take for 40 saplings, and do they give 2,000 L? Then ethanol, acid and
+   ethylene.
 6. Six ruby dust and 16 clay dust in the MV electrolyzer.
 7. A lens from a gem plate in an MV lathe, and the ultra low power chips with the green one.
 8. Trichlorosilane: that the acid comes back whole.
