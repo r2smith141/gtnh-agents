@@ -127,6 +127,29 @@ def quicksand():
     ask("despawn", name=name)
 
 
+def straight():
+    """The order 'walk', which looks for no way, stops before what hurts."""
+    name = "Strider"
+    ask("spawn", name=name)
+    console("gamemode 1 " + name)
+    time.sleep(1)
+    x0, _, z0 = (int(v) for v in ask("state", name=name)["pos"])
+    y = 140
+    console(*["setblock %d %d %d minecraft:%s" % (x0 + dx, y + dy, z0 + dz, "lava" if dx in (6, 7) and dy == -1 and 0 <= dz <= 2 else "stone")
+              for dx in range(-1, 13) for dz in range(-1, 4) for dy in (-2, -1)])
+    time.sleep(2)
+    for sprint in (False, True):
+        console("tp %s %.1f %d %.1f" % (name, x0 + 0.5, y, z0 + 1.5), "gamemode 0 " + name)
+        time.sleep(3)
+        r = ask("walk", name=name, to=[x0 + 11.5, z0 + 1.5], sprint=sprint, wait=15)
+        time.sleep(1)
+        s = ask("state", name=name)
+        check("walk%s: stops before the lava" % (", running" if sprint else ""), not r["ok"] and "lava" in r["error"] and s["health"] >= 20 and x0 + 3 < s["pos"][0] < x0 + 6.3, [r, s["pos"], s["health"]])
+    r = ask("walk", name=name, to=[x0 + 1.5, z0 + 1.5], wait=15)
+    check("walk: and goes where there is none", r.get("arrived") is True, r)
+    ask("despawn", name=name)
+
+
 def trips(name, ways):
     """Told, not judged: how long a trip takes and how far round it goes is the land's doing too."""
     ask("spawn", name=name)
@@ -168,7 +191,7 @@ def trips(name, ways):
 
 console("time set 1000", "gamerule doDaylightCycle false")
 # (One after the other: from the quicksand the places of the pools are in sight.)
-work = [threading.Thread(target=lambda: (pools(), quicksand()))] + [threading.Thread(target=trips, args=a) for a in (
+work = [threading.Thread(target=lambda: (pools(), quicksand(), straight()))] + [threading.Thread(target=trips, args=a) for a in (
     ("Ann", [((900, 900), (45, 0)), ((1500, -300), (-40, 25))]), ("Ben", [((-900, 700), (0, 45)), ((-400, -1200), (30, -40)), ((-300, -1700), (30, -40))]),
     ("Cat", [((-1600, -600), (-45, 0)), ((-1700, 1200), (35, 35))]), ("Dan", [((300, 1900), (0, -45)), ((2300, 1000), (-30, -40)), ((2600, 600), (-30, -40))]))]
 [t.start() for t in work]
