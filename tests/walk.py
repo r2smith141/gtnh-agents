@@ -133,6 +133,12 @@ def trips(name, ways):
     for (x, z), (dx, dz) in ways:
         console("gamemode 1 " + name, "spreadplayers %d %d 0 1 false %s" % (x, z, name))
         time.sleep(5)
+        # (It is set down high up, and comes down unhurt only while nothing hurts it: on a slow server that takes its time.)
+        for _ in range(120):
+            s = ask("state", name=name)
+            if s.get("onGround") or s["inWater"]:
+                break
+            time.sleep(0.5)
         console("gamemode 0 " + name)
         time.sleep(1)
         s = ask("state", name=name)
