@@ -648,6 +648,52 @@ class Playing(unittest.TestCase):
         self.play(fake, s, lambda: fake.chest["minecraft:coal@1"] >= 16, hours=1)
         self.assertNotEqual("done", fake.all[stuck]["status"])
 
+    def test_what_a_later_goal_waits_with_is_not_kept_from_the_first(self):
+        """The third blast furnace kept the last clay dust till it had brick dust, for which the last mortar was not to be worn out before
+        its turn. The first furnace waited for that clay dust, and the third for the first: sixteen stood still for good."""
+        crafts = [("gt:clay@0", 1, {"minecraft:cobblestone@0": 1}, 1), ("gt:brick@0", 1, {"minecraft:iron_ore@0": 1}, 1), ("gt:fire@0", 1, {"gt:clay@0": 1, "gt:brick@0": 1}, 0),
+                  ("gt:concrete@0", 1, {"gt:clay@0": 1}, 0)]
+        with unittest.mock.patch("pretend.CRAFTS", [*CRAFTS, *crafts]), unittest.mock.patch.dict("pretend.SMELTS", {"gt:fire@0": "gt:baked@0"}):
+            fake = Fake(4, {"gt:hammer@0": 1, "gt:clay@0": 8, "minecraft:cobblestone@0": 64, "minecraft:iron_ore@0": 64, "minecraft:coal@0": 64})
+            first = self.goal(fake, {"gt:concrete@0": 8})
+            self.goal(fake, {"gt:baked@0": 40}, after=[first], urgency=1)
+            self.play(fake, self.sched(fake, self.world()), lambda: fake.all[first]["status"] == "done", hours=1)
+
+    def test_small_lots_do_not_take_the_furnaces_from_what_lies_ready(self):
+        """Three copper at a time took the only furnaces again and again, while 57 bronze dust that the first pickaxes waited for lay there."""
+        def first(goals, iron, logs, together=True):
+            fake = Fake(8, {"minecraft:iron_ore@0": iron, "minecraft:log@0": logs, "minecraft:coal@0": 400})
+            fake.furnaces = [[5, 64, i] for i in range(4)]
+            for g, urgency in goals:
+                self.goal(fake, g, urgency=urgency)
+            self.sched(fake, self.world()).tick()
+            return next(j["args"]["what"] for j in fake.all.values() if j.get("routine") == "smelt")
+        # (Iron has the longer chain here, steel being made of it.)
+        steel, coal = "gt:steel@0", "minecraft:coal@1"
+        self.assertIn("iron", first([({steel: 40, coal: 40}, 0)], 40, 40))
+        self.assertIn("log", first([({steel: 40, coal: 40}, 0)], 3, 40))
+        # (Not for a goal that can wait.)
+        self.assertIn("iron", first([({steel: 40}, 5), ({coal: 40}, 0)], 3, 40))
+
+    def test_what_comes_in_slowly_is_not_ordered_again_and_again(self):
+        """Iron that came in at 30 an hour was told to take 4 s a piece: 400 to 800 were sent for where 145 were wanted."""
+        fake, came, begun = Fake(16), [], 1e9
+
+        def slow(body, run, a):
+            # (One piece in 100 s, whoever is there for it.)
+            if len(came) < (fake.now - begun) // 100:
+                came.append(body)
+                fake.carried[body]["minecraft:cobblestone@0"] += 1
+                run["n"] = run.get("n", 0) + 1
+            if run.get("n") == a["count"]:
+                fake.end(body)
+        fake.at_gather = slow
+        self.goal(fake, {"minecraft:cobblestone@0": 128})
+        s = self.sched(fake, self.world())
+        self.play(fake, s, lambda: len(came) >= 90)
+        ordered = sum(j["args"]["count"] for j in fake.all.values() if j.get("routine") == "gather" and j["status"] != "dropped")
+        self.assertLessEqual(ordered, 160)
+
     def test_a_chest_nobody_has_opened_is_looked_into(self):
         """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
         fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []
@@ -2104,6 +2150,25 @@ class Playing(unittest.TestCase):
             fake.work()
         self.assertEqual("done", fake.all[id]["status"])
         self.assertEqual(2, sum(l[2] == "gather" for l in fake.log))
+
+    def test_who_stands_still_with_a_few_pieces_gets_help_too(self):
+        """His own long standing must not count as the pace of the thing, or his time would never be over."""
+        fake = Fake(3)
+
+        def stuck(body, run, a):
+            if body != fake.stuck:
+                fake.carried[body]["minecraft:cobblestone@0"] += a["count"]
+                return fake.end(body)
+            if not run.get("n"):
+                run["n"] = 1
+                fake.carried[body]["minecraft:cobblestone@0"] += 1
+        fake.at_gather, fake.stuck = stuck, None
+        self.goal(fake, {"minecraft:cobblestone@0": 8})
+        s = self.sched(fake, self.world())
+        s.tick()
+        fake.stuck = next(iter(fake.runs))
+        # (The one that he has is still counted on.)
+        self.play(fake, s, lambda: fake.chest["minecraft:cobblestone@0"] >= 7, hours=1)
 
     def test_a_slow_machine_is_waited_for(self):
         """Short of steam it takes longer than told: nobody gives it up after three looks, and nobody makes it all again."""

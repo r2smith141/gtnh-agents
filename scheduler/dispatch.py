@@ -4,7 +4,7 @@ Nothing is remembered here that matters. What is wanted, what is being done and 
 board, so a scheduler may be stopped, started again, or run twice. Each round plans afresh from what is so now.
 """
 import contextlib, json, math, re, time, traceback
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import replace
 
 from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, pick, tidy, whole
@@ -110,6 +110,7 @@ WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
 BOILER = 120            # litres of steam a second that a small coal boiler makes
 TANK = 32000            # litres that a bronze machine holds
 HOLDS = 300             # seconds that what was last seen in a chest still counts, once it is not known any more
+LOT = 180               # seconds that a lot in the furnaces takes at most
 LAPSE = 600             # seconds that a reserved one may stand about before he is given back
 FEW, REST = 12, 300         # so few cells to look at: he is shut in himself, whatever he was sent for; seconds that he is left out then
 NOROOM = "there was no room"
@@ -154,6 +155,8 @@ class Scheduler:
         """`runner` None: bodies are only written on the board (`who`), for whoever carries the jobs out."""
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
         self.lit, self.dark = {}, {}    # {chest: (what it held, its free slots)}; {chest nobody has looked into: (since when, looks sent, the last)}
+        self.gave = {}          # {step that let a fuller one go first to the furnaces: since when}
+        self.begun, self.lately = {}, {}    # {gather job under way: since when}; {step: (seconds, pieces) of its last jobs}
         self.stood = {}         # {who is reserved and at nothing: (since when, where)}
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
@@ -522,10 +525,38 @@ class Scheduler:
                 count[FURNACE] = len(places.get(FURNACE, ()))
         return {k: n for k, n in count.items() if n}, places
 
+    def paces(self, s):
+        """{gather job: the seconds that a piece really takes}, where that is much slower than was told: by what the others at the same
+        have and what the last ones brought. Not by his own standing about, or whoever is stuck would never be over his time.
+        (Iron that came in at 30 an hour was told to take 4 s. All were long over their time, others were sent for the same again and
+        again, and 400 to 800 came where 145 were wanted.)"""
+        at, by = defaultdict(list), {j["id"]: j for j in s.jobs}
+        for j in s.jobs:
+            d = data(j)
+            if j.get("routine") == "gather" and j["status"] == "taken" and d.get("secs") and j.get("who") in s.carried:
+                n = sum(d["makes"].values())
+                at[d["step"]].append((j["id"], d["secs"] / n, s.now - j["updated"] / 1000, min(n, sum(s.carried[j["who"]].have(k) for k in d["makes"]))))
+                self.begun[j["id"]] = j["updated"] / 1000
+        for id, since in list(self.begun.items()):
+            if id not in by or by[id]["status"] != "taken":
+                del self.begun[id]
+                if id in by and by[id]["status"] == "done":
+                    d = data(by[id])
+                    self.lately[d["step"]] = (self.lately.get(d["step"], []) + [(by[id]["updated"] / 1000 - since, sum(d["makes"].values()))])[-4:]
+        out = {}
+        for step, all_ in at.items():
+            for id, told, *_ in all_:
+                past = [(secs, n) for other, _, secs, n in all_ if other != id] + self.lately.get(step, [])
+                secs, n = (sum(p[i] for p in past) for i in (0, 1))
+                if n and secs / n > 3 * told:
+                    out[id] = secs / n
+        return out
+
     def running(self, s):
         """What the jobs under way have taken and will bring; which machines they hold."""
         s.idly = Counter()
         s.coming, s.held, s.using, s.used = Counter(), Pool(self.book.kinds), Counter(), []
+        paces = self.paces(s)
         for j in s.jobs:
             with self.by_itself(j):
                 d = data(j)
@@ -539,7 +570,7 @@ class Scheduler:
                 # (What nobody can get out of a machine is not counted on; the machine is taken all the same.)
                 # (Nor what nobody has got out in so many tries.)
                 makes = {} if j["status"] == "blocked" or d.get("phase") == "collect" and d.get("tries", 0) >= TRIES else d.get("makes") or {}
-                if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * d["secs"]:
+                if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * max(d["secs"], paces.get(j["id"], 0) * sum(makes.values())):
                     # (He is long over his time, and hands are free: only what he has already is counted on, and another goes too.)
                     mine = s.carried.get(j.get("who"), Pool(self.book.kinds))
                     makes = {k: min(n, mine.have(k)) for k, n in makes.items()}
@@ -912,6 +943,7 @@ class Scheduler:
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
+        s.urgent = [(k, self.owing(s, t) * q) for t in s.steps if not t.idle for k, q in t.recipe.takes.items()]     # what the goals whose turn it is take of each thing
         s.calls = []                        # for each job that only some may take, who might be called off for it
         at = {t.recipe.at for t in plan.steps.values() if not t.idle}
         s.waiting, s.digs = 0, sum(t.recipe.at == GATHER and not t.idle and s.planner.stands(t.recipe) for t in plan.steps.values())
@@ -1180,6 +1212,9 @@ class Scheduler:
             # more than three minutes' work, or something pressing would wait long for its turn.
             free = [n for at, n in s.banks if (FURNACE, at) not in s.used]
             size, most = 16 * max(free, default=0), len(free)
+            # (A handful, less than one for each furnace, lets go first what lies there by the stack.)
+            if most == 1 and 0 < 16 * go < size and self.yields(s, step, wants, go):
+                most = 0
         elif r.at in CASTING:
             size, most = 1, 0 if any(s.using[c] for c in CASTING) or self.fouled(s, r) else 1
         else:
@@ -1210,27 +1245,56 @@ class Scheduler:
         # for: the last two flint, kept to be ground, were never made into the mortar to grind them with, and all stood still.)
         lacks = [k for k in r.tools if s.chest.have(k) < 1 and not any(s.tools[b].have(k) for b in s.bodies)]
         first = {k for t in s.steps if lacks and t is not step and any(t.recipe.yields(self.book.kinds, tool) for tool in lacks) for k in t.recipe.takes}
+        like = lambda k, f: k == f or self.book.kinds.match(k, f) or self.book.kinds.match(f, k)
+        later = s.goals and not any(self.due(s, w, step) for w in wants)
         for k, q in solid.items():
-            if not any(k == f or self.book.kinds.match(k, f) or self.book.kinds.match(f, k) for f in first):
-                s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+            if any(like(k, f) for f in first):
+                continue
+            there = s.chest.have(k)
+            if later:
+                # (Nor from a goal whose turn it is. Clay dust was kept for the third blast furnace till there was brick dust too; for
+                # brick dust the last mortar was not to be worn out before its turn; and the first furnace waited for that clay dust.)
+                there -= sum(n for f, n in s.urgent if like(k, f))
+            s.chest.take(k, max(0, min(there, math.ceil(q * min(rest, max(least, size), kept)))))
+
+    @staticmethod
+    def due(s, want, step):
+        """Whether a want of a step's is one for now: its turn has come, or, though laid in for no goal, nobody digs till he has it (the
+        flint that worn pickaxes wait for)."""
+        return want in s.now_for or want.startswith(STOCK) and not step.idle
+
+    def owing(self, s, step, among=None):
+        """How many runs of a step are for wants whose turn it is (`among`: only for these)."""
+        had = out = 0
+        for w, upto in sorted(step.part.items(), key=lambda p: p[1]):
+            out += max(0, upto - had) if self.due(s, w, step) and (among is None or w in among) else 0
+            had = max(had, upto)
+        return out
+
+    def yields(self, s, step, wants, runs):
+        """Whether so few runs for these wants let another step go first to the only furnaces that are free: one that has twice as much
+        lying ready, for a goal no less urgent whose turn it is. Not for longer than one such lot takes. (Three copper at a time took
+        the furnaces again and again, as copper has the longer chain, while 57 bronze dust lay there that the pickaxes waited for.)"""
+        first = max((s.planner.urgency.get(w, 0) for w in wants), default=0)
+
+        def ready(t):
+            due = max((n for w, n in t.part.items() if w in s.now_for and s.planner.urgency.get(w, 0) >= first), default=0)
+            return min(due, *(int(s.chest.have(k) / q + 1e-9) for k, q in t.recipe.takes.items()))
+        if not any(t is not step and t.recipe.at == FURNACE and not t.idle and ready(t) >= 2 * runs for t in s.steps):
+            return False
+        since = self.gave.setdefault(step.key, s.now)
+        if s.now - since > 2 * LOT:
+            del self.gave[step.key]
+        return s.now - since <= LOT
 
     def wearing(self, s, step, total, wants):
         """How many of a step's runs its tools may be worn out for now. What nobody can use yet (the goals it is for wait for others) gets
         only what the tools have left over: after all that the goals whose turn it is still want of them, and never the last
         one. (The only iron hammer was half used up on tin plates for cables, hours before their turn, while the cauldron waited.)"""
-        # (The flint that worn pickaxes wait for is laid in for no goal, but it is wanted now: nobody digs till he has it.)
-        now = lambda w, t: w in s.now_for or w.startswith(STOCK) and not t.idle
-
-        def near(t, among):
-            had = out = 0
-            for w, upto in sorted(t.part.items(), key=lambda p: p[1]):
-                out += max(0, upto - had) if now(w, t) and w in among else 0
-                had = max(had, upto)
-            return out
-        if not s.goals or not (tools := [k for k in step.recipe.tools if k in WEARS]) or all(now(w, step) for w in wants):
+        if not s.goals or not (tools := [k for k in step.recipe.tools if k in WEARS]) or all(self.due(s, w, step) for w in wants):
             return total
-        left = min((s.chest.have(k) - 1) * WEARS[k] - sum(near(t, t.part) for t in s.steps if t.recipe.at == HAND and k in t.recipe.tools) for k in tools)
-        return near(step, wants) + max(0, left)
+        left = min((s.chest.have(k) - 1) * WEARS[k] - sum(self.owing(s, t) for t in s.steps if t.recipe.at == HAND and k in t.recipe.tools) for k in tools)
+        return self.owing(s, step, wants) + max(0, left)
 
     @staticmethod
     def one_sort(s, solid, runs):
