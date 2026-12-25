@@ -6,7 +6,7 @@ where it ended.
 'way': the corners of the tunnel, [[x, y, z], ...], all at the height of the feet, the first of them the stair's last step, each on a
 line with the one before. 'stairs': the stairs down to it from the ground, in order, each as it was given to `stair`: {"box" or "at",
 "start", "top"}; "top" is needed (the answer of `stair` tells it), and each begins on a step of the one before. 'old', 'look', 'ore',
-'far', 'spare': as for `stair`."""
+'far', 'spare', 'hard': as for `stair`; with 'hard' it goes on through ore all over the way too."""
 from gtnh import Failed
 
 LONG = True  # (Fed first, and with food along.)
@@ -48,7 +48,7 @@ def down(stairs, foot, edge):
     return out + [tuple(foot)]
 
 
-async def run(body, way, stairs, store=None, old=(), look=4, ore="~ ore", far=24, spare=12):
+async def run(body, way, stairs, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, hard=0):
     if len(way) < 2 or any(len(c) != 3 for c in way) or not stairs:
         raise Failed("way: two corners [x, y, z] or more; stairs: one or more", "args")
     routines = body.run.routines
@@ -57,4 +57,4 @@ async def run(body, way, stairs, store=None, old=(), look=4, ore="~ ore", far=24
     if len(set(cells)) < len(cells):
         raise Failed("way: it crosses itself or the stairs", "args")
     # (With this very body, not as a part: what it has found is told while it digs, and if it fails.)
-    return await routines.bind("stair", {"way": [list(c) for c in cells], "given": len(above) - 1, "store": store, "old": old, "look": look, "ore": ore, "far": far, "spare": spare})(body)
+    return await routines.bind("stair", {"way": [list(c) for c in cells], "given": len(above) - 1, "store": store, "old": old, "look": look, "ore": ore, "far": far, "spare": spare, "hard": hard})(body)
