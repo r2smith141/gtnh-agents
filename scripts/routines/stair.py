@@ -1,0 +1,305 @@
+"""Dig a stair that can be walked both ways, to look for ore: down along the edge of a box round a place, one down for each one
+along, round and round it. Ends with a walk back up on foot, which shows that it is a stair. Given again with the same place, box,
+start and top it goes on where it ended. A small ore in its way that the pickaxe is too weak for is broken for nothing ('lost').
+It stops of itself before the next block at lava, water or a cave, as far as they can be seen: what a block opens on is known only
+once it is out, and then the hole is shut again. The answer says where and why ('stopped'), and is no failure: the same would come of
+it a second time. 'at': [x, z] of the middle; 'bottom': the height the feet are to come to; 'top': the height they start from (the
+ground at the start, unless given); 'box': [x0, z0, x1, z1] instead of 'at', 3 wide at least; 'start': [x, z] on its edge; from the
+south-west corner, where it starts unless told, it goes east. 'old': [[x0, y0, z0, x1, y1, z1], ...] known hollows, dug before, that are
+no caves. 'look': after so many steps it looks for 'ore', 'far' blocks round. 'spare': the uses a pickaxe is left with."""
+import asyncio
+import re
+from gtnh import Failed
+
+LONG = True  # (Fed first, and with food along.)
+PICK, FLINT, STATION = "TConstruct:pickaxe", "minecraft:flint", "TConstruct:ToolStationBlock@0"
+FILL = "minecraft:cobblestone|minecraft:dirt"
+LIQUID = re.compile(r"lava|water|oil|fluid|quicksand|poison|sludge|acid|honey|blood", re.I)
+PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|double_plant|snow_layer", re.I)
+SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
+STRIDE = 8   # so many steps are walked at a time
+FALLS = 24   # so much gravel may come down into one cell
+
+
+def edge(box, start=None):
+    """The cells of a box's edge in the order they are gone round: from the south-west corner east, north, west and south."""
+    x0, z0, x1, z1 = box
+    ring = [(x, z1) for x in range(x0, x1)] + [(x1, z) for z in range(z1, z0, -1)] + [(x, z0) for x in range(x1, x0, -1)] + [(x0, z) for z in range(z0, z1)]
+    if start is None:
+        return ring
+    i = ring.index(tuple(start))
+    return ring[i:] + ring[:i]
+
+
+def opened(cell):
+    """What has to be open at a step, from above: the height of a head that comes down to it from the step before, or jumps up from it."""
+    x, y, z = cell
+    return [(x, y + 2, z), (x, y + 1, z), (x, y, z)]
+
+
+async def run(body, bottom, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12):
+    if not box:
+        if not at or len(at) != 2:
+            raise Failed("at: [x, z] of the middle, or box: [x0, z0, x1, z1]", "args")
+        box = [at[0] - 4, at[1] - 2, at[0] + 4, at[1] + 2]
+    box = [min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3])]
+    if min(box[2] - box[0], box[3] - box[1]) < 2 or max(box[2] - box[0], box[3] - box[1]) > 60:
+        raise Failed("box must be 3 to 61 blocks wide each way", "args")
+    if bottom < 6:
+        raise Failed("bottom must be 6 at least: bedrock lies under it", "args")
+    if start and tuple(start) not in edge(box):
+        raise Failed(f"start must be on the edge of the box {box}", "args")
+    ring = edge(box, start)
+    x0, z0 = ring[0]
+
+    # ---- the ground, and where the stair goes
+
+    pos = (await body.pulse())["pos"]
+    if max(abs(pos[0] - x0), abs(pos[2] - z0)) > 24:
+        body.say("going to where the stair begins")
+        await body.goto([x0, z0], range=4)
+    a = await body.order("ground", at=[(box[0] + box[2]) // 2, (box[1] + box[3]) // 2], radius=min(40, max(box[2] - box[0], box[3] - box[1]) // 2 + 3))
+    figure = lambda c: "0123456789abcdefghijklmnopqrstuvwxyz".find(c)
+
+    def ground(x, z):
+        """(The height of the ground's top block, what the map has there.) Where it shows none, the lowest there is."""
+        i, j = z - a["north"], x - a["west"]
+        c = a["rows"][i][j] if 0 <= i < len(a["rows"]) and 0 <= j < len(a["rows"][i]) else "?"
+        return a["low"] + (36 if c == "+" else max(0, figure(c))), c
+
+    if top is None:
+        high, mark = ground(x0, z0)
+        if figure(mark) < 0:
+            raise Failed(f"no ground to begin on at {x0} {z0} ({mark} on the map): another start, or top", "args")
+        top = high + 1
+    if not bottom < top:
+        raise Failed(f"bottom must be under the top, {top}", "args")
+    steps = [(*ring[i % len(ring)], top - i) for i in range(top - bottom + 1)]
+    steps = [(x, y, z) for x, z, y in steps]
+    mine = set(opened(steps[0]))
+    body.got(top=top, box=box, start=[x0, z0], steps=0, of=len(steps) - 1)
+
+    async def blocks(cells):
+        cells, out = list(cells), {}
+        for i in range(0, len(cells), 40):
+            some = cells[i:i + 40]
+            out.update(zip(some, await asyncio.gather(*(body.block(list(c)) for c in some))))
+        return out
+
+    def outside(c):
+        """Whether open air there is only that over the ground, or a hollow told of."""
+        return c[1] > ground(c[0], c[2])[0] or any(b[0] <= c[0] <= b[3] and b[1] <= c[1] <= b[4] and b[2] <= c[2] <= b[5] for b in old)
+
+    firm = lambda b: b.get("seen", True) and "id" in b and not b.get("air") and not LIQUID.search(b["id"]) and not PLANT.search(b["id"])
+
+    async def danger(cells, now=()):
+        """What is known to lie in or against these cells that is not to be let in: (what, where), the worst of it; or None."""
+        near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} | set(cells)
+        found = []
+        for c, b in (await blocks(near)).items():
+            if LIQUID.search(b.get("id") or ""):
+                found.append((0 if "lava" in b["id"].lower() else 1, "lava" if "lava" in b["id"].lower() else "water" if "water" in b["id"].lower() else b["id"], c))
+            elif b.get("air") and c not in mine and c not in now and not outside(c):
+                found.append((2, "a cave", c))
+        return min(found)[1:] if found else None
+
+    # ---- on foot in the stair
+
+    async def stand(i):
+        x, y, z = steps[i]
+        await body.goto([x + 0.5, y, z + 0.5], range=0.4, walk=True, maxFall=1)
+
+    async def walk(i, to):
+        """From one step to another, on foot and by the stair only."""
+        while i != to:
+            i = min(i + STRIDE, to) if to > i else max(i - STRIDE, to)
+            await stand(i)
+
+    # ---- the pickaxe
+
+    async def pick():
+        """(The level, the uses left) of the pickaxe carried that has the most of them."""
+        have = [i.get("tool") or {} for i in (await body.state())["inventory"] if i["id"] == PICK]
+        return max(((0 if t.get("Broken") else t.get("TotalDurability", 1 << 20) - t.get("Damage", 0), int(t.get("HarvestLevel") or 0)) for t in have), default=(-1, 0))[::-1]
+
+    async def renew():
+        """At the store: the pickaxe mended, or else another one fetched."""
+        if not store:
+            raise Failed("the pickaxe is worn, and no store is named to mend it at", "tool")
+        body.say("seeing to the pickaxe")
+        await body.come_to(store)
+        near = [h for h in await body.find(STATION, radius=32, limit=4) if all(abs(p - q) <= 16 for p, q in zip(h["at"], store))]
+        if near and (await pick())[1] >= 0:
+            if await body.count(FLINT) < 2:
+                await body.fetch(store, {FLINT: 2 - await body.count(FLINT)})
+            if await body.count(FLINT):
+                async with body.turn("tool station"):
+                    await body.attempt("mend", what=PICK, with_=FLINT, near=near[0]["at"], radius=2)
+        if (await pick())[1] <= spare + 3:
+            await body.fetch(store, {PICK: 1})
+        if (await pick())[1] <= spare + 3:
+            raise Failed("no pickaxe that is good for the work: none could be mended, and the store has no other", "missing", {PICK: 1})
+
+    if (await pick())[1] <= spare + 3:
+        await renew()
+    if store and await body.count(FILL) < 8:
+        await body.come_to(store)
+        await body.fetch(store, {FILL: 16})
+
+    # ---- how far it was dug before
+
+    known = await blocks({c for s in steps[1:] for c in (*opened(s), (s[0], s[1] - 1, s[2]))})
+    done = 0
+    while done < len(steps) - 1:
+        s = steps[done + 1]
+        if not all(known[c].get("air") for c in opened(s)) or not firm(known[s[0], s[1] - 1, s[2]]):
+            break
+        done += 1
+        mine.update(opened(s))
+    body.say("going to the head of the stair")
+    x, y, z = steps[0]
+    await body.goto([x + 0.5, y, z + 0.5], range=0.8)
+    if done:
+        body.say(f"{done} steps are there: walking down them")
+        await walk(0, done)
+    began, dug, stopped = done, 0, None
+    ores, spots = {}, set()
+
+    async def look_about():
+        """Ore in sight, all sorts of it: how many blocks, and the one nearest to the stair when it was first seen."""
+        hits = await body.find(ore, radius=far, limit=200, y=[max(1, steps[done][1] - far), min(255, top)])
+        for h in hits:
+            if tuple(h["at"]) in spots:
+                continue
+            spots.add(tuple(h["at"]))
+            o = ores.setdefault(h.get("label") or f"{h['id']}@{h.get('meta', 0)}", {"seen": 0, "at": h["at"], "from": list(steps[done])})
+            o["seen"] += 1
+        body.got(ores=ores)
+
+    async def small(c):
+        return any(tuple(h["at"]) == c and str(h.get("label")).startswith("Small ") for h in await body.find(ore, radius=6, limit=200))
+
+    lost = []
+    open_now = []  # (The cells of the step that is being dug, as far as they are open: to be shut again if it comes to that.)
+
+    async def back(i):
+        """On the step again: whoever breaks a block goes after what it drops."""
+        if [int(v // 1) for v in (await body.pulse())["pos"]] != list(steps[i]):
+            await stand(i)
+
+    async def shut(cells, i):
+        """Shut what was opened on something, from the step before it. Whether it is shut."""
+        try:
+            await back(i)
+        except Failed as f:
+            if f.kind in ("died", "busy"):
+                raise
+        good = True
+        for c in reversed(cells):
+            if not firm(await body.block(list(c))):
+                good = (await body.attempt("place", at=list(c), what=FILL)).get("ok") is not False and good
+        return good
+
+    async def stop_at(found, i):
+        body.say(f"{found[0]} at {found[1]}")
+        return {"why": found[0], "at": list(found[1]), "step": i, "feet": list(steps[i - 1]), "shut": await shut(open_now, i - 1)}
+
+    async def step(i):
+        """The cells of a step opened, from above, and gone down to. What stopped it, or None."""
+        nonlocal dug
+        s, new = steps[i], opened(steps[i])
+        floor = (s[0], s[1] - 1, s[2])
+        open_now.clear()
+        # (What is open of the first of them may be from last time.)
+        mine_now = {c for c in new if i == began + 1 and known[c].get("air")}
+        if found := await danger(new, mine_now):
+            return await stop_at(found, i)
+        for c in new:
+            for n in range(FALLS + 1):
+                b = await body.block(list(c))
+                if b.get("air"):
+                    break
+                if n == FALLS:
+                    return await stop_at(("loose ground that keeps coming down", c), i)
+                await back(i - 1)
+                if c not in open_now:
+                    open_now.append(c)
+                br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
+                if br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
+                    # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
+                    lost.append(list(c))
+                    br = await body.attempt("break", at=list(c), anyhow=True)
+                if br.get("ok") is False:
+                    if br["kind"] == "busy":
+                        raise Failed(br["error"], "busy", answer=br)
+                    if (await body.block(list(c))).get("air"):
+                        break  # (It is out; only what fell of it was not to be had.)
+                    return await stop_at(("lava" if "lava lies" in br["error"] else br["error"], c), i)
+                dug += 1
+                if n:
+                    # (What came down has left as much room above.)
+                    mine.update((c[0], new[0][1] + k, c[2]) for k in range(1, n + 1))
+                if found := await danger(new, {*mine_now, *open_now}):
+                    return await stop_at(found, i)
+        b = await body.block(list(floor))
+        if not firm(b):
+            if (b.get("air") and outside(floor)) or PLANT.search(b.get("id") or ""):
+                await body.order("place", at=list(floor), what=FILL)  # (Out of a slope: a step of its own.)
+            else:
+                return await stop_at(("no firm ground to stand on", floor), i)
+        mine.update(new)
+        await stand(i)
+        open_now.clear()
+        return None
+
+    async def up(i):
+        """Back up by the stair on foot, which shows that it can be walked; out of it some other way if it cannot."""
+        body.say("walking back up")
+        try:
+            await walk(i, 0)
+        except Failed as f:
+            if f.kind in ("died", "busy"):
+                raise
+            body.got(walked_up=False)
+            x, y, z = steps[0]
+            await body.attempt("goto", to=[x + 0.5, y, z + 0.5], range=2)
+            raise Failed(f"the stair cannot be walked up: {f.why}", "unreachable", answer=f.answer) from f
+        body.got(walked_up=True)
+
+    try:
+        await look_about()
+        while done < len(steps) - 1:
+            level, left = await pick()
+            body.got(level=level, dug=dug, steps=done, feet=list(steps[done]))
+            if left <= spare + 3:
+                await up(done)
+                await renew()
+                await body.goto([x0 + 0.5, top, z0 + 0.5], range=0.8)
+                await walk(0, done)
+            body.say(f"step {done + 1} of {len(steps) - 1}, down to {steps[done + 1][1]}")
+            if stopped := await step(done + 1):
+                break
+            done += 1
+            if done % look == 0:
+                await look_about()
+    except asyncio.CancelledError:
+        # (Called off just as something was let in: that is shut before anything else. The body stands on the last step.)
+        if open_now:
+            await body.attempt("stop")
+            if await danger(open_now, open_now):
+                await shut(open_now, done)
+        raise
+    await look_about()
+    level, _ = await pick()
+    body.got(level=level, dug=dug, steps=done, feet=list(steps[done]), stopped=stopped, **({"lost": lost} if lost else {}))
+    await up(done)
+    if store:
+        body.say("putting away what was dug")
+        await body.come_to(store)
+        try:
+            await body.stow(store)
+        except Failed as f:
+            if f.kind != "full":
+                raise
+            body.got(note="the chests are full: what was dug is still in hand")
+    return {}
