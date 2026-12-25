@@ -188,6 +188,7 @@ class Body:
                         best, last, gain = int(m.group(1)), now, now
                         if heard:
                             heard(best)
+                there = there or doing.startswith("picking up")     # (That tells of no number, and may go on without one.)
                 if not there:
                     last = gain = now
                     continue
