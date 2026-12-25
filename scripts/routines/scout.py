@@ -10,7 +10,12 @@ WAYS = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
 LONG = True  # (Fed first, and with food along.)
 
 
-async def run(body, what, far=512, heading=None, pin=False, y=None, least=1):
+def fit(hit, veins):
+    """(What stands in a base or by it is not dug: it is no find. Nor is small ore for who wants raw ore, which only a vein gives.)"""
+    return not hit.get("built") and not (veins and str(hit.get("label")).startswith("Small "))
+
+
+async def run(body, what, far=512, heading=None, pin=False, y=None, least=1, veins=False, avoid=()):
     left = [what] if isinstance(what, str) else list(what)
     way = None
     if heading:
@@ -27,10 +32,10 @@ async def run(body, what, far=512, heading=None, pin=False, y=None, least=1):
         for kind in list(left):
             a = await body.order("find", what=kind, radius=96, limit=1, y=y)
             hits, n = a["nearest"], a.get("count", 1)
-            if hits and (least > 1 or hits[0].get("built")):
-                # (What stands in a base or by it is not dug: it is no find. Of so many the mod tells the nearest only.)
+            if hits and (least > 1 or not fit(hits[0], veins)):
+                # (Of so many the mod tells the nearest only.)
                 every = (await body.order("find", what=kind, radius=96, limit=200, y=y))["nearest"]
-                hits = [h for h in every if not h.get("built")]
+                hits = [h for h in every if fit(h, veins)]
                 n -= len(every) - len(hits)
             if hits and n < least:
                 few[kind] = max(few.get(kind, (0, None)), (n, hits[0]["at"]), key=lambda f: f[0])
@@ -50,6 +55,8 @@ async def run(body, what, far=512, heading=None, pin=False, y=None, least=1):
     cells = [(x, z) for x in range(cx - r, cx + r + 1) for z in range(cz - r, cz + r + 1)]
     if way:
         cells = [c for c in cells if (d := math.hypot(c[0] - cx, c[1] - cz)) and ((c[0] - cx) * way[0] + (c[1] - cz) * way[1]) / d / math.hypot(*way) > 0.9]
+    # ('avoid': [[x0, z0, x1, z1], ...], where he does not go to look: an oil pool, say.)
+    cells = [c for c in cells if not any(b[0] <= (c[0] + .5) * step <= b[2] and b[1] <= (c[1] + .5) * step <= b[3] for b in avoid)]
     while left:
         done = [{tuple(c) for c in seen_from.get(k, [])} for k in left]
         todo = [c for c in cells if not all(c in d for d in done)]

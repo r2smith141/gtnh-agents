@@ -3,9 +3,13 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power`, `base_mv_power`, `large_bronze_boiler`, `water_works`, `electric_blast_furnace_hv`, `alloy_line`, `chip_line`, `plastic_line` and `base_hv` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
-`untested` until its lamps are all green. The figures are read from the source of
-GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
+**Each says its `status` on its third line, and that line counts.** `passed`: all its tests were green in the lab on the full pack,
+as it is drawn now. A new or changed one says `untested` until its lamps are all green, and `build.py post` refuses it
+unless told `--untested`. In the played world nobody says that. The figures are read from the source of GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
+
+**No module has been in the lab with its roof on, nor in the rain**, so everything with electric machines says `untested`. The line says
+which had passed without a roof. Four have a test for the rain, `in_the_rain`: `lv_machines`, `lv_power`, `workshop` and
+`electric_blast_furnace_steam`.
 
 | Module | Size (x, y, z) | What it does |
 |---|---|---|
@@ -39,11 +43,13 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `plastic_line` | 5 x 2 x 5 | polyethylene from saplings: a Forestry fermenter, a distillery and two chemical reactors. It needs no pyrolyse oven, which costs about 500 steel |
 | `mv_power` | 3 x 2 x 5 | the first MV power: a steam turbine of 128 EU a tick, an electrolyzer that takes alumina out of clay, and an extruder |
 | `base_mv_power` | two chunks | `base_mv` with `mv_power` on its free lot. The furnace and the MV machines take turns |
+| `base_mv_spread` | about 32 x 30 | the same work as `base_mv_power` in clean air: each ten boilers and the furnace in a chunk of its own, on three steam lines that never meet. Build this one and not `base_mv` |
 | `base_hv` | two chunks | `electric_blast_furnace_hv` in one, two large boilers, the water works and `alloy_line` in the other. It stays clear of smog for five hours at full work. `chip_line` and `plastic_line` stand by the furnace and work while it rests. One lot is free |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
     modules/modules.py write              write lab/*.json again after a change
+    tests/pipes.py                        the steam of a base with long lines, pipe by pipe
     tests/modules.py                      the checks, and that each kind of mistake is caught
     tests/modules.py 25620 boiler_steam   build it in the lab of a running server and run its tests
 
@@ -125,6 +131,13 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
   round a base whose north-west corner is at X Z, with 2 for a base of two chunks. It knows nothing of the ground there, nor of
   other smoke outside those chunks. For the route to MV the places of outposts, first base and `base_mv` are all in
   `brain/route/places.json`, so ask `brain/route/smog.py --places` there. Five is for a view-distance of 6 (`within`: the setting less one).
+- **Rain burns and bursts what holds power.** The pack has GregTech's rain, thunder and fire explosions on. In a land where it
+  rains, about every 50 seconds of rain each turbine, battery buffer, energy hatch and electric machine that the rain reaches
+  bursts one time in ten and sets fire about itself otherwise, and fire beside it may burst it as well. It need not be at work,
+  nor hold any power. The rain reaches it by its top, unless a block is somewhere above it, and by each of its four sides,
+  unless in the column beside it there is a block no lower than itself. Any block that stops a body counts, at any height:
+  glass, pipes, cables and machines too. A torch does not. (`BaseMetaTileEntity.isRainExposed`; a GregTech cover on that side does as well.)
+  So a block straight on top is not enough. Cables, pipes, boilers and steam machines have nothing to fear.
 - **A battery buffer gives an amp for each battery in it**, and without any does nothing.
 
 ## The format
@@ -138,6 +151,7 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
 | `layers` | maps seen from above, the floor first, north on top; `.` is air |
 | `ports` | `type` (steam, item, fluid, power), `way` (in, out, both), the cells (`at`, `to`), the `face`, who serves it (`by`: pipe, hopper, hand), `rate` in L a tick for steam and in EU for power |
 | `keep_clear` | cells where nothing may stand, and why |
+| `roof` | what the roof `is` of and its height (`at`). Every module with powered machines needs one, or `modules.py` refuses it |
 | `runs` | which recipe runs where and how much of the time: the steam rates are reckoned from it |
 | `setup` | what is put in, or used on a machine, once when it is built |
 | `finish` | what is used on it straight after the last block, which a saved build does not keep |
@@ -150,6 +164,11 @@ A multiblock whose controller says `layout` in `facts.yaml` is set in the lab by
 after. Its first test, `as_drawn`, then holds that against the map, which is what agents build from.
 
 Pipes and cables hold to their own kind and to what they `join`, and to nothing else. The orders say so for each pipe.
+
+Nobody draws a roof: `modules.py` reckons the cells where rain would come in, and the few more that hold these up. It lies at
+height 2, so that a body walks and works under it, and is open at the sides for light. It may reach one cell out of the module.
+In a base a line or a neighbour that keeps the rain off as well takes its place.
+**Where `build.py` builds, the roof goes up with the rest. By hand, put it up before the first power comes, best before the machines.**
 
 ## Lots
 
@@ -164,6 +183,22 @@ between them, which `base.yaml` asks for with one line under `joins`.
 A steam port and its line may also have `high: true` and go at the items' height, where four lines pass one another as in
 `base_hv`. `all` on several ports is what they give together. `turns` names the ports that draw on a line only while all
 the rest of it stands still, one at a time.
+
+### Lots apart from each other
+
+`base_mv_spread` has `lines` in place of `joins`. Its `lots` say where each stands (`at`: x and z of its north-west corner, in
+blocks from that of the middle chunk; `about` turns it so that its ports look north), and each line goes straight out of its
+port to a `row` (z), along it, and straight to the other port. So move a lot by its two numbers and the line grows with it.
+`modules.py` tells the smoke of each chunk, and `tests/pipes.py` reckons whether the steam still comes: run both after a move.
+`lab` has the places for the lab, whose plot is 32 by 32. `--only FIRST SHOP` builds two of its lots with the lines that are theirs.
+`--at` is, as ever, the lowest corner of the whole, roofs too. With `--south south` that is 9 blocks west and 8 north of the middle chunk's corner, as
+it is drawn now. Keep that corner on a chunk's own, or the smoke is not where it was reckoned. Another way round, reckon it anew.
+
+**Steam in long lines.** A GregTech pipe loses nothing. It looks every 5 ticks and hands steam on every second time, so a block
+takes half a second. It also hands steam back when nothing came from that side since, so a line does not simply carry what its
+pipe says. By `tests/pipes.py`, which does it pipe by pipe as `MTEFluidPipe.java` has it, a line of 40 blocks with one source and one
+user carries 150 L a tick. Three such lines joined left half of the furnace dry in most runs, with steam to spare.
+None of this was measured in the game.
 
 ## Adding one
 

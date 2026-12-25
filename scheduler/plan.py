@@ -10,7 +10,7 @@ import math, sys
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .book import BENCH, FILL, GATHER, HAND, TABLE, narrow_first
+from .book import BACK, BENCH, FILL, GATHER, HAND, TABLE, narrow_first
 
 INF = float("inf")
 # What a unit costs more that is made where nothing stands yet: only what no standing machine can make waits for one.
@@ -18,6 +18,8 @@ COMING = 1e5
 IDLE = "+stock"     # goes after the id of a step that is for the stock
 DEAD = 1e9          # what a thing costs that there is no way to: a plan goes through one only if every way does
 LACK = 1e5          # and on top of that, by what such a way fails for: what is told of is the least out of reach
+# What only goes round: {an empty bucket: itself and all it may be full of}.
+LENT = {empty: (empty, *(full for full, e in BACK.items() if e == empty)) for empty in BACK.values()}
 
 
 @dataclass
@@ -197,7 +199,7 @@ class Planner:
             changed = False
             for kind, r, made, own in ways:
                 # (A tool counts whole: dear, but then no thing can be cheapest by way of itself.)
-                c = self._sum(self._price(r), [(n, cost.get(k, DEAD)) for k, n in r.takes.items() if k != own] + [(1, cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k)], made)
+                c = self._sum(self._price(r), [(n, cost.get(k, DEAD)) for k, n in r.takes.items() if k != own and not self._lent(r, k)] + [(1, cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k)], made)
                 if c >= DEAD and kind in most:
                     c = min(c, most[kind])
                 if c < cost[kind] - 1e-9:
@@ -206,6 +208,12 @@ class Planner:
                 break
         # (What is left can only be made out of itself. The rest of its chain can be done all the same.)
         return {kind: min(c, 2 * DEAD) for kind, c in cost.items()}
+
+    def _lent(self, r, kind):
+        """Whether a recipe only fills this, and there is one: a bucket. What is made with it gives it back, so it costs no more than the
+        filling. (Reckoned as used up, eight clay balls and water were the dear way to a clay block, and with a bucket made of clay dust,
+        that of clay blocks, no way at all, with seven buckets in the chest.)"""
+        return kind in LENT and next(iter(r.out)) in BACK and any(self._have(k) >= 1 for k in LENT[kind])
 
     @staticmethod
     def _sum(price, parts, made):
@@ -389,7 +397,7 @@ class Planner:
                     break
                 # (What is had is not free, for something else will want it: at half its price. Or a heap of logs is burnt for
                 # want of coal, and more logs are felled for the heap.)
-                c = self._sum(self._price(r), [(q, self.cost.get(k, DEAD) if self._have(k) < q else self.cost.get(k, 0) / 2 if self.cost.get(k, 0) < DEAD else 0) for k, q in r.takes.items() if k != own]
+                c = self._sum(self._price(r), [(q, self.cost.get(k, DEAD) if self._have(k) < q else self.cost.get(k, 0) / 2 if self.cost.get(k, 0) < DEAD else 0) for k, q in r.takes.items() if k != own and not self._lent(r, k)]
                               + [(1, self.cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k)], self.nets(r, kind))
                 if c < least:
                     best, least = r, c
@@ -408,6 +416,10 @@ class Planner:
             # (What the first few give back does for the next few, and so on: it is there again before it is asked for. With
             # more hands more go round.)
             few = max(4, self.agents // 2)
+            there = [sum(self._have(k) for k in LENT[item]) for item in best.back]
+            if there and min(there) >= 4:
+                # (Four go round well enough: none is made besides, or clay dust waits for iron ore with six buckets in the chest.)
+                few = min(few, int(min(there)))
             if best.back and best.id not in self.round:
                 self.round.add(best.id)
                 runs = min(runs, few)

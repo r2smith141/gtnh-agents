@@ -36,7 +36,8 @@ def lacks(words):
     out = {}
     for m in re.finditer(r"(?:^|, )(\d+) (?:(ore:[^\s,]+)|[^\[]*?\[([^\]]+)\])", rest):
         kind = m.group(2) or m.group(3)
-        out[kind] = out.get(kind, 0) + int(m.group(1))
+        # (Of a tool the mod says how often it is wanted: one serves for all.)
+        out[kind] = 1 if "craftingTool" in kind or "metatool" in kind else out.get(kind, 0) + int(m.group(1))
     return out
 
 

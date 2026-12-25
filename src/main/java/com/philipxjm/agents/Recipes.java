@@ -632,6 +632,12 @@ final class Recipes {
             return got;
         }
 
+        /** Note what is wanting: of a thing so many, of a tool one, however often it is used. */
+        private void lacking(Map<String, Integer> miss, Object ing, int n) {
+            if (toolCell(ing)) miss.put(name(ing), 1);
+            else miss.merge(name(ing), n, Integer::sum);
+        }
+
         void add(ItemStack out, int times) {
             ItemStack st = out.copy();
             st.stackSize = out.stackSize * times;
@@ -662,7 +668,7 @@ final class Recipes {
                         shortOf.add(ing);
                         shortBy.add(need);
                     } else {
-                        miss.merge(name(ing), need, Integer::sum);
+                        lacking(miss, ing, need);
                         failed = true;
                     }
                 }
@@ -672,7 +678,7 @@ final class Recipes {
             if (shortOf != null) for (int i = 0; i < shortOf.size(); i++) {
                 int need = shortBy.get(i) - take(shortOf.get(i), shortBy.get(i));
                 if (need > 0) {
-                    miss.merge(name(shortOf.get(i)), need, Integer::sum);
+                    lacking(miss, shortOf.get(i), need);
                     failed = true;
                 }
             }

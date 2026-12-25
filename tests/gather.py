@@ -28,13 +28,17 @@ class Body:
     async def state(self): return {"pos": self.pos}
     async def pulse(self): return {"pos": self.pos, "carries": {}}
     async def sleep(self, *_): pass
+    async def come_to(self, place): self.pos = list(place)
     async def stow(self, *_): pass
     async def free_slots(self): return 30
+    async def count(self, kind): return 8
+    async def pocket(self, *_, **k): pass
     async def counts(self, kinds): return {k: 1 for k in kinds}
 
     async def attempt(self, o, **a):
         if o == "find":
             return await self.order(o, **a)
+        self.trod = [*getattr(self, "trod", []), tuple(a["to"])]
         self.pos = [a["to"][0], 64, a["to"][1]]
         return {"ok": True}
 
@@ -87,6 +91,24 @@ async def main():
     b = Body(at(0, 40, built=True) + at(30, 12), [0, 64, 0])
     a = await scout(b, "minecraft:clay", far=256, least=8)
     check("  enough of them are a find at once", a["many"] == {"minecraft:clay": 12} and b.result["looked"] == 0, a)
+    RAW, small = "gregtech:gt.metaitem.03@5855", dict(label="Small Chalcopyrite Ore")
+    b = Body(at(10, 9, **small) + at(40, 9, label="Chalcopyrite Ore"), [0, 64, 0])
+    await gather(b, "~chalcopyrite", 32, want=RAW, store=HOME)
+    check("raw ore is got from a vein, not from the small ore before it", b.went == [[40, 64, 0]], b.went)
+    b = Body(at(10, 9, **small), FAR)
+    a = await outcome(gather(b, "~chalcopyrite", 32, want=RAW, store=HOME))
+    check("  with small ore alone about the store it is unseen", a == "unseen" and not b.went, (a, b.went))
+    await gather(b, "~chalcopyrite", 32, near=[90, 64, 0], want=RAW, store=HOME)
+    check("  told of a place he goes there", b.went == [[90, 64, 0]], b.went)
+    b = Body(at(10, 9, **small), [0, 64, 0])
+    a = await outcome(scout(b, "~chalcopyrite", far=256, veins=True))
+    check("  nor is it a find for a scout who looks for veins", a == "unseen", a)
+    b = Body(at(10, 9, **small), [0, 64, 0])
+    a = await scout(b, "~chalcopyrite", far=256)
+    check("  but for any other", a["found"]["~chalcopyrite"][0] == 10, a)
+    dry = Body([], [0, 64, 0])
+    await outcome(scout(dry, "minecraft:clay", far=256, avoid=[[-400, -400, 0, 400]]))
+    check("he does not go to look where nobody is to go", dry.trod and all(x > 0 for x, _ in dry.trod), dry.trod)
     print("all well" if not failed else "%d failed" % failed)
     return failed
 

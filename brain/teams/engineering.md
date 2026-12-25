@@ -36,7 +36,7 @@ the director, who picks the moment. **Java changes are never tried on the server
 
 Everything in a lab plot may be looked at. That holds for the lab alone.
 
-Most modules have passed on the full pack; the `status` lines say which have not. How agents build them for real is
+The `status` lines in `modules/*.yaml` say which modules have passed on the full pack, as they are drawn now. How agents build them for real is
 `modules/build.py`. It has been tried in a made-up world only: `tests/assemble_live.py`, on a test server, is what
 is still to pass, and comes before new modules. `brain/route/MV.md` ends with what is still to check, the most
 important first. What only a test server can answer there is your work as well.

@@ -1,6 +1,6 @@
 name: workshop
 about: "The fourteen LV machines of the way to MV on one cable, in two rows back to back. Pumps bring rubber into one assembler, and tin and then lubricant into the other; tanks with faucets take what comes in buckets."
-status: passed          # every test green in the lab, on the full pack, 2026-12-25
+status: untested        # with its roof. Without one every test was green in the lab, on the full pack, 2026-12-25
 size: [7, 3, 5]
 
 legend:                 # what a machine gives stays in it until it is taken; those with a pump give by the side it is on
@@ -39,6 +39,8 @@ layers:
     - "....w.."
     - "....w.."
     - "....w.."
+
+roof: {is: cobblestone, at: 2}      # against the rain; modules.py reckons which cells
 
 ports:
   - {name: power, type: power, way: in, at: [4, 2, 4], face: south, by: pipe, rate: 49.15}
@@ -194,3 +196,23 @@ tests:
       - {put: "gregtech:gt.blockmachines@1240", count: 4, slot: 5, at: [3, 0, 1]}
     expect:
       - {item: "gregtech:gt.blockmachines@1246", min: 4, max: 4, at: [3, 0, 1]}
+  - name: in_the_rain
+    about: Ten minutes of rain, in which each machine that it reached would take fire or burst about twelve times. All stand.
+    ticks: 12000
+    steps:
+      - {rain: true}
+    expect:
+      - {block: "gregtech:gt.blockmachines@351", at: [0, 0, 1]}
+      - {block: "gregtech:gt.blockmachines@361", at: [1, 0, 1]}
+      - {block: "gregtech:gt.blockmachines@421", at: [2, 0, 1]}
+      - {block: "gregtech:gt.blockmachines@211", at: [3, 0, 1]}
+      - {block: "gregtech:gt.blockmachines@371", at: [4, 0, 1]}
+      - {block: "gregtech:gt.blockmachines@221", at: [5, 0, 1]}
+      - {block: "gregtech:gt.blockmachines@581", at: [6, 0, 1]}
+      - {block: "gregtech:gt.blockmachines@601", at: [0, 0, 3]}
+      - {block: "gregtech:gt.blockmachines@551", at: [1, 0, 3]}
+      - {block: "gregtech:gt.blockmachines@531", at: [2, 0, 3]}
+      - {block: "gregtech:gt.blockmachines@211", at: [3, 0, 3]}
+      - {block: "gregtech:gt.blockmachines@511", at: [4, 0, 3]}
+      - {block: "gregtech:gt.blockmachines@371", at: [5, 0, 3]}
+      - {block: "gregtech:gt.blockmachines@201", at: [6, 0, 3]}

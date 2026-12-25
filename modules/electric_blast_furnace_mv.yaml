@@ -46,6 +46,8 @@ layers:
     - "......"
     - "......"
 
+roof: {is: cobblestone, at: 2}      # against the rain; modules.py reckons which cells
+
 ports:
   - {name: steam, type: steam, way: in, at: [3, 0, 4], face: south, by: pipe, rate: 341.3333333333333}
   - {name: power, type: power, way: in, at: [4, 2, 4], face: south, by: pipe, rate: 19.8}

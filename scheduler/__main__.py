@@ -9,7 +9,7 @@
                                       use a route file's recipes; with --post put its milestones on the board as goals
   want KIND N [KIND N ...]            a goal: so many in the chests (--keep: held till `release`)
   task ROUTINE ARGS_JSON [--needs KIND N ...]    a job of your own, begun when what it needs is there
-                                      (--in S: not before; --every S: again each time, so long after it was done;
+                                      (--not NAME ...: whom it is never given to; --in S: not before; --every S: again each time, so long after it was done;
                                       seconds of the game's time, 20 ticks each)
   begin ID ROUTINE ARGS_JSON [--machine NAME X Y Z ...]
                                       build with what a goal holds: the goal becomes that job, and its things stay kept for it
@@ -23,6 +23,10 @@
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
   reserve NAME | free NAME            keep an agent for yourself, and give it back
+  avoid [X0 Z0 X1 Z1 | --clear]       a stretch of ground nobody is sent to nor looks for anything in, an oil pool say: give it with
+                                      some blocks to spare. Alone it tells those there are
+  home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
+                                      alone has the best pickaxe is kept so by itself, but for what only he can dig
   retry ID [--args JSON] | drop ID | release ID [--machine NAME X Y Z ...] | urgent ID U
   limits                              what all of it waits for, link by link, and which machines are the busiest
   run [--no-runner] [--once]
@@ -59,7 +63,7 @@ def arguments():
     A = lambda *names, **kw: (names, kw)
     place = dict(type=int, nargs=3, metavar=("X", "Y", "Z"))
     goal = (A("--team", choices=TEAMS, default="director"), A("--urgency", type=float, default=0, help="a higher one goes first"),
-            A("--after", nargs="*", default=[], help="jobs that must be over first"), A("--goal", help="in words"))
+            A("--after", nargs="*", default=[], help="jobs that must be over first"), A("--not", nargs="+", dest="but", default=[], metavar="NAME", help="agents it is never given to; of a goal, the job it becomes by `begin`"), A("--goal", help="in words"))
     cmd("base", A("at", type=int, nargs=3), A("--radius", type=int, default=16))
     cmd("machine", A("name"), A("--at", **place), A("--label"), A("--count", type=int))
     cmd("gather", A("item"), A("--what"), A("--seconds", type=float, default=10), A("--batch", type=int, default=32), A("--tool"))
@@ -79,6 +83,8 @@ def arguments():
     cmd("searched")
     cmd("search", A("block"), A("whether", choices=("on", "off")))
     cmd("reserve", A("name"))
+    cmd("home", A("name"))
+    cmd("avoid", A("box", type=int, nargs="*", metavar="X0 Z0 X1 Z1"), A("--clear", action="store_true"))
     cmd("free", A("name"))
     cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
     cmd("retry", A("id"), A("--args", type=json.loads))
@@ -153,6 +159,13 @@ def _milestones(sched, d, kind, team, only):
     return new
 
 
+def known(sched, names):
+    there = [b["name"] for b in sched.need("agents")["agents"]]
+    if wrong := [n for n in names if n not in there]:
+        raise SystemExit("no agent %s; there are: %s" % (", ".join(wrong), ", ".join(there)))
+    return list(names)
+
+
 def unread(sched):
     if sched.aside and sched.book.late:
         print("(The scheduler has not read all of the recipe book yet: some ways are left out.)")
@@ -225,10 +238,12 @@ def main():
     elif c == "want":
         needs = pairs(a.things)
         j = sched.post(goal=a.goal or ", ".join("%d %s" % (n, k) for k, n in needs.items())[:200], team=a.team,
-                       data={"needs": needs, "urgency": a.urgency, "after": a.after, **({"keep": True} if a.keep else {})})
+                       data={"needs": needs, "urgency": a.urgency, "after": a.after, **({"keep": True} if a.keep else {}), **({"not": known(sched, a.but)} if a.but else {})})
         print(j["id"])
     elif c == "task":
         d = {"needs": pairs(a.needs) if a.needs else {}, "urgency": a.urgency, "after": a.after}
+        if a.but:
+            d["not"] = known(sched, a.but)
         if a.wait:
             d["ready"] = round(sched.ticks()[0] + 20 * a.wait)
         if a.every:
@@ -261,12 +276,20 @@ def main():
         world.change(lambda f: f.update(unsought=[k for k in f.get("unsought", []) if k != block] + [block] * (a.whether == "off")))
         # (So that a slip of the pen is seen.)
         print("not looked for: " + (", ".join(world.config()["unsought"]) or "nothing"))
-    elif c in ("reserve", "free"):
-        names = [b["name"] for b in sched.need("agents")["agents"]]
-        if c == "reserve" and a.name not in names:
-            sys.exit("no agent %s; there are: %s" % (a.name, ", ".join(names)))
+    elif c == "avoid":
+        if len(a.box) not in (0, 4):
+            sys.exit("avoid X0 Z0 X1 Z1")
+        if a.box or a.clear:
+            (x0, z0, x1, z1) = a.box or (0, 0, 0, 0)
+            new = [[min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]] if a.box else []
+            world.change(lambda f: f.update(avoid=[b for b in f.get("avoid", []) if not a.clear and b not in new] + new))
+        print("kept away from: %s" % (world.config()["avoid"] or "nowhere"))
+    elif c in ("reserve", "home", "free"):
+        if c != "free":
+            known(sched, [a.name])
         # (What it is at now it brings to an end first.)
-        world.change(lambda f: f.update(reserved=[n for n in f.get("reserved", []) if n != a.name] + [a.name] * (c == "reserve")))
+        put = lambda f, key, on: [n for n in f.get(key, []) if n != a.name] + [a.name] * on
+        world.change(lambda f: f.update(reserved=put(f, "reserved", c == "reserve"), home=put(f, "home", c == "home")))
     elif c == "stuck":
         with world.lock():
             for j in sched.jobs():

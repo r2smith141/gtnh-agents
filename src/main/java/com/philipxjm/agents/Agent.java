@@ -64,7 +64,7 @@ final class Agent {
     /** Its part of the time to think. */
     final Load.Think think = new Load.Think();
     /** Ticks with nothing to do. */
-    private int idle;
+    int idle;
     int deaths;
     /** What last hurt it (the game's name for the cause: lava, inFire, fall, inWall, starve, a mod's own), how much, and when (the world's ticks). */
     String hurtBy;
@@ -189,6 +189,10 @@ final class Agent {
             forward = strafe = 0F;
             jump = sneak = sprint = false;
         }
+        // A client pushes its body out of a block it finds a corner of itself in (the far side of a portal sets one
+        // down against the portal's post, and whoever stays there smothers).
+        double half = p.width * 0.35D;
+        for (int i = 0; i < 4 && alive(); i++) pushOut(p, p.posX + ((i & 1) == 0 ? -half : half), p.boundingBox.minY + 0.5D, p.posZ + ((i & 2) == 0 ? -half : half));
         // (By a hole it crouches, as anyone would: a crouching body does not go over an edge, pushed or walking.)
         boolean crouch = sneak || brink(p);
         dare = 3;
@@ -217,10 +221,6 @@ final class Agent {
         p.setJumping((jump && held) || under);
         double x0 = p.posX, y0 = p.posY, z0 = p.posZ;
         World from = p.worldObj;
-        // A client pushes its body out of a block it finds a corner of itself in (the far side of a portal sets one
-        // down against the portal's post, and whoever stays there smothers).
-        double half = p.width * 0.35D;
-        for (int i = 0; i < 4 && alive(); i++) pushOut(p, p.posX + ((i & 1) == 0 ? -half : half), p.boundingBox.minY + 0.5D, p.posZ + ((i & 2) == 0 ? -half : half));
         // The living update: gravity, the move itself (and the hunger it costs), breath, food, the item in use, sleep,
         // the items walked over.
         p.onUpdateEntity();
@@ -231,6 +231,10 @@ final class Agent {
         // Where it is, told each tick as a client's every movement packet tells it: the chunks about it are loaded
         // for where it is told to be, and a body set down elsewhere (by a command, by its own respawn) and standing
         // still was never told of. (Nothing is done by it till the body is eight blocks from where it was last told.)
+        // (First of all in which chunk it is. The world sees to that only with all loaded round a body: set down far
+        // off, it was still counted to the chunk it came from, went out of the world with that one when it was let go
+        // of, and was never ticked again: nothing it dug broke.)
+        if (!p.isDead && (!p.addedToChunk || p.chunkCoordX != Terrain.floor(p.posX) >> 4 || p.chunkCoordZ != Terrain.floor(p.posZ) >> 4)) p.worldObj.updateEntityWithOptionalForce(p, false);
         long at = System.nanoTime();
         MinecraftServer.getServer()
             .getConfigurationManager()
@@ -246,6 +250,8 @@ final class Agent {
 
     /** How far down the next step may go, in blocks: more than three only where the way has a deeper drop in it. */
     int dare = 3;
+    /** How deep a fall it takes on itself by breaking the block it stands on: more than three only where a dug way has it. */
+    int bear = 3;
 
     /** Whether the body, moving, is by an edge with no ground seen under it as near as it may drop. */
     boolean brink(EntityPlayerMP p) {
@@ -264,12 +270,25 @@ final class Agent {
         com.philipxjm.agents.sight.Sight.glance(p, x, y - 1, z);
         for (int k = 0; k <= 12; k++) {
             net.minecraft.block.Block b = com.philipxjm.agents.sight.Sight.block(w, x, y - k, z);
+            if (b == null && k > 1 && k <= dare + 1) {
+                // (Not seen yet: looked at now, or a step down into what was just dug would be shied from.)
+                com.philipxjm.agents.sight.Sight.glance(p, x, y - k, z);
+                b = com.philipxjm.agents.sight.Sight.block(w, x, y - k, z);
+            }
             // (Under a plant or a layer of snow the ground is not seen, and is there.)
             if (b == null) return k != 1 || com.philipxjm.agents.sight.Sight.block(w, x, y, z) == net.minecraft.init.Blocks.air;
             net.minecraft.block.material.Material m = b.getMaterial();
             if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire) return true;
             if (m == net.minecraft.block.material.Material.water || m == net.minecraft.block.material.Material.vine || b instanceof net.minecraft.block.BlockLadder) return false;
-            if (m.blocksMovement()) return k - 1 > dare;
+            if (m.blocksMovement()) {
+                if (k < 2 || k - 1 > dare) return k - 1 > dare;
+                // (Ground remembered some way down: looked at, for it may have been dug away since.)
+                com.philipxjm.agents.sight.Sight.glance(p, x, y - k, z);
+                b = com.philipxjm.agents.sight.Sight.block(w, x, y - k, z);
+                if (b != null && b.getMaterial().blocksMovement()) return false;
+                k--;
+                continue;
+            }
         }
         return true;
     }
