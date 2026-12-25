@@ -697,6 +697,7 @@ final class Control {
             m.put("window", a.window());
             return m;
         }));
+        route("/choose", q -> now(() -> Stencil.choose(living(q), str(q, "what"))));
         route("/close", q -> now(() -> {
             Agent a = living(q);
             if (a.player.openContainer != a.player.inventoryContainer) Packets.closeWindow(a.handler);

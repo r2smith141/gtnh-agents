@@ -336,6 +336,9 @@ final class Tools {
             + "cursor, or the cursor's into the slot. 'state' and 'use' list the window's slots. Mode 0: a click (button 0 left: all, 1 right: half or one); mode 1: a "
             + "shift-click (moves the stack across); mode 2: swap with hotbar slot 'button'; mode 4: drop from the slot (button 0 one, 1 all). Slot -999 is outside the "
             + "window (drops the cursor).", NAME, "slot:integer!:", "button:integer:0 unless given", "mode:integer:0 unless given");
+        tool("choose", "Press a button of an open Stencil Table (Tinkers' Construct): the pattern a blank one laid in slot 0 is cut to, which then lies in slot 1 to be "
+            + "taken ('tend' the table with \"put\" and \"keep\", choose, 'click' slot 1 with mode 1). Without 'what' it lists what the table offers.", NAME,
+            "what:string:the pattern, as for 'find' (\"TConstruct:woodPattern@2\")");
         tool("close", "Close the open window.", NAME);
         tool("attack", "Hit an entity within reach and sight (a left click) with what is in hand. Hits land about twice a second at most.", NAME,
             "entity:integer!:its id, from 'entities'");
