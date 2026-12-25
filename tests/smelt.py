@@ -22,6 +22,7 @@ class Bank:
         self.all = {f: {"in": 0, "fuel": 0, "burn": 0, "out": 0, "cook": 0} for f in furnaces}
         self.share, self.dead, self.early, self.blind, self.fuel = share, set(dead), early, blind, fuel
         self.now, self.pos, self.has, self.chest, self.result = 0, STORE, {}, {CLAY: 200, COAL: 64}, {}
+        self.thief = False      # another takes out all that is done before he does
         self.top = {}   # {furnace: how much wood lies on top in it}
         self.kept, self.halt, self.doing, self.log = {}, False, None, []
 
@@ -132,7 +133,10 @@ class Bank:
                 if not self.all[f]["in"]:
                     self.give(BRICK, self.all[f]["out"])
                     took, self.all[f]["out"] = took + self.all[f]["out"], 0
-        return {"ok": True, "loaded": into, "furnaces": len(ours), "took": {BRICK: took} if took else {}}
+        for f in ours if self.thief else ():
+            self.all[f].update({"in": 0, "out": 0})
+        notes = {"notes": ["nothing more could be done at the furnaces"]} if any(self.all[f]["in"] for f in ours) else {}
+        return {**notes, "ok": True, "loaded": into, "furnaces": len(ours), "took": {BRICK: took} if took else {}}
 
 
 bad = 0
@@ -200,5 +204,9 @@ b = Bank(ROW, [16])
 b.top[ROW[0]], b.all[ROW[0]]["fuel"] = 5, 1
 a, s = run(b, 16)
 check("  with fuel under it, it is somebody's charcoal, and stays", a == {"made": 16} and b.top == {ROW[0]: 5} and "cleared" not in b.result, (a, b.chest))
+b = Bank(ROW, [10], early=True)
+b.thief = True
+a, s = run(b, 10)
+check("another has taken all of it out: that is told at once, and is no failure", a == {"made": 0, "others_took": 10} and s < 30, (a, s))
 print("%d FAILED" % bad if bad else "all well")
 sys.exit(bool(bad))

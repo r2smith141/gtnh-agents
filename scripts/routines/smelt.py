@@ -206,8 +206,11 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
         return {"loaded": a["loaded"], "ready_in": round(-(-a["loaded"] // max(1, a["furnaces"])) * 10 + 5), "furnaces": a["furnaces"]}
     took = dict(a["took"])
     made, news = sum(took.values()), time.monotonic()
-    warm, raw, told = news, 0, []
-    while made < into and time.monotonic() - news < SLOWEST:
+    warm, raw, told, burns = news, 0, [], None
+    # (Over without a word, with nothing of it left in its furnaces: what is short another has taken out, who smelts the same or
+    # empties all of them. Eight of ten copper ingots went so, and he looked for them for three minutes and called it a failure.)
+    gone = made < into and a.get("ok") is True and not a.get("notes")
+    while made < into and not gone and time.monotonic() - news < SLOWEST:
         # (All of it went in and the order is over before it came out: it ends at once where a dozen or more lie in the last furnace,
         # others stand empty and fuel is left over; and calls a furnace short of fuel whose coal caught fire as it was put in.)
         # (What another left there comes out too, as by 'collect': so it is over when there is enough of one kind.)
@@ -230,13 +233,16 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
             if raw or not burns:
                 break
             warm = time.monotonic()
-    if made < into and not raw:
-        raw, told, _ = await look_in(body, what, into - made, all_, dead)
+    if made < into and not raw and not gone and burns is not False:
+        raw, told, burns = await look_in(body, what, into - made, all_, dead)
+    gone = made < into and not raw and not burns
     if store and (raw or into < count):
         await body.stow(store, [what])
     body.got(made=made, gained=took)
     if store and took:
         await body.stow(store, took)
+    if gone and into == count:
+        return {"made": made, "others_took": count - made}
     if made < count:
         raise Failed("; ".join([f"{made} of {count} came out", *told, *a.get("notes", [])]) if told else "; ".join(a.get("notes", [])) or f"{made} of {count} came out", "missing")
     return {"made": made}
