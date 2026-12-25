@@ -24,6 +24,7 @@ class Pond:
     def __init__(self, blocks, drowns=(), blind=(), pos=(0, 70, 0)):
         self.blocks, self.drowns, self.blind = dict(blocks), set(drowns), set(blind)
         self.me = {"pos": list(pos), "carries": {}, "free": 30, "doing": None}
+        self.hidden = set()
         self.air, self.lowest, self.under, self.halt, self.broke, self.idle = 300, 300, False, False, [], True
 
     async def order(self, o, **q):
@@ -57,6 +58,8 @@ class Pond:
                 while not self.halt:
                     await asyncio.sleep(0)
                 return {"ok": None, "error": "stopped"}
+            if at in self.hidden:
+                return {"ok": False, "error": f"the block at {at} is not in sight: minecraft:tallgrass is in the way"}
             self.broke.append(at)
             kind = self.blocks.pop(at)
             up = (at[0], at[1] + 1, at[2])
@@ -132,6 +135,15 @@ async def main():
     p = Pond(bank, drowns=[(12, 71, 0)])
     a = await dig(p, 4)
     check("if the way to one goes under water he comes up with half his breath, and digs another", a["ok"] and a["got"] == 4 and p.lowest >= 150 and p.air >= 280, (a, p.lowest, p.air))
+    wide = {(x, 71, z): GRAVEL for x in range(12, 22) for z in range(4)}
+    p = Pond(wide)
+    p.hidden = set(sorted(wide)[:12])
+    a = await dig(p, 4)
+    check("a dozen he does not get into sight are passed over, and the next ones dug", a["ok"] and a["got"] == 4, a)
+    p = Pond(wide)
+    p.hidden = set(wide)
+    a = await dig(p, 4)
+    check("  but not for ever", a.get("stalled") and len(p.broke) == 0, a)
     p = Pond(bank, drowns=list(bank))
     a = await dig(p, 4)
     check("  five such, and he leaves it", a.get("stalled") and a["kind"] == "unreachable", a)
