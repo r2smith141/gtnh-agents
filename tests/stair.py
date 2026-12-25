@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""scripts/routines/stair.py in a pretend world of cells, with no server: python tests/stair.py
+
+The body sees what lies open to a cell it has been in or has opened. Nothing here is shown to work in the game."""
+import asyncio, contextlib, importlib.util, pathlib, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+from gtnh import Failed  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("stair", sys.argv[1] if len(sys.argv) > 1 else ROOT / "scripts" / "routines" / "stair.py")
+stair = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(stair)
+PICK, COBBLE, STORE = "TConstruct:pickaxe", "minecraft:cobblestone", [-20, 65, 0]
+SIDES = stair.SIDES
+
+
+class World:
+    def __init__(self, high=64, **cells):
+        self.high, self.cells, self.seen = high, {}, set()
+        self.pos, self.left, self.cobble, self.flint, self.chest = (-20, 65, 0), 113, 16, 0, {PICK: 2, "minecraft:flint": 3, COBBLE: 64}
+        self.log, self.result, self.trips, self.hang, self.name = [], {}, 0, None, "Ada"
+
+    def get(self, c):
+        return self.cells.get(c) or ("air" if c[1] > self.high else "minecraft:stone")
+
+    def put(self, c, k):
+        self.cells[c] = k
+
+    def open(self, c):
+        return self.get(c) == "air"
+
+    def see(self, c):
+        """From an open cell: all that is open with it for a few cells, and what stands round that."""
+        todo, been = [(c, 0)], {c}
+        while todo:
+            c, d = todo.pop()
+            self.seen.add(c)
+            for s in SIDES:
+                n = tuple(a + b for a, b in zip(c, s))
+                self.seen.add(n)
+                if self.open(n) and n not in been and d < 4:
+                    been.add(n)
+                    todo.append((n, d + 1))
+
+    def way(self, a, b, walk):
+        """Whether a body gets there on foot: one up with room to jump, or one down."""
+        fits = lambda c: self.open(c) and self.open((c[0], c[1] + 1, c[2])) and not self.open((c[0], c[1] - 1, c[2]))
+        todo, been = [a], {a}
+        while todo:
+            c = todo.pop(0)
+            if c == b:
+                return True
+            for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                for dy in (0, 1, -1):
+                    n = (c[0] + dx, c[1] + dy, c[2] + dz)
+                    if n in been or not fits(n) or dy == 1 and not self.open((c[0], c[1] + 2, c[2])) or dy == -1 and not self.open((n[0], n[1] + 2, n[2])):
+                        continue
+                    been.add(n)
+                    todo.append(n)
+        return False
+
+    # ---- the body
+
+    def say(self, *_):
+        pass
+
+    def got(self, **k):
+        self.result.update(k)
+
+    @contextlib.asynccontextmanager
+    async def turn(self, *_, **k):
+        yield
+
+    async def pulse(self):
+        return {"pos": [self.pos[0] + .5, self.pos[1], self.pos[2] + .5]}
+
+    async def state(self):
+        return {"inventory": [{"id": PICK, "tool": {"TotalDurability": 113, "Damage": 113 - self.left, "HarvestLevel": 0}}] if self.left > 0 else []}
+
+    async def block(self, at):
+        await asyncio.sleep(0)
+        c = tuple(at)
+        if c not in self.seen:
+            return {"ok": True, "seen": False}
+        k = self.get(c)
+        return {"ok": True, "seen": True, "id": "minecraft:" + k if ":" not in k else k, "air": k == "air"}
+
+    async def find(self, what, **k):
+        if what == stair.STATION:
+            return [{"at": [-18, 65, 0]}]
+        return [{"at": list(c), "id": k, "label": k} for c, k in self.cells.items() if "Ore" in k and c in self.seen]
+
+    async def count(self, what):
+        return self.cobble if "cobble" in what else self.flint
+
+    async def fetch(self, store, take):
+        assert self.pos == tuple(STORE), "not at the store"
+        for k, n in take.items():
+            if k == PICK and self.chest[PICK]:
+                self.chest[PICK] -= 1
+                self.left = 113
+            elif "cobble" in k:
+                self.cobble += n
+            elif "flint" in k:
+                n = min(n, self.chest[k])
+                self.chest[k] -= n
+                self.flint += n
+        return {}
+
+    async def come_to(self, place):
+        assert self.pos == tuple(STORE) or self.pos[1] > self.high - 1, "left the stair other than by its head"
+        self.trips += 1
+        self.pos = tuple(place)
+
+    async def stow(self, store, what=None):
+        self.log.append(("stowed", None))
+
+    async def goto(self, to, range=None, walk=False, **k):
+        a = await self.attempt("goto", to=to, walk=walk)
+        if not a["ok"]:
+            raise Failed(a["error"], "unreachable")
+
+    async def order(self, o, **q):
+        a = await self.attempt(o, **q)
+        if a.get("ok") is False:
+            raise Failed(a["error"], a["kind"])
+        return a
+
+    async def attempt(self, o, **q):
+        await asyncio.sleep(0)
+        self.log.append((o, tuple(q["at"]) if "at" in q else None))
+        if o == "ground":
+            r = q["radius"]
+            return {"west": q["at"][0] - r, "north": q["at"][1] - r, "low": self.high, "rows": ["0" * (2 * r + 1)] * (2 * r + 1)}
+        if o == "goto":
+            to = q["to"] if len(q["to"]) == 3 else [q["to"][0], self.high + 1, q["to"][1]]
+            to = tuple(int(v // 1) for v in to)
+            if q.get("walk") and not self.way(self.pos, to, True):
+                return {"ok": False, "error": f"no way to {to}", "kind": "unreachable"}
+            self.pos = to
+            self.see(to)
+            self.see((to[0], to[1] + 1, to[2]))
+            return {"ok": True}
+        if o == "break":
+            c = tuple(q["at"])
+            assert c in self.seen and not self.open(c), f"nothing to break at {c}"
+            assert abs(c[0] - self.pos[0]) + abs(c[2] - self.pos[2]) <= 1, f"{c} is out of reach of {self.pos}"
+            assert c != (self.pos[0], self.pos[1] - 1, self.pos[2]), "the block it stands on"
+            if self.get(c) in ("hard", "Small Hard Ore") and not q.get("anyhow"):
+                return {"ok": False, "error": "nothing carried gets the drops of hard (it wants a pickaxe of level 2)", "kind": "tool"}
+            self.left -= 1
+            assert self.left > 0, "the pickaxe broke"
+            self.cells[c] = "air"
+            self.cobble += 1
+            up = (c[0], c[1] + 1, c[2])
+            while self.get(up) == "minecraft:gravel":  # (All above it comes down by one.)
+                self.cells[(up[0], up[1] - 1, up[2])], self.cells[up] = "minecraft:gravel", "air"
+                up = (up[0], up[1] + 1, up[2])
+            self.see(c)
+            if self.open(c) and self.open((c[0], c[1] + 1, c[2])) and self.get((c[0], c[1] - 1, c[2])) not in ("air", "lava", "flowing_water"):
+                self.pos = c  # (After what it dropped.)
+            if self.hang == c:
+                await asyncio.sleep(3600)
+            return {"ok": True}
+        if o == "place":
+            c = tuple(q["at"])
+            if not self.cobble:
+                return {"ok": False, "error": "no cobblestone is carried", "kind": "missing"}
+            assert c not in (self.pos, (self.pos[0], self.pos[1] + 1, self.pos[2])), "it stands there"
+            self.cobble -= 1
+            self.cells[c] = COBBLE
+            return {"ok": True}
+        if o == "mend":
+            if self.flint:
+                self.flint -= 1
+                self.left = min(113, self.left + 96)
+            return {"ok": True}
+        if o == "stop":
+            return {"ok": True}
+        raise AssertionError(o)
+
+
+FAILS = []
+
+
+def check(what, ok, got=""):
+    print("ok  " if ok else "FAIL", what, "" if ok else got)
+    if not ok:
+        FAILS.append(what)
+
+
+def go(w, **q):
+    w.result = {}
+    asyncio.run(asyncio.wait_for(stair.run(w, **{"at": [4, 2], "bottom": 44, "store": STORE, **q}), 20))
+    return w.result
+
+
+def shape(w, r):
+    """Every step of it there, and no block out but those of the stair."""
+    x0, z0 = r["start"]
+    ring = stair.edge(r["box"], r["start"])
+    steps = [(ring[i % len(ring)][0], r["top"] - i, ring[i % len(ring)][1]) for i in range(r["steps"] + 1)]
+    want = {c for s in steps[1:] for c in stair.opened(s)}
+    out = {c for c, k in w.cells.items() if k == "air"}
+    return {c for c in want if not w.open(c)}, {c for c in out if c not in want and c not in set(stair.opened(steps[0]))}
+
+
+w = World()
+r = go(w)
+check("down 21 steps and back up on foot", r["steps"] == r["of"] == 21 and r["walked_up"] and r["stopped"] is None and w.pos == tuple(STORE) and w.log[-1][0] == "stowed", r)
+check("  nothing is dug but the stair", shape(w, r) == (set(), set()), shape(w, r))
+check("  the edge of [212, 358, 220, 360] from 212 360 is the way scouting went", stair.edge([212, 358, 220, 360])[:12] == [(x, 360) for x in range(212, 221)] + [(220, 359), (220, 358), (219, 358)])
+w = World()
+r = go(w, bottom=10)
+check("55 steps, three times round: the pickaxe is mended on the way, and never broken", r["steps"] == 55 and r["walked_up"] and shape(w, r) == (set(), set()) and w.chest["minecraft:flint"] < 3, (r, w.chest))
+w = World()
+w.chest["minecraft:flint"] = 0
+r = go(w, bottom=10)
+check("  with no flint another one is fetched", r["steps"] == 55 and w.chest[PICK] < 2, (r, w.chest))
+w = World()
+w.chest.update({"minecraft:flint": 0, PICK: 0})
+try:
+    go(w, bottom=10)
+    check("  with neither it fails, out of the stair", False)
+except Failed as f:
+    check("  with neither it fails, out of the stair", f.kind == "missing" and w.pos == tuple(STORE), (f.kind, w.pos))
+
+# (From 0 4 the stair goes east: step 5 has its feet at 5 60 4. What lies beside, over and under it, and in it.)
+for what, block, why in (("lava", "lava", "lava"), ("flowing water", "flowing_water", "water"), ("a cave", "air", "a cave")):
+    for where, c in (("beside", (5, 61, 5)), ("under", (5, 59, 4)), ("over", (5, 63, 4)), ("in", (5, 61, 4))):
+        w = World()
+        w.put(c, block)
+        if block == "air":
+            w.put((c[0], c[1], c[2] + (1 if where != "in" else 0)), "air")
+        r = go(w)
+        s = r["stopped"]
+        opened = [x for x in stair.opened((5, 60, 4)) if w.open(x) and x != c]
+        check(f"{what} {where} a step: stops before it, says where, shuts it, walks up", s and s["why"] == why and s["shut"] and s["step"] in (4, 5) and r["walked_up"] and not (opened and s["step"] == 5), (s, opened))
+        before = len([1 for o in w.log if o[0] == "break"])
+        s2 = go(w)["stopped"]
+        check("  a second time it stops there again, and opens nothing", s2 and s2["at"] == s["at"] and len([1 for o in w.log if o[0] == "break"]) == before, (s, s2))
+w = World()
+w.put((5, 61, 5), "air")
+check("a hollow told of is no cave", go(w, old=[[5, 61, 5, 5, 61, 5]])["steps"] == 21)
+w = World()
+for y in range(62, 65):
+    w.put((5, y, 4), "minecraft:gravel")
+r = go(w)
+check("gravel that comes down is dug away, and what it leaves is no cave", r["steps"] == 21 and r["stopped"] is None, r)
+w = World()
+w.put((5, 61, 4), "hard")
+r = go(w)
+check("a block too hard for the pickaxe stops it", r["stopped"] and "level 2" in r["stopped"]["why"] and r["walked_up"], r)
+w = World()
+w.put((5, 61, 4), "Small Hard Ore")
+r = go(w)
+check("  a small ore too hard for it is broken for nothing", r["steps"] == 21 and r["lost"] == [[5, 61, 4]], r)
+w = World()
+w.put((5, 61, 5), "Limonite Ore")
+w.put((5, 60, 5), "Limonite Ore")
+w.put((9, 50, 9), "Hidden Ore")
+r = go(w)
+check("ore in its walls is told of, and none that nobody saw", list(r["ores"]) == ["Limonite Ore"] and r["ores"]["Limonite Ore"]["seen"] == 2, r["ores"])
+w = World()
+r = go(w, bottom=55)
+n = len(w.log)
+r = go(w, bottom=44, top=65)
+again = [c for o, c in w.log[n:] if o == "break"]
+check("given again it goes on where it ended", r["steps"] == 21 and len(again) == 33 and max(c[1] for c in again) <= 56, (r, len(again)))
+w = World()
+w.high = 64
+w.put((3, 61, 4), "air")
+w.put((3, 60, 4), "air")
+r = go(w, start=[4, 4])
+check("another start, on the edge", r["start"] == [4, 4] and r["steps"] == 21, r)
+
+
+async def called_off():
+    w = World()
+    w.put((5, 61, 5), "lava")
+    w.hang = (5, 61, 4)
+    t = asyncio.ensure_future(stair.run(w, at=[4, 2], bottom=44))
+    for _ in range(4000):
+        await asyncio.sleep(0)
+        if w.open(w.hang):
+            break
+    t.cancel()
+    try:
+        await t
+    except asyncio.CancelledError:
+        pass
+    return w, t.cancelled()
+
+
+w, off = asyncio.run(called_off())
+check("called off just as lava is let in: it is shut, and the body stands on a step", off and not w.open((5, 61, 4)) and w.pos == (4, 61, 4), (off, w.get((5, 61, 4)), w.pos))
+for q in ({"at": None}, {"box": [0, 0, 1, 9]}, {"bottom": 3}, {"start": [4, 2]}, {"bottom": 90}):
+    try:
+        go(World(), **q)
+        check(f"{q} is refused", False)
+    except Failed as f:
+        check(f"{q} is refused", f.kind == "args", f.kind)
+print(f"{len(FAILS)} failed" if FAILS else "all well")
+sys.exit(bool(FAILS))
