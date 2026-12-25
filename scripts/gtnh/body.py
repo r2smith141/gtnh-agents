@@ -28,6 +28,7 @@ DEEP = 8              # (So many blocks up it is looked for water.)
 NEAREST = re.compile(r"the nearest a body gets is (-?\d+) (-?\d+) (-?\d+)")
 HOLLOW = re.compile(r"cauldron|hopper", re.I)   # (Who walks over one falls in, and no way is found over its rim: seen in the game.)
 BAD = re.compile(r"lava|water|fire|cactus|web|cauldron|hopper", re.I)
+PART = ("got", "gained", "lost", "took", "put", "made", "times")  # (What tells that an order was done in part: all of it again would be too much.)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
 EARTH = "minecraft:dirt"
 
@@ -72,7 +73,7 @@ class Body:
             raise Failed("scripts give no commands", "args")
         args = {k.rstrip("_"): v for k, v in args.items() if v is not None}
         a = await self._asked(order, args)
-        if (m := NEAREST.search(str(a.get("error")))) and await self._hop([int(v) for v in m.groups()]):
+        if (m := NEAREST.search(str(a.get("error")))) and await self._hop([int(v) for v in m.groups()]) and not any(a.get(k) for k in PART):
             a = await self._asked(order, args)
         return a
 

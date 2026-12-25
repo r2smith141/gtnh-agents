@@ -14,7 +14,8 @@ bad = 0
 class Line:
     """The floor is at 62. `blocks` are what stands on it; `unseen` cells have been seen by nobody."""
 
-    def __init__(self, blocks=None, unseen=(), pos=(178.5, 63.3, 379.5)):
+    def __init__(self, blocks=None, unseen=(), pos=(178.5, 63.3, 379.5), part=None):
+        self.part = part or {}
         self.blocks, self.unseen, self.pos, self.yaw, self.asked = {IN: "minecraft:cauldron", **(blocks or {})}, set(unseen), list(pos), 0, []
 
     async def order(self, o, name=None, **a):
@@ -36,7 +37,7 @@ class Line:
             if self.blocks.get((cell[0] + dx, 64, cell[2] + dz), "minecraft:air") == "minecraft:air":
                 self.pos = [self.pos[0] + dx, 63.0, self.pos[2] + dz]
         if o == "goto" and self.blocks.get(cell, "").endswith("cauldron") or o == "goto" and a["to"][1] > 90:
-            return {"ok": False, "error": "no way to there: the nearest a body gets is %d %d %d (the search stopped)" % cell}
+            return {"ok": False, **self.part, "error": "no way to there: the nearest a body gets is %d %d %d (the search stopped)" % cell}
         return {"ok": True}
 
 
@@ -62,5 +63,8 @@ l = Line(pos=(170.5, 63.0, 379.5))
 check("no way from where he stands free: no jump", not go(l, (170, 99, 379))["ok"] and "hold" not in l.asked and l.asked.count("goto") == 1, l.asked)
 l = Line(pos=(170.5, 63.0, 379.5))
 check("an order that goes well asks for nothing more", go(l)["ok"] and l.asked == ["goto"], l.asked)
+l = Line(part={"got": {"minecraft:coal@0": 5}})
+a = go(l)
+check("an order done in part: he is out, but it is not done all over again", not a["ok"] and l.pos[0] == 179.5 and l.asked.count("goto") == 1, l.asked)
 print("bad:", bad)
 sys.exit(bad > 0)
