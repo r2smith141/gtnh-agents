@@ -567,7 +567,7 @@ class Playing(unittest.TestCase):
             plan = Planner(b, {"furnace": 2, "pick level 1": 1, "pick level 2": 1}, banned=banned).plan([Want("w", {"minecraft:iron_ingot@0": 5})], {"minecraft:coal@0": 64, **stock}, {"TConstruct:pickaxe@0": 1})
             self.assertEqual({}, plan.missing)
             dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
-            self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870}, dug)
+            self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870, ore % 5917}, dug)
 
     def test_fences_want_no_oak(self):
         """Three planks make the piston's fence only if they are oak: it is made of Carpenter's Blocks, with neither steel nor screws of its own."""

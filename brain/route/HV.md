@@ -23,11 +23,11 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 48 | 15 h 09 | 18 h 06 | 18 h 35 |
-| 12 | 8 h 18 | 10 h 42 | 13 h 16 | 13 h 46 |
-| 16 | 7 h 12 | 9 h 17 | 11 h 38 | 12 h 07 |
-| 24 | 6 h 43 | 8 h 28 | 10 h 49 | 11 h 18 |
-| 32 | 6 h 31 | 8 h 10 | 10 h 30 | 11 h 00 |
+| 8 | 11 h 50 | 15 h 12 | 18 h 09 | 18 h 38 |
+| 12 | 8 h 38 | 10 h 43 | 13 h 17 | 13 h 46 |
+| 16 | 7 h 21 | 9 h 18 | 11 h 38 | 12 h 08 |
+| 24 | 6 h 50 | 8 h 32 | 10 h 53 | 11 h 22 |
+| 32 | 6 h 34 | 8 h 05 | 10 h 26 | 10 h 55 |
 
 So HV comes four and a half to five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
@@ -49,7 +49,7 @@ steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU
 ### More furnaces and boilers
 
 Minutes until all is done, with 16, 24 and 32 agents, counted before a third pair of blast furnaces went into the LV route
-(with it the plan takes 727, 678 and 660):
+(with it, and the MV base spread out, the plan takes 728, 682 and 655):
 
 | | 16 | 24 | 32 |
 |---|---|---|---|
@@ -107,16 +107,16 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 |---|---|---|
 | Clay | 23,548 | 29,444 |
 | Raw Coal Ore | 2,070 | 12,898 |
-| Raw Chalcopyrite Ore | 2,801 | 6,278 |
+| Raw Chalcopyrite Ore | 3,077 | 6,554 |
 | Raw Brown Limonite Ore | 3,642 | 4,488 |
 | Sand | 2,720 | 3,856 |
-| Cobblestone | 2,104 | 2,140 |
+| Cobblestone | 2,310 | 2,346 |
 | Sticky Resin | 984 | 1,905 |
 | Logs | 778 | 1,454 |
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
 | Gravel | 1,034 | 1,350 |
-| Raw Cassiterite Sand Ore | 413 | 983 |
+| Raw Cassiterite Sand Ore | 459 | 1,029 |
 | Raw Redstone Ore | 468 | 981 |
 | Raw Sulfur Ore | 478 | 592 |
 | Raw Ruby Ore | 0 | 282 |
@@ -186,8 +186,8 @@ Per second, by the pack's settings:
 
 A chunk standing alone clears about 520 a second (a simulation of GregTech's rule, not measured). So:
 
-- **Build the 480 EU furnace by `base_hv`,** new and three chunks off, not in `base_mv`, whose western chunk has smog after an
-  hour of work. It takes two chunks: the furnace with its turbines in the one, both boilers with the water works in the other, 400
+- **Build the 480 EU furnace by `base_hv`,** new and three chunks off, not in the MV base, where it would add
+  to the smoke of thirty boilers. It takes two chunks: the furnace with its turbines in the one, both boilers with the water works in the other, 400
   a second in each. By simulation both stay clear for five hours at full work. The alloy line, the chip
   line and the plastic line stand beside them, and one lot stays free for machines that do not smoke.
 - **Of the furnace, the chip line and the plastic line of `base_hv` only one works at a time,** since they hang on one steam line. The
