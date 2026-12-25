@@ -8,7 +8,9 @@ ground at the start, unless given); 'box': [x0, z0, x1, z1] instead of 'at', 3 w
 south-west corner, where it starts unless told, it goes east. 'old': [[x0, y0, z0, x1, y1, z1], ...] known hollows, dug before, that are
 no caves; those that gravel left by sliding into the stair ('gaps' in the answer) are kept in mind for the next run. 'way': the
 cells of the feet from the ground on, one after another, instead of a box: level or one down each; the first 'given' of them are there
-already (`tunnel` gives them). 'look': after so many steps it looks for 'ore', 'far' blocks round. 'spare': the uses a pickaxe is left with."""
+already (`tunnel` gives them). 'look': after so many steps it looks for 'ore', 'far' blocks round. 'hard': an ore in the way that
+the pickaxe is too weak for is broken for nothing too, if it takes no more than so many ticks (2000 is 100 seconds; 0: it stops there, as
+ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with."""
 import asyncio
 import re
 from gtnh import Failed
@@ -40,7 +42,9 @@ def opened(cell):
     return [(x, y + 2, z), (x, y + 1, z), (x, y, z)]
 
 
-async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0):
+async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0, hard=0):
+    if not 0 <= hard <= 3000:
+        raise Failed("hard: 3000 ticks at the most", "args")
     if way:
         way = [tuple(c) for c in way]
         if any(abs(a[0] - b[0]) + abs(a[2] - b[2]) != 1 or not 0 <= a[1] - b[1] <= 1 for a, b in zip(way, way[1:])) or not given < len(way):
@@ -206,6 +210,13 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             o["seen"] += 1
         body.got(ores=ores)
 
+    async def is_ore(c):
+        return any(tuple(h["at"]) == c for h in await body.find(ore, radius=6, limit=200))
+
+    def gone(c):
+        lost.append(list(c))
+        body.got(lost=lost)
+
     async def small(c):
         return any(tuple(h["at"]) == c and str(h.get("label")).startswith("Small ") for h in await body.find(ore, radius=6, limit=200))
 
@@ -289,7 +300,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         if found := await danger(new, mine_now) or await under(i):
             return await stop_at(found, i)
         veins = {tuple(h["at"]) for h in await body.find(ore, radius=6, limit=200)} & set(new) if flat else set()
-        if len(veins) == len(new):
+        if len(veins) == len(new) and not hard:
             return await stop_at(("ore all over the way", new[0]), i)
         dug_here = {}  # {cell: how often it was dug}
         while True:
@@ -305,16 +316,26 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await back(i - 1)
             if c not in open_now:
                 open_now.append(c)
-            if (c not in veins if flat else c == new[2]) and firm(b):
+            if (c not in veins or any(not there[o].get("air") for o in new if o != c) if flat else c == new[2]) and firm(b):
                 # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.
                 # An ore too: what it drops lies on the step, where he goes next. One too hard for the pickaxe is lost.)
                 await body.attempt("equip", what=PICK)
                 br = await body.attempt("dig", at=list(c))
             else:
                 br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
-            if br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
+            if hard and br.get("ok") is False and re.search("gets the drops|would take [0-9]+ ticks", br["error"]) and await is_ore(c):
+                # (By `dig`, as `break` takes no more than 1200 ticks. The body stands still for it on purpose, and longer than the
+                # runner lets anybody stand.)
+                await back(i - 1)
+                await body.attempt("equip", what=PICK)
+                body.say(f"breaking the ore at {list(c)} for nothing")
+                with body.waiting("an ore too hard for the pickaxe to break"):
+                    br = await body.attempt("dig", at=list(c), ticks=hard)
+                if br.get("ok") is not False:
+                    gone(c)
+            elif br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
                 # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
-                lost.append(list(c))
+                gone(c)
                 br = await body.attempt("break", at=list(c), anyhow=True)
             if br.get("ok") is False:
                 if br["kind"] == "busy":
@@ -415,7 +436,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         raise
     await look_about()
     level, _ = await pick()
-    body.got(level=level, dug=dug, steps=done, feet=list(steps[done]), stopped=stopped, **({"lost": lost} if lost else {}))
+    body.got(level=level, dug=dug, steps=done, feet=list(steps[done]), stopped=stopped)
     await up(done)
     if store:
         body.say("putting away what was dug")
