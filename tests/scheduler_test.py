@@ -1937,6 +1937,40 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
         self.assertEqual(1, sum(l[2] == "machine" for l in fake.log))
 
+    def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
+        """A job to bring what a machine has made, as the scheduler posts it."""
+        return fake("job", goal="Collect", routine="collect", args={"what": makes, "count": n, "from": at, "store": BASE}, status=more.pop("status", "open"), note=more.pop("note", None),
+                    data={"step": "collect x", "phase": "collect", "machine": machine, "at": at, "makes": {makes: n}, "takes": {}, "tools": [], "ready": more.pop("ready", 1e12), "tries": 0, **more})["job"]["id"]
+
+    def test_who_is_to_empty_a_machine_that_was_loaded_again_is_not_needed(self):
+        """Seventeen such jobs stood on the board, and what they were to bring was counted as on its way."""
+        fake = Fake(2, {})
+        jobs = []
+        for at, of in ([9, 64, 9], "j901"), ([19, 64, 9], "j901"), ([9, 64, 9], "j902"), ([9, 64, 9], "j902"):
+            jobs.append(self.collecting(fake, at, of=of))
+            fake.now += 60
+        self.sched(fake).tick()
+        # (Two who share the last load are both needed.)
+        self.assertEqual(["dropped", "open", "open", "open"], [fake.all[i]["status"] for i in jobs])
+
+    def test_what_was_brought_of_a_load_is_not_sent_for_again(self):
+        fake = Fake(2, {})
+        id = self.collecting(fake, [9, 64, 9], 14, "cokeoven", status="blocked", note="time: 6 of 14 minecraft:coal@1 were done after 120 s")
+        self.sched(fake).tick()
+        j = fake.all[id]
+        self.assertEqual(("open", 8, {"minecraft:coal@1": 8}, 1), (j["status"], j["args"]["count"], data(j)["makes"], data(j)["tries"]))
+
+    def test_what_nobody_got_out_is_made_anew(self):
+        """Counted as on its way for hours, so nobody lit the furnaces again."""
+        note = "time: 0 of 8 minecraft:coal@1 were done after 120 s"
+        for machine, was in ("furnace", "dropped"), ("cokeoven", "open"):
+            fake = Fake(3, {"minecraft:log@0": 30, "minecraft:coal@0": 8})
+            id = self.collecting(fake, [9, 64, 9], 8, machine, status="blocked", note=note, tries=2)
+            self.goal(fake, {"minecraft:coal@1": 8})
+            self.sched(fake).tick()
+            self.assertEqual(was, fake.all[id]["status"])
+            self.assertTrue([j for j in fake.all.values() if j.get("routine") == "smelt"], machine)
+
     def test_what_is_stuck_in_a_machine_is_not_counted_on(self):
         fake = Fake(3, {"minecraft:iron_ingot@0": 8, "minecraft:coal@0": 32})
         fake.blast.append([19, 64, 0])
