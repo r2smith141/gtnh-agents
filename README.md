@@ -71,7 +71,7 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
   the planner reads the line and decides. "stop" ends the task and the order.
 - `brain/route` is the way from a flint pickaxe to the first LV machines, as a page (`README.md`) and as data for a
   scheduler (`lv.json`). `MV.md` and `mv.json` go on from there to the electric blast furnace and the first MV
-  machines.
+  machines, and `HV.md` and `hv.json` from those to the first HV machines.
 - `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
   to change how the agents think.
 - `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the

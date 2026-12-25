@@ -15,6 +15,8 @@
                                       build with what a goal holds: the goal becomes that job, and its things stay kept for it
   level KIND N                        what idle hands lay in, up to so many for every eight agents (0: none)
   extras N                            how many more of one machine the scheduler may ask for at once (0: none)
+  stay X Z [X Z ...] [--view N]       from the first blast furnace on somebody is always there, so that it stays loaded: not told, that is
+                                      the base. N is the server's view-distance (6). It takes more than four agents to each place
   searched                            what ground has been gone over for what
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
@@ -70,6 +72,7 @@ def arguments():
     cmd("level", A("kind"), A("n", type=int))
     cmd("begin", A("id"), A("routine"), A("args", type=json.loads), stands)
     cmd("extras", A("n", type=int))
+    cmd("stay", A("at", type=int, nargs="*"), A("--view", type=int, default=6))
     cmd("limits")
     cmd("searched")
     cmd("reserve", A("name"))
@@ -177,6 +180,10 @@ def main():
     new = [{"name": m[0], "at": [int(v) for v in m[1:]]} for m in getattr(a, "machine", ())]
     if c == "base":
         world.change(lambda f: f.update(base=a.at, radius=a.radius))
+    elif c == "stay":
+        if len(a.at) % 2 or a.view < 2:
+            sys.exit("X Z, in pairs, and a view-distance of 2 at least")
+        world.change(lambda f: f.update(stay=[a.at[i:i + 2] for i in range(0, len(a.at), 2)], reach=a.view - 1))
     elif c == "machine":
         def add(f):
             m = f.setdefault("machines", {}).setdefault(a.name, {})

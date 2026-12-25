@@ -41,6 +41,8 @@ class World:
         self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
         self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
         self.seen.add((8, 65, 0))
+        self.thief = None
+        self.station = {}  # (What lies in the Tool Station: everybody's to take.)
         self.deaf = False  # (Asked for recipes it gives none, only an error.)
         self.log, self.dug, self.wear, self.learns, self.homes, self.mends, self.shut = [], 0, 0, 100, [], True, set()
 
@@ -136,7 +138,7 @@ class World:
     def mended(self, a):
         """One flint gives the pickaxe that is carried 96 uses back."""
         self.shift(a["carries"], {}, "minecraft:flint", 1)
-        for k in [k for k in a["carries"] if k.startswith("TConstruct:pickaxe")]:
+        for k in [k for k in a["carries"] if k.startswith("TConstruct:pickaxe@")]:
             del a["carries"][k]
         self.wear = max(0, self.wear - 96)
         a["carries"][k := "TConstruct:pickaxe@%d" % (self.wear * 100 // 113)] = 1
@@ -145,6 +147,15 @@ class World:
     async def do_mend(self, a, q):
         if not self.mends:
             return {"ok": False, "error": "the Flint Pickaxe would not go into the Tool Station"}
+        if self.station:
+            return {"ok": False, "error": "the Tool Station has a thing lying in it (another's work: left as it is)"}
+        for k in [k for k in a["carries"] if k.startswith("TConstruct:pickaxe@")][:1]:
+            self.station.update(self.shift(a["carries"], {}, k, 1))
+        await self.spend(0.5)
+        if not any(k.startswith("TConstruct:pickaxe@") for k in self.station):
+            return {"ok": False, "error": "the flint does not mend the Flint Pickaxe"}
+        a["carries"].update(self.station)
+        self.station.clear()
         self.mended(a)
         return {"mended": [{"id": "TConstruct:pickaxe", "left": 113 - self.wear}]}
 
@@ -155,7 +166,9 @@ class World:
         if any(all(h[i] <= at[i] <= h[i + 3] for i in range(3)) for h in self.homes):
             return {"ok": False, "error": f"the block at {at} is part of the agents' own home"}
         kind = self.blocks.pop(at)
-        a["carries"][kind] = a["carries"].get(kind, 0) + 1
+        # (Whoever walks by takes up what drops, if 'thief' says so.)
+        to = self.agents[self.thief]["carries"] if self.thief else a["carries"]
+        to[kind] = to.get(kind, 0) + 1
         self.use_pick(a)
         return {}
 
@@ -214,12 +227,18 @@ class World:
         if "what" not in q:
             await self.walk(a, [2, 64, 0])
             done = min(self.has(self.furnace, "minecraft:stone"), int((asyncio.get_running_loop().time() - self.lit) * self.speed / 10))
-            return {"took": self.shift(self.furnace, a["carries"], "minecraft:stone", done)}
+            took = self.shift(self.furnace, a["carries"], "minecraft:stone", done)
+            return {"took": took, **({"burning": 1} if self.furnace else {})}
         n = min(q["count"], self.has(a["carries"], q["what"]))
         self.shift(a["carries"], {}, q["what"], n)
         self.shift(a["carries"], {}, q["fuel"], -(-n // 8))
         if q.get("stay"):
             await self.spend(10 * n)
+            if self.thief:  # (Another who smelts the same takes half of it out with his.)
+                self.chest["minecraft:stone@0"] = self.chest.get("minecraft:stone@0", 0) + n // 2
+                n -= n // 2
+                a["carries"]["minecraft:stone@0"] = a["carries"].get("minecraft:stone@0", 0) + n
+                return {"loaded": q["count"], "furnaces": 1, "took": {"minecraft:stone@0": n}}
             a["carries"]["minecraft:stone@0"] = a["carries"].get("minecraft:stone@0", 0) + n
             return {"loaded": n, "furnaces": 1, "took": {"minecraft:stone@0": n}}
         self.furnace["minecraft:stone@0"], self.lit = n, asyncio.get_running_loop().time()
@@ -268,8 +287,22 @@ class World:
         await self.walk(a, q["at"])
         took, put = {}, {}
         if self.blocks.get(tuple(q["at"])) == "TConstruct:ToolStationBlock@0":
-            if q.get("put"):
-                took = self.mended(a)
+            # (What lies in it anybody can take, also while another is at it.)
+            if q.get("take"):
+                took, self.station = dict(self.station), {}
+            for p in q.get("put", ()):
+                put.update(self.shift(a["carries"], self.station, p["what"], p["count"]))
+            if put:
+                await self.spend(0.5)
+                if {"TConstruct:pickaxeHead@3", "minecraft:stick@0", "TConstruct:binding@0"} == set(self.station):
+                    self.station.clear()
+                    took = {"TConstruct:pickaxe@0": 1}
+                elif "minecraft:flint@0" in self.station and any(k.startswith("TConstruct:pickaxe@") for k in self.station):
+                    for k in list(self.station):
+                        self.shift(self.station, a["carries"], k, 1)
+                    return {"took": self.mended(a), "put": put, "holds": []}
+            for k, n in took.items():
+                a["carries"][k] = a["carries"].get(k, 0) + n
             return {"took": took, "put": put, "holds": []}
         for k in q.get("take", []):
             took.update(self.shift(self.smeltery, a["carries"], k, 1 << 30))

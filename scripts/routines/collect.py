@@ -1,4 +1,5 @@
-"""Bring out what a furnace or a machine has made, waiting for it a while if it is not done."""
+"""Bring out what a furnace or a machine has made, waiting for it a while if it is not done. 'gone' tells how much of it somebody
+else had taken out of the furnaces before, who smelts the same there: it goes to the store with his."""
 import time
 
 from gtnh import Failed
@@ -21,6 +22,10 @@ async def run(body, what, count, from_, store=None, wait=120):
         body.got(got=got, gained=kinds)
         if got >= count or time.monotonic() >= end:
             break
+        if furnace and store and not a.get("burning"):
+            # (Nothing is in there any more, lit or not.)
+            await body.stow(store, kinds)
+            return {"got": got, "gone": count - got}
         await body.sleep(min(5, max(0.5, end - time.monotonic())), f"{what} to be done")
     if store and kinds:
         await body.stow(store, kinds)

@@ -41,6 +41,9 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
     body.got(made=made, gained=a["took"])
     if store:
         await body.stow(store, a["took"])
+    if made < count and store and not a.get("notes"):
+        # (All of it went in and nothing is left in there: somebody who smelts the same took it out with his, for the store.)
+        return {"made": made, "others": count - made}
     if made < count:
         raise Failed("; ".join(a.get("notes", [])) or f"{made} of {count} came out", "missing")
     return {"made": made}

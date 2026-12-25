@@ -18,13 +18,15 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 `route.py --route mv --agents 8 12 16 24 32` plays the route with that many agents, who share the machines.
 
-| Agents | Assembler | EBF | All |
-|---|---|---|---|
-| 8 | 5 h 48 | 9 h 36 | 10 h 24 |
-| 12 | 4 h 48 | 7 h 10 | 7 h 53 |
-| 16 | 4 h 28 | 6 h 34 | 7 h 11 |
-| 24 | 4 h 13 | 6 h 12 | 6 h 48 |
-| 32 or 48 | 4 h 04 | 5 h 58 | 6 h 34 |
+| Agents | Assembler | EBF | All | All, with three set apart |
+|---|---|---|---|---|
+| 8 | 5 h 48 | 9 h 36 | 10 h 24 | 13 h 32 |
+| 12 | 4 h 48 | 7 h 16 | 7 h 53 | 8 h 44 |
+| 16 | 4 h 28 | 6 h 36 | 7 h 12 | 7 h 34 |
+| 24 | 4 h 13 | 6 h 12 | 6 h 48 | 6 h 52 |
+| 32 or 48 | 4 h 04 | 5 h 58 | 6 h 34 | 6 h 36 |
+
+The three are two who go round the blast furnaces and one who stays in the middle, from the first pair on (see Smoke).
 
 steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > MV circuits > MV
 
@@ -100,14 +102,31 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 | Every second chunk each way | smog in the last hour and a half |
 | **Every third chunk each way** | none, nor three hours later |
 
-- **One pair to a chunk, 48 blocks from the next:** four by three pairs, the nearest three chunks from the first base.
-  Each wants only its own flat 5 by 4, so step round trees and water, but not nearer to another pair.
+- **`places.json` is the one list of where all of this stands,** in chunks from a middle one. `base_mv` is in the middle, the
+  first base, the second bank of furnaces and the steam works on three sides of it, and the twelve pairs of blast furnaces in
+  a ring about them, each a `blast_furnace_outpost`. `smog.py --first X Z` tells it in blocks for a first base that stands at
+  X Z. Nobody has seen the ground: within its own chunk a pair may stand anywhere.
+- **One body stays in the middle chunk from the first pair on.** A machine stands still when its chunk is not loaded, and at
+  view-distance 6 a body keeps five chunks each way going, which is the whole plan. It can craft and serve the
+  workshop there, but not go away until another has come. If it did nothing else, it would cost 5 minutes with 16 agents and
+  none with 24 or more.
+- **At view-distance 3 it takes four,** as a body then keeps only two chunks each way: one in each of the chunks -3 -3, 2 -3,
+  -3 2 and 2 2 from the middle. With the two of the round that makes 6 h 40 with 32 agents and 8 h 04 with 16.
+- **Whoever builds a first base anew can do it at the world's spawn,** and needs nobody in the middle. In 1.7.10 the chunks up to 128 blocks
+  from the overworld's spawn are kept loaded with nobody near, at any view-distance, and the pack leaves that on (`archaicfix.cfg`,
+  `disableSpawnChunks=false`). Seven chunks each way are sure, so the middle may be two chunks off it. Not tried on our server.
+- **Do not move only the MV base there.** Every goal that is handed over then takes a walk there and back. At the 2 blocks a
+  second that agents made in the load test, 300 blocks between the two cost about 50 minutes with 32 agents, 200 about 30, and 100
+  about 20. The body in the middle costs next to nothing.
+- **Other ways to keep chunks loaded are not for this route.** ServerUtilities could, but the pack turns claiming off
+  (`chunk_claiming=false`). Railcraft's Personal Anchor is an LV machine for 3 by 3 chunks. It burns an ender pearl in four hours,
+  and only while its owner is on the server.
 - **Two agents do nothing but the round of the furnaces,** from the second pair on: iron and coke out, steel home. The
-  round is about 750 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for them, some
-  five minutes. The two cost nothing with 32 agents, a few minutes with 24, and over 20 minutes with 16.
+  round is about 600 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for
+  them, some five minutes. The two cost 2 minutes with 32 agents, 3 with 24, and 17 with 16.
 - **The first base must be split too.** Its first 16 furnaces, `boiler_steam` and `brickworks` stay together. The second 16
-  furnaces and the coke ovens go two chunks from them, and the steam works with the last 16 furnaces two chunks the
-  other way. All in one chunk gives smog before the second hour is over.
+  furnaces with the coke ovens, and the steam works with the last 16 furnaces, have chunks of their own. All in one chunk
+  gives smog before the second hour is over.
 - **`base_mv` does for the route, but not for long after.** Its western chunk, with twenty high pressure boilers and the EBF, has smog in
   the last half hour. If the EBF then works without a stop, there is poison an hour and a half later. Before that, let
   it rest, or build anew: the EBF with its turbines in a chunk of its own three chunks off, and each ten boilers in a chunk of
@@ -126,7 +145,7 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
 | First extractor stands | Three more extractors | 3 | |
-| Then, five times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
+| Then, five times | Fire the bricks of two pairs and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
@@ -153,10 +172,10 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Gypsum Ore | 240 | 1,440 |
 | Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 984 |
-| Gravel | 327 | 1,001 |
+| Gravel | 330 | 1,034 |
 | Raw Cassiterite Sand Ore | 123 | 413 |
 | Raw Sulfur Ore | 98 | 478 |
-| Logs | 269 | 617 |
+| Logs | 287 | 815 |
 | Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |

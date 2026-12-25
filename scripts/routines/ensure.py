@@ -214,11 +214,11 @@ async def run(body, items, store=None, table=None, furnaces=None, gather=True, s
         if gather:
             block = sources.get(kind) or sources.get(kind.partition("@")[0]) or kind
             if block != kind or scout or await body.find(block, radius=96, limit=1):
-                a = await body.attempt("gather", what=block, count=need, want=kind if block != kind else None, radius=96)
+                a = await body.get(what=block, count=need, want=kind if block != kind else None, radius=96)
                 if a.get("ok") is False and a["kind"] == "unseen" and scout:
                     try:
                         await body.do("scout", what=block, far=scout)
-                        a = await body.attempt("gather", what=block, count=need - a.get("got", 0), want=kind if block != kind else None, radius=96)
+                        a = await body.get(what=block, count=need - a.get("got", 0), want=kind if block != kind else None, radius=96)
                     except Failed as f:
                         if f.kind in ("died", "busy"):
                             raise

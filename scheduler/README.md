@@ -47,6 +47,15 @@ it does not start, or it might be the test server's that answers. The way it tal
   24 blocks apart: each then does a lot of its own.
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
   Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
+- **The first chests** (`more_chests`, while the store is one or two) come before all that is crafted: their flint and logs are
+  kept for them, and nobody crafts at the store till they stand, for five minutes a try at most, begun or not, and three tries.
+  Whoever finds the chests full tries again after a minute and is given other work meanwhile. The crafting table that is put
+  up first stays there for everybody.
+- **Somebody is always there** for the blast furnaces, as a machine stands still while its chunk is not loaded. From the first
+  one told on (`machine`, `release --machine`), one agent who keeps the chunks of them all loaded stays at the base. Who is
+  the last there gets only work that keeps him there (crafts, furnaces, machines) till another has come, and one goes if
+  there is none. `stay X Z [X Z ...] [--view N]` names other places, for the server's view-distance. It takes more than four
+  agents to each place, or nobody is kept.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
 - **Failures** (`died`, `time`, `missing`, `still`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
@@ -118,6 +127,8 @@ nobody has work, one clears logs left hanging in the trees, every ten minutes, i
 - Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it.
   A steam machine is given no more than its tank and one boiler see it through (`steam` of the route's recipe), and is loaded
   only once it holds that much: the routine `machine` waits up to 5 minutes for it. Recipes that are not the route's have no such figure.
+- Smoke, but for where one more goes: a goal of the scheduler's own for a machine that burns names the nearest chunk with air
+  for it, by the places it was told (`--machine NAME X Y Z`). Nothing was measured in the game. Where a route's machines go is up to who builds.
 - Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
   that melt to its metal. A metal left over in the smeltery is used up before another is melted, while there is use for
   it; else the job for the other fails and says so, and somebody has to empty it. It needs `machine "casting table"` (or `basin`) to be told of.

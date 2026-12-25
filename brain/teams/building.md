@@ -64,7 +64,11 @@ Never post jobs that take a goal's things while it is still held: it would have 
   Those within 16 blocks of the base are found; name each of the others.
 - **Blast furnaces**: light each the moment it stands. Every pair past the first is a `blast_furnace_outpost`, one in a chunk
   and three chunks from the next, four or five from the base (farther off nobody at the base keeps them loaded at view-distance 6): closer together their smoke slows and then poisons whoever is
-  there. `modules/modules.py sites X Z` lists the chunks for a base at X Z.
+  there. On the MV route their places, and all others, are in
+  `brain/route/places.json`: `brain/route/smog.py --first X Z` tells them in blocks for a first base at X Z. The furnaces
+  stand still unless somebody is in reach. The scheduler keeps one agent at the first base for that, once it was told where they stand
+  (`machine`). From `blast_furnaces_9_12` on some are out of reach of there: tell it the middle chunk, `stay X Z` with the X Z that
+  smog.py gives for `power_1`. For any other base `modules/modules.py sites X Z` lists the chunks.
 
 ## Mind
 

@@ -2,7 +2,7 @@
 """The scripts' line and the routines on a running server. Not on a world that matters: it builds a floor in the air and
 leaves it there.
 
-    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives] [tidy] [machine] [mend] [cotton] [flint] [bare]     (the first four unless some are named)
+    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives] [tidy] [machine] [mend] [far] [cotton] [flint] [bare]     (the first four unless some are named)
 
 The server's console is written to by its console.in (run-headless.sh). Each part has a floor of its own and may be run
 beside the others. "cast" needs Tinkers' Construct on the server, "machine" GregTech, "mend", "cotton", "flint" and "bare" the whole pack; "lives" makes the world
@@ -191,7 +191,7 @@ async def part_errands(line, x, z, runner):
     b = await bag()
     check("errands: ensure works its way to a shovel and sticks", r["state"] == "done" and b.get("minecraft:wooden_shovel@0") == 1 and b.get("minecraft:stick@0", 0) >= 4, (r, b))
     r = await go("ensure", items={"minecraft:diamond_pickaxe": 1}, store=chest, table=table)
-    check("errands: ensure says what it is short of", r["state"] == "failed" and r["kind"] == "missing" and sum(n for k, n in r["lacks"].items() if "diamond" in k) in (2, 3), r)  # (The pack takes two, a plate and tools.)
+    check("errands: ensure says what it is short of", r["state"] == "failed" and r["kind"] == "missing" and sum(n for k, n in r["lacks"].items() if "diamond" in k.lower()) in (2, 3), r)  # (The pack takes two, a plate and tools.)
     r = await go("build", box=[x + 2, Y, z - 3, x + 5, Y + 1, z], kind="minecraft:cobblestone", but=[[x + 3, Y, z], [x + 3, Y + 1, z]], seconds=90, store=chest)
     check("errands: walls with a doorway", r["state"] == "done" and r["result"]["placed"] == 22, r)
     r = await go("bring_home", store=chest, keep=["minecraft:bread"])
@@ -511,6 +511,22 @@ async def part_cast(line, x, z, runner):
     check(f"cast: a block of iron in the basin ({r.get('seconds')} s)", r["state"] == "done" and h.get("minecraft:iron_block@0") == 1 and h.get("minecraft:iron_ingot@0") == 2, (r, h))
 
 
+async def part_far(line, x, z, runner):
+    """'gather' with a place: it goes there first, past what stands on the way; from near by it does not."""
+    name = "Fara"
+    await floor(line, name, x, z, half=15)
+    for n, (sx, how) in enumerate(((-12, "20 blocks away"), (2, "6 blocks away"))):
+        place, way = [x + 8, Y, z], [x - 8, Y, z + 3]
+        logs = [[x + 8, Y, z + k] for k in (-1, 0, 1)]
+        console(f"clear {name}", *(f"setblock {a} {b} {c} minecraft:log" for a, b, c in [way, *logs]), f"tp {name} {x + sx + .5} {Y} {z + .5}")
+        await there(line, name)
+        go = routine(line, runner, name)
+        r = await go("gather", what="minecraft:log", count=3, near=place, radius=24, y=[Y, Y + 3])
+        left = [(await line.order("block", name=name, at=p))["id"] for p in logs]
+        w = (await line.order("block", name=name, at=way))["id"]
+        check(f"far: from {how} the three by the place, and not the one on the way ({r.get('seconds')} s)", r["state"] == "done" and r["result"]["got"] == 3 and w == "minecraft:log" and "minecraft:log" not in left, (r, left, w))
+
+
 async def main():
     line = await Line.open(PORT + 1000)
     log = ROOT / "scripts" / "runs"
@@ -529,7 +545,7 @@ async def main():
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 76, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
-             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "cotton": lambda: part_cotton(line, sx, sz + 24, runner), "ways": lambda: part_ways(line, sx + 24, sz, runner), "mend": lambda: part_mend(line, sx + 24, sz - 24, runner), "flint": lambda: part_flint(line, sx, sz + 24, runner), "bare": lambda: part_flint(line, sx + 24, sz + 24, runner, True), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
+             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "cotton": lambda: part_cotton(line, sx, sz + 24, runner), "ways": lambda: part_ways(line, sx + 24, sz, runner), "far": lambda: part_far(line, sx, sz + 40, runner), "mend": lambda: part_mend(line, sx + 24, sz - 24, runner), "flint": lambda: part_flint(line, sx, sz + 24, runner), "bare": lambda: part_flint(line, sx + 24, sz + 24, runner, True), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
              "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
     for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
         if e is not None:

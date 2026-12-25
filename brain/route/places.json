@@ -1,0 +1,28 @@
+{
+ "about": "Where the route builds, in chunks east and south of a middle chunk, 0 0. One list for the first base, the blast furnaces and base_mv (chunks 0 0 and 1 0). A milestone with two chunks builds a pair of blast furnaces in each. All of it is within five chunks of 0 0, so at view-distance 6 one body in that chunk keeps it all loaded. smog.py finds the blast furnaces free of smog here, and tells the places in blocks: --first X Z for a first base that stands there. The ground is not known: a pair may stand anywhere within its own chunk.",
+ "places": {
+  "stone_kit": [[-2, -2]],
+  "smeltery": [[-2, -2]],
+  "coke_oven": [[-2, -2]],
+  "coke_ovens_more": [[-2, -2]],
+  "alloy_smelter": [[-2, -2]],
+  "brickworks": [[-2, -2]],
+  "boiler_steam": [[-2, -2]],
+  "ore_line": [[-2, -2]],
+  "more_furnaces": [[1, -2]],
+  "coke_ovens_4_12": [[1, -2]],
+  "more_steam_machines": [[-2, 1]],
+  "power_1": [[0, 0]],
+  "power_2": [[1, 0]],
+  "power_3": [[0, 0]],
+  "electric_blast_furnace": [[0, 0]],
+  "blast_furnace_1": [[-5, -2]],
+  "blast_furnace_2": [[-5, -2]],
+  "blast_furnaces_3_4": [[-2, -5]],
+  "blast_furnaces_5_8": [[-5, -5], [-5, 1]],
+  "blast_furnaces_9_12": [[-2, 4], [1, -5]],
+  "blast_furnaces_13_16": [[4, -2], [-5, 4]],
+  "blast_furnaces_17_20": [[1, 4], [4, -5]],
+  "blast_furnaces_21_24": [[4, 1], [4, 4]]
+ }
+}

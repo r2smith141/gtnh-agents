@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
 from scheduler.__main__ import milestones
 from scheduler.book import BACK, Book, tidy, whole
-from scheduler.dispatch import Scheduler, data
+from scheduler.dispatch import Scheduler, Seen, data
 from scheduler.plan import Planner, Want
 from scheduler.world import Down, Mod, Runner, World
 
@@ -618,6 +618,28 @@ class Playing(unittest.TestCase):
         self.assertEqual(["flint_tools", "level_pick", "level_pick"], [j["routine"] for j in fake.all.values() if data(j).get("urgency") == 1])
         self.play(fake, s, lambda: sum(j.get("routine") == "level_pick" and j["status"] == "done" for j in fake.all.values()) >= 2, hours=1)
 
+    def test_the_last_pickaxes_are_lost_before_they_are_levelled(self):
+        class Lost(Fake):
+            has = True
+
+            def do_agents(self):
+                a = super().do_agents()
+                for b in a["agents"]:
+                    b["inventory"] = [{**i, "tool": {"HarvestLevel": 0}} if "pickaxe" in i["id"] else i for i in b["inventory"] if self.has or "pickaxe" not in i["id"]]
+                    b["task"] = b["task"] or (self.has and "an order of a planner's")
+                return a
+        fake = Lost(4, {"minecraft:flint@0": 64, "minecraft:planks@0": 64, "minecraft:stick@0": 64})
+        s = self.sched(fake, self.world(reached=["level_1 1"]))
+        fake.at_flint_tools = lambda body, run, a: (fake.chest.update({"TConstruct:pickaxe@0": a["count"]}), fake.end(body))
+        fake.at_level_pick = lambda body, run, a: fake.end(body)
+        s.tick()
+        fake.now += 301
+        s.tick()
+        self.assertEqual(["level_pick", "level_pick"], [j["routine"] for j in fake.all.values() if data(j).get("with")])
+        self.assertEqual({"open"}, {j["status"] for j in fake.all.values() if data(j).get("with")})
+        fake.has = False
+        self.play(fake, s, lambda: sum(j.get("routine") == "level_pick" and j["status"] == "done" for j in fake.all.values()) >= 2, hours=1)
+
     def test_a_board_all_but_full(self):
         fake = Fake(16)
         s = self.sched(fake)
@@ -875,6 +897,23 @@ class Playing(unittest.TestCase):
             s.tick()
         self.assertFalse([j for j in fake.all.values() if data(j).get("extra")])
 
+    def test_one_more_goes_where_its_smoke_does_no_harm(self):
+        chunk = lambda p: (p[0] // 16, p[2] // 16)
+        kits = {"primitiveblastfurnace": {"needs": {"minecraft:chest@0": 2}, "gives": 1}, "furnace": {"needs": {"minecraft:furnace@0": 8}, "gives": 8}, "cauldron": {"needs": {}, "gives": 1}}
+
+        def where(name, **places):
+            s = Seen()
+            s.config, s.places = {"base": [0, 64, 0], "reach": 5}, places
+            return sched.clear(s, name, kits[name])
+        sched = self.sched(Fake(1))
+        sched.book = Book()
+        self.assertIsNone(where("cauldron"))
+        self.assertEqual((0, 0), chunk(where("furnace", furnace=[[1, 64, i] for i in range(16)])))
+        self.assertNotEqual((0, 0), chunk(where("furnace", furnace=[[1, 64, i % 16] for i in range(24)])))
+        self.assertEqual((5, 0), chunk(where("primitiveblastfurnace", primitiveblastfurnace=[[82, 64, 3]])))
+        c = chunk(where("primitiveblastfurnace", primitiveblastfurnace=[[2, 64, 3], [6, 64, 3]]))
+        self.assertEqual(3, max(map(abs, c)))
+
     def test_what_can_be_begun_is_read_and_begun_first(self):
         """The far goals of a route have the book still read for them, slowly: what comes before them is under way."""
         class Slow(Fake):
@@ -1058,6 +1097,134 @@ class Playing(unittest.TestCase):
         fake("job", goal="more chests", status="taken", who="Body00", routine="more_chests", args={"count": 2}, data={"extra": "room"})
         s.tick()
         self.assertTrue([j for j in fake.all.values() if j.get("routine") == "gather"])
+
+    def test_the_first_chests_come_before_all_that_is_crafted(self):
+        """One chest, full, and little flint: till two more stand nobody crafts, nobody tries to put things away over and over, and all have work."""
+        fake = Fake(8, {**{"gt:junk@%d" % i: 1 for i in range(24)}, "minecraft:log@0": 40, "minecraft:flint@0": 13, "gt:hammer@0": 1})
+        store, room, tries = fake.do_store, [1], []
+        fake.do_store = lambda **q: {**store(**q), "freeSlots": room[0]}
+        for n in fake.names[:2]:
+            fake.carried[n]["minecraft:log@2"] = 3
+
+        def chests(body, run, a):
+            if run["phase"] == 0:
+                return run.update(phase=1, until=fake.now + 105)
+            room[0] = 54
+            fake.end(body)
+
+        def rounds(body, run, a):
+            if room[0] > 1:
+                return fake.end(body)
+            tries.append(body)
+            had = Counter(fake.carried[body])
+            fake.end(body, "full: no room in the chests about for 1 of the 1 things")
+            fake.chest.subtract(had)
+            fake.carried[body] = had
+        fake.at_more_chests, fake.at_rounds = chests, rounds
+        self.goal(fake, {"ore:plankWood": 64, "minecraft:stick@0": 32, "ore:logWood": 200})
+        fake("job", goal="Two more chests", routine="more_chests", args={"count": 2}, data={"milestone": "chest_room", "urgency": 1})
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(100):
+            s.tick()
+            fake.now += 1
+            fake.work()
+            self.assertFalse(room[0] == 1 and any(l[2] == "craft" for l in fake.log), fake.log)
+        self.assertEqual(8, len(fake.runs), fake.runs)
+        self.assertLessEqual(len(tries), 4)
+        self.play(fake, s, lambda: any(l[2] == "craft" for l in fake.log), 600)
+
+    def test_first_chests_that_nobody_can_make_hold_nobody_up_for_long(self):
+        """Open and never taken, or stopped and opened again and again: after five minutes the others craft all the same."""
+        for how in ("open", "stopped"):
+            fake = Fake(4, {"minecraft:log@0": 40, "minecraft:flint@0": 13})
+            store = fake.do_store
+            fake.do_store = lambda **q: {**store(**q), "freeSlots": 30}
+            id = fake("job", goal="Two more chests", routine="more_chests", args={"count": 2}, data={"urgency": 1})["job"]["id"]
+            fake.at_more_chests = lambda body, run, a: None
+            self.goal(fake, {"ore:plankWood": 16})
+            s = self.sched(fake, self.world(levels={}))
+            if how == "open":
+                assign = s.assign
+                s.assign = lambda look, j, *a, **k: False if j["id"] == id else assign(look, j, *a, **k)
+            crafted = None
+            for i in range(80):
+                s.tick()
+                fake.now += 5
+                fake.work()
+                if how == "stopped" and i % 10 == 9:
+                    for body, run in list(fake.runs.items()):
+                        if fake.all[id]["status"] == "taken" and run.get("job") == id:
+                            fake.stop(body, "")
+                    fake.do_job(id=id, status="open")
+                if crafted is None and any(l[2] == "craft" for l in fake.log):
+                    crafted = 5 * i
+            self.assertIsNotNone(crafted, how)
+            self.assertTrue(290 <= crafted <= 330, (how, crafted))
+
+    def test_who_is_shut_in_gets_no_more_jobs(self):
+        """On a block over a cave every order fails at once: that is no try of the job, and he is left out, tried now and then."""
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        out, gather = [False], fake.at_gather
+
+        def at_gather(body, run, a):
+            if body == "Body00" and not out[0]:
+                return fake.end(body, "unreachable: no way to the block at 9 9 9, even breaking through (3 cells looked at)")
+            gather(body, run, a)
+        fake.at_gather = at_gather
+        self.goal(fake, {"ore:logWood": 900})
+        s = self.sched(fake, self.world(levels={}))
+        told = lambda: [j for j in fake.all.values() if data(j).get("shut in")]
+        begun = fake.now
+        while fake.now < begun + 1200:
+            fake.now += 2
+            fake.work()
+            s.tick()
+        self.assertIn(sum(l[1:3] == ("Body00", "FAILED") for l in fake.log), range(3, 7))
+        self.assertEqual([("director", "blocked")], [(j["team"], j["status"]) for j in told()])
+        self.assertIn("0 64 0", told()[0]["goal"])
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather" and (j["status"] == "blocked" or data(j)["tries"])])
+        # (A scheduler begun anew knows it from the board, and closes that job too.)
+        s = self.sched(fake, s.world)
+        s.tick()
+        self.assertEqual(["Body00"], list(s.shut))
+        out[0] = True
+        while fake.now < begun + 2400:
+            fake.now += 2
+            fake.work()
+            s.tick()
+        self.assertEqual(["done"], [j["status"] for j in told()])
+        self.assertFalse(s.shut)
+
+    def test_somebody_is_always_there_for_the_blast_furnaces(self):
+        """A furnace three chunks off works only while somebody stays at the base: whoever is the last there leaves when another has come."""
+        def left_alone(blast, bodies=6, **told):
+            fake = Fake(bodies)
+            fake.pos = {n: [200, 64, 200] for n in fake.names}
+            start = fake.start
+
+            def go(body, job):
+                a, j = start(body, job), fake.all[job]
+                there = (j["args"].get("orders") or [{}])[0].get("to")
+                fake.pos[body] = [there[0], 64, there[1]] if there else [200, 64, 0] if j["routine"] == "gather" else list(BASE)
+                return a
+            fake.start = go
+            self.goal(fake, {"ore:plankWood": 200, "ore:logWood": 300})
+            s, alone = self.sched(fake, self.world(levels={}, machines={"primitiveblastfurnace": {"at": blast}} if blast else {}, **told)), []
+            for i in range(300):
+                fake.now += 2
+                fake.work()
+                s.tick()
+                if i > 2:
+                    for x, z in told.get("stay") or [(0, 0)]:
+                        alone.append(all(max(abs(p[0] // 16 - x // 16), abs(p[2] // 16 - z // 16)) > 2 for p in fake.pos.values()))
+            self.assertTrue((bodies < 5 or any(l[2] == "craft" for l in fake.log)) and sum(l[2] == "gather" for l in fake.log) > 5, fake.log)
+            return sum(alone)
+        self.assertTrue(left_alone([]))
+        self.assertEqual(0, left_alone([[-48, 64, 0], [-46, 64, 0]]))
+        # (With so few hands it is not worth one. And two places want two, when a body keeps only two chunks loaded.)
+        self.assertTrue(left_alone([[-48, 64, 0]], bodies=4))
+        self.assertEqual(0, left_alone([[-48, 64, 0], [160, 64, 0]], bodies=12, stay=[[-16, 0], [128, 0]], reach=2))
 
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})

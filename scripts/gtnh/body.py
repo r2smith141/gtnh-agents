@@ -37,6 +37,20 @@ class Body:
         """Something all the routines of this server's bodies know together, and keep: a dict, changed in place."""
         return self.run.memory.setdefault(name, {})
 
+    @contextlib.asynccontextmanager
+    async def turn(self, at, most=60):
+        """Alone at a table whose window is one for all: what one lays in it another would take out. async with body.turn("tool station"):
+        Hold it for one piece of work, not for a whole job. Who has it for more than 'most' seconds has left it, or is dead."""
+        turns = self.memory("turns")  # {at: {"who", "since"}}
+        while (t := turns.get(at)) and t["who"] != self.name and time.time() - t["since"] < most:
+            await self.sleep(0.5, f"the {at} to be free")
+        mine = turns[at] = {"who": self.name, "since": time.time()}
+        try:
+            yield
+        finally:
+            if turns.get(at) is mine:
+                del turns[at]
+
     # ---- orders
 
     async def attempt(self, order, /, **args):
@@ -146,6 +160,19 @@ class Body:
 
     async def gather(self, what, count, **more):
         return await self.order("gather", what=what, count=count, **more)
+
+    async def get(self, what, count, want=None, **more):
+        """`gather`, its answer whatever it is. The mod gives up after two dozen blocks that gave nothing of what was wanted, but a
+        tenth of all gravel gives flint, and two dozen in every twelve give none: only after 72 is it said that none comes."""
+        broken, dug = 0, {}
+        while True:
+            a = await self.attempt("gather", what=what, count=count, want=want, **more)
+            broken += a.get("broken") or 0
+            for k, n in (a.get("gained") or {}).items():
+                dug[k] = dug.get(k, 0) + n
+            a = {**a, "broken": broken, "gained": dug}
+            if a.get("ok") or a.get("got") or broken >= 60 or "came of them" not in a.get("error", ""):
+                return a
 
     async def craft(self, what, count=1, **more):
         return await self.order("craft", what=what, count=count, **more)

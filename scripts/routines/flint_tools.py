@@ -1,7 +1,8 @@
 """The first tools of the pack: flint pickaxes (shovels, hatchets) of Tinkers' Construct, out of logs, flint, clay, cobblestone
 and string. What stands of the three tables about the store is used, what is missing of them is built; patterns, blank or cut,
 paper, pulp and parts that lie in the store are used first. What is short is told all at once, before anything is made.
-One body makes them for all: two at the same tables would take each other's things."""
+One body makes them for all. What lies in a table's window anybody can take, so whoever is at one has his turn at it (`body.turn`):
+others come to mend their pickaxes at the Tool Station meanwhile."""
 from gtnh import Failed
 from gtnh.ground import Ground
 
@@ -286,23 +287,25 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
 
     for kind in do["cut"]:
         body.say(f"cutting {kind}")
-        await body.tend(stands["stencil"], put=[{"what": BLANK, "count": 1, "slot": 0}], keep=True)
-        await body.order("choose", what=kind)
-        await body.click(1, mode=1)
-        await body.order("close")
+        async with body.turn("stencil table"):
+            await body.tend(stands["stencil"], put=[{"what": BLANK, "count": 1, "slot": 0}], keep=True)
+            await body.order("choose", what=kind)
+            await body.click(1, mode=1)
+            await body.order("close")
         if not await body.count(kind):
             raise Failed(f"the Stencil Table did not give {kind}", "other")
 
     async def parts(pattern, of, n, made_of, row):
         """So many parts at the Part Builder; 'row' is which of its two patterns is used, their slots beside each other."""
         have = await body.count(made_of) + n
-        await body.tend(stands["builder"], take=["all"])
-        await body.tend(stands["builder"], put=[{"what": pattern, "count": 1, "slot": row}, {"what": of, "count": min(n, 64), "slot": 2 + row}])
-        for _ in range(2 * n + 2):
-            a = await body.tend(stands["builder"], take=[{"slot": 4 + 2 * row}, {"slot": 5 + 2 * row}])
-            if not a["took"] or await body.count(made_of) >= have:
-                break
-        await body.tend(stands["builder"], take=["all"])
+        async with body.turn("part builder", most=180):
+            await body.tend(stands["builder"], take=["all"])
+            await body.tend(stands["builder"], put=[{"what": pattern, "count": 1, "slot": row}, {"what": of, "count": min(n, 64), "slot": 2 + row}])
+            for _ in range(2 * n + 2):
+                a = await body.tend(stands["builder"], take=[{"slot": 4 + 2 * row}, {"slot": 5 + 2 * row}])
+                if not a["took"] or await body.count(made_of) >= have:
+                    break
+            await body.tend(stands["builder"], take=["all"])
         if await body.count(made_of) < have:
             raise Failed(f"the Part Builder gave too few {made_of}", "other")
 
@@ -319,12 +322,14 @@ async def run(body, count=1, what="pickaxe", store=None, at=None, gather=False):
     sticks = sum(tools.values()) - await body.count(STICK)
     if sticks > 0:
         await craft(STICK, sticks)
-    await body.tend(stands["station"], take=["all"])
     for t, n in tools.items():
         for i in range(n):
             body.say(f"putting a {t} together, {i + 1} of {n}")
             put = [{"what": TOOLS[t][1], "count": 1, "slot": 1}, {"what": STICK, "count": 1, "slot": 2}] + ([{"what": BINDING, "count": 1, "slot": 3}] if TOOLS[t][2] else [])
-            a = await body.tend(stands["station"], put=put, then=[{"slot": 0}])
+            # (A turn for each, so that nobody with a worn pickaxe waits for all of them.)
+            async with body.turn("tool station"):
+                await body.tend(stands["station"], take=["all"])
+                a = await body.tend(stands["station"], put=put, then=[{"slot": 0}])
             if not a["took"]:
                 raise Failed(f"the Tool Station made no {t} of {', '.join(a['put'])}", "other")
             for k, m in a["took"].items():
