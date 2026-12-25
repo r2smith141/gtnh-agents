@@ -41,6 +41,7 @@ class World:
         self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
         self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
         self.seen.add((8, 65, 0))
+        self.deaf = False  # (Asked for recipes it gives none, only an error.)
         self.log, self.dug, self.wear, self.learns, self.homes, self.mends, self.shut = [], 0, 0, 100, [], True, set()
 
     def spawn(self, name):
@@ -360,6 +361,8 @@ class World:
             return r
         if order == "recipes" and "of" in q:
             return {"crafting": [], "machines": [{"machine": "smeltery", "makes": ["144 mB iron.molten"], "takes": ["1 Iron Ingot [minecraft:iron_ingot@0]"]}] if "iron" in q["of"] else []}
+        if order == "recipes" and self.deaf:
+            return {"ok": False, "error": "no answer in 30 s"}
         if order == "recipes":
             kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
             ways = WAYS.get(kind) or [RECIPES[k] for k in (kind,) if k in RECIPES]

@@ -155,6 +155,10 @@ async def main():
     check("ensure: a chest out of what the store has", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 1, r)
     r = await go("Bram", "ensure", items={"minecraft:chest": 3}, store=[0, 64, 0])
     check("ensure: the logs for it gathered too", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 3, r)
+    w.deaf = True
+    r = await go("Bram", "ensure", items={"minecraft:stick": 4}, store=[0, 64, 0])
+    check("ensure: says that the recipes could not be read", r["state"] == "failed" and "recipes" in r["why"], r)
+    w.deaf = False  # (And the next time it reads them.)
     r = await go("Bram", "ensure", items={"minecraft:stick": 4}, store=[0, 64, 0])
     check("ensure: of two ways the one that can be gone here, not the first", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:stick@0") == 4, r)
     r = await go("Bram", "ensure", items={"gregtech:gt.metatool.01@24": 1}, store=[0, 64, 0])

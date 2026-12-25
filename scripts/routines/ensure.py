@@ -20,14 +20,21 @@ def named(cell):
 async def run(body, items, store=None, table=None, furnaces=None, gather=True, smelt=True, sources=None, scout=0):
     short, why, sources = {}, [], sources or {}
 
-    known = {"read": 0, "about": {}, "at": {}, "bad": set()}
+    known = {"read": 0, "unread": set(), "about": {}, "at": {}, "bad": set()}
 
     async def ways_of(kind):
         """How it is made by hand and what is smelted to it, asked once: ([({kind: n}, makes)], [raw])."""
+        if kind in known["unread"]:
+            return [], []
         if kind not in WAYS:
             r = await body.attempt("recipes", what=kind, limit=600)
             if r.get("ok") is False and r.get("kind") in ("died", "busy"):
                 raise Failed(r["error"], r["kind"], answer=r)
+            if r.get("ok") is False:
+                # (No answer is not "no way": left alone for this run, and asked again in the next.)
+                known["unread"].add(kind)
+                why.append(f"the recipes of {kind} could not be read: {r['error']}")
+                return [], []
             by_hand = []
             for w in r.get("crafting", []):
                 need = {}
