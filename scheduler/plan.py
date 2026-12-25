@@ -144,15 +144,23 @@ class Planner:
                 if not every or any("want" in r.args for r in every if r.at == GATHER):
                     self.unsure.add(kind)
             every = [r for r in every if r.key not in self.banned and not any(o.key in self.banned for _, o in r.sorts) and all(self.machines.get(p) or self.coming.get(p) for p in self.places(r))]
-            pin = self.pins.get(kind)
-            if pin:
-                every = [r for r in every if pin in r.id and not r.sorts] or every
+            # (What is pinned is made so or not at all: with the machine for it not there yet it waits. Ten gypsum were hammered by hand,
+            # though somebody had said that they were for the macerator.)
+            every = [r for r in every if self.pinned(kind, r)]
             now = [r for r in every if self.stands(r)]
             later = [r for r in every if not self.stands(r)]
             ways = self._ways[kind] = ([r for r in now if not r.alt] or now) + ([r for r in later if not r.alt] or later)
             if len(ways) < len(every):
                 self._second[kind] = [r for r in every if r not in ways]
         return self._ways[kind]
+
+    def pinned(self, kind, r):
+        """Whether a recipe is the one that a kind is pinned to, if it is; asked for by another name, a thing is pinned all the same."""
+        pin = self.pins.get(kind)
+        if pin:
+            return pin in r.id and not r.sorts
+        pin = self.pins.get(next(iter(r.out)))
+        return not pin or pin in r.id
 
     @staticmethod
     def work(recipe, runs):
@@ -373,7 +381,7 @@ class Planner:
                 self.short = True
                 return
             # (There is no whole way to it. What can be done of it is done all the same, but the pack has endless such chains.)
-            many = self._common(kind)
+            many = self._common(kind) if kind not in self.pins else []
             if many:
                 self.out.missing.setdefault(self.want, {})[kind] = self._why(kind, path) if not all(self.stands(r) for r in many) else "none of the %d ways to it can be begun, and nobody has said how to gather it or what it is made of" % len(many)
                 return
@@ -475,6 +483,12 @@ class Planner:
         if kind.startswith("fluid:"):
             return "liquids are not planned: somebody has to see to it"
         every = self.book.ways(kind, tuple(self.machines))
+        held = sorted({p for k, p in self.pins.items() if k == kind or any(next(iter(r.out)) == k for r in every)})
+        if held:
+            lack = sorted({p for r in every if self.pinned(kind, r) for p in self.places(r) if not self.machines.get(p)})
+            blocked = any(r.key in self.banned for r in every if self.pinned(kind, r))
+            return "it is pinned to '%s', and %s" % ("', '".join(held), "that is blocked: see the blocked jobs" if blocked else "there is no %s yet" % ", ".join(lack) if lack else
+                                                     "no recipe is called that" if not any(self.pinned(kind, r) for r in every) else "that cannot be done")
         if not every:
             hint = self.book.hints.get(kind)
             return hint or "no recipe makes it and nobody has said how to gather it"
