@@ -260,7 +260,7 @@ async def part_more(line, x, z, runner):
 
 
 async def part_machine(line, x, z, runner):
-    """A GregTech alloy smelter, put down by hand and run off a battery: three copper and a tin to bronze."""
+    """A GregTech alloy smelter, put down by hand and run off a battery: three copper and a tin to bronze. Then a load that does not go in whole."""
     await floor(line, "Greg", x, z)
 
     async def named(like, *words):
@@ -281,13 +281,21 @@ async def part_machine(line, x, z, runner):
     print("      carried:", (await line.order("pulse"))["agents"]["Greg"]["carries"], flush=True)
     a = await line.order("place", name="Greg", at=at, what=smelter)
     check("machine: the smelter is put down", a.get("ok"), a)
-    a = await line.order("tend", name="Greg", at=at, put=[battery])
+    a = await line.order("tend", name="Greg", at=at, put=[{"what": battery, "slot": 1}])  # (Put in without a slot it lies where an ingredient should.)
     print("      with the battery in:", json.dumps(a)[:600], flush=True)
     await line.order("stow", name="Greg", what="ore:ingotCopper|ore:ingotTin", near=store, radius=4)
     r = await routine(line, runner, "Greg")("machine", seconds=120, at=at, machine="alloy smelter", store=store, wait=90,
                                             put=[{"what": "ore:ingotCopper", "count": 3}, {"what": "ore:ingotTin", "count": 1}])
     h = (await line.order("store", name="Greg", near=store, radius=4)).get("holds", {})
     check(f"machine: bronze made and in the store ({r.get('seconds')} s)", r["state"] == "done" and any("ronze" in str(k) or k.endswith("@11300") for k in h), (r, h, a))
+    # Three kinds, and room for two: the two that went in come out again.
+    console("give Greg gregtech:gt.metaitem.01 1 11032")
+    await there(line, "Greg")
+    await line.order("stow", name="Greg", what="gregtech:gt.metaitem.01@11032", near=store, radius=4)
+    r = await routine(line, runner, "Greg")("machine", seconds=60, at=at, machine="alloy smelter", store=store, wait=30,
+                                            put=[{"what": k, "count": 1} for k in ("ore:ingotCopper", "ore:ingotTin", "gregtech:gt.metaitem.01@11032")])
+    a = await line.order("tend", name="Greg", at=at)
+    check("machine: a load that does not fit is taken out again", r["state"] == "failed" and [x["slot"] for x in a["holds"]] == [1], (r, a))
 
 
 async def part_tidy(line, x, z, runner):
