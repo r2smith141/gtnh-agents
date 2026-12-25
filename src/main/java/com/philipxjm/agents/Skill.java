@@ -336,7 +336,8 @@ abstract class Skill extends Routine {
             if (felled != null) return r != null ? r : Agent.no(felled + " on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ", and no ground near has been seen under it: it is left standing (from beside it, with nobody on it, it can be broken)");
             if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
             if (!wading && Mire.by(w, x, y, z)) return r != null ? r : Agent.no("oil, or the like of it, lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let it out, and nobody swims in that)");
-            Inv.Tool tool = Inv.best(p(), x, y, z);
+            // (Held under water, or sinking, it is the fastest; else the good pick is spared.)
+            Inv.Tool tool = adrift() || p().isInsideOfMaterial(net.minecraft.block.material.Material.water) ? Inv.best(p(), x, y, z) : Inv.fit(p(), x, y, z, worn);
             if (drops && !tool.harvests) throw new Failed(
                 "nothing carried gets the drops of " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " (it wants a " + b.getHarvestTool(w.getBlockMetadata(x, y, z)) + " of level "
                     + b.getHarvestLevel(w.getBlockMetadata(x, y, z)) + ")");
@@ -354,6 +355,9 @@ abstract class Skill extends Routine {
         if (r != null && molten(x, y, z)) dam(x, y, z);
         return r != null ? r : Agent.yes();
     }
+
+    /** A tool with no more uses left than this is spared where a better one is carried. */
+    protected int worn = Inv.WORN;
 
     /** Whether there is lava in an opened cell, or against it, as far as is seen. */
     private boolean molten(int x, int y, int z) {

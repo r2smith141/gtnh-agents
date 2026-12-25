@@ -767,7 +767,8 @@ final class Skills {
                     lastWhy = "lava lies against the " + id + " at " + h.x + " " + h.y + " " + h.z + " (left standing: broken, it would let the lava out)";
                     continue;
                 }
-                Inv.Tool tool = Inv.best(p, h.x, h.y, h.z);
+                worn = Math.max(Inv.WORN, spare);
+                Inv.Tool tool = Inv.fit(p, h.x, h.y, h.z, worn);
                 if (tool.slot >= 0 && spare > 0 && Inv.left(p.inventory.mainInventory[tool.slot]) <= spare) {
                     ItemStack worn = p.inventory.mainInventory[tool.slot];
                     ended = "the " + worn.getDisplayName() + " is all but worn out (" + Inv.left(worn) + " uses left in it): to be mended, or another brought";

@@ -185,6 +185,59 @@ final class Inv {
         return best;
     }
 
+    /** A tool with no more uses left in it than this is not taken where a better one is carried too. */
+    static final int WORN = 16;
+
+    /**
+     * What to break a block with when there is no hurry: the good pick is kept for what needs it. Of the tools made for
+     * the block that do the same with it as the best would (get its drops, or not) it is the weakest: the lowest level,
+     * of one level the slowest. Not one that is nearly worn out (no more than 'keep' uses left), nor one that is far
+     * slower: twice the best one's time at the most, and no more than three seconds longer.
+     */
+    static Tool fit(EntityPlayerMP p, Block b, int meta, int x, int y, int z, int keep) {
+        Tool best = best(p, b, meta, x, y, z);
+        ItemStack[] inv = p.inventory.mainInventory;
+        String kind = b.getHarvestTool(meta);
+        if (best.slot < 0 || inv[best.slot] == null || kind == null) return best;
+        int low = level(inv[best.slot], kind), cur = p.inventory.currentItem;
+        if (low < 0) return best;
+        Tool fit = best;
+        for (int n = -1; n < inv.length; n++) {
+            // (The one in hand first: of two as good it is kept, unless the other has many more uses left.)
+            int i = n < 0 ? cur : n;
+            ItemStack st = inv[i];
+            if (st == null || i == fit.slot || st.getMaxStackSize() > 1 || spent(st) || left(st) <= keep) continue;
+            int l = level(st, kind);
+            if (l < 0 || l > low || harvests(p, st, b, meta) != best.harvests) continue;
+            Tool t = new Tool();
+            t.slot = i;
+            t.speed = speed(p, st, b, x, y, z);
+            t.harvests = best.harvests;
+            if (t.speed <= 0F || t.ticks() > Math.min(2L * best.ticks(), best.ticks() + 60L)) continue;
+            boolean alike = l == low && t.speed <= fit.speed * 1.05F && t.speed >= fit.speed * 0.95F;
+            if (l < low || l == low && t.speed < fit.speed * 0.95F || alike && left(st) > left(inv[fit.slot]) + (fit.slot == cur ? 16 : 0)) {
+                fit = t;
+                low = l;
+            }
+        }
+        return fit;
+    }
+
+    static Tool fit(EntityPlayerMP p, int x, int y, int z, int keep) {
+        World w = p.worldObj;
+        return fit(p, w.getBlock(x, y, z), w.getBlockMetadata(x, y, z), x, y, z, keep);
+    }
+
+    /** What level a stack is as a tool of a kind ("pickaxe"); -1: it is none. */
+    private static int level(ItemStack st, String kind) {
+        try {
+            return st.getItem()
+                .getHarvestLevel(st, kind);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
     /**
      * Bring an inventory slot (0 to 35) to hand: a hotbar slot is chosen; one of the rest is swapped into the hotbar
      * by a click in the agent's own window (any other window is closed first).
