@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""A machine on steam fed as the steam comes, against a pretend one: python tests/steam.py   Nothing here is shown to work in the game."""
+import asyncio, contextlib, importlib.util, pathlib, sys, types
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+spec = importlib.util.spec_from_file_location("machine", ROOT / "scripts" / "routines" / "machine.py")
+machine = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(machine)
+from gtnh import Failed
+
+AT, STORE, CU, SN, BZ = [144, 69, 325], [184, 64, 377], "gregtech:gt.metaitem.01@11035", "gregtech:gt.metaitem.01@2057", "gregtech:gt.metaitem.01@11300"
+LISTED = [{"machine": "alloysmelter", "makes": [f"4 Bronze Ingot [{BZ}]"], "takes": [f"9 Tin Nugget [gregtech:gt.metaitem.01@9057]", f"3 Copper Ingot [{CU}]"], "ticks": 200, "eut": 15},
+          {"machine": "alloysmelter", "makes": [f"4 Bronze Ingot [{BZ}]"], "takes": [f"3 Copper Ingot [{CU}]", f"1 Tin Dust [{SN}]"], "ticks": 200, "eut": 15}]
+bad = 0
+
+
+class Smelter:
+    """As GregTech has it: a round is begun whatever the steam; when it runs out, all that was done is lost and it begins again."""
+
+    def __init__(self, steam=0, rate=6, chest=None, other=0, listed=LISTED, holds=None):
+        self.steam, self.rate, self.other, self.listed = steam, rate, other, listed
+        self.chest, self.has, self.result = dict({CU: 30, SN: 10} if chest is None else chest), {}, {}
+        self.slots, self.t, self.max, self.prog, self.lost, self.puts, self.walked = dict(holds or {}), 0, 0, 0, 0, [], 0
+
+    def tick(self):
+        self.t += 1
+        self.steam = max(0, min(32000, self.steam + self.rate - self.other))
+        if not self.max and self.slots.get(0, (0, 0))[1] >= 3 and self.slots.get(1, (0, 0))[1] >= 1:
+            for s, n in ((0, 3), (1, 1)):
+                k, m = self.slots.pop(s)
+                if m > n:
+                    self.slots[s] = (k, m - n)
+            self.max, self.prog = 400, 0
+        elif self.max:
+            if self.prog >= 0 and self.steam < 30:
+                self.lost += self.prog > 0
+                self.prog = -100
+                return
+            self.steam -= 30 * (self.prog >= 0)
+            self.prog += 1
+            if self.prog >= self.max:
+                self.max = self.prog = 0
+                self.slots[2] = (BZ, self.slots.get(2, (BZ, 0))[1] + 4)
+
+    def move(self, a, b, k, n):
+        a[k] = a.get(k, 0) - n
+        b[k] = b.get(k, 0) + n
+
+    def say(self, *_): pass
+    def got(self, **k): self.result.update(k)
+    @contextlib.asynccontextmanager
+    async def turn(self, at): yield
+    async def come_to(self, place): pass
+    async def reach(self, at): pass
+    async def sleep(self, seconds, on=None):
+        for _ in range(int(20 * seconds)):
+            self.tick()
+    async def count(self, k): return self.has.get(k, 0)
+    async def counts(self, ks): return {k: self.has.get(k, 0) for k in ks}
+    async def stock(self, store, *ks): return await self.counts(ks), {k: self.chest.get(k, 0) for k in ks}, {}
+
+    async def fetch(self, store, take):
+        self.walked += 1
+        for k, n in take.items():
+            self.move(self.chest, self.has, k, min(n, self.chest.get(k, 0)))
+        return dict(take)
+
+    async def stow(self, store, what=None):
+        for k in list(what):
+            self.move(self.has, self.chest, k, self.has.get(k, 0))
+        return {}
+
+    async def block(self, at, machine=None):
+        return {"id": "gregtech:gt.blockmachines", "tanks": [{"fluid": "steam", "amount": self.steam, "capacity": 32000}],
+                "gregtech": {"kind": "MTESteamAlloySmelterBronze", "mMaxProgresstime": self.max, "mProgresstime": self.prog, "isActive": self.max > 0}}
+
+    async def order(self, order, **a):
+        if order == "recipes":
+            return {"ok": True, "machines": self.listed}
+        if order == "stow":
+            return await self.stow(None, a["what"])
+        assert order == "tend"
+        out = {}
+        for t in a.get("take") or ():
+            k, n = self.slots.pop(t["slot"])
+            self.has[k] = self.has.get(k, 0) + n
+            out[k] = out.get(k, 0) + n
+        for p in a.get("put") or ():
+            self.has[p["what"]] -= p["count"]
+            assert self.has[p["what"]] >= 0
+            s = {CU: 0, SN: 1}[p["what"]]
+            self.slots[s] = (p["what"], self.slots.get(s, (0, 0))[1] + p["count"])
+        if a.get("put"):
+            self.puts.append((a["put"][0]["count"] // 3, self.steam))
+        return {"took": out, "put": {}, "holds": [{"slot": s, "id": k.split("@")[0], "meta": int(k.split("@")[1]), "count": n} for s, (k, n) in self.slots.items()]}
+    attempt = order
+
+
+def check(what, ok, more=""):
+    global bad
+    bad += not ok
+    print("ok " if ok else "BAD", what, "" if ok else more)
+
+
+async def go(b, rounds, **more):
+    machine.time = types.SimpleNamespace(monotonic=lambda: b.t / 20)
+    try:
+        return await machine.run(b, AT, [{"what": CU, "count": 3 * rounds}, {"what": SN, "count": rounds}], machine="alloysmelter", store=STORE, **more)
+    except Failed as e:
+        return {"failed": str(e), "kind": e.kind}
+
+
+async def main():
+    b = Smelter()
+    a = await go(b, 3)
+    check("three rounds from an empty tank: one at a time, each once there is steam for it, and none is lost", a == {} and b.chest[BZ] == 12 and not b.lost and [n for n, _ in b.puts] == [1, 1, 1] and min(s for _, s in b.puts) >= 12000, (a, b.chest, b.lost, b.puts))
+    check(f"  in {b.t / 20:.0f} s, as fast as the boiler makes it", b.t / 20 < 3 * 100 + 60 and b.walked == 1, b.t / 20)
+    b = Smelter(steam=32000)
+    a = await go(b, 4)
+    check("a full tank: two rounds at once, for which it is enough", a == {} and b.puts[0][0] == 2 and b.chest[BZ] == 16 and not b.lost, (a, b.puts, b.lost))
+    b = Smelter()
+    a = await go(b, 2, leave=True)
+    check("with `leave` the last of it is left at work", a["running"] and b.chest.get(BZ, 0) == 0 and not b.lost, (a, b.chest))
+    await b.sleep(30)
+    check("  and all it made lies in it", b.slots == {2: (BZ, 8)}, b.slots)
+    b = Smelter(rate=0)
+    a = await go(b, 2)
+    check("no steam: it says so in three minutes, and all is back in the chests", a["kind"] == "time" and "boiler" in a["failed"] and b.t / 20 < 260 and b.chest == {CU: 30, SN: 10} and not b.puts, (a, b.chest, b.t / 20))
+    b = Smelter(steam=20000, rate=0)
+    a = await go(b, 2)
+    check("the boiler goes out after a round: what was made is brought too", a["kind"] == "time" and b.chest == {CU: 27, SN: 9, BZ: 4}, (a, b.chest))
+    b = Smelter(steam=12700, rate=6, other=5, holds={2: (BZ, 2)})
+    a = await go(b, 1)
+    check("what lay in it before is not taken for its work, but it comes along with what fell on it", a == {} and b.chest.get(BZ, 0) in (4, 6), (a, b.chest))
+    b = Smelter(listed=[])
+    a = await go(b, 2)
+    check("a recipe that is not listed: with a full tank", a == {} and b.chest[BZ] == 8 and b.puts == [(2, b.puts[0][1])] and b.puts[0][1] >= 31000, (a, b.puts))
+
+
+asyncio.run(main())
+print("bad:", bad)
+sys.exit(bad > 0)
