@@ -254,8 +254,9 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
                 await back(i - 1)
                 if c not in open_now:
                     open_now.append(c)
-                if c == new[2] and firm(b) and not re.search(r"ore", (b.get("id") or "").split(":")[-1], re.I):
-                    # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.)
+                if c == new[2] and firm(b):
+                    # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.
+                    # An ore too: what it drops lies on the step, where he goes next. One too hard for the pickaxe is lost.)
                     await body.attempt("equip", what=PICK)
                     br = await body.attempt("dig", at=list(c))
                 else:
