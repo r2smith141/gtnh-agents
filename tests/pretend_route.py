@@ -5,7 +5,7 @@ Five teams post their milestones at once, each a thread of its own; one schedule
 take a minute to answer. Bodies fetch and bring what the jobs say, so nothing comes of nothing: a job whose things are
 not in the chests fails. The recipes and machine times are the route's.
 
-HOW LONG THE HANDS TAKE IS GUESSED: the route's seconds for gathering, its minutes for finding and building, and the
+HOW LONG THE HANDS TAKE IS GUESSED, but for logs and cobblestone: the route's seconds for gathering, its minutes for finding and building, and the
 numbers below. What it shows is which number of agents waits for what, not how long the real game will take.
 """
 import argparse, json, math, os, sys, tempfile, threading
@@ -20,6 +20,7 @@ from scheduler.world import World
 
 TRIP = 60                   # seconds there and back, for every gathering job
 SERVE = 25                  # to load or empty a machine
+EACH = {"ore:logWood": 5.5, "cobblestone": 6}    # seconds a piece, as measured on a small server, where the route guesses less
 ANSWER = 60                 # till a team's planner has seen that its things are there
 STEAM = 6                   # litres a tick from one boiler
 # Minutes till the first of a thing is found (the route's `overhead` of the milestones that lay it by); 5 for the others.
@@ -38,7 +39,7 @@ class RouteWorld(Fake):
         self.d, self.fast = route, fast
         self.kind = Book().load_route(route)
         self.find = {self.kind(g["item"]): 60 * FIND.get(g["item"], 5) for g in route["gather"]}
-        self.each = {self.kind(g["item"]): g["seconds"] for g in route["gather"]}
+        self.each = {self.kind(g["item"]): EACH.get(g["item"], g["seconds"]) for g in route["gather"]}
         self.steam = {r["at"]: r["steam"] / r["ticks"] for r in route["recipes"] if r.get("steam")}
         self.stations = {*route["machines"], "nether"}
         self.found, self.stand, self.furnaces, self.blast = {}, {}, [], []
@@ -176,7 +177,7 @@ class RouteWorld(Fake):
         if data(j).get("extra") == "room" or data(j).get("milestone") == "ore_line":
             self.chests += 4
         if data(j).get("milestone") == "better_pick":
-            for n in self.names[:3]:
+            for n in self.names[:next(iter(data(j)["gives"].values()))]:
                 self.level[n] = 3
 
     # ---- the teams
@@ -217,13 +218,13 @@ class RouteWorld(Fake):
                 self("job", goal="Help with: " + j["goal"][:150], team=j["team"], routine="help", args={"minutes": minutes}, data={"then": d.get("then", 0) + 1e5})
 
 
-def play(bodies, extras=4, fast=(), step=5, until="bender", log=None, hours=12):
-    with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+def play(bodies, extras=4, fast=(), step=5, log=None, hours=12, route=os.path.join(ROOT, "brain", "route", "lv.json")):
+    with open(route, encoding="utf-8") as f:
         d = json.load(f)
     fake = RouteWorld(bodies, d, fast)
     with tempfile.TemporaryDirectory() as tmp:
         world = World(tmp)
-        world.change(lambda c: c.update(base=BASE, extras=extras, machines={"furnace": {"at": []}}, routes=[os.path.join(ROOT, "brain", "route", "lv.json")],
+        world.change(lambda c: c.update(base=BASE, extras=extras, machines={"furnace": {"at": []}}, routes=[route],
                                         gather=[{"item": "TConstruct:blankPattern@0", "seconds": 5}]))
         sched = fake.sched = Scheduler(fake, world, runner=fake, clock=fake.clock, log=lambda *a: None)
         errors = []
@@ -263,9 +264,10 @@ def main():
     ap.add_argument("bodies", type=int)
     ap.add_argument("--extras", type=int, default=4)
     ap.add_argument("--fast", nargs="*", default=[], choices=("machines", "gathering", "building"))
+    ap.add_argument("--route", default=os.path.join(ROOT, "brain", "route", "lv.json"), help="another file than lv.json, to try a change of the route")
     ap.add_argument("-v", action="store_true")
     a = ap.parse_args()
-    f = play(a.bodies, a.extras, a.fast, log=(lambda l: print(l, flush=True)) if a.v else None)
+    f = play(a.bodies, a.extras, a.fast, route=a.route, log=(lambda l: print(l, flush=True)) if a.v else None)
     total = f.minutes * 60
     print("%d agents, extras %d, fast %s: %d min, turbine %d min; %d%% of the agents' time idle, %d failures, %d chests%s" % (
         a.bodies, a.extras, a.fast, f.minutes, f.reached.get("steam_turbine", 0), 100 * f.idle, sum(l[2] == "FAILED" for l in f.log), f.chests, "; NOT REACHED: %s" % sorted(f.left) if f.left else ""))

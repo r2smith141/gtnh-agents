@@ -4,7 +4,7 @@
   {"item": "minecraft:log", "seconds": 6, "batch": 32},
   {"item": "minecraft:log2", "seconds": 6, "batch": 32},
   {"item": "any:food", "what": "~Garden", "seconds": 10, "batch": 16},
-  {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 3, "batch": 64, "tools": ["TConstruct:pickaxe|minecraft:wooden_pickaxe|minecraft:stone_pickaxe|minecraft:iron_pickaxe"]},
+  {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 6, "batch": 64, "tools": ["TConstruct:pickaxe|minecraft:wooden_pickaxe|minecraft:stone_pickaxe|minecraft:iron_pickaxe"]},
   {"item": "minecraft:dirt@0", "what": "minecraft:dirt|minecraft:grass", "seconds": 2, "batch": 64},
   {"item": "minecraft:sand@0", "seconds": 2, "batch": 64},
   {"item": "minecraft:gravel@0", "seconds": 3, "batch": 32},

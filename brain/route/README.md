@@ -43,6 +43,7 @@ smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces >
 | | Look for zinc gravel on the surface, one block | scouts | |
 | | Iron hand tools, then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
+| | Sixteen more furnaces, two banks: bricks, copper and tin all wait for furnaces in the first hour and a half | 2 | |
 | Iron tools ready | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), three bronze pickaxe heads, then 4 diamonds | 3 | rubber trees |
 | Bronze picks ready | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
 | Next | `boiler_steam`: 3 boilers, forge hammer, alloy smelter, extractor | 5 | raw rubber, which needs no sulfur |
@@ -64,8 +65,8 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Raw Chalcopyrite Ore | 543 | 819 |
 | Raw Brown Limonite Ore | 610 | 815 |
 | Sand | 573 | 641 |
-| Cobblestone | 394 | 502 |
-| Gravel | 244 | 276 |
+| Cobblestone | 394 | 598 |
+| Gravel | 244 | 324 |
 | Raw Cassiterite Sand Ore | 191 | 245 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
