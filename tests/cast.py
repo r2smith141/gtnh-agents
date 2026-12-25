@@ -21,6 +21,7 @@ class Smeltery:
     def __init__(self, places=3, lava=4000, broken=False):
         self.places, self.lava, self.broken = places, lava, broken
         self.now, self.pos, self.has, self.chest, self.result, self.kept = 0, STORE, {}, {DEEP: 96, STONE: 200, BRONZE: 20}, {}, {}
+        self.belt, self.lies = False, None
         self.slots, self.heat, self.fire, self.liquid, self.fluid, self.basin, self.most, self.drunk = {}, {}, 0, 0, "stone.seared", 0, 0, 0
 
     def pass_(self, seconds):
@@ -98,6 +99,16 @@ class Smeltery:
         if at == BASIN and self.basin and self.now >= self.basin:
             self.basin, self.has["block@0"] = 0, 1
             return {"gained": {"block@0": 1}, "lost": {}}
+        if at == BASIN and self.lies:
+            k, self.lies = self.lies, None
+            self.has[k] = self.has.get(k, 0) + 1
+            return {"gained": {k: 1}, "lost": {}}
+        if at == BASIN and self.belt and not self.basin:
+            # (No free place at the belt: what is in hand goes in, the last thing got or a tool.)
+            k = "block@0" if self.has.get("block@0") else "tool@0"
+            self.has[k] = self.has.get(k, 0) - 1
+            self.lies = k
+            return {"gained": {}, "lost": {k: 1}}
         return {"gained": {}, "lost": {}}
 
     async def attempt(self, o, at=None, block=None, put=(), take=(), **_):
@@ -193,6 +204,10 @@ b.liquid, b.has[DEEP] = 126, 3
 a, s = run(b)
 check("126 mB from the last time are counted in: 13 more in two loads", a == {"made": 1} and b.chest[STONE] == 187 and b.liquid == 0 and b.drunk <= 960, (a, b.chest, b.liquid, b.drunk))
 check("  and no cobbled deepslate goes in, out of the chests or out of his pocket", b.chest[DEEP] == 96 and b.has[DEEP] == 3, (b.chest, b.has))
+b = Smeltery(10)
+b.belt, b.has["tool@0"] = True, 1
+a, s = run(b)
+check("no place free at the belt: what was cast does not go back into the basin, nor his tool", a == {"made": 1} and b.lies is None and b.chest.get("block@0") == 1 and b.has["tool@0"] == 1, (a, b.lies, b.has))
 b = Smeltery(1)
 b.liquid = 1300
 a, s = run(b, mb=1700)

@@ -49,6 +49,12 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
         got = {}
         for _ in range(2):
             a = await body.use(at, with_=HAND)
+            if a["lost"]:
+                # (Nothing lay there, and no place at the belt was free: what was in hand, maybe the thing just made, went in. Taken back.)
+                a = await body.use(at, with_=HAND)
+                if not a["gained"]:
+                    raise Failed(f"something out of the hand lies on the {into} at {at} and does not come off", "other")
+                break
             if not a["gained"]:
                 break
             for k, n in a["gained"].items():
