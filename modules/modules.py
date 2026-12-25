@@ -363,6 +363,10 @@ class Module:
             out.append(one)
         return out
 
+    def smoke(self):
+        """The pollution of a second with all of it at work."""
+        return sum(self.kind(a).get("pollution", 0) for a in self.cells)
+
     def steam(self):
         """Steam made and used, in L a tick, with what runs now and then left out."""
         made = sum(self.kind(a)["steam"] for a in self.cells if self.role(a) == "boiler")
@@ -371,7 +375,7 @@ class Module:
     def power(self):
         """Power made and used, in EU a tick, the same way."""
         runs = [(RECIPES[r["recipe"]], r["duty"]) for r in self.raw.get("runs", [])]
-        return sum(r["gives_eu"] * d for r, d in runs if "gives_eu" in r), sum(r["eu"] * d for r, d in runs if KINDS[r["at"]].get("volts"))
+        return sum(r["gives_eu"] * d for r, d in runs if "gives_eu" in r), sum(r["eu"] * d for r, d in runs if KINDS[r["at"]].get("volts") and "gives_eu" not in r)
 
     def check_rates(self, what, made, used):
         for way, want in (("out", made - used), ("in", used - made)):
@@ -409,19 +413,22 @@ class Module:
                 self.bad("the cable at %s is fed by nothing" % list(min(net)))
         for at, v in self.volts().items():
             self.check_volts(at, v)
+        tiers = {self.kind(a)["volts"] for a in self.cells if self.role(a) in ("turbine", "electric_machine") and self.kind(a).get("volts")}
+        if len(tiers) > 1:
+            self.bad("things for %s volts stand in one module, and the higher blows up the lower" % " and ".join(map(str, sorted(tiers))))
 
     def check_volts(self, at, v, where=""):
         """A machine takes so many amps, and by its recipe needs so much: too long a cable leaves it short."""
         for r in self.raw.get("runs", []):
             rec = RECIPES[r["recipe"]]
-            if tuple(r["at"]) == at and self.role(at) == "electric_machine" and v * (rec["eu"] * 2 // 32 + 1) < rec["eu"]:
+            if tuple(r["at"]) == at and self.role(at) == "electric_machine" and v * (rec["eu"] * 2 // self.kind(at)["volts"] + 1) < rec["eu"]:
                 self.bad("%s%s at %s gets %d volts, too few for its %d EU a tick" % (where, r["recipe"], list(at), v, rec["eu"]))
 
     def sends(self, at, side):
         return self.role(at) in ("turbine", "buffer") and self.legend[self.cells[at]]["facing"] == side
 
     def volts(self, comes=32):
-        """What a volt of the 32 is left of at each thing on a cable: every block of cable takes its loss."""
+        """What is left of the volts, 32 or a turbine's own, at each thing on a cable: every block of cable takes its loss."""
         out, todo = {}, deque()
         for p in self.raw["ports"]:
             if p["type"] == "power" and p["way"] == "in":
@@ -429,7 +436,7 @@ class Module:
         for a in self.cells:
             to = step(a, self.legend[self.cells[a]].get("facing", "up"))
             if self.role(a) in ("turbine", "buffer") and self.role(to) == "pipe":
-                todo.append((to, 32))
+                todo.append((to, self.kind(a).get("volts", 32)))
         best = {}
         while todo:
             at, v = todo.popleft()
@@ -661,6 +668,13 @@ class Base:
     def wide(self):
         return 32 if any(LOTS[lot][0] >= 16 for lot in self.lots) else 16
 
+    def smoke(self):
+        """The pollution of a second in each chunk."""
+        out = Counter()
+        for lot, m in self.lots.items():
+            out[LOTS[lot][0] // 16] += m.smoke()
+        return [out[i] for i in range(self.wide() // 16)]
+
     def about(self, lot):
         return LOTS[lot][1] == "south"
 
@@ -692,7 +706,10 @@ class Base:
                 self.wrong.append("two lines cross at %s" % sorted(cells & set(out)))
             for c in cells:
                 hold = [s for s in SIDES if step(c, s) in cells or step(c, s) in ends]
-                out[c] = {"place": KINDS[j["pipe"]]["id"], "connect": hold}
+                # ("wide" is a stretch of the line that has more to carry, and a pipe of its own.)
+                wide = j.get("wide")
+                pipe = wide["pipe"] if wide and wide["from"] <= c[0] <= wide["to"] and c[2] == row or wide and wide["from"] < c[0] <= wide["to"] else j["pipe"]
+                out[c] = {"place": KINDS[pipe]["id"], "connect": hold}
             made = sum(p["rate"] for _, p, _ in ports if p["way"] == "out")
             used = sum(p["rate"] for _, p, _ in ports if p["way"] == "in")
             # (A few hundredths short is made up by what the machines hold: hours of it.)
@@ -835,6 +852,9 @@ def main(args):
         if isinstance(m, Module) and not wrong:
             made, used = m.steam()
             print("        %s, %d blocks, steam made %g and used %g L a tick" % (" by ".join(map(str, m.size)), len(m.cells), made, used) + ("; power made %g and used %g EU" % m.power() if any(m.power()) else ""))
+        smoke = m.smoke() if isinstance(m, Base) else [m.smoke()]
+        if any(smoke) and not wrong:
+            print("        smoke %s a second" % " and ".join(map(str, smoke)) + (", which makes smog in time" if max(smoke) > FACTS["smoke"]["clear"] else ""))
         if getattr(m, "left", None):
             print("        volts left at the ports: " + ", ".join("%s %d" % v for v in m.left.items()))
     if args[:1] == ["write"] and not bad:
