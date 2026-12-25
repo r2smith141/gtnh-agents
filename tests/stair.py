@@ -349,6 +349,8 @@ for y in 62, 61, 60:
     check(f"  with eyes that see no more than eyes do, at {y}: the same", r["steps"] == 21 and r["lost"] == [[5, y, 4]] and shape(w, r) == (set(), set()), r)
     if y == 61:
         check("    filled at once, before anything else is opened", w.log[[n for n, o in enumerate(w.log) if o == ("dig", (5, 61, 4))][-1]:][1:6].count(("place", (5, 61, 4))) == 1, w.log)
+        digs = [o[1] for o in w.log if o[0] in ("dig", "break") and o[1][0] == 5]
+        check("    and dug again only once the block over it is out", (5, 62, 4) in digs and digs.index((5, 62, 4)) < len(digs) - 1 - digs[::-1].index((5, 61, 4)) and (5, 63, 4) not in digs, digs)
 w = World()
 w.eyes = True
 w.put((5, 61, 4), "Tough Ore")
