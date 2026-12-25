@@ -30,6 +30,8 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **One more machine** is asked for when all would end sooner with it, its parts and building counted: a goal for the
   building team, for machines with a kit in the route's `machines` (`extras 0` turns it off). It is asked for while a
   quarter of the hands are free, a quarter as many at once as there are agents, and is made of what the goals leave over.
+- **A tool counts by the blocks it still breaks.** A gathering is no larger than that, a wooden pickaxe with 14 or fewer
+  uses left is none, and a worn flint one is mended at the Tool Station when its owner is free.
 - **More hands get more tools** where digging would end sooner so, and large lots are shared out among who is free. The
   one with the shortest way goes; who is far away is left alone when somebody near is free in a moment.
 - **Gathering jobs** are half a minute's work at least, for the walk is the same for one log as for five. What is only for

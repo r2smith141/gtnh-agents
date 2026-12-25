@@ -828,6 +828,36 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertEqual(9, sum(j.get("routine") == "gather" and j["status"] == "taken" for j in fake.all.values()))
 
+    def test_no_worn_pickaxe_is_taken_along(self):
+        """No more is asked of a wooden pickaxe than it still breaks, and one all but worn out is none."""
+        kind, stone = "minecraft:wooden_pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["minecraft:wooden_pickaxe"]}
+
+        def sent(chest):
+            fake = Fake(1, chest)
+            self.goal(fake, {"minecraft:cobblestone@0": 64})
+            self.sched(fake, self.world(levels={}, gather=[*GATHER, stone])).tick()
+            return [j["args"] for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == "minecraft:stone"]
+        self.assertFalse(sent({kind + "@50": 1}))
+        a, = sent({kind + "@50": 1, kind + "@19": 1, kind + "@30": 1})
+        self.assertEqual((30, {kind: kind + "@19"}, {kind: [kind + "@50"]}), (a["count"], a["fresh"], a["worn"]))
+
+    def test_a_worn_pickaxe_is_mended_when_its_owner_is_free(self):
+        fake = Fake(1, {"minecraft:flint@0": 2})
+        agents = fake.do_agents
+
+        def worn():
+            a = agents()
+            a["agents"][0]["inventory"][-1].update(label="Flint Pickaxe", tool={"HarvestLevel": 0, "TotalDurability": 113, "Damage": 105})
+            return a
+        fake.do_agents = worn
+        s = self.sched(fake, self.world(levels={}, machines={"tool station": {"at": [[1, 64, 1]]}}))
+        for _ in range(20):
+            fake.now += 5
+            fake.work()
+            s.tick()
+        # (Once, though it did not help.)
+        self.assertEqual([["fetch", "mend"]], [[o["order"] for o in j["args"]["orders"]] for j in fake.all.values() if j.get("routine") == "rounds"])
+
     def test_chests_that_are_being_put_up_are_room(self):
         fake = Fake(4)
         store = fake.do_store
