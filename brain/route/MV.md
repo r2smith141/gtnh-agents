@@ -20,11 +20,11 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
-| 8 | 5 h 24 | 9 h 16 | 9 h 54 |
-| 12 | 4 h 38 | 7 h 12 | 7 h 45 |
-| 16 | 4 h 17 | 6 h 28 | 7 h 01 |
-| 24 | 4 h 01 | 6 h 04 | 6 h 37 |
-| 32 or 48 | 3 h 50 | 5 h 54 | 6 h 26 |
+| 8 | 5 h 40 | 9 h 26 | 10 h 04 |
+| 12 | 4 h 42 | 7 h 10 | 7 h 44 |
+| 16 | 4 h 25 | 6 h 27 | 7 h 00 |
+| 24 | 4 h 08 | 6 h 02 | 6 h 34 |
+| 32 or 48 | 4 h 02 | 5 h 56 | 6 h 28 |
 
 steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > MV circuits > MV
 
@@ -37,8 +37,9 @@ so 24 to 32 agents have more to do than this shows.
    takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
    costs half an hour with 32 agents.
 2. **Build twenty-four blast furnaces and no more.** See the table below.
-3. **Add steam machines first.** Three compressors, two extractors and two alloy smelters cost bronze, no steel, and
-   save two hours. In one extractor the rubber of the first assembler alone takes an hour.
+3. **Add steam machines first.** Three compressors, three extractors and two alloy smelters cost bronze, no steel, and
+   save two hours. In one extractor the rubber of the first assembler alone takes an hour. The compressors do not wait
+   for the extractors, whose glass comes only after the first steel: waiting costs 26 minutes with 32 agents.
 4. **Assembler, reactor, centrifuge, in that order.** With molten rubber a cable takes one raw rubber dust, not six.
 5. **Begin early what waits by itself:** coke, lubricant (50 minutes in a distillery), alumina, and the search for
    mica, sphalerite, asbestos, gold and lapis, which wants no machine at all.
@@ -53,30 +54,30 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 
 | Bricked blast furnaces | 16 agents | 24 | 32 |
 |---|---|---|---|
-| 4 | 1043 | 1043 | 1043 |
-| 8 | 612 | 609 | 609 |
-| 12 | 478 | 471 | 468 |
-| 16 | 434 | 418 | 414 |
-| 20 | 422 | 398 | 392 |
-| **24** | 421 | 397 | 386 |
-| 28 | 432 | 397 | 387 |
-| 32 | 434 | 402 | 392 |
-| 48 | 555 | 441 | 392 |
+| 4 | 1054 | 1054 | 1054 |
+| 8 | 612 | 612 | 612 |
+| 12 | 478 | 471 | 471 |
+| 16 | 433 | 416 | 416 |
+| 20 | 420 | 396 | 396 |
+| **24** | 420 | 394 | 388 |
+| 28 | 431 | 396 | 391 |
+| 32 | 434 | 401 | 393 |
+| 48 | 539 | 434 | 396 |
 
 **Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
 for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 9: 386 | 3: 1112; 6: 505 | 12: 386 |
-| Steam compressors, extractors, alloy smelters | 6, 3, 3: 386 | 3, 1, 1: 521 | 9, 4, 5: 378 |
-| Furnaces | 48: 386 | 32: 386 | 64: 386 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 386 | | one more: 394; 386; 395; 384 |
+| Coke ovens | 9: 388 | 3: 1119; 6: 509 | 12: 388 |
+| Steam compressors, extractors, alloy smelters | 6, 4, 3: 388 | 3, 1, 1: 524; 6, 3, 3: 395 | 9, 6, 5: 384 |
+| Furnaces | 48: 388 | 32: 388 | 64: 388 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 388 | | one more: 400; 390; 400; 390 |
 
 This second table is for 32 agents. A further LV machine costs more in steel than it saves before MV. One EBF is
 enough: it works 16 minutes on this route.
 
-**Steel from the EBF does not hasten it.** The EBF stands when more than four fifths of the steel is made, and by then
+**Steel from the EBF does not hasten it.** By the time the EBF stands the last steel is made or nearly so, because
 twenty-four blast furnaces make six a minute. It makes a steel in 5 seconds from cast iron dust, but with a bucket of
 oxygen, and an LV electrolyzer takes 100 seconds for that. Even if the rest of the steel came for nothing the moment the
 EBF stands, waiting for it would take longer than not waiting. After MV it is the way to go on.
@@ -90,7 +91,8 @@ EBF stands, waiting for it would take longer than not waiting. After MV it is th
 | Iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
 | Bronze picks levelled | Gold | 2 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
-| `ore_line` stands | Three compressors, two extractors, two alloy smelters, four boilers, sixteen furnaces | 6 | |
+| `ore_line` stands | Three compressors, two alloy smelters, four boilers, sixteen furnaces | 6 | |
+| First extractor stands | Three more extractors | 3 | |
 | Then, five times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
@@ -110,19 +112,19 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Material | To the bender | To MV |
 |---|---|---|
 | Clay | 3,960 | 23,200 |
-| Raw Brown Limonite Ore | 917 | 3,469 |
-| Raw Chalcopyrite Ore | 833 | 2,700 |
-| Sand | 644 | 2,284 |
-| Cobblestone | 574 | 2,048 |
+| Raw Brown Limonite Ore | 917 | 3,477 |
+| Raw Chalcopyrite Ore | 833 | 2,732 |
+| Sand | 644 | 2,285 |
+| Cobblestone | 574 | 2,050 |
 | Raw Coal Ore | 212 | 1,926 |
 | Raw Gypsum Ore | 240 | 1,440 |
 | Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 977 |
-| Gravel | 327 | 958 |
-| Raw Cassiterite Sand Ore | 123 | 392 |
+| Gravel | 327 | 959 |
+| Raw Cassiterite Sand Ore | 123 | 397 |
 | Raw Sulfur Ore | 98 | 473 |
-| Logs | 269 | 612 |
-| Raw Redstone Ore | 56 | 466 |
+| Logs | 269 | 617 |
+| Raw Redstone Ore | 56 | 468 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
 | Raw Gold Ore | 0 | 26 |
