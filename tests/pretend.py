@@ -57,6 +57,7 @@ class Fake:
         self.furnaces, self.blast = [[5, 64, i] for i in range(2)], [[9, 64, 0]]
         self.loads = {}                 # {(machine, place): (ready, {item: n})}
         self.unseen, self.where, self.breaks = set(), {}, {}     # kinds nobody has seen; {kind: the heading it lies in}; {routine: failures still to come (kind, why)}
+        self.finds = {}                 # {what: (place, how many are there)}, for what does not lie at 300 40 300
         self.asked = Counter()
         self.table, self.pos = True, {}      # a crafting table stands; {body: where it is}
         self.old = False                # a mod whose `find` knows no `apart`
@@ -164,7 +165,7 @@ class Fake:
             return {n for n in self.names if n not in self.runs}
 
     def found(self, job):
-        return {self.all[job]["args"]["what"]: [300, 40, 300]}
+        return {self.all[job]["args"]["what"]: self.finds.get(self.all[job]["args"]["what"], ([300, 40, 300], None))}
 
     def start(self, body, job):
         with self.lock:
@@ -222,7 +223,7 @@ class Fake:
         if a["what"] in self.unseen:
             return self.end(body, "unseen: no %s has been seen" % a["what"])
         if a["what"] in self.where:
-            assert a["near"] == [300, 40, 300]
+            assert a["near"] == list(self.finds.get(a["what"], ([300, 40, 300],))[0])
         if run["phase"] == 0:
             run.update(phase=1, until=self.clock() + a["count"] * SPEED.get(a["what"], 3))
             return

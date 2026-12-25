@@ -36,6 +36,10 @@ it does not start, or it might be the test server's that answers. The way it tal
   one with the shortest way goes; who is far away is left alone when somebody near is free in a moment.
 - **Gathering jobs** are half a minute's work at least, for the walk is the same for one log as for five. What is only for
   the stock, and nobody has brought any of yet, one agent tries for; if there is none in sight, scouts look.
+- **No block takes all hands.** While others are short too, half of those who may be away gather one kind of block at most, and a
+  quarter if it is for later only: for goals that wait for others, or for machines that do not stand. What places the others
+  leave go to it all the same.
+- **Trees**: while logs are to be got everybody may keep 8 dirt or cobblestone to climb with, and who goes for logs fetches them.
 - **Stock comes last.** `level`s are kept apart from the goals' steps, take nothing from the chests while there is a goal,
   and whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
 - **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots (a fifth, where there are few)
@@ -62,7 +66,9 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **`search BLOCK off`**: no scouts go for it any more, those out come home, and the blocked job stays blocked, so that the plan
   takes another way, charcoal for coal say. `search BLOCK on` lifts it.
 - **Failures** (`died`, `time`, `missing`, `still`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
-  has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Anything else, and what fails three times, stays `blocked` with the team whose goal it was
+  has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Fewer
+  than 8 blocks in sight (or than are needed, if less), or a place over 600 blocks from the base, is no find to plan with: the
+  search goes on, and only with nowhere left to look and no other way for the goal is the best such place taken. Anything else, and what fails three times, stays `blocked` with the team whose goal it was
   for. If nobody claims it, it is tried once more after 10 minutes, then after 20, then every 30; not what is `unseen`, has cost three lives, or is wrong by its
   `args` or a `bug`. Meanwhile another way is taken if there is one,
   and if another agent has done the same since, the way stays open for all. A `gather` alone is scouted for; what else is

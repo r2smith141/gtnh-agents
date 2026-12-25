@@ -116,7 +116,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `flint_tools` | `what`? ("pickaxe", "shovel", "hatchet", or several: {"pickaxe": 16, "shovel": 2}), `count`? (of a single `what`; 1), `store`?, `at`? (where the tables stand or are to stand, looked for within 16 blocks; the store unless given), `gather`? | `made`, `tables`; chests full: done all the same, tools put away first, `in_hand`: what found no room; short of raw things: `missing` with all of them in `lacks`, before anything is made |
 | `haul` | `take`: [{what, count}], `from`, `to` | `moved` |
 | `bring_home` | `store`, `keep`?: [kinds] | `put` |
-| `scout` | `what` (one kind or a list), `far`? (512), `heading`?, `pin`? | `found`: {kind: place}, `looked` |
+| `scout` | `what` (one kind or a list), `far`? (512), `heading`?, `pin`?, `least`? (1: with fewer blocks of it in sight he looks on, and tells of the best such place at the end) | `found`: {kind: place}, `many`: {kind: how many in sight there}, `looked` |
 | `build` | `blocks`: [[x, y, z, kind], ...], or `box` + `kind` + `shape` (walls, floor, hollow, fill); `but`?: cells left open; `store`? | `placed`, `stood`, `left` |
 | `assemble` | `steps`: what `modules/build.py` has worked out (facings, joints, tools, covers), `store`, `tools`? | `did`, `had` (done already), `left`, `wrong` (facings that came out otherwise) |
 | `look_over` | `site`, `cells`: [{at, is, want?, once?}], `clear`? | `checked`, `missing`, `wrong`, `clear`, `unseen`. It fails unless all is right |

@@ -103,10 +103,11 @@ What follows are things learned in this pack. Treat them as leads to check with 
   head (Part Builder: pickaxe head pattern + flint), a binding (pattern + planks), a stick, put together in a Tool
   Station (`tend`: head slot 1, handle 2, binding 3, tool out 0). Villages often have the tables and patterns.
 - A new flint pick is harvest level 0 (stone, coal, small ores); it levels with use (about 300 blocks) to level 1,
-  which gets copper and iron veins and cassiterite sand for tin (cassiterite ore wants level 3, redstone 2, small
-  diamond ore 3, diamond ore 4). `mend` at a Tool Station with flint; **never throw a Tinkers tool away**
+  which gets copper ore, zinc gravel ore and cassiterite sand for tin. Iron ore wants level 2, as redstone does; tin ore,
+  cassiterite ore and small diamond ore want 3, diamond ore 4; a small ore wants one less than its vein ore. What limonite,
+  magnetite and chalcopyrite want is not checked: the mod names the level when it refuses. `mend` at a Tool Station with flint; **never throw a Tinkers tool away**
   (mended, it keeps its level).
-- `gather` takes the best tool carried and stops with a few uses left (`spare`). Gravel gives flint.
+- `gather` takes the best tool carried and stops with a few uses left (`spare`). Gravel drops no flint: 3 gravel make one by hand, 1 with a mortar.
 - GregTech hand tools: mortar (2 flint + 5 stone; grinds ingots to dust), hammer (6 iron + stick; ore to crushed,
   ingots to plates: 2 ingots a plate, about 64 uses), then file, wrench, saw, knife, screwdriver.
 
