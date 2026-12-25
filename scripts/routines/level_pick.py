@@ -7,7 +7,10 @@ from gtnh import Failed
 from gtnh.ground import Ground
 
 FRESH = 80
-REACH = 16  # (How far from the store the block is put down.)
+# How far from the store the block is put down, and how far from the others' blocks. The mod's `break` picks up what lies within 4
+# blocks of its own, so nearer than 8 each runs after the others' cobblestone and then stands where they want to put theirs.
+ROOM = ((16, 8), (24, 8), (24, 6), (24, 5))
+AGAIN = 5  # so many times, a second apart, it is tried again where the block did not go down: whoever stood there has gone on
 LONG = True  # (Fed first, and with food along.)
 PICK, FLINT, COBBLE, STATION = "TConstruct:pickaxe", "minecraft:flint", "minecraft:cobblestone", "TConstruct:ToolStationBlock@0"
 
@@ -104,12 +107,13 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
         a = await body.order("base", near=list(store), radius=32)
         shut = [b if isinstance(b, list) else b["box"] for part in ("homes", "claims", "built") for b in a.get(part, ()) if isinstance(b, list) or b.get("box")]
         away = lambda c: not any(b[0] - 3 <= c[0] <= b[3] + 3 and b[2] - 3 <= c[2] <= b[5] + 3 for b in shut)
-        cells = sorted(((x0 + a, y0 + h, z0 + b) for a in range(-REACH, REACH + 1) for b in range(-REACH, REACH + 1) for h in (0, -1, 1, -2, 2, -3, 3)), key=lambda c: (abs(c[0] - x0) + abs(c[2] - z0) + 3 * abs(c[1] - y0), c))
-        for c in filter(away, cells):
-            others = [p for n, p in places.items() if n != body.name]
-            if max(abs(c[0] - x0), abs(c[2] - z0)) > 2 and all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) > 2 for p in others + bad) and await ground.fits(*c):
-                places[body.name] = list(c)  # (Taken before anybody else looks.)
-                return list(c)
+        for far, apart in ROOM:
+            cells = sorted(((x0 + a, y0 + h, z0 + b) for a in range(-far, far + 1) for b in range(-far, far + 1) for h in (0, -1, 1, -2, 2, -3, 3)), key=lambda c: (abs(c[0] - x0) + abs(c[2] - z0) + 3 * abs(c[1] - y0), c))
+            clear = lambda c: all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) >= apart for n, p in places.items() if n != body.name)
+            for c in filter(away, cells):
+                if max(abs(c[0] - x0), abs(c[2] - z0)) > 2 and clear(c) and all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) > 2 for p in bad) and await ground.fits(*c) and clear(c):
+                    places[body.name] = list(c)  # (Taken before anybody else looks.)
+                    return list(c)
         raise Failed("no free place by the store to break a block at", "unreachable")
 
     try:
@@ -127,7 +131,11 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
             cell = cell or await choose()
             body.say(f"breaking one block again and again for a pickaxe of level {level}: {dug} so far, level {now}")
             for _ in range(min(16, left - spare, most - dug)):
-                a = await body.attempt("place", at=cell, what=COBBLE)
+                for tries in range(1 + AGAIN):
+                    a = await body.attempt("place", at=cell, what=COBBLE)
+                    if a.get("ok") is not False or "did not go down" not in a["error"] or tries == AGAIN:
+                        break
+                    await body.sleep(1, "whoever stands there to go on")
                 if a.get("ok") is not False:
                     a = await body.attempt("break", at=cell)
                 if a.get("ok") is False:
@@ -145,7 +153,7 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
             bad.append(cell)
             if len(bad) > 5:
                 raise Failed(a["error"], a["kind"], answer=a)
-            await body.attempt("collect", range=6, what=COBBLE)
+            await body.attempt("collect", range=2, what=COBBLE)
             ground.forget()
             cell, (now, left) = await choose(), await pick()
     finally:

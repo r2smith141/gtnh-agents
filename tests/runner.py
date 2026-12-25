@@ -116,6 +116,84 @@ async def crowded_store(w, line, go):
         w.blocks, w.do_craft, w.at_once, w.chest = blocks, craft, at_once, chest
 
 
+async def side_by_side(w, line):
+    """Four with pickaxes to be levelled at once, in a world where what is broken drops, and no block goes down where somebody stands."""
+    blocks, chest, seen, breaks, places = dict(w.blocks), dict(w.chest), set(w.seen), w.do_break, w.do_place
+    mine, was = {}, {n: (dict(a["carries"]), a["pos"], a["food"]) for n, a in w.agents.items()}
+    homes = w.homes
+    lying, refused, took, cells = [], [], [], {}
+
+    async def do_place(a, q):
+        at = tuple(q["at"])
+        for b in w.agents.values():
+            if b is not a and (int(b["pos"][0] // 1), int(b["pos"][2] // 1)) == (at[0], at[2]):
+                refused.append((a["name"], b["name"]))
+                await w.spend(1)
+                return {"ok": False, "error": f"the block did not go down at {at} (something in the way, or the place is protected)"}
+        cells[a["name"]] = at
+        return await places(a, q)
+
+    async def do_break(a, q):
+        at = tuple(q["at"])
+        if at not in w.blocks:
+            return {"ok": False, "error": f"nothing to break at {at}"}
+        await w.walk(a, (at[0] + 1, 64, at[2]))
+        w.blocks.pop(at)
+        mine[a["name"]] = mine.get(a["name"], 0) + 1
+        lying.append(at)
+        await w.spend(1)
+        while near := [d for d in lying if max(abs(d[0] - at[0]), abs(d[2] - at[2])) <= 4]:
+            await w.walk(a, near[0])
+            if near[0] in lying:
+                lying.remove(near[0])
+                took.append((a["name"], near[0] == at))
+                a["carries"]["minecraft:cobblestone@0"] = a["carries"].get("minecraft:cobblestone@0", 0) + 1
+        return {}
+    once = w.at_once
+
+    def at_once(order, q):
+        r = once(order, q)
+        if order == "state":
+            r["inventory"] = [{"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 0, "tool": {"HarvestLevel": int(mine.get(q["name"], 0) >= 40), "TotalDurability": 113, "Damage": 0}}]
+        return r
+    w.at_once, w.do_place, w.do_break, w.homes = at_once, do_place, do_break, []
+    try:
+        w.blocks.clear()
+        w.blocks.update({(x, 63, z): "minecraft:planks@0" for x in range(-26, 27) for z in range(-26, 27)})
+        w.chest = {"minecraft:cobblestone@0": 64, "minecraft:flint@0": 8}
+        for a in w.agents.values():
+            a.update(carries={}, pos=[0.5, 64.0, 2.5], food=20)
+        runs = [await line.order("start", body=b, routine="level_pick", args={"store": [0, 64, 0]}) for b in ("Ada", "Bram", "Cleo", "Dov")]
+        ends = [await line.order("wait", run=r["run"], seconds=60) for r in runs]
+        check("level_pick: four side by side, at least 8 blocks apart", all(r["state"] == "done" for r in ends) and len(cells) == 4 and all(max(abs(c[0] - d[0]), abs(c[2] - d[2])) >= 8 for c in cells.values() for d in cells.values() if c != d), (cells, ends))
+        check("  none stands in another's place, nor takes another's stone", not refused and len(took) >= 160 and all(own for _, own in took), (refused, [t for t in took if not t[1]]))
+        # Somebody stands in the place for a while, and goes on.
+        mine.clear()
+        cells.clear()
+        refused.clear()
+        for b in ("Bram", "Cleo", "Dov"):
+            w.agents[b]["pos"] = [40.0, 64.0, 40.0]
+        run = await line.order("start", body="Ada", routine="level_pick", args={"store": [0, 64, 0]})
+        while not cells:
+            await asyncio.sleep(0.005)
+        at = cells["Ada"]
+        w.agents["Bram"]["pos"] = [at[0] + 0.5, 64.0, at[2] + 0.5]
+        while not refused:
+            await asyncio.sleep(0.005)
+        w.agents["Bram"]["pos"] = [40.0, 64.0, 40.0]
+        r = await line.order("wait", run=run["run"], seconds=60)
+        check("  where somebody stood in the way it goes on in the same place", r["state"] == "done" and cells["Ada"] == at and refused, (r, at, cells, refused))
+    finally:
+        w.blocks.clear()
+        w.blocks.update(blocks)
+        w.seen.clear()
+        w.seen.update(seen)
+        w.at_once, w.do_place, w.do_break, w.chest = once, places, breaks, chest
+        w.homes = homes
+        for n, (carries, pos, food) in was.items():
+            w.agents[n].update(carries=carries, pos=pos, food=food)
+
+
 async def main():
     words()
     await grounds()
@@ -400,8 +478,9 @@ async def main():
     placed = [tuple(q["at"]) for o, q in w.log if o == "place"]
     w.do_stow, w.dug, w.shut = stow, 0, {placed[-1]}
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
-    check("  a place where the block does not go down is left for another", r["state"] == "done" and r["result"]["level"] == 1 and sum(o == "place" and tuple(q["at"]) in w.shut for o, q in w.log) == placed.count(placed[-1]) + 1, r)
+    check("  a place where the block does not go down is tried six times, and left for another", r["state"] == "done" and r["result"]["level"] == 1 and sum(o == "place" and tuple(q["at"]) in w.shut for o, q in w.log) == placed.count(placed[-1]) + 6, r)
     w.shut, w.homes = set(), []
+    await side_by_side(w, line)
     w.dug, w.learns, w.thief = 0, 120, "Dov"
     w.chest.update({"minecraft:cobblestone@0": 400, "minecraft:flint@0": 8})
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
