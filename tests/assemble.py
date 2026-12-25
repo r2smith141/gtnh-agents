@@ -173,7 +173,7 @@ class Field(fakemod.World):
         b, o = self.cells[at], self.cells.get(add(at, side))
         was = b["mConnections"] >> side & 1
         now = (not was) if on is None else on
-        if now and (o is None or o["id"] != GT and not o["id"].startswith(("StorageDrawers", "minecraft:chest", "minecraft:hopper", "minecraft:furnace"))):
+        if now and (o is None or o["id"] != GT and not o["id"].startswith(("StorageDrawers", "Railcraft:machine", "minecraft:chest", "minecraft:hopper", "minecraft:furnace"))):
             return
         b["mConnections"] = b["mConnections"] & ~(1 << side) | now << side
         if o and "mConnections" in o:
@@ -407,7 +407,7 @@ class Field(fakemod.World):
         return a
 
     def repaired(self, at):
-        return not build.BY_ID[f"{GT}@{self.cells[at]['mID']}"].get("hatches") or any(c.get("taped") for c in self.cells.values())
+        return "maintenance" not in build.BY_ID[f"{GT}@{self.cells[at]['mID']}"].get("hatches", []) or any(c.get("taped") for c in self.cells.values())
 
     def face_far(self, a, at):
         for f in range(6):
@@ -462,7 +462,7 @@ def right(world, module, at, south):
         elif "use" in s and (b.get("mDisableFilter", 1) if "metatool" in s["use"] else num[way(s["side"])] not in b.get("covers", {})):
             wrong.append((s, "filter"))
     for c, b in world.cells.items():
-        if c not in cells and c != CHEST and not (b["id"] + str(b["meta"])).startswith("gregtech:gt.blockcasings"):
+        if c not in cells and c != CHEST and build.BY_ID.get(f"{b['id']}@{b['meta']}", {}).get("role") != "casing":
             wrong.append((c, "left there", b))
         if b.get("wants") and not (world.whole(c) and world.repaired(c)):
             wrong.append((c, "not whole", b))

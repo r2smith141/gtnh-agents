@@ -91,6 +91,10 @@ def rules():
     broken("mv_power", "an LV machine on a cable of 128 volts is found", "blows up the lower", lambda r: r["legend"]["X"].update({"is": "wiremill"}))
     broken("electric_blast_furnace_mv", "a turbine of MV on an energy hatch of LV is found", "blows up the lower", lambda r: r["legend"]["e"].update({"is": "energy_hatch"}))
     broken("electric_blast_furnace_mv", "a pump against an input hatch that looks elsewhere is found", "a pump goes on the side", lambda r: r["legend"]["q"].update(facing="up"))
+    broken("electric_blast_furnace_hv", "three turbines for 480 EU are found too few", "and 378 come through", lambda r: (cell(r, 4, 0, 4, "."), r["runs"].pop(4), r["legend"].pop("b")))
+    broken("electric_blast_furnace_hv", "a cable too thin for four turbines is found", "burns at more than 1", lambda r: r["legend"]["k"].update({"is": "copper_cable"}))
+    broken("large_bronze_boiler", "a large boiler drawn from the wrong side is found", "the large boiler at", lambda r: r.update(layers=[[row[::-1] for row in l] for l in r["layers"]]))
+    broken("water_works", "a hatch with a pipe that does not hold to it is found", "is shut by", lambda r: r["legend"]["s"].update(joins=[]))
     broken("electric_blast_furnace_mv", "steel of iron without a hatch for its gas is found", "no hatch for fluid out", lambda r: (cell(r, 1, 0, 3, "F"), r["legend"].pop("g")))
     line = [b["place"] for at, b in sorted(m.Base("base_mv_power").lines().items()) if at[1] == 0 and at[2] == 7 and at[0] in (15, 16, 24)]
     check("a line's wide stretch has its own pipe, and only there", [p[-4:] for p in line] == ["5123", "5133", "5133"], line)

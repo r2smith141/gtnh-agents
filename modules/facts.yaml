@@ -65,6 +65,62 @@ kinds:
   large_bronze_pipe: {id: "gregtech:gt.blockmachines@5123", role: pipe, net: steam, flow: 240, source: the same}
   large_steel_pipe: {id: "gregtech:gt.blockmachines@5133", role: pipe, net: steam, flow: 480, source: "the same (startId 5130, baseCapacity 240)"}
 
+  huge_steel_pipe: {id: "gregtech:gt.blockmachines@5134", role: pipe, net: steam, flow: 960, source: the same}
+
+  # ---- the Large Bronze Boiler, for much steam with little smoke
+  bronze_plated_bricks: {id: "gregtech:gt.blockcasings@10", role: casing, source: GT5U MTELargeBoilerBronze.java and BlockCasings1.java}
+  bronze_pipe_casing: {id: "gregtech:gt.blockcasings2@12", role: casing, source: GT5U BlockCasings2.java}
+  bronze_firebox: {id: "gregtech:gt.blockcasings3@13", role: casing, source: GT5U BlockCasings3.java}
+  large_bronze_boiler:
+    id: gregtech:gt.blockmachines@15529     # (@1020 is the one of older versions, with another shape)
+    role: controller
+    called: large boiler
+    layout: true
+    steam: 960          # L a tick in full repair, whether anything takes it or not; a repair left out costs a tenth
+    pollution: 200      # a second
+    source: GT5U MTELargeBoilerBronze.java, MTELargeBoilerBase.java; PACK GregTech/Pollution.cfg
+    traps:
+      - A tick at work without water and it explodes. It uses 6 L a tick, so a full LV input hatch lasts it 2 min 13 s.
+      - From cold it is at its full steam after 625 ticks, and it falls off again slowly (a ten-thousandth a tick) while it stands.
+      - An integrated circuit in its own slot, set to n, takes 50 L a tick off its steam for each n, and the coal lasts as much longer.
+    hatches: [items in, maintenance, smoke]
+    walls:
+      F: [bronze_firebox, input_bus, input_hatch, output_hatch, maintenance_hatch, muffler_hatch]
+      B: [bronze_plated_bricks, input_bus, input_hatch, output_hatch, maintenance_hatch, muffler_hatch]
+      P: [bronze_pipe_casing]
+    # (Seen from the front, the left column first, as StructureLib counts. It is not the same from both sides. "." is anything, and stays free here.)
+    structure:
+      - [FFFFF, FFFFF, FFFFF]
+      - [BBCBB, B...B, BBBBB]
+      - [.BBB., PBB.P, .BBB.]
+      - [...B., PPB.B, ...B.]
+      - [...B., ..B.B, ...B.]
+      - [...B., ..BBB, ...B.]
+
+  # ---- water without hands
+  wooden_casing: {id: "gregtech:gt.blockcasings9@2", role: casing, source: GT5U BlockCasings9.java}
+  bronze_frame: {id: "gregtech:gt.blockframes@300", role: casing, source: "GT5U BlockFrameBox.java; 300 is bronze"}
+  steam_hatch: {id: "gregtech:gt.blockmachines@31040", role: hatch, hatch: steam in, source: "GT5U GregtechCustomHatches.java; it holds 64000 L and takes only steam"}
+  water_pump:
+    id: gregtech:gt.blockmachines@31085
+    role: controller
+    called: water pump
+    layout: true
+    source: GT5U MTESteamWaterPump.java
+    traps:
+      - It takes 1500 L of steam a second and gives 1500 L of water times the biome's rainfall, 250 at the least. With frames of steel it gives twice that. In the plains (0.4) that is 600.
+    hatches: [steam in]
+    walls: {W: [wooden_casing, steam_hatch, output_hatch], R: [bronze_frame]}
+    structure:
+      - [WCW, WWW, WWW, WWW]
+      - [.R., ..., R.R, .R.]
+      - [.R., .R., RRR, .R.]
+  water_siding:
+    id: Railcraft:machine.alpha@14
+    role: siding        # a tank with no controller: 26 of them about a free cell
+    source: "Railcraft TileTankWater.java: 3 by 3 by 3 with the middle free holds 400000 L, fills itself a little (faster under the open sky and in rain), takes water by its top and gives 40 L a tick by its sides to any pipe there"
+  water_pipe: {id: "gregtech:gt.blockmachines@5121", role: pipe, net: water, flow: 40, source: "GT5U LoaderMetaPipeEntities.java, the small bronze one (startId 5120, a third of 120)"}
+
   # ---- items
   hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
   furnace: {id: "minecraft:furnace", role: furnace, pollution: 20, source: "PACK GregTech/Pollution.cfg (furnacesPollute); vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
@@ -105,6 +161,7 @@ kinds:
     amps: 1
     loss: 2
     source: GT5U LoaderMetaPipeEntities.java (Copper, startId 1360)
+  copper_cable_4: {id: "gregtech:gt.blockmachines@1368", role: pipe, net: power, amps: 4, loss: 2, source: the same}
   mv_electrolyzer: {id: "gregtech:gt.blockmachines@372", role: electric_machine, volts: 128, source: "GT5U MTEBasicMachine.java; its two tanks take 32000 L each"}
   mv_extruder: {id: "gregtech:gt.blockmachines@282", role: electric_machine, volts: 128, source: the same}
   wiremill: {id: "gregtech:gt.blockmachines@351", role: electric_machine, volts: 32, source: "GT5U MTEBasicMachine.java: power by any side but the front; slot 4 the circuit, 5 the first that goes in"}
@@ -242,6 +299,10 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   melt_tin: {at: fluid_extractor, takes: {tin ingot: 1}, gives: {molten tin: 144}, eu: 30, ticks: 24, source: "GT5U GTRecipeRegistrator.java: the root of twice the melting heat, 30 at most"}
   split_water: {at: electrolyzer, takes: {water cell: 1, empty cell: 2}, gives: {hydrogen cell: 2, oxygen cell: 1}, eu: 30, ticks: 2000, source: GT5U ElectrolyzerRecipes.java}
   steel_electric: {at: electric_blast_furnace, circuit: 11, takes: {cast iron dust: 1, oxygen: 1000}, gives: {steel ingot: 1}, eu: 120, ticks: 100, source: CORE BlastFurnaceRecipes.java}
+  burn_coal: {at: large_bronze_boiler, takes: {coal block: 1, water: 2400}, gives: {steam: 384000}, eu: 0, ticks: 400, source: "GT5U MTELargeBoilerBase.java: 38400 L for each 1600 ticks a thing burns in a furnace"}
+  pump_water: {at: water_pump, steam: 75, gives: {water: 250}, eu: 0, ticks: 20, source: "GT5U MTESteamWaterPump.java: the least it gives in any land of the Overworld"}
+  stainless: {at: electric_blast_furnace, circuit: 11, takes: {stainless steel dust: 1, oxygen: 1000}, gives: {stainless steel ingot: 1}, eu: 480, ticks: 1200, source: "CORE BlastFurnaceRecipes.java: 1700 degrees"}
+  kanthal: {at: electric_blast_furnace, circuit: 11, takes: {kanthal dust: 1, oxygen: 1000}, gives: {hot kanthal ingot: 1}, eu: 480, ticks: 900, source: "the same: 1800 degrees, and cupronickel coils give 1801"}
   steel_iron: {at: electric_blast_furnace, circuit: 11, takes: {iron dust: 1, coal dust: 1, oxygen: 1000}, gives: {steel ingot: 1, carbon dioxide: 250}, eu: 120, ticks: 500, source: the same}
   split_tin: {at: electrolyzer, takes: {cassiterite sand dust: 3}, gives: {tin dust: 1, oxygen: 2000}, eu: 30, ticks: 132, source: "GT5U ProcessingDust.java and MaterialsInit.java (loadCassiteriteSand): reckoned from the protons, not found as a line of its own"}
   aluminium: {at: electric_blast_furnace, takes: {alumina dust: 10, cryolite dust: 5}, gives: {aluminium ingot: 4}, eu: 120, ticks: 1600, source: "CORE BlastFurnaceRecipes.java: 963 degrees, no circuit and no gas"}
