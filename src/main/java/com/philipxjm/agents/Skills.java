@@ -783,9 +783,9 @@ final class Skills {
                     } catch (Failed e) {
                         r = e.answer;
                     }
-                    // (Slid a hair's breadth out of reach as it came to a stand: a step nearer, and once more.)
-                    if (!ok(r) && String.valueOf(r.get("error"))
-                        .contains("is out of reach") && ok(approach(h.x, h.y, h.z, 200, true))) try {
+                    // (Come to a stand off the middle of its cell, a hair's breadth too far: to the middle, and once more.)
+                    String slid = String.valueOf(r.get("error"));
+                    if (!ok(r) && (slid.contains("is out of reach") || slid.contains("is both in sight and within")) && ok(reach(h.x, h.y, h.z, 200, 2000, !caught(w, h.x, h.y, h.z, 3)))) try {
                             r = dig(h.x, h.y, h.z, true, 0);
                         } catch (Failed e) {
                             r = e.answer;
