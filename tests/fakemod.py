@@ -282,6 +282,8 @@ class World:
             return {}
         if order in ("close", "look", "equip", "pin"):
             return {}
+        if order == "base":
+            return {"built": []}
         if order == "block":
             k = self.blocks.get(tuple(q["at"]))
             at = q["at"]

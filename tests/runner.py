@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 from fakemod import World  # noqa: E402
 from gtnh import Broken, Line, classify, lacks  # noqa: E402
+from gtnh.ground import Ground  # noqa: E402
 from gtnh.runner import Runner  # noqa: E402
 
 failed = []
@@ -36,8 +37,30 @@ def words():
         check(f"'{said[:50]}' is {kind}", classify(said) == kind, classify(said))
 
 
+async def grounds():
+    """Where something may be put up: '#' is wall, 'D' a door, 'F' a machine, '.' free ground, 'x' the cell asked about."""
+    for what, rows, house, fine in (
+            ("open ground", ("...", ".x.", "..."), 0, True), ("a wall behind", ("###", ".x.", "..."), 0, True), ("a room's corner", ("###", "#x.", "#.."), 0, True),
+            ("a dead end", ("###", "#x.", "###"), 0, True), ("a passage", ("###", ".x.", "###"), 0, False), ("its bend", ("###", "#x.", "#.#"), 0, False),
+            ("where three meet", ("###", ".x.", "#.#"), 0, False), ("before a door", ("#D#", ".x.", "..."), 0, False), ("before a machine", ("#F#", ".x.", "..."), 0, False),
+            ("in somebody's house", ("...", ".x.", "..."), 1, False), ("in the house the store is in", ("...", ".x.", "..."), 2, True)):
+        def block(at):
+            c = rows[at[2]][at[0]] if at[1] in (64, 65) and 0 <= at[0] < 3 and 0 <= at[2] < 3 else "#" if at[1] == 63 else "."
+            return {"seen": True, "air": c in ".x", "id": {"#": "minecraft:planks", "D": "minecraft:wooden_door", "F": "minecraft:furnace"}.get(c, "minecraft:air"), **({"tile": "furnace"} if c == "F" else {})}
+
+        class Body:
+            async def block(self, at):
+                return block(at)
+
+            async def order(self, order, near, radius):
+                return {"built": [{"box": [0, 60, 0, 2 if house == 1 else 9, 70, 2]}] if house else []}
+        got = await Ground(Body(), [5, 64, 1]).fits(1, 64, 1)
+        check(f"ground: {what}: {'free' if fine else 'left'}", got is fine, got)
+
+
 async def main():
     words()
+    await grounds()
     here = pathlib.Path(tempfile.mkdtemp(prefix="routines-"))
     shutil.copytree(ROOT / "scripts" / "routines", here, dirs_exist_ok=True)
     (here / "sit.py").write_text("async def run(body, n=1):\n    import asyncio\n    await asyncio.sleep(600)\n")
