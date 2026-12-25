@@ -208,7 +208,9 @@ async def main():
                     return {"ok": True, "put": {}}
         hearth = Hearth()
         try:
-            await m.run(B.Body(hearth, "Ada"), "gt:ore", count, store=[0, 64, 0], leave=True)
+            ada = B.Body(hearth, "Ada")
+            ada.memory = lambda name: {}
+            await m.run(ada, "gt:ore", count, store=[0, 64, 0], leave=True)
             return hearth.lit, put
         except B.Failed as f:
             return f.kind, put
