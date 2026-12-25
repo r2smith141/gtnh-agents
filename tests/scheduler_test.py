@@ -485,6 +485,20 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual([], self.failures(fake))
 
+    def test_any_raw_iron_is_smelted(self):
+        """Raw iron ore and magnetite that lie in the chests are used like limonite; and without limonite they are dug, with a pickaxe of level 2."""
+        ore = "gregtech:gt.metaitem.03@%d"
+        for stock in ({ore % 5032: 3, ore % 5870: 2}, {}):
+            b = Book()
+            for f in ("start.json", "lv.json"):
+                with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                    b.load_route(json.load(file))
+            banned = {r.key for r in b.sources if r.args["what"] == "~limonite"}
+            plan = Planner(b, {"furnace": 2, "pick level 1": 1, "pick level 2": 1}, banned=banned).plan([Want("w", {"minecraft:iron_ingot@0": 5})], {"minecraft:coal@0": 64, **stock}, {"TConstruct:pickaxe@0": 1})
+            self.assertEqual({}, plan.missing)
+            dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
+            self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870}, dug)
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
