@@ -118,7 +118,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `scout` | `what` (one kind or a list), `far`? (512), `heading`?, `pin`? | `found`: {kind: place}, `looked` |
 | `build` | `blocks`: [[x, y, z, kind], ...], or `box` + `kind` + `shape` (walls, floor, hollow, fill); `but`?: cells left open; `store`? | `placed`, `stood`, `left` |
 | `harvest` | `at`: [places], `ripe` (block with its meta), `want`, `count`, `store`?, `built`? (true: a field somebody tilled, known to be ours to pick; else it is left and the run fails) | `got` |
-| `level_pick` | `store`, `level`? (1), `what`? (stone), `most`? (1000 blocks), `radius`? (64), `bring`? (96): digs with a Tinkers' pickaxe till it has that harvest level, mends it with flint at the Tool Station, and keeps it | `dug`, `level` |
+| `level_pick` | `store`, `level`? (1), `what`? (stone), `most`? (1000 blocks), `radius`? (32), `bring`? (96), `spare`? (30 uses): uses a Tinkers' pickaxe till it has that harvest level. First stone in sight near the store, as much as `bring`, then one cobblestone put down beside the store and broken again and again. It mends the pickaxe with flint at the Tool Station (`mend`, or else `tend`) and keeps it | `dug`, `level` |
 | `more_chests` | `store`, `count`? (1), `radius`? (5): makes chests and puts them up on firm ground beside the store; needs no free slot in it | `at` |
 | `wild_fibre` | `store`, `string`? (2), `heading`, `far`? (512): looks for ripe wild cotton and flax. Several at once, each its own way, turn back when together they have enough | `enough` |
 | `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |

@@ -16,8 +16,9 @@ and not counted in the times below:
    cotton (or 18 flax), counted with what the store holds.
 2. One agent makes the Tinkers tables that do not stand yet, two patterns and four flint pickaxes (`flint_tools`),
    then twelve more. Each agent then takes one.
-3. Four agents dig stone till their pickaxe has harvest level 1, which copper, iron and tin veins want. A new flint one
-   has level 0 and holds for 113 blocks, so it is mended on the way: 8 flint are laid by for each. The playbook's 300
+3. Four agents dig till their pickaxe has harvest level 1, which copper, iron and tin veins want. A new flint one
+   has level 0 and holds for 113 blocks, and one flint gives 96 back: 4 are laid by for each. Any block counts, so when no
+   more stone is in sight they put one cobblestone down and break it, again and again. The playbook's 300
    blocks are **not measured**.
 
 In a pretend world (`tests/pretend_first.py`), with guessed times and 16 agents, the first four pickaxes are there after
