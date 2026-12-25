@@ -568,6 +568,21 @@ class Playing(unittest.TestCase):
             made = plates(fake)
             self.assertEqual((now or 0) + later, sum(made.values()), (hammers, now, later))
 
+    def test_flint_for_worn_pickaxes_is_not_held_back(self):
+        """It is for no goal, but nobody digs till he has it."""
+        fake = Fake(2, {"minecraft:gravel@0": 20, "gt:hammer@0": 1})
+        agents = fake.do_agents
+
+        def worn():
+            a = agents()
+            a["agents"][0]["inventory"][-1].update(label="Flint Pickaxe", tool={"HarvestLevel": 0, "TotalDurability": 113, "Damage": 105})
+            return a
+        fake.do_agents = worn
+        self.goal(fake, {"minecraft:coal@0": 30})
+        with unittest.mock.patch("pretend.CRAFTS", [*CRAFTS, ("minecraft:flint@0", 1, {"minecraft:gravel@0": 1}, 1)]):
+            self.sched(fake, self.world(levels={})).tick()
+        self.assertIn("minecraft:flint@0", [j["args"]["what"] for j in fake.all.values() if j.get("routine") == "craft"])
+
     def test_later_goals_get_their_plates_when_it_is_their_turn(self):
         fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": 1})
         first = self.goal(fake, {"ore:logWood": 30})
