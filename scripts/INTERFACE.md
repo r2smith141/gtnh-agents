@@ -62,7 +62,7 @@ A run, as `wait` and `runs` tell it and as the event `run` brings it when it sta
 | `running` | at it; `doing` says at what in words; `waiting` is there while it waits on purpose (a crop, a furnace) | nothing |
 | `done` | what was asked is so; `result` says what came of it | go on |
 | `failed` | the world stood in the way; `kind` says how, `why` in words, `result` what was got all the same | re-plan by `kind` |
-| `stuck` | `kind` `still`: nothing moved for 90 seconds (place, things carried, what it says it does). `kind` `bug`: the script itself broke | ask an LLM; do not start it again unchanged |
+| `stuck` | `kind` `still`: nothing moved for 90 seconds (place, things carried, what it says it does). `kind` `bug`: the script itself broke | `still`: another try, as a rule by another body, and after three an LLM. `bug`: ask an LLM; do not start it again unchanged |
 | `stopped` | somebody called it off | nothing, or start it later |
 
 | `kind` of a failure | Means | Helps |

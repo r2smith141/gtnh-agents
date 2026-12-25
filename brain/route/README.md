@@ -43,7 +43,8 @@ Builder, 10 to 13 a Stencil Table. Then in this order, leaving out what does not
 - Posting twice does no harm. `start.json` goes first only so that its jobs stand first on the board.
 - Good when eight agents set out, each its own way. That "flint_tools makes them, for all at once" stands as missing beside
   the jobs that take a pickaxe is right until they are made.
-- "The first two furnaces" is held for building: they put them down, then `release ID --machine furnace X Y Z`.
+- "The first two furnaces" is held for building: they put them down, then `release ID`. Furnaces within 16 blocks of the base
+  are found; one farther off is named with `--machine furnace X Y Z`, and counts besides those that are found.
 
 ## The goal
 

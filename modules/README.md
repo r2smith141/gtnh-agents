@@ -116,10 +116,11 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
   Furnace gives 200 a second, the electric one 400, a high pressure boiler 30, a small boiler and a burning furnace 20.
   `modules/modules.py` tells what each module and each chunk of a base gives. A lone chunk stays clear up to about 520.
   **So blast furnaces past the first pair are each a `blast_furnace_outpost`**, by the rule on its page (`site`): one pair in
-  a chunk, three chunks (48 blocks) to the next, four to seven chunks from the base. Then twelve of them stay clear for six
+  a chunk, three chunks (48 blocks) to the next, four or five chunks from the base. Then twelve of them stay clear for six
   hours. Four pairs in each chunk bring smog within half an hour, and poison after it. This is a simulation of the source's
   own rule, and was not measured in the game. `modules/modules.py sites X Z [wide]` lists the chunks that keep the rule
-  round a base whose north-west corner is at X Z, with 2 for a base of two chunks. It knows nothing of the ground there.
+  round a base whose north-west corner is at X Z, with 2 for a base of two chunks. It knows nothing of the ground there, nor of
+  other smoke outside those chunks. Five is for a view-distance of 6 (`within`: the setting less one).
 - **A battery buffer gives an amp for each battery in it**, and without any does nothing.
 
 ## The format
