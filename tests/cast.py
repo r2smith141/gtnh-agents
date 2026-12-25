@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 spec = importlib.util.spec_from_file_location("cast", ROOT / "scripts" / "routines" / "cast.py")
 cast = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cast)
-STONE, BRONZE, OTHER = "minecraft:cobblestone@0", "gt:bronze@0", "minecraft:iron_ore@0"
+STONE, BRONZE, OTHER, DEEP = "minecraft:cobblestone@0", "gt:bronze@0", "minecraft:iron_ore@0", "etfuturum:cobbled_deepslate@0"
 BASIN, FAUCET, DRAIN, CONTROL, TANK, STORE = [2, 63, 0], [2, 64, 0], [1, 64, 0], [0, 64, 1], [-1, 64, 0], [9, 64, 0]
 MELTS = {STONE: (800, 18, "stone.seared"), "ore:cobblestone": (800, 18, "stone.seared"), BRONZE: (450, 144, "bronze")}
 
@@ -20,7 +20,7 @@ class Smeltery:
 
     def __init__(self, places=3, lava=4000, broken=False):
         self.places, self.lava, self.broken = places, lava, broken
-        self.now, self.pos, self.has, self.chest, self.result, self.kept = 0, STORE, {}, {STONE: 200, BRONZE: 20}, {}, {}
+        self.now, self.pos, self.has, self.chest, self.result, self.kept = 0, STORE, {}, {DEEP: 96, STONE: 200, BRONZE: 20}, {}, {}
         self.slots, self.heat, self.fire, self.liquid, self.fluid, self.basin, self.most, self.drunk = {}, {}, 0, 0, "stone.seared", 0, 0, 0
 
     def pass_(self, seconds):
@@ -49,7 +49,7 @@ class Smeltery:
 
     @staticmethod
     def match(what, kind):
-        return kind.split("@")[0] == what.split("@")[0] or what == "ore:cobblestone" and kind == STONE
+        return kind.split("@")[0] == what.split("@")[0] or what == "ore:cobblestone" and kind in (STONE, DEEP)
 
     async def counts(self, kinds): return {w: sum(n for k, n in self.has.items() if self.match(w, k)) for w in kinds}
     async def count(self, w): return (await self.counts([w]))[w]
@@ -72,7 +72,7 @@ class Smeltery:
 
     async def recipes(self, of, **_):
         h, n, f = MELTS[of]
-        return {"machines": [{"makes": [f"{n} mB {f}"], "note": f"melts at {h}° in a Tinkers' smeltery (its fuels: lava 1300°)"}]}
+        return {"machines": [{"makes": [f"{n} mB {f}"], "takes": [f"1 It [{STONE if of.startswith('ore:') else of}]"], "note": f"melts at {h}° in a Tinkers' smeltery (its fuels: lava 1300°)"}]}
 
     async def find(self, what, **_):
         return [{"at": TANK if "LavaTank" in what else CONTROL}]
@@ -188,6 +188,11 @@ b = Smeltery(3)
 b.liquid = 360
 a, s = run(b)
 check("enough is molten already: nothing more is melted", a == {"made": 1} and not b.drunk, (a, b.drunk))
+b = Smeltery(10, lava=1535)
+b.liquid, b.has[DEEP] = 126, 3
+a, s = run(b)
+check("126 mB from the last time are counted in: 13 more in two loads", a == {"made": 1} and b.chest[STONE] == 187 and b.liquid == 0 and b.drunk <= 960, (a, b.chest, b.liquid, b.drunk))
+check("  and no cobbled deepslate goes in, out of the chests or out of his pocket", b.chest[DEEP] == 96 and b.has[DEEP] == 3, (b.chest, b.has))
 b = Smeltery(1)
 b.liquid = 1300
 a, s = run(b, mb=1700)
