@@ -331,6 +331,24 @@ async def main():
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
     check("  a place where the block does not go down is left for another", r["state"] == "done" and r["result"]["level"] == 1 and sum(o == "place" and tuple(q["at"]) in w.shut for o, q in w.log) == placed.count(placed[-1]) + 1, r)
     w.shut, w.homes = set(), []
+    w.dug, w.learns, w.thief = 0, 120, "Dov"
+    w.chest.update({"minecraft:cobblestone@0": 400, "minecraft:flint@0": 8})
+    r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
+    check("  nor does a neighbour who picks up the block each time", r["state"] == "done" and w.agents["Dov"]["carries"]["minecraft:cobblestone@0"] >= 40, r)
+    w.thief, w.learns = None, 1 << 30
+    # (Two mend at the Tool Station again and again, while a third makes twelve pickaxes at it.)
+    count = lambda: sum(w.has(b, "TConstruct:pickaxe") for b in [w.chest, w.station, *(a["carries"] for a in w.agents.values())])
+    w.chest.update({"minecraft:flint@0": 60, "TConstruct:pickaxeHead@3": 12, "TConstruct:binding@0": 12, "minecraft:stick@0": 12, "TConstruct:pickaxe@0": 2})
+    had, w.wear, w.mends = count(), 80, True
+    runs = [await line.order("start", body=b, routine="level_pick", args={"store": [0, 64, 0], "most": 200}) for b in ("Bram", "Cleo")]
+    mending = {"order": "mend", "with": "minecraft:flint", "near": [4, 64, 4], "anyway": True}
+    w.agents["Dov"]["carries"].update({"TConstruct:pickaxe@7": 1, "minecraft:flint@0": 20})
+    had += 1
+    runs.append(await line.order("start", body="Dov", routine="rounds", args={"orders": [mending], "times": 20}))
+    r = await go("Ada", "flint_tools", store=[0, 64, 0], count=12, seconds=60)
+    ends = [await line.order("wait", run=x["run"], seconds=60) for x in runs]
+    check("flint_tools: makes all its pickaxes while others mend theirs at the same Tool Station", r["state"] == "done" and sum(r["result"]["made"].values()) == 12 and count() == had + 12 and not w.station, (r, had, count(), w.station, ends))
+    w.learns = 100
 
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])

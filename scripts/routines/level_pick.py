@@ -3,8 +3,6 @@ First the stone in sight near the store, which is wanted anyway; then, as there 
 cobblestone put down and broken again and again, near the Tool Station where the pickaxe is mended with flint, but outside the home, whose blocks stay.
 'level': the harvest level wanted; 'most': so many blocks at most, if it takes longer than thought; 'bring': so much stone is
 got for the store first, if there is any in sight; 'spare': the uses it is left with before it is mended, enough for the way home."""
-import time
-
 from gtnh import Failed
 from gtnh.ground import Ground
 
@@ -16,7 +14,7 @@ PICK, FLINT, COBBLE, STATION = "TConstruct:pickaxe", "minecraft:flint", "minecra
 
 async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32, bring=96, spare=30):
     dug, brought = 0, 0
-    places, turns = body.memory("levelling at"), body.memory("tool station")  # {name: cell}; {"who", "since"}
+    places = body.memory("levelling at")  # {name: cell}
 
     async def pick():
         """The best pickaxe carried: (its level, the uses left in it)."""
@@ -39,11 +37,10 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
         if not near:
             raise Failed("no Tool Station has been seen by the store to mend the pickaxe at", "missing", {STATION: 1})
         at = near[0]["at"]
+        if await body.count(FLINT) < 2:
+            await body.fetch(store, {FLINT: 2 - await body.count(FLINT)})
         # (What lies in its window lies there for all: one at a time.)
-        while turns.get("who") not in (None, body.name) and time.time() - turns["since"] < 60:
-            await body.sleep(2, "the Tool Station to be free")
-        turns.update(who=body.name, since=time.time())
-        try:
+        async with body.turn("tool station"):
             await body.tend(at, take=["all"])
             for _ in range(4):
                 before = (await pick())[1]
@@ -68,8 +65,6 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
                     break
                 if (await pick())[1] <= before:
                     break
-        finally:
-            turns.clear()
         if (left := (await pick())[1]) <= spare:
             raise Failed(f"the pickaxe is not to be mended with {FLINT}: {left} uses left", "tool")
 
@@ -138,9 +133,11 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
                 if a.get("ok") is False:
                     if a["kind"] == "busy":
                         raise Failed(a["error"], "busy", answer=a)
+                    if a["kind"] == "missing" and await body.count(COBBLE) < 1:
+                        a = None  # (A neighbour has picked it up. Nothing is wrong with the place.)
                     break
                 dug += 1
-            else:
+            if not a or a.get("ok") is not False:
                 now, left = await pick()
                 body.got(dug=dug, level=now)
                 continue
