@@ -19,6 +19,9 @@ FOOD = "any:food"
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
 WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
 POCKET = "minecraft:dirt|minecraft:cobblestone"
+QUIET, LOOK = 150, 5  # (Seconds at the place without one more of what is gathered, and it is given up; how often that is looked at.)
+COUNT = re.compile(r"\((\d+) of \d+\)$")
+GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
 
 
 class Body:
@@ -161,17 +164,64 @@ class Body:
     async def gather(self, what, count, **more):
         return await self.order("gather", what=what, count=count, **more)
 
+    async def watched(self, what, count, want=None, quiet=QUIET, bare=None, heard=None, **more):
+        """`gather`, stopped when nothing new comes of it: who climbs, digs and lays blocks about a treetop looks busy for as long as he
+        likes. The way to the place does not count, nor the way to the next block as long as it gets shorter (twice 'quiet' at the most).
+        'quiet': the seconds, more for what takes long to break; 'bare': the seconds for one who has no blocks to climb with; 'heard'
+        is told how many there are so far. Stopped so, the answer has "stalled", and what was got till then."""
+        before = (await self.pulse())["carries"]
+        had = await self.counts([want, what]) if want else {}
+        order = asyncio.ensure_future(self.attempt("gather", what=what, count=count, want=want, **more))
+        last = gain = time.monotonic()
+        best, most, there, ways = 0, had.get(what, 0), False, {}
+        try:
+            while not (await asyncio.wait({order}, timeout=LOOK))[0]:
+                p, now = await self.pulse(), time.monotonic()
+                doing = p.get("doing") or ""
+                if m := COUNT.search(doing):
+                    there = True
+                    if int(m.group(1)) > best:
+                        best, last, gain = int(m.group(1)), now, now
+                        if heard:
+                            heard(best)
+                if not there:
+                    last = gain = now
+                    continue
+                if want and (n := (await self.counts([what]))[what]) > most:
+                    # (Gravel that gave no flint is work done too.)
+                    most, last, gain = n, now, now
+                if m := GOING.search(doing):
+                    to = int(m.group(1)), int(m.group(2))
+                    left = max(abs(p["pos"][0] - to[0]), abs(p["pos"][2] - to[1]))
+                    if left > 6 and left < ways.get(to, 1e9) - 2:
+                        ways[to], last = left, now
+                most_quiet = min(quiet, bare) if bare and not await self.count(POCKET) else quiet
+                if now - last < most_quiet and now - gain < 2 * quiet:
+                    continue
+                await self.attempt("stop")
+                a = await order
+                if a.get("ok") or "gained" in a:
+                    return a    # (It was over just then.)
+                carries = (await self.pulse())["carries"]
+                gained = {k: n - before.get(k, 0) for k, n in carries.items() if n > before.get(k, 0) and not WEARS.search(k)}
+                got = max(0, await self.count(want) - had[want]) if want else best
+                return {"ok": False, "kind": "unreachable", "stalled": True, "got": got, "broken": best, "gained": gained,
+                        "error": f"nothing new of {want or what} in {round(now - gain)} s at {' '.join(str(round(v)) for v in p['pos'])}, it was {doing or 'at nothing'}"}
+            return await order
+        finally:
+            order.cancel()
+
     async def get(self, what, count, want=None, **more):
-        """`gather`, its answer whatever it is. The mod gives up after two dozen blocks that gave nothing of what was wanted, but a
+        """`gather`, `watched`, its answer whatever it is. The mod gives up after two dozen blocks that gave nothing of what was wanted, but a
         tenth of all gravel gives flint, and two dozen in every twelve give none: only after 72 is it said that none comes."""
         broken, dug = 0, {}
         while True:
-            a = await self.attempt("gather", what=what, count=count, want=want, **more)
+            a = await self.watched(what, count, want, **more)
             broken += a.get("broken") or 0
             for k, n in (a.get("gained") or {}).items():
                 dug[k] = dug.get(k, 0) + n
             a = {**a, "broken": broken, "gained": dug}
-            if a.get("ok") or a.get("got") or broken >= 60 or "came of them" not in a.get("error", ""):
+            if a.get("ok") or a.get("got") or a.get("stalled") or broken >= 60 or "came of them" not in a.get("error", ""):
                 return a
 
     async def craft(self, what, count=1, **more):

@@ -31,6 +31,8 @@ class Body:
     async def come_to(self, place): self.pos = list(place)
     async def stow(self, *_): pass
     async def free_slots(self): return 30
+    async def count(self, kind): return 8
+    async def pocket(self, *_, **k): pass
     async def counts(self, kinds): return {k: 1 for k in kinds}
 
     async def attempt(self, o, **a):
