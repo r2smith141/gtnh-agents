@@ -24,7 +24,7 @@ EACH = {"ore:logWood": 5.5, "cobblestone": 6}    # seconds a piece, as measured 
 ANSWER = 60                 # till a team's planner has seen that its things are there
 STEAM = 6                   # litres a tick from one boiler
 # Minutes till the first of a thing is found (the route's `overhead` of the milestones that lay it by); 5 for the others.
-FIND = {"clay_ball": 10, "sand": 10, "raw_gypsum": 20, "raw_calcite": 20, "resin": 15, "cobblestone": 0, "ore:logWood": 0, "gravel": 2, "blank_pattern": 0, "raw_diamond": 10}
+FIND = {"clay_ball": 10, "sand": 10, "raw_gypsum": 20, "raw_calcite": 20, "resin": 15, "cobblestone": 0, "ore:logWood": 0, "gravel": 2, "blank_pattern": 0, "raw_diamond": 10, "diamond": 10}
 # Whose the milestones are; all others are the building team's.
 TEAMS = {"production": ("earthworks", "coke_stock", "stone_dust", "gypsum_calcite", "firebricks", "cast_iron", "second_pair_stock", "third_pair_stock", "lv_steel", "turbine_steel"),
          "scouting": ("zinc", "diamonds", "rubber_trees", "nether_sulfur"),

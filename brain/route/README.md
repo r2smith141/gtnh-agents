@@ -123,7 +123,7 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
 | Raw Redstone Ore | 27 | 56 |
-| Raw Diamond Ore | 4 | 4 |
+| Diamond | 4 | 4 |
 | Zinc Gravel Ore | 1 | 1 |
 | Steel Ingot | 32 | 101 |
 
@@ -204,6 +204,9 @@ chisel yet, and in the simulation it saves at most 15 minutes.
 **The pick levels of the early ores** come from GregTech's source and answers of the live game: 1 for brown limonite, chalcopyrite, malachite
 and gypsum, 2 for yellow limonite, banded iron, iron ore and magnetite. So copper and iron can be dug with the first pickaxe that has
 levelled once, as long as it goes for brown limonite. Each of the iron ores but yellow limonite, which was not tried, gives an ingot in a plain furnace.
+
+**Small ore gives no raw ore**, only crushed ore, impure dust or gems (GregTech's source). So those who are to bring raw ore are sent to veins
+alone, and the diamonds come out of small diamond ore, with a pickaxe of level 3. Diamond ore wants level 4.
 
 By source a Tinkers shovel of any level gets zinc gravel too.
 

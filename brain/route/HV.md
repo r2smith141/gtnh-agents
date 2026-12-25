@@ -130,7 +130,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Silver Ore | 2 | 27 |
 | Raw Asbestos Ore | 8 | 22 |
 | Raw Realgar Ore | 2 | 16 |
-| Raw Diamond Ore | 6 | 13 |
+| Diamond | 6 | 13 |
 | Dandelion | 12 | 12 |
 | Raw Pyrolusite Ore | 0 | 12 |
 | Emerald | 0 | 9 |
