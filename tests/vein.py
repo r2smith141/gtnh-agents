@@ -111,7 +111,16 @@ for where, c in PLACES.items():
     r = mine(w, (c, S))
     check(f"ore {where}: taken, its drop had, the hole filled, home", r.get("taken") == [list(c)] and sum(w.raw.values()) == 1 and shut(w, was) and r["stopped"] is None and w.pos == tuple(STORE) and "lost" not in r, r)
     order = list(dict.fromkeys(DIGS(w)))
-    check("  only it, and the two over it from the top", order == ([(11, 53, 0), (11, 52, 0), c] if where == "one lower" else [c]), order)
+    check("  only it, and what is over it down from the head", order == {"one lower": [(11, 53, 0), (11, 52, 0), c], "at the feet": [(11, 53, 0), c]}.get(where, [c]), order)
+    # (Eli's at 219 54 315, at the feet: past it the eyes see nothing while the block over it stands.)
+    w = ready()
+    w.eyes = True
+    w.put(c, "Limonite Ore")
+    w.seen = {q for q, k in w.cells.items() if k == "air"} | {c}
+    w.seen |= {tuple(p + d for p, d in zip(q, s)) for q in list(w.seen) if w.open(q) for s in SIDES}
+    was = {c for c, k in w.cells.items() if k == "air"}
+    r = mine(w, (c, S))
+    check(f"  with eyes that see no more than eyes do: the same", r.get("taken") == [list(c)] and shut(w, was) and r["stopped"] is None, r)
     for what in "lava", "flowing_water", "air", "unseen":
         for s in SIDES:
             b = tuple(p + d for p, d in zip(c, s))
