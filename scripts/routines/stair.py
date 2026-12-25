@@ -145,6 +145,9 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
     if store and await body.count(FILL) < 8:
         await body.come_to(store)
         await body.fetch(store, {FILL: 16})
+    if not await body.count(FILL):
+        # (The mod shuts a hole on lava at once, in the order that opened it, but only with something in hand to shut it with.)
+        raise Failed("nothing to shut a hole with, should there be lava behind it", "missing", {"minecraft:cobblestone": 8})
 
     # ---- how far it was dug before
 
@@ -233,7 +236,10 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
                     if br["kind"] == "busy":
                         raise Failed(br["error"], "busy", answer=br)
                     if (await body.block(list(c))).get("air"):
-                        break  # (It is out; only what fell of it was not to be had.)
+                        # (It is out; only what fell of it was not to be had: it may lie in what has come in.)
+                        if found := await danger(new, {*mine_now, *open_now}):
+                            return await stop_at(found, i)
+                        break
                     return await stop_at(("lava" if "lava lies" in br["error"] else br["error"], c), i)
                 dug += 1
                 if n:

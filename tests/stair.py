@@ -20,7 +20,7 @@ class World:
     def __init__(self, high=64, **cells):
         self.high, self.cells, self.seen = high, {}, set()
         self.pos, self.left, self.cobble, self.flint, self.chest = (-20, 65, 0), 113, 16, 0, {PICK: 2, "minecraft:flint": 3, COBBLE: 64}
-        self.log, self.result, self.trips, self.hang, self.name = [], {}, 0, None, "Ada"
+        self.log, self.result, self.trips, self.hang, self.gone, self.name = [], {}, 0, None, None, "Ada"
 
     def get(self, c):
         return self.cells.get(c) or ("air" if c[1] > self.high else "minecraft:stone")
@@ -161,6 +161,8 @@ class World:
             self.see(c)
             if self.open(c) and self.open((c[0], c[1] + 1, c[2])) and self.get((c[0], c[1] - 1, c[2])) not in ("air", "lava", "flowing_water"):
                 self.pos = c  # (After what it dropped.)
+            if self.gone == c:
+                return {"ok": False, "error": "could not come to what fell of it", "kind": "unreachable"}
             if self.hang == c:
                 await asyncio.sleep(3600)
             return {"ok": True}
@@ -241,6 +243,19 @@ for what, block, why in (("lava", "lava", "lava"), ("flowing water", "flowing_wa
         before = len([1 for o in w.log if o[0] == "break"])
         s2 = go(w)["stopped"]
         check("  a second time it stops there again, and opens nothing", s2 and s2["at"] == s["at"] and len([1 for o in w.log if o[0] == "break"]) == before, (s, s2))
+for c, by in ((5, 61, 4), (5, 61, 5)), ((5, 60, 4), (5, 60, 5)):
+    w = World()
+    w.put(by, "flowing_water")
+    w.gone = c
+    s = go(w)["stopped"]
+    check("water let in by a block whose drop is not to be had: it is shut all the same", s and s["why"] == "water" and s["step"] == 5 and s["shut"] and not w.open(c), s)
+w = World()
+w.cobble, w.chest[COBBLE] = 0, 0
+try:
+    go(w, store=None)
+    check("with nothing to shut a hole with, none is dug", False)
+except Failed as f:
+    check("with nothing to shut a hole with, none is dug", f.kind == "missing" and "break" not in [o for o, _ in w.log], f.kind)
 w = World()
 w.put((5, 61, 5), "air")
 check("a hollow told of is no cave", go(w, old=[[5, 61, 5, 5, 61, 5]])["steps"] == 21)
