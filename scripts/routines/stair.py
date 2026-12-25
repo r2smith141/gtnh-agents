@@ -303,9 +303,15 @@ async def run(body, bottom, at=None, top=None, box=None, start=None, store=None,
             if f.kind in ("died", "busy"):
                 raise
             body.got(walked_up=False)
+            feet = [int(v // 1) for v in (await body.pulse())["pos"]]
+            on = any(abs(feet[0] - s[0]) + abs(feet[2] - s[2]) <= 1 and abs(feet[1] - s[1]) <= 1 for s in steps[:i + 1])
             x, y, z = steps[0]
-            await body.attempt("goto", to=[x + 0.5, y, z + 0.5], range=2)
-            raise Failed(f"the stair cannot be walked up: {f.why}", "unreachable", answer=f.answer) from f
+            out = await body.attempt("goto", to=[x + 0.5, y, z + 0.5], range=2)
+            why = f"the stair cannot be walked up: {f.why}" if on else f"he was not on the stair any more, but at {feet}: whether it can be walked up is not known, and the way out may have opened a floor of it"
+            if stopped and out.get("ok") is not False:
+                # (No failure: failed, it would be given to the next one, who would come to the same cave.)
+                return body.got(note=why)
+            raise Failed(why, "unreachable", answer=f.answer) from f
         body.got(walked_up=True)
 
     try:

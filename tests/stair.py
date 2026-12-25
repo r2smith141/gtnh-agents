@@ -275,13 +275,14 @@ for stuck in (False, True):
         w.put((5, y, 4), "air")
     w.put((5, 60, 4), "Big Ore")
     w.stuck = stuck
-    try:
-        r = go(w)
-        s = r["stopped"]
-        check("  an ore there, and he goes down after it: he climbs out, shuts it and the floor he came through, and walks up", not stuck and s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)) and not w.open((4, 60, 4)) and "open" not in r, (s, w.pos, r.get("open")))
-    except Failed as f:
-        s = w.result["stopped"]
-        check("  with no way out but some other: the hole is not shut over his head, and the answer says so", stuck and f.kind == "unreachable" and s["shut"] is False and w.open((5, 60, 4)) and w.pos[1] > w.high, (f, s, w.pos))
+    r = go(w)
+    s = r["stopped"]
+    if stuck:
+        check("  with no way out but some other: the hole is not shut over his head, the answer says so, and it is no failure, which would send the next one there",
+              s["shut"] is False and w.open((5, 60, 4)) and r["walked_up"] is False and "not on the stair any more" in r["note"] and w.pos == tuple(STORE), (r, w.pos))
+    else:
+        check("  an ore there, and he goes down after it: he climbs out, shuts it and the floor he came through, and walks up",
+              s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)) and not w.open((4, 60, 4)) and "open" not in r, (s, w.pos, r.get("open")))
 for c, by in ((5, 61, 4), (5, 61, 5)), ((5, 60, 4), (5, 60, 5)):
     w = World()
     w.put(by, "flowing_water")
