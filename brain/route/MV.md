@@ -112,6 +112,8 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
   the first pair at 248 66 399, each a `blast_furnace_outpost`. Nobody has seen most of that ground: within its own chunk a pair may
   stand anywhere. No pair is nearer than 57 blocks to the oil at x 106 to
   116, z 304 to 311, because they hold lava. Of the iron vein under x 144 to 201, z 333 to 385 only the rim lies under any of it.
+- **The second ten boilers take the south-west lot of their chunk,** x 176 to 183 and z 393 to 399. The camp's vegetable field, x 182 to 193
+  and z 385 to 388, keeps the north of it, with four free rows between. Build nothing on the north lots, and keep that way open.
 - **There is room for ten pairs three chunks apart,** which is all that 16 agents want. The last two (`blast_furnaces_21_24`) stand
   closer, two chunks from others, and cost a quarter of an hour of clear air.
 - **One body stays in the middle chunk from the first pair on.** A machine stands still when its chunk is not loaded, and at
