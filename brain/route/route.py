@@ -5,6 +5,7 @@
   ./route.py lv_steam_turbine    what one item takes, from nothing
   ./route.py --until steam_turbine   the route up to one milestone
   ./route.py --route mv          mv.json, with the lv.json that it goes on from
+  ./route.py --route hv          hv.json, with both of them
   ./route.py --route mv --agents 16 24 32    how long it takes so many agents, who share the machines
 
 The times of machines are read from the recipes. The times of gathering ("seconds") and
@@ -24,7 +25,14 @@ STATIONS = {'furnace': 'furnace', 'cauldron': 'cauldron', 'cokeoven': 'coke_oven
             'assembler': 'lv_assembler', 'metalbender': 'lv_bender', 'wiremill': 'lv_wiremill', 'mixer': 'lv_mixer',
             'press': 'lv_forming_press', 'centrifuge': 'lv_centrifuge', 'electrolyzer': 'lv_electrolyzer',
             'chemicalreactor': 'lv_chemical_reactor', 'distillery': 'lv_distillery', 'polarizer': 'lv_polarizer',
-            'fluidextractor': 'lv_fluid_extractor', 'blastfurnace': 'ebf_controller'}
+            'fluidextractor': 'lv_fluid_extractor', 'blastfurnace': 'ebf_controller',
+            'extruder': 'mv_extruder', 'mv mixer': 'mv_mixer', 'mv electrolyzer': 'mv_electrolyzer',
+            'mv distillery': 'mv_distillery', 'mv assembler': 'mv_assembler', 'mv laserengraver': 'mv_laser_engraver',
+            'chemicalbath': 'mv_chemical_bath', 'cuttingmachine': 'mv_cutting_machine', 'lathe': 'mv_lathe',
+            'laserengraver': 'lv_laser_engraver', 'circuitassembler': 'lv_circuit_assembler',
+            'pyrolyseoven': 'pyrolyse_oven',
+            # The electric furnace once it has 480 EU: the hatch stands for it, as its controller is the old one.
+            'hv blastfurnace': 'mv_energy_hatch'}
 # Machines that do the work of another: whose, and how many of it they are worth. (Steam takes twice as long.)
 AS_GOOD_AS = {'lv_alloy_smelter': ('steam_alloy_smelter', 2)}
 # What makes steam for the steam machines, in L a tick, and what one holds. (The high pressure ones feed the turbines.)
@@ -266,7 +274,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     a.add_argument('item', nargs='?')
     a.add_argument('--until', help='a milestone id')
-    a.add_argument('--route', default='lv', help='lv or mv')
+    a.add_argument('--route', default='lv', help='lv, mv or hv')
     a.add_argument('--agents', type=int, nargs='+', help='play it with so many agents')
     a = a.parse_args()
     r = Route(load(os.path.join(HERE, a.route + '.json')))

@@ -39,6 +39,9 @@ furnaces, dug from the first hour, with no machine. The rest of `mv.json` can go
 - What a goal waiting for others needs is made meanwhile. You need not urge that.
 - With 16 agents stop at twenty blast furnaces: leave out `stock_21_24` and `blast_furnaces_21_24`. With 32 build
   twenty-four. More do not pay (`brain/route/MV.md`).
+- `hv.json` goes on to the first HV machines (`brain/route/HV.md`). Put up its digging and searching while the blast
+  furnaces of MV still go up, since waiting costs two hours: `route brain/route/hv.json --post --only hv_coke_ovens hv_ruby
+  hv_cassiterite hv_clay hv_scout hv_gold hv_resin hv_nether hv_ender_pearl`. The rest when the MV turbine is near.
 - Name what you want of the rest of `mv.json` with `--only`: without it all goes up, those two as well.
 - What comes after a held milestone waits for its `begin` or `release`. See that the teams do it at once.
 - A dropped milestone is not a reached one: what comes after it waits until `route ... --post` puts it up again, or until
