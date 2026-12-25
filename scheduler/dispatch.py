@@ -17,6 +17,7 @@ GOING = ("open", "taken", "blocked")
 AGAIN = {"still", "missing", "unreachable", "tool", "full", "died", "hungry", "time", "busy"}
 TRIES = 3
 KEPT, SLOW = 1000, 20   # so many answers of the recipe book kept from last time are most of it; a round of so many seconds is told of in the log
+SOME = re.compile(r"\b(\d+) of \d+ .* were done after")    # what `collect` says when not all of it was there
 PATIENCE = 600          # seconds till what failed so often is tried once more; each time so much later, up to half an hour
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
@@ -571,7 +572,8 @@ class Scheduler:
                 if not (own or j["status"] == "taken" and "step" in d or cooking or d.get("phase") == "collect" and j["status"] in GOING):
                     continue
                 # (What nobody can get out of a machine is not counted on; the machine is taken all the same.)
-                makes = {} if j["status"] == "blocked" else d.get("makes") or {}
+                # (Nor what nobody has got out in so many tries.)
+                makes = {} if j["status"] == "blocked" or d.get("phase") == "collect" and d.get("tries", 0) >= TRIES else d.get("makes") or {}
                 secs = d.get("secs") or 0
                 over = s.now - j["updated"] / 1000 - secs if s.free and secs and j["status"] == "taken" else 0
                 if over > 30 + secs or over > 15 and IDLE not in d["step"] and d["step"] not in helped:
@@ -772,6 +774,14 @@ class Scheduler:
             self.asked = True
             self.shut = {**{data(j)["shut in"]: [2, j["updated"] / 1000] for j in jobs if data(j).get("shut in") and j["status"] in GOING}, **self.shut}
         off = self.world.config()["unsought"]
+        # (A machine that was loaded again was empty before: whoever was to empty it of an earlier load has nothing to bring.)
+        ends, stale = {}, set()
+        for j in jobs:
+            if data(j).get("phase") == "collect" and data(j).get("machine") and data(j).get("at") and data(j).get("of") and j["status"] in GOING:
+                ends.setdefault((data(j)["machine"], tuple(data(j)["at"])), []).append(j)
+        for js in ends.values():
+            last = max(js, key=lambda j: j.get("created", 0))
+            stale |= {j["id"] for j in js if data(j)["of"] != data(last)["of"] and j["status"] != "taken" and not data(j).get("claim")}
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
         for j in sorted(jobs, key=lambda j: j.get("routine") != "scout"):
             with self.by_itself(j):
@@ -793,6 +803,8 @@ class Scheduler:
                             self.world.searched(k, went(j))
                         # (Nothing there is an answer too: it is nobody's trouble.)
                         self.post(id=j["id"], data={**d, "noted": True}, **({"status": "dropped", "note": "none there"} if j["status"] == "blocked" else {}))
+                elif j["id"] in stale:
+                    self.post(id=j["id"], status="dropped", expect=j["status"], note="the same machine was loaded again since: what is in it is brought with that")
                 elif j["status"] == "blocked" and (ours or j.get("routine")):
                     kind, words = why(j)
                     if (n := NOTHING.search(words)) and j.get("routine") == "gather" and (j.get("args") or {}).get("what"):
@@ -813,6 +825,9 @@ class Scheduler:
                     elif kind == "full" and ours and d.get("phase") != "collect":
                         # (Nothing is wrong with the way. It is begun afresh when there is room.)
                         self.post(id=j["id"], status="dropped", expect="blocked", note=NOROOM + ": begun again when there is")
+                    elif kind == "time" and d.get("phase") == "collect" and d.get("machine") == FURNACE and d.get("tries", 0) + 1 >= TRIES and words.startswith("0 of"):
+                        # (Whoever comes to the furnaces brings what all of them have done, so another has had it.)
+                        self.post(id=j["id"], status="dropped", expect="blocked", note="nothing came of it any more: another has brought it")
                     elif kind in AGAIN and d.get("tries", 0) + 1 < (3 * TRIES if kind == "time" and d.get("phase") == "collect" else TRIES) and not d.get("claim"):
                         self.again(j, "%s: %s" % (kind, words), "blocked")
                     elif d.get("may_fail") and kind not in ("args", "bug") and not d.get("claim"):
@@ -861,12 +876,19 @@ class Scheduler:
                                  note=("unreachable: he gets no jobs, but for one every %s to see whether he is out: %s" % (span(REST), words))[:300]) or {"id": None, "status": "dropped", "updated": 0})
 
     def again(self, j, note, was, team=None):
+        more = {"team": team} if team else {}
         d = {**data(j), "tries": data(j).get("tries", 0) + 1}
         if d.get("phase") == "collect":
             # (Slow for want of steam, say. Each time it is left alone for longer.)
             d["ready"] = self.ticks()[0] + 600 * min(16, 2 ** (d["tries"] - 1))
+            some = SOME.search(note)
+            if some and 0 < int(some.group(1)) < j["args"]["count"] and len(d["makes"]) == 1:
+                # (What he brought is brought. Sent for all of it again, the next one took what others were to bring, and the last
+                # of them stood before an empty oven.)
+                more["args"] = {**j["args"], "count": j["args"]["count"] - int(some.group(1))}
+                d["makes"] = {k: n - int(some.group(1)) for k, n in d["makes"].items()}
         self.log("%s again (%d): %s" % (j["id"], d["tries"], note))
-        self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d, **({"team": team} if team else {}))
+        self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d, **more)
 
     def scout(self, j, by):
         """Nobody has seen any of it: two go to look, each where nobody has, till it is found or there is nowhere left."""

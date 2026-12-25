@@ -229,7 +229,7 @@ class World:
             await self.walk(a, [2, 64, 0])
             done = min(self.has(self.furnace, "minecraft:stone"), int((asyncio.get_running_loop().time() - self.lit) * self.speed / 10))
             took = self.shift(self.furnace, a["carries"], "minecraft:stone", done)
-            return {"took": took, **({"burning": 1} if self.furnace else {})}
+            return {"took": took, **({"burning": 1} if self.has(self.furnace, "minecraft:stone") else {})}
         n = min(q["count"], self.has(a["carries"], q["what"]))
         self.shift(a["carries"], {}, q["what"], n)
         self.shift(a["carries"], {}, q["fuel"], -(-n // 8))

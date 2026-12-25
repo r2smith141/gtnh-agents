@@ -1,12 +1,21 @@
-"""Bring out what a furnace or a machine has made, waiting for it a while if it is not done. 'gone' tells how much of it somebody
-else had taken out of the furnaces before, who smelts the same there: it goes to the store with his."""
+"""Bring out what a furnace or a machine has made, waiting for it a while if it is not done. One that holds nothing any more and is not
+at work ends it at once: somebody was there before. 'gone' tells how much he had taken: it goes to the store with his."""
 import time
 
 from gtnh import Failed
 
 
+async def spent(body, at, holds):
+    """Whether nothing more will come of a machine. (What it works at is in none of its slots, so an empty one may be at work; of one that
+    does not say whether it is, it is not known.)"""
+    if holds:
+        return False
+    gt = (await body.block(at, machine=True)).get("gregtech") or {}
+    return "isActive" in gt and not gt["isActive"] and not gt.get("mMaxProgresstime")
+
+
 async def run(body, what, count, from_, store=None, wait=120):
-    end, got, kinds = time.monotonic() + wait, 0, {}
+    end, got, kinds, over = time.monotonic() + wait, 0, {}, 0
     await body.reach(from_)
     furnace = "furnace" in (await body.block(from_)).get("id", "")
     while True:
@@ -20,15 +29,13 @@ async def run(body, what, count, from_, store=None, wait=120):
             kinds[k] = kinds.get(k, 0) + n
         got = sum(kinds.values())
         body.got(got=got, gained=kinds)
-        if got >= count or time.monotonic() >= end:
+        # (Looked at twice: between two pieces a machine stands still for a moment.)
+        over = over + 1 if not a.get("took") and (not a.get("burning") and not a.get("notes") if furnace else await spent(body, from_, a.get("holds"))) else 0
+        if got >= count or over > 1 or time.monotonic() >= end:
             break
-        if furnace and store and not a.get("burning"):
-            # (Nothing is in there any more, lit or not.)
-            await body.stow(store, kinds)
-            return {"got": got, "gone": count - got}
-        await body.sleep(min(5, max(0.5, end - time.monotonic())), f"{what} to be done")
+        await body.sleep(1 if over else min(5, max(0.5, end - time.monotonic())), f"{what} to be done")
     if store and kinds:
         await body.stow(store, kinds)
-    if got < count:
+    if got < count and over < 2:
         raise Failed(f"{got} of {count} {what} were done after {wait} s", "time")
-    return {"got": got}
+    return {"got": got, **({"empty": True, "gone": count - got} if got < count else {})}

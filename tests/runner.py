@@ -144,7 +144,7 @@ async def worn_and_sorted(w, line, go):
         await w.walk(a, q["at"])
         put, short, took = {}, [], {}
         for t in q.get("take", ()):
-            for k in list(slot):
+            for k in [k for k in slot if "what" not in t or match(t["what"], k)]:
                 took |= w.shift(slot, a["carries"], k, t["count"])
         for p in q.get("put", ()):
             kind = next((k for k in slot if slot[k]), None) or next((k for k in a["carries"] if match(p["what"], k)), None)
@@ -155,12 +155,32 @@ async def worn_and_sorted(w, line, go):
                 short.append(f"put {n} of {p['count']} {p['what']}")
         return {"took": took, "put": put, "short": short, "holds": [{"slot": 0, "id": k.split("@")[0], "meta": int(k.split("@")[1]), "count": n} for k, n in slot.items() if n]}
 
+    oven = {}
+
     def orders(order, q):
         if order == "items":
             return {"items": [{"kind": k, "label": k} for k in (OAK, BIRCH)]}
+        if order == "block" and q.get("machine") and oven:
+            return {"seen": True, "id": "gregtech:gt.blockmachines", "meta": 0, "air": False, "gregtech": dict(oven)}
         return at_once(order, q)
     w.do_craft, w.do_tend, w.at_once = do_craft, do_tend, orders
     try:
+        COAL = "minecraft:coal@1"
+        for a_ in w.agents.values():
+            a_["carries"].clear()
+        w.chest, slot[COAL] = {}, 13
+        oven.update(isActive=False, mMaxProgresstime=0)
+        r = await go("Ada", "collect", what=COAL, count=16, from_=[4, 64, 0], store=[0, 64, 0])
+        check("an oven that has given all it had is no failure", r["state"] == "done" and r["result"]["got"] == 13 and r["result"].get("empty") and w.chest == {COAL: 13}, (r, w.chest))
+        oven.update(isActive=True, mMaxProgresstime=1800)
+        r = await go("Ada", "collect", what=COAL, count=16, from_=[4, 64, 0], store=[0, 64, 0], wait=3)
+        check("one that is at work is not empty, though nothing lies in it", r["state"] == "failed" and r["kind"] == "time" and r["why"].startswith("0 of 16"), r)
+        slot[COAL], slot[OAK] = 3, 9
+        oven.update(isActive=False, mMaxProgresstime=0)
+        r = await go("Ada", "collect", what=COAL, count=16, from_=[4, 64, 0], store=[0, 64, 0], wait=3)
+        check("nor is one that has something to burn", r["state"] == "failed" and r["why"].startswith("3 of 16"), r)
+        slot.clear()
+        oven.clear()
         w.agents["Ada"]["carries"].clear()
         parts = {CLAY: 118, KIND: 1}
         w.chest = {CLAY: 118, MORTAR: 1}
@@ -351,6 +371,9 @@ async def main():
     check("machine: loaded once there is steam for all of it", s["state"] == "done" and 2 * w.steam >= 21600 and not w.chest.get("glass_dust@0"), (s, w.steam))
     w.smeltery.clear()
     check("collect by another", r["state"] == "done" and w.chest["minecraft:stone@0"] == 16, r)
+    before = time.monotonic()
+    r = await go("Bram", "collect", what="minecraft:stone", count=8, from_=[2, 64, 0], store=[0, 64, 0])
+    check("collect from a furnace that is empty is over at once", r["state"] == "done" and r["result"].get("empty") and r["result"]["got"] == 0 and time.monotonic() - before < 10, r)
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
     check("gather: no tool for it", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"axe@0": 1}, r)
     w.chest["axe@0"] = 1
@@ -645,7 +668,7 @@ async def main():
     check("smelt: done, though another took half of it out with his", r["state"] == "done" and r["result"] == {"made": 4, "gained": {"minecraft:stone@0": 4}, "others": 4} and w.chest["minecraft:stone@0"] == had + 8, r)
     w.furnace.clear()
     r = await go("Ada", "collect", what="minecraft:stone", count=8, store=[0, 64, 0], **{"from": [2, 64, 0]})
-    check("collect: does not wait at furnaces that another has emptied", r["state"] == "done" and r["result"] == {"got": 0, "gained": {}, "gone": 8}, r)
+    check("collect: does not wait at furnaces that another has emptied", r["state"] == "done" and r["result"] == {"got": 0, "gained": {}, "empty": True, "gone": 8}, r)
     w.thief, w.learns = None, 1 << 30
     # (Two mend at the Tool Station again and again, while a third makes twelve pickaxes at it.)
     count = lambda: sum(w.has(b, "TConstruct:pickaxe") for b in [w.chest, w.station, *(a["carries"] for a in w.agents.values())])
