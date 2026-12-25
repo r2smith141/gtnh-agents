@@ -29,6 +29,9 @@ EARLY = re.compile(r"ore:[a-z]+(?:[A-Z][a-z]+)*?(?:Iron|Copper|Tin|Bronze|Gold|L
 # The mod lists the first so many recipes of a sort, more if asked (one from before 2026-12-25 never does).
 FIRST, ALL = 40, 1000
 QUICK = 0.07            # seconds: a question that took longer is followed by a pause, so that the agents get their ticks
+# What is gathered so quickly (ticks each) is not made of anything else. To ask how, the answers led from cobblestone by way of dyes
+# and flowers through half the pack's book: a thousand questions before the first job.
+QUICKLY = 200
 IN_BRACKETS = re.compile(r"\[([^\[\]]+)\]")
 
 
@@ -232,7 +235,7 @@ class Book:
             some = random.sample(some, min(6, len(some)))
             self.sample = {k: self._sorted(self.answers[k]) for k in some}
             # (What is gathered goes first: whether a recipe is the better way to it is to be known before anybody sets out.)
-            for k in [k for r in self.sources for k in r.out if "want" in r.args and k not in self.answers]:
+            for k in [k for r in self.sources for k in r.out if "want" in r.args and r.ticks > QUICKLY and k not in self.answers]:
                 self.reader.get(k, lambda ask, k=k: self._recipes(ask, k), 0)
             if some:
                 self.reader.line.put(("the sample", lambda ask: [self._sorted(self._recipes(ask, k)) for k in some]))
@@ -364,7 +367,7 @@ class Book:
         # (A liquid is in no chest to be counted, so only what is there for the taking counts as a way to one.)
         routed = [r for r in self.route if r.yields(self.kinds, kind) and not kind.startswith("fluid:")]
         ways += routed
-        if not routed and self.ask and not kind.startswith("fluid:"):
+        if not routed and self.ask and not kind.startswith("fluid:") and not any(r.at == GATHER and r.ticks <= QUICKLY for r in ways):
             ways += self._asked(kind, machines)
         ways = self._any(kind, ways) + ways
         if self.late == late:

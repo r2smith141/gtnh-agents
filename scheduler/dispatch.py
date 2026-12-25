@@ -73,6 +73,7 @@ class Scheduler:
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
         self.tidied = 0
+        self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
     # ------------------------------------------------------------------------------------------ the board
@@ -160,7 +161,7 @@ class Scheduler:
                 with open(path, encoding="utf-8") as f:
                     book.load_route(json.load(f))
             book.kits.update({k: {"gives": 1, "build": 300, **v} for k, v in c["kits"].items()})
-            self.book, self.told = book, told
+            self.book, self.told, self.deep = book, told, 0
         return c
 
     def look(self):
@@ -239,6 +240,9 @@ class Scheduler:
             d = data(j)
             cooking = d.get("phase") == "load" and j["status"] == "done" and not d.get("next")
             own = j["status"] == "taken" and j.get("routine") and d.get("needs")
+            if s.room is not None and j["status"] == "taken" and j.get("routine") == "more_chests" and s.now - j["updated"] / 1000 < 180:
+                # (They stand before anybody is back who sets out now.)
+                s.room += 27 * (j["args"].get("count") or 1)
             if not (own or j["status"] == "taken" and "step" in d or cooking or d.get("phase") == "collect" and j["status"] in GOING):
                 continue
             # (What nobody can get out of a machine is not counted on; the machine is taken all the same.)
@@ -315,9 +319,42 @@ class Scheduler:
         levels = {} if s.cramped else {tidy(k): n * math.ceil(len(s.bodies) / 8) for k, n in s.config["levels"].items() if self.book.members(tidy(k))}
         s.planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
         # (Each level by itself: with no way to one, the others are laid in all the same.)
-        plan = s.planner.plan(wants + [Want(STOCK + k, {k: n}, 2 * LATER, idle=True) for k, n in levels.items()], stock, tools, s.idly)
+        idle = [Want(STOCK + k, {k: n}, 2 * LATER, idle=True) for k, n in levels.items()]
+        plan = s.planner.plan(wants + idle, stock, tools, s.idly) if self.patience is None or self.deep is None else self.nearest(s, wants, idle, stock, tools, banned)
         # (Only whose turn comes first hangs on it: without it the first round takes them as they come.)
         self.prio = {w: p - s.planner.urgency[w] * Planner.URGENT for w, p in plan.prio.items()}
+        return plan
+
+    def nearest(self, s, wants, idle, stock, tools, banned):
+        """The plan of the goals that can be begun, and of as many that come after those as the recipes are known for. To read a full
+        pack's book for a whole route takes minutes: nobody stands still meanwhile, and what is wanted first is asked first."""
+        after, ranks = {w.id: w.after for w in wants}, {}
+
+        def rank(id, seen=()):
+            # (What waits for something nobody has put on the board yet comes last.)
+            if id not in ranks:
+                ranks[id] = max((99 if a not in after or a in seen else 1 + rank(a, (*seen, id)) for a in after[id]), default=0)
+            return ranks[id]
+        for w in wants:
+            rank(w.id)
+        far, plan = max([1, *ranks.values()]), None
+        while True:
+            some = [w for w in wants if ranks[w.id] <= self.deep] + (idle if self.deep else [])
+            planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
+            got = planner.plan(some, stock, tools, s.idly)
+            if plan is None or not got.reading:
+                plan, s.planner, ids = got, planner, {w.id for w in some}
+            if got.reading or self.deep >= far:
+                break
+            # (The rest is only asked for, not waited for.)
+            self.deep = min(n for n in {1, *ranks.values()} if n > self.deep)
+            self.book.until = 0
+        if not got.reading:
+            self.deep = None
+        elif got is not plan:
+            self.deep = max((ranks[w] for w in ids if w in ranks), default=0)
+        s.wishes = [w for w in s.wishes if w[0]["id"] in ids]
+        plan.reading = plan.reading or got.reading
         return plan
 
     # ------------------------------------------------------------------------------------------ what came of the jobs

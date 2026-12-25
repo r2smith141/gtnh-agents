@@ -748,6 +748,45 @@ class Playing(unittest.TestCase):
             s.tick()
         self.assertFalse([j for j in fake.all.values() if data(j).get("extra")])
 
+    def test_what_can_be_begun_is_read_and_begun_first(self):
+        """The far goals of a route have the book still read for them, slowly: what comes before them is under way."""
+        class Slow(Fake):
+            asks, gate = [], threading.Event()
+
+            def __call__(self, order, **q):
+                if order == "recipes":
+                    self.asks.append(q["what"])
+                    if q["what"] == "gt:hull@0":
+                        self.gate.wait(20)
+                return super().__call__(order, **q)
+        fake = Slow(8)
+        a = self.goal(fake, {"minecraft:chest@0": 2})
+        b = self.goal(fake, {"minecraft:stick@0": 4}, after=[a])
+        c = self.goal(fake, {"gt:hull@0": 1}, after=[b])
+        s = self.sched(fake)
+        s.patience = 0.2
+        self.play(fake, s, lambda: fake.all[b]["status"] == "done", hours=1)
+        self.assertEqual("done", fake.all[a]["status"])
+        self.assertIsNotNone(s.deep)
+        self.assertNotIn("gt:steel@0", fake.asks)
+        fake.gate.set()
+        self.play(fake, s, lambda: (time.sleep(0.01), fake.all[c]["status"])[1] == "done")
+        self.assertIsNone(s.deep)
+        # (Nor is it asked what cobblestone and logs are made of.)
+        self.assertFalse({"minecraft:cobblestone@0", "ore:logWood"} & set(fake.asks))
+
+    def test_chests_that_are_being_put_up_are_room(self):
+        fake = Fake(4)
+        store = fake.do_store
+        fake.do_store = lambda **q: {**store(**q), "freeSlots": 0}
+        self.goal(fake, {"ore:logWood": 20})
+        s = self.sched(fake, self.world(levels={}))
+        s.tick()
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather"])
+        fake("job", goal="more chests", status="taken", who="Body00", routine="more_chests", args={"count": 2}, data={"extra": "room"})
+        s.tick()
+        self.assertTrue([j for j in fake.all.values() if j.get("routine") == "gather"])
+
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
         store, slots = fake.do_store, lambda: sum(-(-n // 64) for n in fake.chest.values())
