@@ -517,6 +517,12 @@ for cells in ((12, 53, -1),), ((12, 52, -1),), ((12, 53, -1), (12, 52, -1)):
         else:
             check(f"{kind} at {cells}, hard {hard}: broken for nothing, told, and on; nothing else opened", s is None and r["steps"] == N + 12 and sorted(map(tuple, r["lost"])) == sorted(cells) and opens(w, was) == TWO, r)
 w = dug()
+was = opens(w, set())
+w.put((12, 53, -1), "Limonite Ore")
+w.put((12, 52, -1), "Limonite Ore")
+r = bore(w, hard=2000)
+check("ore in both cells that the pickaxe can get, hard 2000: on through it, nothing lost, nothing opened over it", r["stopped"] is None and r["steps"] == N + 12 and "lost" not in r and opens(w, was) == TWO, (r, opens(w, was) ^ TWO))
+w = dug()
 w.put((12, 53, -1), "Tough Ore")
 w.put((12, 53, 0), "lava")
 w.dark[(12, 53, 0)] = 3

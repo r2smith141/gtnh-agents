@@ -28,6 +28,7 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
         raise Failed(f"{have} of {count} {what} at hand", "missing", {what: count - have})
     there = len((await body.attempt("find", what="minecraft:furnace|minecraft:lit_furnace", radius=32, limit=64)).get("nearest") or ()) or -(-count // 8)
     ways = [(fuel, dict(FUELS).get(fuel, 1.5))] if fuel else FUELS
+    lent, scant = {}, None
     for kind, each in ways:
         need = enough(count, each, there)
         if not fuel and kind != "minecraft:coal" and await body.count(f"{what}|{kind}") < await body.count(what) + await body.count(kind):
@@ -36,16 +37,25 @@ async def run(body, what, count, store=None, furnaces=None, fuel=None, leave=Fal
         if have < need and store:
             await body.fetch(store, {kind: need - have})
             have = await body.count(kind)
+            lent[kind] = have - own
         if have >= need:
             break
+        if not scant and have * each >= count:
+            scant = kind
     else:
+        kind = scant    # (Enough for fewer furnaces than are free: the mod puts in no more than there is fire for.)
+    if not kind:
         raise Failed("no fuel at hand", "missing", {fuel or "minecraft:coal": need})
     body.say(f"smelting {count} {what} with {kind}")
     with body.waiting("the furnaces"):
         a = await body.order("smelt", what=what, count=count, fuel=kind, near=place, stay=not leave)
-    if store and (over := await body.count(kind) - own) > 0:
-        # (With fewer furnaces free it took less than was fetched for it.)
-        await body.stow(store, {kind: over})
+    if store and (over := {k: n for k in lent if (n := min(lent[k], await body.count(k))) > 0 and k != what}):
+        # (With fewer furnaces free it took less than was fetched for it. Full chests are no reason to fail: it is lit.)
+        try:
+            await body.stow(store, over)
+        except Failed as f:
+            if f.kind in ("died", "busy"):
+                raise
     if a.get("loaded", 0) < count:
         body.got(loaded=a.get("loaded", 0))
         raise Failed("; ".join(a.get("notes", [])) or "not all of it went in: the furnaces free for it are full")

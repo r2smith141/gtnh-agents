@@ -45,8 +45,8 @@ def check_route(file, page, until=None):
     check(max(seen.values()) == 1, f'item ids twice: {[i for i, n in seen.items() if n > 1]}')
     for k, v in items.items():
         check(re.fullmatch(r'[\w.-]+:[\w.-]+@\d+', v['id']), f'{k}: odd id {v["id"]}')
-    # One preferred way to each thing; a second stands for as long as the machine of the first does not.
-    best = collections.Counter(o for x in own['recipes'] if not x.get('alt') for o in x['out'] if x['id'] != 'steel_plate_hand')
+    # One preferred way to each thing; a second stands for as long as the machine of the first does not, or where the scheduler is to choose by what is at hand.
+    best = collections.Counter(o for x in own['recipes'] if not x.get('alt') for o in x['out'] if x['id'] not in ('steel_plate_hand', 'clay_block_iron_bucket', 'clay_dust_block'))
     check(not best or max(best.values()) == 1, f'two preferred ways: {[o for o, n in best.items() if n > 1]}')
     for x in data['recipes']:
         for k in [*x['in'], *x['out'], *x.get('also', {}), *x.get('tools', [])]:

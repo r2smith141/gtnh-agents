@@ -242,6 +242,24 @@ class Planning(unittest.TestCase):
         self.assertEqual({"minecraft:log@0": 2}, plan.gathered())
         self.assertIn("still being read", plan.missing["w"]["minecraft:flint@0"])
 
+    def test_a_bucket_that_comes_back_is_not_paid_for(self):
+        """Clay blocks take a bucket of water, which comes back, and one use of a mortar; clay balls take four. With buckets in the chest
+        the blocks are the way to clay dust, even for a bucket of clay dust, and no iron is looked for to make more buckets."""
+        b = Book()
+        for name in ("start", "lv"):
+            with open(os.path.join(ROOT, "brain", "route", name + ".json"), encoding="utf-8") as f:
+                kind = b.load_route(json.load(f))
+        fired = "IguanaTweaksTConstruct:clayBucketFired@0"
+        ways = {r.key: r for r in b.ways(kind("clay_dust"))}
+        small = next(k for k, r in ways.items() if kind("clay_small_dust") in r.takes)
+        for bucket, had, banned in ((fired, 7, ()), ("bucket", 6, ()), (fired, 7, (small,))):
+            plan = Planner(b, {"furnace": 16, "crafting table": 1}, 16, banned).plan([Want("w", {kind("clay_dust"): 36})], {kind(bucket): had, kind("mortar"): 1})
+            self.assertEqual(({}, {kind("clay_ball"): 144}), (plan.missing, {k: n for k, n in plan.gathered().items() if "gravel" not in k and "log" not in k and "cobble" not in k}), bucket)
+            self.assertIn(kind("clay_block"), {k for s in plan.steps.values() for k in s.recipe.out})
+        # Without one the first is made of clay dust got the other way.
+        plan = Planner(b, {"furnace": 16, "crafting table": 1}, 16).plan([Want("w", {kind("clay_dust"): 36})], {kind("mortar"): 1})
+        self.assertEqual({}, plan.missing)
+
     def test_the_buckets_of_the_route_go_round(self):
         """What a craft of the route takes out of a full bucket leaves the empty one, by the name the route has for it."""
         for name in "start.json", "lv.json":
@@ -1233,6 +1251,9 @@ class Playing(unittest.TestCase):
         look, s.look = s.look, lambda: (x := look(), setattr(x, "given", []))[0]
         self.assertEqual([30, 64, 0], s.dry["ore:logWood"][0][1])
         self.assertGreater(s.spot(s.look(), "ore:logWood")[0], 80)
+        self.assertGreater(s.spot(s.look(), "ore:logWood", tries=1)[0], 80)     # (Nor when it is tried once more.)
+        s.tick()
+        self.assertLessEqual(len(s.dry["ore:logWood"]), 1)      # (Blocked still or not, it came to that once.)
 
     def test_nobody_is_called_off_for_what_he_may_not_do(self):
         """All hands but one lay in stock, and a job waits that only that one may not take, or that only the others may not."""
@@ -1276,6 +1297,16 @@ class Playing(unittest.TestCase):
             x = (a.get("near") or [0])[0]
             self.assertLessEqual(x + a.get("radius", 64), 20, a)
             self.assertNotEqual([30, 64, 0], a.get("near"))
+        # All that is seen lies in there: about the base, then, and not about whoever stands by it.
+        fake, world = Fake(3), self.world(levels={})
+        fake.pos = {n: [30 + i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": near}
+        world.change(lambda c: c.update(avoid=[[20, -20, 45, 20]]))
+        self.goal(fake, {"ore:logWood": 90})
+        self.sched(fake, world).tick()
+        jobs = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(jobs)
+        self.assertEqual([([0, 64, 0], 20)] * len(jobs), [(a.get("near"), a.get("radius")) for a in jobs])
 
     def test_one_log_is_no_place_while_there_are_stands(self):
         """Not even when at each of those there are as many as may be."""
@@ -1303,7 +1334,7 @@ class Playing(unittest.TestCase):
         fake.do_agents = do_agents
         self.assertEqual({}, self.sched(fake, world).look().good)
         has.clear()
-        fake.chest = {pick + "@7": 1}
+        fake.chest = {pick + "@7": 1, "minecraft:cobblestone@0": 20}
         self.goal(fake, {"minecraft:cobblestone@0": 64})
         self.sched(fake, world).tick()
         self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather"])
@@ -1311,6 +1342,38 @@ class Playing(unittest.TestCase):
         self.sched(fake, world).tick()
         got = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertEqual([{pick: pick + "@3"}], [a.get("fresh") for a in got])
+
+    def test_with_no_other_pickaxe_nor_stone_for_one_the_good_one_digs_it(self):
+        pick, stone = "TConstruct:pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["TConstruct:pickaxe"]}
+        fake, world = Fake(1, {pick + "@7": 1}), self.world(levels={}, good={pick + "@7": 2}, gather=[*GATHER, stone])
+        fake.do_agents = lambda do=fake.do_agents: {**(a := do()), "agents": [{**b, "inventory": []} for b in a["agents"]]}
+        self.goal(fake, {"minecraft:cobblestone@0": 64})
+        self.sched(fake, world).tick()
+        self.assertEqual([[pick]], [j["args"].get("tools") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"])
+
+    def test_who_is_to_dig_what_wants_it_takes_the_good_pickaxe_out_of_the_chest(self):
+        pick = "TConstruct:pickaxe"
+        fake = Fake(3, {pick + "@7": 1, pick + "@3": 2, "minecraft:cobblestone@0": 64})
+        level = [0]
+
+        def do_agents(do=fake.do_agents):
+            a = do()
+            for i, b in enumerate(a["agents"]):
+                b["inventory"] = [{"id": pick, "meta": 7, "count": 1, "slot": 9, "label": "Iron Pickaxe", "tool": {"HarvestLevel": 2}}] if level[0] and b["name"] == level[0] else []
+            return a
+        fake.do_agents = do_agents
+        world = self.world(levels={}, good={pick + "@7": 2}, gather=[*GATHER, {"item": "gt:deep@0", "what": "gt:deepore", "seconds": 5, "tool_level": 2}])
+        self.goal(fake, {"gt:deep@0": 8})
+        s = self.sched(fake, world)
+        for _ in range(3):
+            s.tick()
+        orders = [(j["args"]["orders"], j["who"], j["id"]) for j in fake.all.values() if j.get("routine") == "rounds"]
+        self.assertEqual([[pick + "@7"]], [[o["what"] for o in w] for w, *_ in orders])
+        fake.do_job(id=orders[0][2], status="done")
+        fake.runs.clear()
+        level[0], fake.chest = orders[0][1], {pick + "@3": 2, "minecraft:cobblestone@0": 64}
+        s.tick()
+        self.assertEqual([level[0]], [j.get("who") for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == "gt:deepore" and j["status"] == "taken"])
 
     def picks(self, fake, level):
         """The first body has a pickaxe of this level, the others of level 1."""

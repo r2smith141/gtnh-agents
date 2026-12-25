@@ -134,6 +134,23 @@ async def main():
     check("the routine ends as failed, and what was got goes home first", isinstance(out, B.Failed) and out.kind == "unreachable" and "stow" in names and names.index("stow") > names.index("stop"), (out, names))
     check("  with the count shown", body.result.get("got") == 3, body.result)
     check("  and it looks 32 blocks about the place, no farther", line.begun[0]["radius"] == 32, line.begun)
+    line = Line(clock, shuffle)
+    whole = line.order
+
+    async def no_way(o, **a):
+        return {"ok": False, "error": "no way to there"} if o in ("stow", "goto") else await whole(o, **a)
+    line.order = no_way
+    out, took = await ran(line, clock, m.run(B.Body(line, "Ada"), LOGS, 32, near=[5, 72, 5], store=[184, 64, 377]))
+    check("with no way home what stopped him is still told", isinstance(out, B.Failed) and out.why.startswith("nothing new of") and "no way to there" in out.why, out)
+    line = Line(clock, shuffle)
+    looks, whole2 = [0], line.order
+
+    async def gone(o, **a):
+        looks[0] += o == "pulse"
+        return {"ok": True, "agents": {}} if o == "pulse" and looks[0] in (4, 5) else await whole2(o, **a)
+    line.order = gone
+    a, took = await ran(line, clock, B.Body(line, "Ada").get(LOGS, 32))
+    check("a look that does not find him is no end of it", a.get("stalled"), a)
     line = Line(clock, shuffle, 0)
     given = line.order
 
@@ -158,6 +175,45 @@ async def main():
     spec.loader.exec_module(m)
     check("fuel is reckoned by the furnace, in whole pieces", [m.enough(8, 1.5, 19), m.enough(152, 1.5, 19), m.enough(16, 1.5, 9), m.enough(8, 8, 5), m.enough(18, 8, 2)] == [6, 114, 11, 1, 4],
           [m.enough(8, 1.5, 19), m.enough(152, 1.5, 19), m.enough(16, 1.5, 9), m.enough(8, 8, 5), m.enough(18, 8, 2)])
+
+    async def smelts(coal, logs, furnaces, count=20, full=False):
+        """(what it was lit with, or the kind of failure; what was put back)"""
+        chest, has, put = {"minecraft:coal": coal, "ore:logWood": logs, "ore:plankWood": 0, "gt:ore": count}, {}, {}
+
+        class Hearth:
+            async def order(self, o, **a):
+                if o == "pulse":
+                    return {"ok": True, "agents": {"Ada": {"pos": [0, 64, 0], "carries": {}, "free": 30, "food": 20}}}
+                if o == "count":
+                    return {"ok": True, "carried": {k: sum(has.get(i, 0) for i in k.split("|")) for k in a["what"]}, "stored": {k: 0 for k in a["what"]}}
+                if o == "fetch":
+                    for t in a["take"]:
+                        n = min(t["count"], chest.get(t["what"], 0))
+                        chest[t["what"]] = chest.get(t["what"], 0) - n
+                        has[t["what"]] = has.get(t["what"], 0) + n
+                    return {"ok": True, "got": {}}
+                if o == "find":
+                    return {"ok": True, "nearest": [{"at": [i, 64, 0]} for i in range(furnaces)]}
+                if o == "smelt":
+                    has[a["fuel"]] -= min(has[a["fuel"]], 3)
+                    has["gt:ore"] = 0
+                    self.lit = a["fuel"]
+                    return {"ok": True, "loaded": count, "furnaces": 2}
+                if o == "stow":
+                    if full:
+                        return {"ok": False, "opened": 1, "error": "the chests are full"}
+                    put.update({k: has[k] for k in a["what"]})
+                    return {"ok": True, "put": {}}
+        hearth = Hearth()
+        try:
+            await m.run(B.Body(hearth, "Ada"), "gt:ore", count, store=[0, 64, 0], leave=True)
+            return hearth.lit, put
+        except B.Failed as f:
+            return f.kind, put
+    check("coal for fewer furnaces than are free will do, when there is nothing else", (await smelts(3, 0, 5))[0] == "minecraft:coal", await smelts(3, 0, 5))
+    check("  but logs enough go before it, and the coal goes back", await smelts(3, 99, 5) == ("ore:logWood", {"minecraft:coal": 3, "ore:logWood": 12}), await smelts(3, 99, 5))
+    check("  and too little of everything is said", (await smelts(1, 2, 5))[0] == "missing", await smelts(1, 2, 5))
+    check("full chests do not undo what is lit", (await smelts(9, 0, 1, full=True))[0] == "minecraft:coal", await smelts(9, 0, 1, full=True))
     print("%d failed" % failed if failed else "all well")
     sys.exit(bool(failed))
 
