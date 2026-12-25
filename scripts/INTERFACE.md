@@ -132,7 +132,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `more_chests` | `store`, `count`? (1), `radius`? (5): makes chests and puts them up on firm ground beside the store; needs no free slot in it | `at` |
 | `tidy` | `near`, `store`? (`near` unless given), `radius`? (32), `crowns`? (3 at most in one go), `most`? (240 s for each, then it is given up for two hours), `high`? (5): takes down the treetops left hanging where trunks were cut, nearest first, and the pillars it stood on. Fetches 16 dirt or cobblestone to climb with; with fewer than 8 nobody goes up | `got`, `hanging`, `cleared`, `given_up`, `left` (logs still up) |
 | `wild_fibre` | `store`, `string`? (2), `heading`, `far`? (512): looks for ripe wild cotton and flax. Several at once, each its own way, turn back when together they have enough | `enough` |
-| `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |
+| `rounds` | `orders`: the mod's own orders one after another, `times`? A `use` by hand `on` the plants of an `area` picks them one by one, and what falls is taken up | `answers` |
 
 `scout` keeps, for all bodies together, where was looked for which kind, so no ground is searched twice. `build` given
 again goes on where it ended. `assemble` and `look_over` are posted by `modules/build.py`, not by hand
