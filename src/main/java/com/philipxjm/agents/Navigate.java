@@ -52,7 +52,7 @@ final class Navigate extends Task {
     private Pathfinder search;
     private List<Node> path;
     private boolean partial;
-    private int at, stepAge, wall = -2;
+    private int at, stepAge, waited, wall = -2;
     private int searches, searched, thought, walked, stuck, sinceStuck, doorWait, doorTries;
     private double nearest = Double.MAX_VALUE;
     private double markX, markY, markZ;
@@ -191,6 +191,13 @@ final class Navigate extends Task {
             return depth < 3 ? follow(a, depth + 1) : null;
         }
 
+        // ---- somebody where it is to come down? (It would come down on them and be pushed off to the side.)
+        if (move == Pathfinder.DROP && p.onGround && feet > to.feet + 0.5D && taken(p, to)) {
+            still(a);
+            markAge = age;
+            return ++waited > 100 ? over(a, false, "somebody stands where the way to " + words + " drops down, by a deep hole") : null;
+        }
+
         // ---- not where the way has it?
         stepAge++;
         boolean lost = d > 2.5D || (p.onGround && feet < Math.min(to.feet, at > 0 ? path.get(at - 1).feet : to.feet) - 1.2D);
@@ -285,8 +292,27 @@ final class Navigate extends Task {
         return under != null && under.getMaterial() == net.minecraft.block.material.Material.air && in != null && in.getMaterial() == net.minecraft.block.material.Material.air;
     }
 
+    /** Whether another's body is where a drop comes down, and beside that place it is deeper still, or not known. */
+    private static boolean taken(EntityPlayerMP p, Node to) {
+        World w = p.worldObj;
+        boolean there = false;
+        for (Object o : w.playerEntities) {
+            net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+            if (q == p || q.isDead) continue;
+            AxisAlignedBB b = q.boundingBox;
+            there |= b.maxX > to.x - 0.3D && b.minX < to.x + 1.3D && b.maxZ > to.z - 0.3D && b.minZ < to.z + 1.3D && b.maxY > to.feet && b.minY < p.boundingBox.minY - 0.5D;
+        }
+        if (!there) return false;
+        for (int[] d : new int[][] { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) for (int y = to.y; y < p.boundingBox.minY; y++) {
+            Block b = Sight.block(w, to.x + d[0], y, to.z + d[1]);
+            if ((b == null || !b.getMaterial().blocksMovement()) && !Skill.caught(w, to.x + d[0], y, to.z + d[1], 3 + y - to.y)) return true;
+        }
+        return false;
+    }
+
     private void begin(EntityPlayerMP p) {
         stepAge = 0;
+        waited = 0;
         wall = -2;
         doorTries = 0;
         markX = p.posX;

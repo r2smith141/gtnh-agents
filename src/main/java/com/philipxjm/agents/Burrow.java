@@ -238,12 +238,16 @@ final class Burrow {
         return ((long) (x + 30000000) << 36) | ((long) (z + 30000000) << 10) | (y & 1023);
     }
 
+    /** What was refused on the way of late (a block left standing, a cell not come into): gone round. */
+    private java.util.function.LongPredicate leave = k -> false, avoid = k -> false;
+
     private byte kind(int x, int y, int z) {
         long k = key(x, y, z);
         Byte got = kinds.get(k);
         if (got != null) return got;
         byte v;
-        if (y < 0 || y > 255) v = FIXED;
+        if (leave.test(k)) v = FIXED;
+        else if (y < 0 || y > 255) v = FIXED;
         else {
             Block b = Sight.block(w, x, y, z);
             // What was never seen is taken for rock, and found out when it is come to: that it is a cave, or lava, or
@@ -369,7 +373,7 @@ final class Burrow {
     }
 
     private void to(Node from, int x, int y, int z, float cost, boolean pillar, int... digs) {
-        if (cost >= INF) return;
+        if (cost >= INF || avoid.test(key(x, y, z))) return;
         Node n = node(x, y, z);
         float g = from.g + cost;
         if (n.closed || g >= n.g) return;
@@ -451,17 +455,18 @@ final class Burrow {
 
     /** The same; with 'raise', a pillar may be built up where somebody has built too (a scaffold to be taken down again). */
     static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise) {
-        return plan(p, sx, sy, sz, goal, spare, limit, fall, raise, null);
+        return plan(p, sx, sy, sz, goal, spare, limit, fall, raise, null, k -> false, k -> false);
     }
 
-    /** The same, with a breath taken now and then (see {@link #breath}). */
-    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise, Runnable breath) {
+    /** The same, with a breath taken now and then (see {@link #breath}), and round blocks and cells that are closed for now. */
+    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise, Runnable breath,
+        java.util.function.LongPredicate leave, java.util.function.LongPredicate avoid) {
         // A way not found within the cells that may be looked at is looked for again more straight at the goal (a
         // way out from deep under, or round a lode that cannot be broken, is else a ball of every way as long).
         Plan best = null;
         int looked = 0;
         for (float keen = 1F; keen <= 9F; keen *= 3F) {
-            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise, breath);
+            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise, breath, leave, avoid);
             looked += plan.looked;
             if (best == null || plan.found || plan.left < best.left) best = plan;
             if (plan.found) break;
@@ -470,8 +475,11 @@ final class Burrow {
         return best;
     }
 
-    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise, Runnable breath) {
+    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise, Runnable breath,
+        java.util.function.LongPredicate leave, java.util.function.LongPredicate avoid) {
         Burrow s = new Burrow(p, goal, spare);
+        s.leave = leave;
+        s.avoid = avoid;
         s.fall = fall;
         s.raise = raise;
         s.breath = breath;
