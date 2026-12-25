@@ -133,9 +133,18 @@ def trips(name, ways):
     for (x, z), (dx, dz) in ways:
         console("gamemode 1 " + name, "spreadplayers %d %d 0 1 false %s" % (x, z, name))
         time.sleep(5)
+        for _ in range(20):  # (Set down over land that is made yet, it falls a good way: to survival once it stands.)
+            if ask("state", name=name).get("onGround"):
+                break
+            time.sleep(0.5)
         console("gamemode 0 " + name)
         time.sleep(1)
         s = ask("state", name=name)
+        if s["health"] <= 0:
+            with lock:
+                print("trip  from %d %d: left out, it died of being set down there" % (x, z), flush=True)
+            ask("respawn", name=name)
+            continue
         p = q = s["pos"]
         if s["inWater"]:  # (From a lake's bed the way is made up of what is seen down there: another matter.)
             with lock:
