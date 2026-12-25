@@ -477,7 +477,7 @@ final class Portal {
                     // (Nor where another stands: several come through one portal, and each steps out to a place of its own.)
                     for (Object o : w.playerEntities) {
                         EntityPlayerMP q = (EntityPlayerMP) o;
-                        if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                        if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p(), q)) return false;
                     }
                     for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) {
                         Block b = Sight.block(w, n.x + dx, n.y + dy, n.z + dz); // (one that was never seen keeps nobody away)

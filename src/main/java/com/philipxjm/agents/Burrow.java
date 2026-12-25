@@ -243,7 +243,7 @@ final class Burrow {
         Byte got = kinds.get(k);
         if (got != null) return got;
         byte v;
-        if (y < 0 || y > 255 || !w.blockExists(x, y, z)) v = FIXED;
+        if (y < 0 || y > 255) v = FIXED;
         else {
             Block b = Sight.block(w, x, y, z);
             // What was never seen is taken for rock, and found out when it is come to: that it is a cave, or lava, or
@@ -253,29 +253,29 @@ final class Burrow {
                 kinds.put(k, v);
                 return v;
             }
+            // (By what was last seen there, whether or not it is there still: that is found out on the way.)
             Material m = b.getMaterial();
-            if (b.isAir(w, x, y, z)) v = OPEN;
+            int meta = Sight.meta(w, x, y, z);
+            if (m == Material.air) v = OPEN;
             // (A portal with them: no way leads through one, and its frame is not broken from about it.)
             else if (m == Material.lava || m == Material.fire || m == Material.portal) v = LAVA;
             else if (m.isLiquid()) v = WATER;
-            else if (Terrain.quicksand(b, Sight.meta(w, x, y, z))) v = THIN; // (dug out, and no floor)
-            else if (!Sight.fresh(w, x, y, z)) v = m.blocksMovement() ? SOLID : OPEN; // (as it was; how it is, is seen there)
-            else if (b.getCollisionBoundingBoxFromPool(w, x, y, z) == null && m != Material.web) v = OPEN;
+            else if (Terrain.quicksand(b, meta)) v = THIN; // (dug out, and no floor)
             else {
-                int meta = w.getBlockMetadata(x, y, z);
-                // (Glass is no way through: in this pack it cuts the hand that breaks it, to the death.)
-                v = b.hasTileEntity(meta) || b.getBlockHardness(w, x, y, z) < 0F || kept(b) || m == Material.glass ? FIXED : SOLID;
-                // (What takes a better tool than is carried is left standing: broken, it would be lost. Plain rock
-                // and earth, which any pick or a hand gets, are what a way is broken through.)
-                if (v == SOLID && b.getHarvestLevel(meta) > 0 && !Inv.best(p, x, y, z).harvests) v = FIXED;
-                // (And what somebody built is gone round, never through.)
-                if (v == SOLID && Built.spared(w, x, y, z)) {
-                    v = FIXED;
-                    if (sparedAt.size() < 4096) sparedAt.add(new int[] { x, y, z });
-                }
-                if (v == SOLID) {
-                    net.minecraft.util.AxisAlignedBB box = b.getCollisionBoundingBoxFromPool(w, x, y, z);
-                    if (box != null && box.maxY - y <= 0.5D + 1e-3D) v = THIN;
+                Terrain.Kind is = Terrain.kind(w, b, meta, x, y, z, p);
+                if (is.boxes.length == 0 && m != Material.web) v = OPEN;
+                else {
+                    // (Glass is no way through: in this pack it cuts the hand that breaks it, to the death.)
+                    v = b.hasTileEntity(meta) || is.hard < 0F || kept(b) || m == Material.glass ? FIXED : SOLID;
+                    // (What takes a better tool than is carried is left standing: broken, it would be lost. Plain rock
+                    // and earth, which any pick or a hand gets, are what a way is broken through.)
+                    if (v == SOLID && b.getHarvestLevel(meta) > 0 && !Inv.best(p, b, meta, x, y, z).harvests) v = FIXED;
+                    // (And what somebody built is gone round, never through.)
+                    if (v == SOLID && Built.spared(w, x, y, z)) {
+                        v = FIXED;
+                        if (sparedAt.size() < 4096) sparedAt.add(new int[] { x, y, z });
+                    }
+                    if (v == SOLID && is.boxes.length > 0 && is.high() <= 0.5D + 1e-3D) v = THIN;
                 }
             }
         }

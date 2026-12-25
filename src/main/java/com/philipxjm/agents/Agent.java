@@ -454,7 +454,7 @@ final class Agent {
         List<Entity> bodies = null;
         for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, net.minecraft.util.AxisAlignedBB.getBoundingBox(Math.min(eye.xCoord, x0) - 1D, Math.min(eye.yCoord, y0) - 2D, Math.min(eye.zCoord, z0) - 1D, Math.max(eye.xCoord, x1) + 1D, Math.max(eye.yCoord, y1) + 1D, Math.max(eye.zCoord, z1) + 1D))) {
             Entity e = (Entity) o;
-            if (e == self || e.isDead || !e.canBeCollidedWith()) continue;
+            if (e == self || e.isDead || !e.canBeCollidedWith() || self != null && !aware(self, e)) continue;
             // (Another agent before a thing with a body of its own, a table, a chest, a furnace: reached past, as
             // people at one bench reach past each other. A click on such a block is the block's whoever stands by.)
             if (wide == 0D && e instanceof net.minecraft.entity.player.EntityPlayerMP && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler != null
@@ -553,6 +553,13 @@ final class Agent {
 
     private static String inWay(World w, int x, int y, int z) {
         return blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " is in the way";
+    }
+
+    /** Whether a body knows where another is: it is an agent (they tell each other), near enough to be heard, or in sight. */
+    static boolean aware(Entity self, Entity other) {
+        if (self.getDistanceSqToEntity(other) <= Sight.hearing * Sight.hearing) return true;
+        if (other instanceof EntityPlayerMP && ((EntityPlayerMP) other).playerNetServerHandler != null && ((EntityPlayerMP) other).playerNetServerHandler.netManager instanceof AgentConnection) return true;
+        return self instanceof net.minecraft.entity.EntityLivingBase && ((net.minecraft.entity.EntityLivingBase) self).canEntityBeSeen(other);
     }
 
     private static MovingObjectPosition not(String[] why, String words) {

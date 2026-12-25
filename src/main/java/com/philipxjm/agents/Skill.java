@@ -456,12 +456,12 @@ abstract class Skill extends Routine {
         for (int f = 0; f < 6; f++) {
             // The neighbour on the side opposite to the face clicked: its face f looks into the cell.
             int nx = x - FX[f], ny = y - FY[f], nz = z - FZ[f];
-            if (ny < 0 || ny > 255 || !w.blockExists(nx, ny, nz)) continue;
+            if (ny < 0 || ny > 255 || self == null && !w.blockExists(nx, ny, nz)) continue;
             // (From where the body is not yet, by what has been seen.)
             Block nb = self == null ? w.getBlock(nx, ny, nz) : Sight.block(w, nx, ny, nz);
             if (nb == null) continue;
-            if (nb.isAir(w, nx, ny, nz) || nb.getMaterial()
-                .isLiquid() || nb.isReplaceable(w, nx, ny, nz)) continue;
+            if (nb.getMaterial() == net.minecraft.block.material.Material.air || nb.getMaterial()
+                .isLiquid() || (self == null || Sight.fresh(w, nx, ny, nz) ? nb.isAir(w, nx, ny, nz) || nb.isReplaceable(w, nx, ny, nz) : nb.getMaterial().isReplaceable())) continue;
             MovingObjectPosition hit = Agent.sight(w, eye, nx, ny, nz, reach, f, null, self);
             if (hit != null) return hit;
         }
@@ -483,7 +483,7 @@ abstract class Skill extends Routine {
                 if (n.x == x && n.z == z && n.feet < y + 1 && n.feet + Terrain.HEIGHT > y) return false;
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
-                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p, q)) return false;
                 }
                 // (In sight from the middle of the place and a little off it each way, as for a block to be touched.)
                 for (double[] o : Pathfinder.OFF) if (faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]), x, y, z, 4.2D, p) == null) return false;

@@ -373,6 +373,37 @@ time.sleep(1)
 r = me("goto", block=gold, walk=True, wait=20)
 check("goto: and one is, once the niche was looked into", r.get("arrived") is True, r)
 
+print("-- a way over what was seen and has changed since")
+me("despawn")
+X, Y, Z = fresh_place()
+# A hall three high with a slab across it (stepped over; a whole block there would shut the way), and a side room to be out of sight in.
+lines = []
+for x in range(-2, 13):
+    for y in range(-1, 6):
+        for z in range(-2, 7):
+            hall, side = 0 <= x <= 10 and 1 <= y <= 3 and z == 0, x == 0 and 1 <= y <= 3 and 0 < z <= 4
+            lines.append("setblock %d %d %d minecraft:%s" % (X + x, Y + y, Z + z, "stone_slab" if (x, y, z) == (5, 1, 0) else "air" if hall or side else "stone"))
+console(*lines)
+time.sleep(4)
+me("spawn")
+console("gamemode 0 " + NAME, "tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 0.5))
+time.sleep(2)
+r = me("goto", to=[X + 9.5, Y + 1, Z + 0.5], walk=True, wait=20)
+check("goto: over the slab", r.get("arrived") is True, r)
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 4.5))
+time.sleep(1.5)
+console("setblock %d %d %d minecraft:wooden_slab" % (X + 5, Y + 1, Z))
+time.sleep(1)
+seen = cell(X + 5, Y + 1, Z)
+r = me("goto", to=[X + 9.5, Y + 1, Z + 0.5], walk=True, wait=20)
+check("goto: that it is another slab by now changes nothing before it is seen", seen.startswith("minecraft:stone_slab") and r.get("arrived") is True and r["searches"] == 1, [seen, r])
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 4.5))
+time.sleep(1.5)
+console("setblock %d %d %d minecraft:air" % (X + 5, Y + 1, Z))
+time.sleep(1)
+r = me("goto", to=[X + 9.5, Y + 1, Z + 0.5], walk=True, wait=20)
+check("goto: that it is gone is found out on the way, and gone on from", r.get("arrived") is True and r["ticks"] < 110, r)
+
 print("-- orders about a cell nobody has seen")
 hid = [X + 3, Y + 1, Z + 6]
 for order, q in (("through", {}), ("cast", {}), ("portal", {})):
