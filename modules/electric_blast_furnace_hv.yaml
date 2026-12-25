@@ -18,7 +18,10 @@ legend:
   a: {is: mv_steam_turbine, facing: east}
   b: {is: mv_steam_turbine, facing: west}
   c: {is: mv_steam_turbine, facing: north}
-  p: {is: huge_steel_pipe, joins: [a, b, c]}
+  p: {is: huge_bronze_pipe, joins: [b]}
+  d: {is: huge_bronze_pipe, joins: [c]}
+  n: {is: huge_bronze_pipe, joins: [c]}
+  r: {is: huge_bronze_pipe, joins: [a]}
   E: {is: electrolyzer, facing: east, gives: west}
   w: {is: tin_cable_4, joins: [E]}
 
@@ -28,15 +31,15 @@ layers:
     - ".mFqE."
     - ".gee.."
     - ".akkb."
-    - ".pccp."
-    - ".p..p."
+    - "..ccp."
+    - "...dp."
   - - "......"
     - ".KKK.."
     - ".K.Kw."
     - ".KKK.."
-    - "......"
-    - "......"
-    - "......"
+    - ".r...."
+    - ".rn..."
+    - ".rn..."
   - - "......"
     - ".KKK.."
     - ".K.Kw."
@@ -60,8 +63,11 @@ layers:
     - "......"
 
 ports:
-  - {name: steam_a, type: steam, way: in, at: [1, 0, 6], face: south, by: pipe, rate: 682.6666666666666}
-  - {name: steam_b, type: steam, way: in, at: [4, 0, 6], face: south, by: pipe, rate: 682.6666666666666}
+  # a line for each turbine, since a huge bronze pipe carries 480 L a tick and one turbine drinks 341
+  - {name: steam_a, type: steam, way: in, at: [1, 1, 6], face: south, by: pipe, high: true, rate: 341.3333333333333}
+  - {name: steam_b, type: steam, way: in, at: [2, 1, 6], face: south, by: pipe, high: true, rate: 341.3333333333333}
+  - {name: steam_c, type: steam, way: in, at: [3, 0, 6], face: south, by: pipe, rate: 341.3333333333333}
+  - {name: steam_d, type: steam, way: in, at: [4, 0, 6], face: south, by: pipe, rate: 341.3333333333333}
   - {name: power, type: power, way: in, at: [4, 2, 6], face: south, by: pipe, rate: 3}
   - {name: load, type: item, way: in, at: [1, 0, 1], face: north, by: hand, takes: "the dust, and an integrated circuit set to 11"}
   - {name: metal, type: item, way: out, at: [3, 0, 1], face: north, by: hand}
@@ -98,7 +104,7 @@ tend:
   - NEVER join the tin cable to the copper one. 128 volts blow up the electrolyzer.
   - Of the turbines' 512 EU 504 come through the cable, and the furnace draws 480 when fully mended, 534 with one repair left out. So it needs all six, or the duct tape.
   - Load it only once all four turbines are full. Short of steam in the middle of a recipe it loses the recipe and turns itself off, until a soft mallet turns it on again.
-  - It drinks 1365 L of steam a tick, which is 91 high pressure boilers. Thirty of them and one large bronze boiler make 1410, and the pump for the boiler's water wants 75 of it, so that falls short. Give it two large bronze boilers, one to each side.
+  - It drinks 1365 L of steam a tick, which is 91 high pressure boilers. Thirty of them and one large bronze boiler make 1410, and the pump for the boiler's water wants 75 of it, so that falls short. Give it two large bronze boilers, each on two of its four lines.
   - Kanthal wants 1800 degrees and cupronickel coils give 1801. It comes out hot, 45 s an ingot, and must be cooled in a chemical bath. Touching it burns.
   - Stainless steel takes 60 s an ingot. Each ingot of either takes 1000 L of oxygen, which is one and a half cassiterite sand dust.
   - A recipe of 120 EU goes at twice the speed here, for four times the power.
@@ -106,12 +112,14 @@ tend:
 
 tests:
   - name: stainless_steel
-    about: Mended, on 1366 L of steam a tick and the electrolyzer's oxygen, it makes a stainless steel ingot in 1200 ticks.
+    about: Mended, on 1368 L of steam a tick and the electrolyzer's oxygen, it makes a stainless steel ingot in 1200 ticks.
     ticks: 2800
     steps:
       - *tape
-      - &west {fluid: steam, count: 683, at: [1, 0, 6], every: 1}
-      - &east {fluid: steam, count: 683, at: [4, 0, 6], every: 1}
+      - &one {fluid: steam, count: 342, at: [1, 1, 6], every: 1}
+      - &two {fluid: steam, count: 342, at: [2, 1, 6], every: 1}
+      - &three {fluid: steam, count: 342, at: [3, 0, 6], every: 1}
+      - &four {fluid: steam, count: 342, at: [4, 0, 6], every: 1}
       - &feed {eu: 32, amps: 2, at: [4, 2, 6], every: 1}
       - &ore {put: "gregtech:gt.metaitem.01@2937", count: 3, slot: 5, at: [4, 0, 2], tick: 200}
       - &circuit {put: "gregtech:gt.integrated_circuit@11", at: [1, 0, 1], tick: 1000}
@@ -124,8 +132,10 @@ tests:
     ticks: 3300
     steps:
       - *tape
-      - *west
-      - *east
+      - *one
+      - *two
+      - *three
+      - *four
       - *feed
       - *ore
       - *circuit
@@ -133,11 +143,12 @@ tests:
     expect:
       - {item: "ore:ingotHotKanthal", min: 2, max: 2, at: [3, 0, 1]}
   - name: half_the_steam
-    about: With steam on one side only it cannot do it, and loses the ingot. This is why each side has a boiler.
+    about: With steam on two of its lines only it cannot do it, and loses the ingot. This is why it has two boilers.
     ticks: 2800
     steps:
       - *tape
-      - *west
+      - *one
+      - *two
       - *feed
       - *ore
       - *circuit

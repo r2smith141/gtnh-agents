@@ -30,6 +30,12 @@ LOT = (8, 7)
 HIGH = 8
 CORRIDOR = (7, 8)
 LINE = {"steam": 0, "item": 1, "power": 2, "fluid": 3}
+
+
+def height(what):
+    """The height of a port or a line. Steam may also go by the items' height, with `high`, where four lines pass one another."""
+    return LINE["item"] if what.get("high") and what["type"] == "steam" else LINE[what["type"]]
+
 LOTS = {"NW": (0, "north"), "NE": (8, "north"), "SW": (0, "south"), "SE": (8, "south")}
 # The next chunk to the east has the same lots, and the corridor goes on into it.
 LOTS.update({k + "2": (x + 16, row) for k, (x, row) in list(LOTS.items())})
@@ -216,6 +222,8 @@ class Module:
             pass            # what stands there pumps into it
         elif self.role(front) == "pipe" and self.kind(front)["net"] in ("steam", "water") and OTHER[e["facing"]] in self.holds(front) and k["hatch"] in ("steam in", "fluid in", "fluid out"):
             pass            # and so does a pipe that holds to it
+        elif any(p["by"] == "pipe" and tuple(p["at"]) == at and p["face"] == e["facing"] for p in self.raw["ports"]):
+            pass            # it meets the base's line itself
         elif front in self.cells:
             self.bad("the hatch at %s is shut by what stands at %s" % (list(at), list(front)))
         elif front not in self.clear():
@@ -351,8 +359,8 @@ class Module:
                     self.bad("port %s: %s is served only by hand" % (p["name"], list(at)))
                 if self.inside(step(at, p["face"])):
                     self.bad("port %s is not on the module's %s side" % (p["name"], p["face"]))
-                if p["face"] != "south" or at[1] != LINE[p["type"]]:
-                    self.bad("port %s: a line for %s is met on the south side at height %d" % (p["name"], p["type"], LINE[p["type"]]))
+                if p["face"] != "south" or at[1] != height(p):
+                    self.bad("port %s: a line for %s is met on the south side at height %d" % (p["name"], p["type"], height(p)))
 
     def nets(self, net):
         """Pipes that hold together, each net a set of cells."""
@@ -414,7 +422,7 @@ class Module:
     def check_rates(self, what, made, used):
         for way, want in (("out", made - used), ("in", used - made)):
             ports = [p for p in self.raw["ports"] if p["type"] == what and p["way"] == way]
-            says = sum(p["rate"] for p in ports)
+            says = sum(p["rate"] for p in ports if "all" not in p) + max([p["all"] for p in ports if "all" in p], default=0)
             if ports and abs(says - want) > 0.01:
                 self.bad("port %s says %g a tick, and the blocks come to %g" % (" and ".join(p["name"] for p in ports), says, want))
 
@@ -733,9 +741,9 @@ class Base:
 
     def lines(self):
         """The corridor's pipes: straight out of each port to the line's row, and along it."""
-        out = {}
+        out, shared, resting = {}, {}, set()
         for j in self.raw.get("joins", []):
-            y, cells, ends, row = LINE[j["type"]], set(), {}, j.get("row", CORRIDOR[0])
+            y, cells, ends, row = height(j), set(), {}, j.get("row", CORRIDOR[0])
             ports = [self.port(w) for w in j["ports"]]
             for lot, p, at in ports:
                 if p["type"] != j["type"] or p["by"] != "pipe" or at[1] != y:
@@ -754,7 +762,18 @@ class Base:
                 pipe = wide["pipe"] if wide and wide["from"] <= c[0] <= wide["to"] and c[2] == row or wide and wide["from"] < c[0] <= wide["to"] else j["pipe"]
                 out[c] = {"place": KINDS[pipe]["id"], "connect": hold}
             made = sum(p["rate"] for _, p, _ in ports if p["way"] == "out")
-            used = sum(p["rate"] for _, p, _ in ports if p["way"] == "in")
+            # (What `turns` names works only while the rest of the line stands still.)
+            late = set(j.get("turns", []))
+            asks = [(w, p["rate"]) for w, (_, p, _) in zip(j["ports"], ports) if p["way"] == "in"]
+            used = max(sum(r for w, r in asks if (w in late) == turn) for turn in (False, True))
+            flow = KINDS[j["pipe"]].get("flow")
+            if flow and "wide" not in j and sum(p["way"] == "out" for _, p, _ in ports) == 1 and used > flow * 1.02:
+                self.wrong.append("a line for %s is asked for %g, and its pipe carries %g" % (j["type"], used, flow))
+            # (A port with `all` is one of several of its module, which give that much together and no more.)
+            resting |= {w.split(".")[0] for w, _ in asks if late and w not in late}
+            for lot, p, _ in ports:
+                if p["way"] == "out" and "all" in p:
+                    shared.setdefault((lot, p["type"], p["all"]), []).append((asks, late))
             # (A few hundredths short is made up by what the machines hold: hours of it.)
             if j["type"] == "power":
                 self.check_line(ports, set(cells), KINDS[j["pipe"]]["loss"])
@@ -762,6 +781,11 @@ class Base:
                 self.wrong.append("a line for %s gives %g and is asked for %g" % (j["type"], made, used))
             self.ends = getattr(self, "ends", {})
             self.ends.update(ends)
+        for (lot, what, most), lines in shared.items():
+            every = [(w, r, w in late) for asks, late in lines for w, r in asks]
+            used = max(sum(r for _, r, turn in every if not turn), sum(r for w, r, _ in every if w.split(".")[0] not in resting))
+            if used > most * 1.02:
+                self.wrong.append("%s gives %g %s in all, and its lines are asked for %g" % (lot, most, what, used))
         return out
 
     def check_line(self, ports, cells, loss):
@@ -835,7 +859,7 @@ class Base:
         for at, side in getattr(self, "ends", {}).items():
             spot = [a + o for a, o in zip(at, off)]
             for b in do:
-                if b["at"] == spot and "place" in b:
+                if b["at"] == spot and "connect" in b:
                     b["connect"] = b["connect"] + [side]
         # (All blocks first: a pipe takes hold only of what already stands.)
         first = lambda b: "place" in b or "layout" in b

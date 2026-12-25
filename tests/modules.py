@@ -98,6 +98,15 @@ def rules():
     broken("electric_blast_furnace_mv", "steel of iron without a hatch for its gas is found", "no hatch for fluid out", lambda r: (cell(r, 1, 0, 3, "F"), r["legend"].pop("g")))
     line = [b["place"] for at, b in sorted(m.Base("base_mv_power").lines().items()) if at[1] == 0 and at[2] == 7 and at[0] in (15, 16, 24)]
     check("a line's wide stretch has its own pipe, and only there", [p[-4:] for p in line] == ["5123", "5133", "5133"], line)
+    for name, words, change in (
+            ("work that must take turns is found when nobody says so", "a line for steam gives 480 and is asked for", lambda r: r["joins"][3].pop("turns")),
+            ("a line of a pipe too thin is found", "its pipe carries 240", lambda r: r["joins"][0].update(pipe="large_bronze_pipe")),
+            ("a boiler whose lines together ask too much is found", "gives 960 steam in all", lambda r: (r["joins"][2]["ports"].remove("NE2.steam"), r["joins"][5]["ports"].append("NE2.steam"))),
+            ("lines that cross are found", "two lines cross", lambda r: r["joins"][1].pop("high"))):
+        raw = copy.deepcopy(m.read("base_hv"))
+        change(raw)
+        wrong = m.Base("base_hv", raw).check()
+        check(name, any(words in w for w in wrong), wrong)
     late = copy.deepcopy(m.read("base_lv"))
     late["tests"][1]["steps"].append({"put": "minecraft:iron_ingot", "slot": 5, "at": ["NE", 3, 0, 1], "tick": 7000})
     wrong = m.Base("base_lv", late).check()

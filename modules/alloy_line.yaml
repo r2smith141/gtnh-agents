@@ -11,7 +11,7 @@ legend:
   h: {is: seared_faucet, hangs: west}
   w: {is: copper_cable, joins: [E, M, B, t]}
   t: {is: mv_steam_turbine, facing: north}
-  p: {is: large_steel_pipe, joins: [t]}
+  p: {is: huge_bronze_pipe, joins: [t]}
 
 layers:
   - - "..."
