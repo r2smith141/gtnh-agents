@@ -519,6 +519,18 @@ class Playing(unittest.TestCase):
             dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
             self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870}, dug)
 
+    def test_fences_want_no_oak(self):
+        """Three planks make the piston's fence only if they are oak: it is made of Carpenter's Blocks, with neither steel nor screws of its own."""
+        b = Book()
+        for f in ("start.json", "lv.json"):
+            with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                b.load_route(json.load(file))
+        ways = [r for r in b.ways("minecraft:fence@0", ()) if r.at == "hand"]
+        self.assertEqual([{"CarpentersBlocks:blockCarpentersBlock@0": 2, "minecraft:stick@0": 4}], [r.takes for r in ways])
+        plan = Planner(b, {"furnace": 2, "pick level 1": 1, "alloysmelter": 1}).plan([Want("w", {"minecraft:piston@0": 6})], {"minecraft:redstone@0": 64}, {"TConstruct:pickaxe@0": 1})
+        self.assertEqual({}, plan.missing)
+        self.assertFalse([k for t in plan.steps.values() for k in (*t.recipe.takes, *t.recipe.out) if k.startswith("gregtech:gt.metaitem.01@") and k.endswith("305")])
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
