@@ -38,6 +38,7 @@ class Body:
     async def attempt(self, o, **a):
         if o == "find":
             return await self.order(o, **a)
+        self.trod = [*getattr(self, "trod", []), tuple(a["to"])]
         self.pos = [a["to"][0], 64, a["to"][1]]
         return {"ok": True}
 
@@ -105,6 +106,9 @@ async def main():
     b = Body(at(10, 9, **small), [0, 64, 0])
     a = await scout(b, "~chalcopyrite", far=256)
     check("  but for any other", a["found"]["~chalcopyrite"][0] == 10, a)
+    dry = Body([], [0, 64, 0])
+    await outcome(scout(dry, "minecraft:clay", far=256, avoid=[[-400, -400, 0, 400]]))
+    check("he does not go to look where nobody is to go", dry.trod and all(x > 0 for x, _ in dry.trod), dry.trod)
     print("all well" if not failed else "%d failed" % failed)
     return failed
 
