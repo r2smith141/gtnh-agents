@@ -874,6 +874,22 @@ class Playing(unittest.TestCase):
         self.assertLessEqual(max(Counter(beside).values()), 3)
         self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout" or j["status"] == "blocked"])
 
+    def test_the_second_way_where_the_first_leads_nowhere(self):
+        """No coal, so no coke: the steel is made with charcoal, and what is laid by is charcoal too."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        stand = {"furnace": 2, "cokeoven": 3, "primitiveblastfurnace": 1, "macerator": 1, "pick level 3": 1}
+        for found in True, False:
+            b = Book()
+            kind = b.load_route(d)
+            b.add_source({"item": "ore:logWood", "seconds": 5})
+            coal = {r.key for k in ("raw_coal", "coal") for r in b.ways(kind(k)) if r.at == "gather"}
+            fuel = kind("coke") + "|" + kind("charcoal")
+            plan = Planner(b, stand, 8, () if found else coal).plan([Want("a", {kind("steel_ingot"): 2, fuel: 5}, 0)], {kind("iron_ingot"): 2}, {"TConstruct:pickaxe@0": 1})
+            made = {k for t in plan.steps.values() for k in t.recipe.out}
+            self.assertEqual((found, not found), (kind("coke") in made, kind("charcoal") in made))
+            self.assertFalse(plan.missing)
+
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
         agents = fake.do_agents

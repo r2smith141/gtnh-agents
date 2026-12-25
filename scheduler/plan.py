@@ -147,7 +147,9 @@ class Planner:
                 every = [r for r in every if pin in r.id and not r.sorts] or every
             now = [r for r in every if self.stands(r)]
             later = [r for r in every if not self.stands(r)]
-            self._ways[kind] = ([r for r in now if not r.alt] or now) + ([r for r in later if not r.alt] or later)
+            ways = self._ways[kind] = ([r for r in now if not r.alt] or now) + ([r for r in later if not r.alt] or later)
+            if len(ways) < len(every):
+                self._second[kind] = [r for r in every if r not in ways]
         return self._ways[kind]
 
     @staticmethod
@@ -248,6 +250,7 @@ class Planner:
         self.pool, self.kept, self.digging, self.more = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {}), Counter(), False
         self.had, self.promised = set(self.kept), {}
         self._ways.clear()
+        self._second = {}       # {kind: the ways to it that are left out while there is a better one}
         self.unsure.clear()
         self.whole, self.short, self.vain = whole, False, 0
         self._of, self._order_of, self.round = {}, None, set()
@@ -268,6 +271,12 @@ class Planner:
         self._of.clear()        # (Which items go by a kind may be known only once its ways are.)
         graph = self._explore(look)
         costs = {frozenset(): self._costs(graph)}
+        # (Where no coal is found the better way to steel leads nowhere, and the second one, with charcoal, is a way after all.)
+        while self.book.late == late and (vain := [k for k in self._second if costs[frozenset()].get(k, 0) >= DEAD]):
+            for k in vain:
+                self._ways[k] = self._ways[k] + self._second.pop(k)
+            graph = self._explore(look)
+            costs = {frozenset(): self._costs(graph)}
         self.cost = costs[frozenset()]
         self.reading = out.reading = self.book.late > late
         for w in wants:

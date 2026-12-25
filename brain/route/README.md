@@ -72,6 +72,8 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
    stone dust goes before any ore.
 4. **Coke makes steel in 4 minutes, coal in 6**, and takes 2 a steel in place of 4. Light the first coke oven within
    the first half hour. Three ovens keep four blast furnaces.
+   Where no coal is found (the lab saw none within 256 blocks in five directions) the scheduler makes charcoal in the
+   same ovens, 4 a steel. In the simulation the turbine then comes after 378 minutes, not 344, with 16 agents.
 5. **Light each blast furnace the moment it stands.** The first five steel are for flint and steel, which here takes a
    small steel gear and a small steel spring: 20 minutes in one furnace, 10 in two. Then sulfur is fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
 
@@ -197,13 +199,15 @@ By source a Tinkers shovel of any level gets zinc gravel too.
 
 - `items`: a key, its name and its id. `kinds`: which item stands for a kind such as `ore:sand` in the counts.
 - `recipes`: `out`, `in`, `tools` (not used up), `at`, `ticks` for one run (in the bronze machine, twice the
-  recipe's own), `steam` in L a run or `eu` in EU a run. `alt` marks a second way. `also`: what comes out besides, an
+  recipe's own), `steam` in L a run or `eu` in EU a run. `alt` marks a second way, taken while the machine of
+  the first does not stand or where the first leads nowhere. `also`: what comes out besides, an
   average where chance decides.
 - `gather`: what to break, the pick level, and how to look. Never where. `level_checked`: the level was seen in game.
   `in`: another dimension.
 - `machines`: for each `at`, the item it is placed as; `kit`, what one more takes (with boilers for its steam), `gives`
   how many that is (1), `build` guessed minutes. The scheduler builds more of those that would save time.
-- `milestones`: `needs`, `keep` (machines it leaves standing), `gives` (what else it opens up: pick
+- `milestones`: `needs`, `keep` (machines it leaves standing), `instead` (what will do as well
+  where that is not to be had), `gives` (what else it opens up: pick
   levels), `first` (what somebody has to build before it, here the way to the Nether), `after` (the only order), `agents` (the most that
   help), `long` (waiting, not work), `stock` (what it makes is laid by for later milestones), `overhead` (guessed
   minutes for finding, walking and building), `module` (the building module it places), `shortcut` (a quest that
