@@ -10,7 +10,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
 from scheduler.__main__ import milestones
-from scheduler.book import Book, tidy, whole
+from scheduler.book import BACK, Book, tidy, whole
 from scheduler.dispatch import Scheduler, data
 from scheduler.plan import Planner, Want
 from scheduler.world import Down, Mod, Runner, World
@@ -195,6 +195,15 @@ class Planning(unittest.TestCase):
         self.assertTrue(plan.reading)
         self.assertEqual({"minecraft:log@0": 2}, plan.gathered())
         self.assertIn("still being read", plan.missing["w"]["minecraft:flint@0"])
+
+    def test_the_buckets_of_the_route_go_round(self):
+        """What a craft of the route takes out of a full bucket leaves the empty one, by the name the route has for it."""
+        for name in "start.json", "lv.json":
+            with open(os.path.join(ROOT, "brain", "route", name), encoding="utf-8") as f:
+                items = json.load(f)["items"]
+            for k in ("water_bucket", "concrete_bucket", "clay_bucket_water"):
+                if k in items:
+                    self.assertIn(items[k]["id"], BACK, name)
 
     def test_a_worn_tool_is_that_tool(self):
         self.assertEqual("gregtech:gt.metatool.01@12", whole("gregtech:gt.metatool.01@13"))

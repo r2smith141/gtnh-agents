@@ -15,7 +15,8 @@ CASTING = ("casting table", "casting basin")
 TABLE, BENCH = "minecraft:crafting_table@0", "crafting table"
 # What a craft gives back of what it took: the same few buckets go round.
 BACK = {"minecraft:water_bucket@0": "minecraft:bucket@0", "minecraft:lava_bucket@0": "minecraft:bucket@0", "minecraft:milk_bucket@0": "minecraft:bucket@0",
-        "gregtech:gt.bucket.concrete@0": "minecraft:bucket@0", "IguanaTweaksTConstruct:clayBucketWater@0": "IguanaTweaksTConstruct:clayBucketFired@0"}
+        "gregtech:gt.bucket.concrete@0": "minecraft:bucket@0", "dreamcraft:dreamcraft_Concrete_bucket@0": "minecraft:bucket@0",
+        "IguanaTweaksTConstruct:clayBucketWater@0": "IguanaTweaksTConstruct:clayBucketFired@0"}
 # What is had by holding a thing into water.
 WATER = {full: empty for full, empty in BACK.items() if "ucketWater@" in full or "water_bucket@" in full}
 # The hand tools by the names the route file has for them.
