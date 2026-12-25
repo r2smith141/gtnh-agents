@@ -1167,6 +1167,10 @@ class Playing(unittest.TestCase):
         self.assertEqual([("director", "blocked")], [(j["team"], j["status"]) for j in told()])
         self.assertIn("0 64 0", told()[0]["goal"])
         self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather" and (j["status"] == "blocked" or data(j)["tries"])])
+        # (A scheduler begun anew knows it from the board, and closes that job too.)
+        s = self.sched(fake, s.world)
+        s.tick()
+        self.assertEqual(["Body00"], list(s.shut))
         out[0] = True
         while fake.now < begun + 2400:
             fake.now += 2

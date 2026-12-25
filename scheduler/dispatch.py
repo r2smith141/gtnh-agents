@@ -115,7 +115,7 @@ class Scheduler:
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
         self.tidied = 0
-        self.shut = {}              # {who cannot get away from where he stands: [how often in a row, when last]}
+        self.shut, self.asked = {}, False   # {who cannot get away from where he stands: [how often in a row, when last]}; whether the board was asked who that was
         self.crammed = -math.inf    # when it was last said that the board is full
         self.unlevelled = None      # since when nobody has had a pickaxe of level 1, though there was one
         self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
@@ -471,6 +471,10 @@ class Scheduler:
         got = {j["args"]["what"] for j in jobs if j["status"] == "done" and j.get("routine") == "gather"} - set(self.world.config()["seen"])
         if got:
             self.world.change(lambda c: c.update(seen=sorted({*c.get("seen", []), *got})))
+        if not self.asked:
+            # (Begun anew: those the director was told of before are shut in still, as far as anybody knows.)
+            self.asked = True
+            self.shut = {**{data(j)["shut in"]: [2, j["updated"] / 1000] for j in jobs if data(j).get("shut in") and j["status"] in GOING}, **self.shut}
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
         for j in sorted(jobs, key=lambda j: j.get("routine") != "scout"):
             d, idle = data(j), now - j["updated"] / 1000
