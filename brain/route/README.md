@@ -73,7 +73,8 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
 4. **Coke makes steel in 4 minutes, coal in 6**, and takes 2 a steel in place of 4. Light the first coke oven within
    the first half hour. Three ovens keep four blast furnaces.
 5. **Light each blast furnace the moment it stands.** The first five steel are for flint and steel, which here takes a
-   small steel gear and a small steel spring: 20 minutes in one furnace, 10 in two. Then sulfur is fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
+   small steel gear and a small steel spring: 20 minutes in one furnace, 10 in two. Meanwhile two agents
+   build the portal's frame, which needs no flint and steel. Then sulfur is fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
 
 ## Order of work
 
@@ -85,13 +86,14 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
 | | Iron hand tools, then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
 | | Sixteen more furnaces, two banks: bricks, copper and tin all wait for furnaces in the first hour and a half | 2 | |
-| Iron tools ready | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), three bronze pickaxe heads, then 4 diamonds | 3 | rubber trees |
+| Iron tools ready | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), five bronze pickaxe heads, then 4 diamonds | 5 | rubber trees |
 | Bronze picks ready | `boiler_steam` without its forge hammer and extractor: 3 boilers, alloy smelter; red alloy for the pistons | 5 | |
 | Next | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
 | Next | The forge hammer of `boiler_steam` | 2 | |
 | Diamonds and red alloy in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
 | 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | |
-| Five steel | Flint and steel, portal, sulfur | 3 | the furnaces make 4 steel for the block mould, then 4 for the ball mould |
+| Blast furnace 1 lit | The frame of the Nether portal, not lit yet: `portal` with `light` false | 2 | |
+| Five steel | Flint and steel, light the portal, sulfur | 3 | the furnaces make 4 steel for the block mould, then 4 for the ball mould |
 | Block mould cast | Glass in the alloy smelter, the extractor of `boiler_steam` | 2 | raw rubber, which needs no sulfur |
 | Sulfur back | Cables, circuit, hull, turbine | 4 | stock for blast furnaces 3 and 4 |
 | Last | Wiremill, bender | 4 | |
@@ -104,7 +106,7 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
-| Clay | 2,280 | 3,960 |
+| Clay | 2,288 | 3,968 |
 | Raw Chalcopyrite Ore | 565 | 833 |
 | Raw Brown Limonite Ore | 712 | 917 |
 | Sand | 576 | 644 |
