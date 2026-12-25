@@ -1233,6 +1233,9 @@ class Playing(unittest.TestCase):
         look, s.look = s.look, lambda: (x := look(), setattr(x, "given", []))[0]
         self.assertEqual([30, 64, 0], s.dry["ore:logWood"][0][1])
         self.assertGreater(s.spot(s.look(), "ore:logWood")[0], 80)
+        self.assertGreater(s.spot(s.look(), "ore:logWood", tries=1)[0], 80)     # (Nor when it is tried once more.)
+        s.tick()
+        self.assertLessEqual(len(s.dry["ore:logWood"]), 1)      # (Blocked still or not, it came to that once.)
 
     def picks(self, fake, level):
         """The first body has a pickaxe of this level, the others of level 1."""
