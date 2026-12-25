@@ -229,6 +229,8 @@ class Book:
         self.answers, self.known, self.dirty, self.deaf = {}, {}, False, False
         self.unread = set()     # recipes that could not be made out, each told of once
         self.reader, self.until, self.late = None, 0, 0     # `late`: how often an answer was not there in time
+        self.kept_only = False  # what is not kept is not asked for, but left out: a scheduler asks for it already
+        self.saved = -math.inf  # when the answers were last written down
         self.stubborn = 0       # how often in a row the mod gave no more than its first recipes
         if cache and os.path.exists(cache):
             # (What was cut short is asked for anew: the mod may tell all of it by now.)
@@ -240,7 +242,7 @@ class Book:
     def hurry(self, seconds):
         """From now on wait so long at most for the mod's answers, all of them together. What is not known by then is left out,
         `late` goes up, and it is asked for meanwhile. The first time, a book kept from before is held against the mod's."""
-        if self.ask and not self.reader:
+        if self.ask and not self.reader and not self.kept_only:
             self.reader = Reader(self.ask)
             some = [k for k, a in self.answers.items() if not k.startswith("items\t") and "error" not in a and not any(len(v) >= FIRST for v in a.values())]
             some = random.sample(some, min(6, len(some)))
@@ -249,7 +251,7 @@ class Book:
             for k in [k for r in self.sources for k in r.out if "want" in r.args and r.ticks > QUICKLY and k not in self.answers]:
                 self.reader.get(k, lambda ask, k=k: self._recipes(ask, k), 0)
             if some:
-                self.reader.line.put(("the sample", lambda ask: [self._sorted(self._recipes(ask, k)) for k in some]))
+                self.reader.line.put(("the sample", lambda ask: [self._sorted(self._recipes(ask, *k.split("\t"))) for k in some]))
         self.until = time.monotonic() + seconds
         if self.reader and isinstance(self.reader.asked.get("the sample"), list):
             now = self.reader.asked.pop("the sample")
@@ -270,6 +272,9 @@ class Book:
 
     def _get(self, key, how):
         """how(ask), or None if there is no time to wait for it."""
+        if self.kept_only:
+            self.late += 1
+            return None
         if not self.reader:
             return how(self.ask)
         a = self.reader.get(key, how, self.until)
@@ -278,7 +283,7 @@ class Book:
         return a
 
     def close(self):
-        self.save()
+        self.save(0)
         if self.reader:
             self.reader.close()
 
@@ -515,8 +520,10 @@ class Book:
         self.stubborn = 0
         return {**first, **{k: more[k] for k in cut if k in more}}
 
-    def save(self):
-        if self.cachef and self.dirty:
+    def save(self, every=60):
+        """(A long book is megabytes: while it is being read it is not written down after each round.)"""
+        if self.cachef and self.dirty and not self.kept_only and time.monotonic() - self.saved >= every:
+            self.saved = time.monotonic()
             tmp = "%s.%d" % (self.cachef, os.getpid())
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.answers, f)
