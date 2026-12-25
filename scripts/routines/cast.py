@@ -12,7 +12,7 @@ from gtnh import Failed
 HAND = "hand"
 PLACE = 1440                # mB of metal a smeltery holds for each place in it (Tinkers' own number; its window has as many slots)
 LAVA, SIP = 15 / 4, 15      # mB of lava a second, however much lies in it, as long as anything does; it is drunk so much at a time
-LAVA_HEAT, SPARE = 1300, 1.1
+LAVA_HEAT, ROUND = 1300, 7   # (seconds of fire that go by while the places are filled anew, one after another)
 LONG = 150                  # seconds a piece is taken to need where the book tells no heat
 COLD, LOOK = 10, 2          # seconds without fire till it is said to be out; how often that is looked at
 SIDES = ((0, -1), (0, 1), (-1, 0), (1, 0))
@@ -109,10 +109,11 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
         heated = left.get("heated", 0) if ours else 0
         steps = math.ceil((heat * 10 - 200) / (LAVA_HEAT // 100)) if heat else 0
         takes = steps * 4 / 20 or LONG      # (seconds; all that lie in it warm at once, one step in four ticks)
-        lasts = math.ceil(need / max(1, k["MaxLiquid"] // PLACE)) * takes - heated
+        rounds = math.ceil(need / max(1, k["MaxLiquid"] // PLACE))
+        lasts = rounds * (takes + ROUND) - heated
         there, other = await lava()
         there += k.get("UseTime", 0) / 20 * LAVA
-        if there < (wants := math.ceil(lasts * LAVA * SPARE)) and not other:
+        if there < (wants := math.ceil(lasts * LAVA / SIP) * SIP) and not other:
             raise Failed(f"{need} {metal} take about {round(lasts)} s to melt and {wants} mB of lava, and there are {int(there)} mB", "missing")
         wanted = {**({metal: n} if (n := need - len(ours)) else {}), **({cast: 1} if cast else {})}
         for fetched in (False, True):

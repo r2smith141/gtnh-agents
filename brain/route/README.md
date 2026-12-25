@@ -165,6 +165,19 @@ and bender. Skip it if gypsum or calcite is hard to find.
 
 Press steel plates in the forge hammer: 3 ingots make 2 plates, by hand 4 do.
 
+## Crushing ore
+
+A hammer crushes one raw ore or one crushed ore a craft and lasts 64 crafts, so the 72 gypsum and 72 calcite dust of
+the first furnace wear out four and a half. The steam forge hammer does the same crafts in a second each, for 640 L of
+steam and no wear, so all ore is crushed there as soon as it stands.
+
+The macerator gives two crushed from one raw ore, but takes 40 seconds. Between the first macerator and the forge hammer the
+scheduler has it crush gypsum and calcite; before that they are crushed by hand. Nothing should wait for it: waiting with the
+first gypsum made the first furnace 14 and 54 minutes later in two simulated runs, and with all later gypsum and calcite in it
+the bender came some 40 minutes later by `route.py`. Where the ore is hard to find, `pin` the crushed ore to `macerator`; that
+halves the digging. From crushed ore to dust it gives no more than the forge hammer, at 40 seconds each. (From GregTech's source;
+production read the macerator's recipe for gypsum in the game.)
+
 ## Steam
 
 A small coal boiler gives 6 L a tick. A compressor drinks 8, a macerator 4, an extractor 4 and an alloy smelter up to
