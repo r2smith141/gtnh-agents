@@ -486,6 +486,7 @@ final class Control {
             int n = Math.max(1, num(q, "count", 1).intValue()), radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
             Skills.Gather g = new Skills.Gather(what, q.has("want") ? new Spec(str(q, "want")) : null, n, radius, y[0], y[1], !flag(q, "exposed"), span(q, 12000));
             if (q.has("near")) g.near = doubles(q, "near", 3);
+            g.hanging = flag(q, "hanging");
             if (q.has("spare")) g.spare = Math.max(0, num(q, "spare", 10).intValue());
             return skill(q, g, 12000);
         });

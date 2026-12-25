@@ -239,6 +239,7 @@ final class Tools {
             + "over and counted in \"leftBuilt\", unless 'built'. Long: look in on it with 'wait' and 'state' (\"doing\").", NAME, "what:string!:the kind of block, as for 'find'",
             "count:integer!:how many", "want:string:the kind of item to count", "radius:integer:how far to look, 96 at most (32 unless given)",
             "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
+            "hanging:boolean:only logs left hanging in the air, the tops of trees cut from below (a few dirt carried help to get up to them)",
             "near:pos:[x, y, z] of a place to gather about instead of where the agent stands: it goes there first (a vein known of, far off)",
             "spare:integer:the uses a wearing tool is left with: the getting ends there, with the tool whole enough to break a way home (10 unless given; 0 to wear it out)",
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", BUILT + " (a harvest of the player's own field, at their word)", WAIT);

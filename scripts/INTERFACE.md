@@ -119,6 +119,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `build` | `blocks`: [[x, y, z, kind], ...], or `box` + `kind` + `shape` (walls, floor, hollow, fill); `but`?: cells left open; `store`? | `placed`, `stood`, `left` |
 | `assemble` | `steps`: what `modules/build.py` has worked out (facings, joints, tools, covers), `store`, `tools`? | `did`, `had` (done already), `left`, `wrong` (facings that came out otherwise) |
 | `look_over` | `site`, `cells`: [{at, is, want?, once?}], `clear`? | `checked`, `missing`, `wrong`, `clear`, `unseen`. It fails unless all is right |
+| `tidy` | `near`?, `radius`? (32), `count`? (64: at most so many), `store`? | takes down the treetops left hanging by those who cut from below; for hands with nothing else to do. Done also when there are none: `got`, `gained` |
 | `harvest` | `at`: [places], `ripe` (block with its meta), `want`, `count`, `store`?, `built`? (true: a field somebody tilled, known to be ours to pick; else it is left and the run fails) | `got` |
 | `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |
 

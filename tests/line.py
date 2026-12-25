@@ -2,10 +2,10 @@
 """The scripts' line and the routines on a running server. Not on a world that matters: it builds a floor in the air and
 leaves it there.
 
-    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives]     (the first four unless some are named)
+    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives] [tidy] [machine]     (the first four unless some are named)
 
 The server's console is written to by its console.in (run-headless.sh). Each part has a floor of its own and may be run
-beside the others. "cast" needs Tinkers' Construct on the server; "lives" makes the world
+beside the others. "cast" needs Tinkers' Construct on the server, "machine" GregTech; "lives" makes the world
 an easy one for a while, for hunger."""
 import asyncio
 import json
@@ -66,6 +66,21 @@ async def until(fn, seconds=10):
     return None
 
 
+
+
+async def there(line, name):
+    """What the console was told so far is done (it takes its lines in turn, and late on a busy computer), and the body has had a look at it."""
+    console(f"give {name} minecraft:feather 1")
+    for wanted in (True, False):
+        for _ in range(150):
+            if ("minecraft:feather@0" in (await line.order("pulse"))["agents"][name]["carries"]) == wanted:
+                break
+            await asyncio.sleep(0.2)
+        else:
+            raise RuntimeError("the console does not answer")
+        if wanted:
+            console(f"clear {name} minecraft:feather")
+    await asyncio.sleep(2)
 
 
 async def part_line(line, x, z):
@@ -164,8 +179,7 @@ async def part_errands(line, x, z, runner):
     async def held():
         return (await line.order("store", name="Ella", near=chest, radius=4)).get("holds", {})
 
-    await until(lambda: bag())
-    await asyncio.sleep(2)
+    await there(line, "Ella")
     j = (await line.order("job", goal="8 logs", routine="gather", args={"what": "minecraft:log", "count": 8, "radius": 16, "y": [Y, Y + 3], "store": chest}))["job"]["id"]
     r = await runner.order("start", body="Ella", job=j)
     r = await runner.order("wait", run=r.get("run"), seconds=90)
@@ -185,7 +199,7 @@ async def part_errands(line, x, z, runner):
     check("errands: bring_home keeps the bread and the tools", r["state"] == "done" and b.get("minecraft:bread@0") == 5 and "minecraft:cobblestone@0" not in b and any("pickaxe" in k for k in b), (r, b))
     # A kind the chest has none of, along with one it has.
     console("give Ella minecraft:sapling 2", "give Ella minecraft:cobblestone 1")
-    await asyncio.sleep(1)
+    await there(line, "Ella")
     a = await line.order("stow", name="Ella", what=["minecraft:sapling", "minecraft:cobblestone"], near=chest)
     check("errands: one chest takes kinds it had and kinds it had not", a["ok"] and (await held()).get("minecraft:sapling@0") == 2, a)
     r = await go("smelt", what="minecraft:cobblestone", count=3, store=chest, furnaces=oven, leave=True)
@@ -203,9 +217,9 @@ async def part_crowd(line, x, z, runner):
         await floor(line, n, x + (i % 3) * 14, z + (i // 3) * 14, half=6)
         cx, cz = x + (i % 3) * 14, z + (i // 3) * 14
         console(*[f"setblock {cx + k} {Y} {cz + 4} minecraft:log" for k in range(-4, 5, 2)])
-    await asyncio.sleep(2)
+    await asyncio.gather(*(there(line, n) for n in names))
     t = time.monotonic()
-    starts = await asyncio.gather(*(runner.order("start", body=n, routine="gather", args={"what": "minecraft:log", "count": 5, "radius": 6}) for n in names))
+    starts = await asyncio.gather(*(runner.order("start", body=n, routine="gather", args={"what": "minecraft:log", "count": 5, "radius": 6, "y": [Y, Y + 3]}) for n in names))
     runs = await asyncio.gather(*(runner.order("wait", run=s.get("run"), seconds=60) for s in starts))
     check(f"crowd: six at once, {time.monotonic() - t:.0f} s for all, {sum(r.get('seconds', 0) for r in runs):.0f} s of work", all(r.get("state") == "done" for r in runs), runs)
 
@@ -230,7 +244,7 @@ async def part_more(line, x, z, runner):
             f"setblock {b[0]} {Y} {b[2]} minecraft:chest",
             *[f"setblock {x + i} {Y - 1} {z + 4} minecraft:farmland 7" for i in (0, 2)],
             f"setblock {x} {Y} {z + 4} minecraft:wheat 7", f"setblock {x + 2} {Y} {z + 4} minecraft:wheat 3")
-    await asyncio.sleep(2)
+    await there(line, "Mona")
     go = routine(line, runner, "Mona")
     r = await go("haul", take=[{"what": "minecraft:cobblestone", "count": 150}], **{"from": a, "to": b})
     h = (await line.order("store", name="Mona", near=b, radius=4)).get("holds", {})
@@ -243,6 +257,50 @@ async def part_more(line, x, z, runner):
     r = await g
     h = (await line.order("store", name="Mona", near=b, radius=4)).get("holds", {})
     check("more: a crop picked, and the next when it ripened", r["state"] == "done" and h.get("minecraft:wheat@0", 0) >= 2, (r, h))
+
+
+async def part_machine(line, x, z, runner):
+    """A GregTech alloy smelter, put down by hand and run off a battery: three copper and a tin to bronze."""
+    await floor(line, "Greg", x, z)
+
+    async def named(like, *words):
+        found = (await line.order("items", like=like, limit=60)).get("items", [])
+        hit = next((i for i in found if all(w in str(i).lower() for w in words)), None)
+        print(f"      {like}: {hit or found[:12]}", flush=True)
+        return next((v for v in hit.values() if isinstance(v, str) and "@" in v), None) if isinstance(hit, dict) else hit
+
+    smelter = await named("basic alloy smelter")
+    battery = await named("small lithium battery") or await named("lithium battery")
+    if not smelter or not battery:
+        return check("machine: the smelter and the battery are known by name", False, (smelter, battery))
+    store, at = [x - 6, Y, z - 6], [x + 3, Y, z]
+    console(f"setblock {x - 6} {Y} {z - 6} minecraft:chest", f"give Greg {smelter.split('@')[0]} 1 {smelter.split('@')[1]}",
+            f"give Greg {battery.split('@')[0]} 1 {battery.split('@')[1]} {{GT.ItemCharge:50000L}}",
+            "give Greg gregtech:gt.metaitem.01 6 11035", "give Greg gregtech:gt.metaitem.01 2 11057")
+    await there(line, "Greg")
+    print("      carried:", (await line.order("pulse"))["agents"]["Greg"]["carries"], flush=True)
+    a = await line.order("place", name="Greg", at=at, what=smelter)
+    check("machine: the smelter is put down", a.get("ok"), a)
+    a = await line.order("tend", name="Greg", at=at, put=[battery])
+    print("      with the battery in:", json.dumps(a)[:600], flush=True)
+    await line.order("stow", name="Greg", what="ore:ingotCopper|ore:ingotTin", near=store, radius=4)
+    r = await routine(line, runner, "Greg")("machine", seconds=120, at=at, machine="alloy smelter", store=store, wait=90,
+                                            put=[{"what": "ore:ingotCopper", "count": 3}, {"what": "ore:ingotTin", "count": 1}])
+    h = (await line.order("store", name="Greg", near=store, radius=4)).get("holds", {})
+    check(f"machine: bronze made and in the store ({r.get('seconds')} s)", r["state"] == "done" and any("ronze" in str(k) or k.endswith("@11300") for k in h), (r, h, a))
+
+
+async def part_tidy(line, x, z, runner):
+    """A top left hanging comes down, a tree that stands is left."""
+    await floor(line, "Tess", x, z)
+    store, top, tree = [x - 6, Y, z - 6], [(x + 4, Y + k, z + 4) for k in (5, 6, 7)], [(x - 4, Y + k, z + 4) for k in range(4)]
+    console(f"setblock {x - 6} {Y} {z - 6} minecraft:chest", *[f"setblock {a} {b} {c} minecraft:log" for a, b, c in top + tree], "give Tess minecraft:dirt 8")
+    await there(line, "Tess")
+    await line.order("stow", name="Tess", what="minecraft:dirt", near=store, radius=4)
+    r = await routine(line, runner, "Tess")("tidy", seconds=100, store=store, radius=16)
+    h = (await line.order("store", name="Tess", near=store, radius=4)).get("holds", {})
+    left = (await line.order("find", name="Tess", what="minecraft:log", radius=9))["nearest"]
+    check(f"tidy: the hanging top is in the store, the tree stands, the dirt is back ({r.get('seconds')} s)", r["state"] == "done" and h.get("minecraft:log@0") == 3 and h.get("minecraft:dirt@0") == 8 and sum(b["at"][1] >= Y for b in left) == 4, (r, h, left))
 
 
 async def part_scout(line, x, z, runner, memory):
@@ -261,7 +319,7 @@ async def part_lives(line, x, z, runner):
     await floor(line, "Mort", x, z)
     store = [x - 6, Y, z - 6]
     console("difficulty 1", f"setblock {x - 6} {Y} {z - 6} minecraft:chest", *[f"setblock {x + i} {Y} {z + 6} minecraft:log" for i in range(-6, 7, 2)], "give Mort minecraft:bread 12")
-    await asyncio.sleep(1)
+    await there(line, "Mort")
     a = await line.order("stow", name="Mort", what="minecraft:bread", near=store, radius=4)
     check("lives: 12 bread in the store", a.get("ok"), a)
     console("effect Mort 17 3 100")
@@ -305,8 +363,11 @@ async def part_cast(line, x, z, runner):
             f"setblock {sx - 2} {up} {sz} TConstruct:Smeltery 0 replace {{Direction:4b}}",
             f"setblock {x + 6} {Y} {z + 6} minecraft:chest 0 replace {{Items:[{{Slot:0b,id:265s,Count:12b,Damage:0s}}]}}",
             "give Vera TConstruct:metalPattern 1 2")
-    await asyncio.sleep(4)
+    await there(line, "Vera")
+    await asyncio.sleep(2)
     store, table, basin = [x + 6, Y, z + 6], [sx - 1, Y, sz + 3], [sx + 1, Y, sz + 3]
+    # (The controller looks west, away from where she stands: she walks by it once, as anybody would who is to use it.)
+    await line.order("goto", name="Vera", to=[sx - 4, Y, sz], range=1)
     go = routine(line, runner, "Vera")
     print("     ", json.dumps(await line.order("recipes", what="TConstruct:pickaxeHead@2", machine="casting", limit=3))[:700])
     await go("bring_home", store=store, keep=[])
@@ -340,7 +401,7 @@ async def main():
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 76, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
-             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "lives": lambda: part_lives(line, sx - 40, sz, runner),
+             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "machine": lambda: part_machine(line, sx - 40, sz + 24, runner), "tidy": lambda: part_tidy(line, sx - 40, sz - 24, runner), "lives": lambda: part_lives(line, sx - 40, sz, runner),
              "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
     for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
         if e is not None:
