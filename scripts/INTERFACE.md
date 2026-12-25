@@ -5,7 +5,7 @@ For whoever writes the scheduler. Version 1.
 - A **routine** is a Python file in `scripts/routines/`: one errand of one body (`gather`, `craft`, `ensure`, ...).
   Changed on disk, the next start uses the new text; nothing restarts.
 - A **run** is one start of a routine on one body.
-- The **runner** (`python scripts/run.py serve`) is one process a server. It holds the bodies, runs all the routines
+- The **runner** (`python scripts/run.py --port N serve`, which does not start without the port) is one process a server. It holds the bodies, runs all the routines
   side by side, and is the only one that starts them, so several planners and a scheduler can use it at once.
 - The **board** (the mod's `job` / `jobs`) stays the one list of jobs.
 
@@ -95,7 +95,8 @@ waits longer after each more in ten minutes. What it carried lies where it died 
 ## Food
 
 Before `gather`, `scout`, `harvest`, `build` and `haul` the runner has the body eat if it is hungry, and take up to 8
-of any food along if the store (the job's, or the last one named) was seen to hold some. With none to be had the work
+of any food along if the store (the job's, or the last one named) was seen to hold some and is within 16 blocks, or
+48 for the hungry. With none to be had the work
 begins all the same. A routine asks for this with `LONG = True`.
 
 ## The routines and their arguments

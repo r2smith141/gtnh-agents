@@ -141,6 +141,7 @@ class Runner:
         self.n = 0
         self.pulse = {}
         self.callers = {}   # writer -> the teams it wants to hear of, or None for all
+        self.larder = None  # the store last named, for food; not kept: another world may be on this port next
         self.deaths = {}    # body -> [when, ...]
         self.beat = time.monotonic()
         self.log = open(log, "a", encoding="utf-8") if log else None
@@ -293,11 +294,13 @@ class Runner:
         try:
             body = body_module.Body(line, r.body, r)
             if isinstance(r.args.get("store"), list):
-                r.memory["larder"] = r.args["store"]
+                self.larder = r.args["store"]
             if r.long:
                 try:
-                    await body.provide(r.args.get("store") or r.memory.get("larder"))
+                    await body.provide(r.args.get("store") or self.larder)
                 except Failed as e:
+                    if not r.args.get("store"):
+                        self.larder = None  # (No way to it: the next is not sent there too.)
                     if e.kind in ("died", "busy"):
                         raise
             back = await ready(body)

@@ -7,7 +7,7 @@ wanted, only Python 3.10 or later.
     python scripts/run.py --port 25620 start Ada gather '{"what": "ore:logWood", "count": 8}' --wait 50
     python scripts/run.py --port 25620 runs
 
-`--port` is the server's control port (or set `GTNH_PORT`). How jobs and routines fit together, all the routines and
+`--port` is the server's control port, and is always needed. How jobs and routines fit together, all the routines and
 what they take: [INTERFACE.md](INTERFACE.md). Every run and every order is logged in `scripts/runs/<port>.jsonl`.
 
 ## Writing one

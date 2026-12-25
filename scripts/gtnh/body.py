@@ -183,7 +183,7 @@ class Body:
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""
         p = await self.pulse()
         carried = await self.count(FOOD)
-        if carried < 4 and store and (near(p["pos"], store, 48) or p["food"] <= 8):
+        if carried < 4 and store and near(p["pos"], store, 48 if p["food"] <= 8 else 16):
             _, stored, _ = await self.stock(store, FOOD)
             if stored[FOOD]:
                 self.say("fetching food")
