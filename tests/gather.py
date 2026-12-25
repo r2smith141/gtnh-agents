@@ -46,6 +46,9 @@ class Body:
         hits = sorted((h for h in self.blocks if math.dist(h["at"], self.pos) <= radius and (not y or y[0] <= h["at"][1] <= y[1])), key=lambda h: math.dist(h["at"], self.pos))
         return {"ok": True, "count": len(hits), "nearest": hits[:limit]}
 
+    async def dry(self, what, count, near=None, **a):
+        return await self.get(count, near, **a)
+
     async def get(self, count, near, **a):
         self.radius = a.get("radius")
         if a.get("heard"):
