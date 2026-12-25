@@ -1,4 +1,4 @@
-{"name": "steam_works", "status": "untested", "corner": [13, 0, 12],
+{"name": "steam_works", "status": "passed", "corner": [13, 0, 12],
  "about": "Ten small coal boilers on one pipe, 60 L of steam a tick, with two alloy smelters and three compressors, and a chest for their coal.",
  "do": [
   {"place": "gregtech:gt.blockmachines@100", "facing": "north", "at": [13, 0, 13]},
