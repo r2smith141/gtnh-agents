@@ -659,6 +659,22 @@ class Playing(unittest.TestCase):
             self.goal(fake, {"gt:baked@0": 40}, after=[first], urgency=1)
             self.play(fake, self.sched(fake, self.world()), lambda: fake.all[first]["status"] == "done", hours=1)
 
+    def test_small_lots_do_not_take_the_furnaces_from_what_lies_ready(self):
+        """Three copper at a time took the only furnaces again and again, while 57 bronze dust that the first pickaxes waited for lay there."""
+        def first(goals, iron, logs, together=True):
+            fake = Fake(8, {"minecraft:iron_ore@0": iron, "minecraft:log@0": logs, "minecraft:coal@0": 400})
+            fake.furnaces = [[5, 64, i] for i in range(4)]
+            for g, urgency in goals:
+                self.goal(fake, g, urgency=urgency)
+            self.sched(fake, self.world()).tick()
+            return next(j["args"]["what"] for j in fake.all.values() if j.get("routine") == "smelt")
+        # (Iron has the longer chain here, steel being made of it.)
+        steel, coal = "gt:steel@0", "minecraft:coal@1"
+        self.assertIn("iron", first([({steel: 40, coal: 40}, 0)], 40, 40))
+        self.assertIn("log", first([({steel: 40, coal: 40}, 0)], 3, 40))
+        # (Not for a goal that can wait.)
+        self.assertIn("iron", first([({steel: 40}, 5), ({coal: 40}, 0)], 3, 40))
+
     def test_a_chest_nobody_has_opened_is_looked_into(self):
         """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
         fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []
