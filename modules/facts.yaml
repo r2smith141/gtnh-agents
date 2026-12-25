@@ -171,6 +171,8 @@ kinds:
   mv_laser_engraver: {id: "gregtech:gt.blockmachines@592", role: electric_machine, volts: 128, source: the same}
   mv_cutting_machine: {id: "gregtech:gt.blockmachines@252", role: electric_machine, volts: 128, source: the same}
   mv_assembler: {id: "gregtech:gt.blockmachines@212", role: electric_machine, volts: 128, source: "the same; nine slots for what goes in"}
+  mv_chemical_reactor: {id: "gregtech:gt.blockmachines@422", role: electric_machine, volts: 128, source: the same}
+  fermenter: {id: "Forestry:factory@3", role: electric_machine, volts: 32, source: "CORE ScriptForestry.java for its craft; config/GregTech/OverpoweredStuff.cfg (outputRF) and GT5U MTECable.java for its power. Forestry itself was not read"}
   circuit_assembler: {id: "gregtech:gt.blockmachines@1180", role: electric_machine, volts: 32, source: "the same; six slots for what goes in"}
   wiremill: {id: "gregtech:gt.blockmachines@351", role: electric_machine, volts: 32, source: "GT5U MTEBasicMachine.java: power by any side but the front; slot 4 the circuit, 5 the first that goes in"}
   bender: {id: "gregtech:gt.blockmachines@221", role: electric_machine, volts: 32, source: the same}
@@ -325,6 +327,13 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   mix_stainless: {at: mv_mixer, circuit: 2, takes: {iron dust: 6, nickel dust: 1, manganese dust: 1, chrome dust: 1}, gives: {stainless steel dust: 9}, eu: 120, ticks: 900, source: "CORE MixerRecipes.java (GT5U has another with circuit 1: 4 iron, 3 invar, 1 manganese, 1 chrome)"}
   mix_coolant: {at: mv_mixer, circuit: 4, takes: {lapis dust: 1, distilled water: 1000}, gives: {coolant: 1000}, eu: 48, ticks: 256, source: "GT5U MixerRecipes.java. With plain water it takes 125 and gives 125, for the same dust and time"}
   cool_kanthal: {at: mv_chemical_bath, takes: {hot kanthal ingot: 1, coolant: 250}, gives: {kanthal ingot: 1, hot coolant: 250}, eu: 120, ticks: 800, source: CORE ChemicalBathRecipes.java}
+  ferment: {at: fermenter, takes: {sapling: 1, water: 50}, gives: {biomass: 50}, eu: 0, ticks: 1, source: "config/forestry/common.cfg sets game.mode=HARD, and gamemodes/HARD.cfg gives a sapling 50 and a compost 150 rounds of 48. Its power and time were not read"}
+  distil_ethanol: {at: distillery, circuit: 1, takes: {biomass: 40}, gives: {ethanol: 20}, eu: 24, ticks: 16, source: CORE DistillationRecipes.java}
+  burn_sulfur: {at: mv_chemical_reactor, circuit: 3, takes: {sulfur dust: 1, oxygen: 2000}, gives: {sulfur dioxide: 1000}, eu: 8, ticks: 60, source: GT5U ChemicalRecipes.java}
+  sulfur_trioxide: {at: chemical_reactor, circuit: 11, takes: {oxygen cell: 1, sulfur dioxide: 1000}, gives: {sulfur trioxide cell: 1}, eu: 30, ticks: 200, source: the same}
+  sulfuric_acid: {at: mv_chemical_reactor, circuit: 11, takes: {sulfur trioxide cell: 1, water: 1000}, gives: {sulfuric acid cell: 1}, eu: 8, ticks: 320, source: the same}
+  ethylene: {at: mv_chemical_reactor, circuit: 11, takes: {sulfuric acid cell: 1, ethanol: 1000}, gives: {ethylene: 1000, diluted sulfuric acid cell: 1}, eu: 120, ticks: 1200, source: the same}
+  plastic: {at: chemical_reactor, circuit: 9, takes: {oxygen cell: 8, ethylene: 1152}, gives: {molten polyethylene: 1728, empty cell: 8}, eu: 30, ticks: 1120, source: "the same. Circuit 1: a cell and 144 for 216, in 160"}
   engrave_logic: {at: mv_laser_engraver, takes: {silicon wafer: 1}, gives: {logic wafer: 1}, eu: 120, ticks: 1200, source: "GT5U LaserEngraverRecipes.java, with a red lens in the other slot, which is not used up"}
   engrave_ram: {at: mv_laser_engraver, takes: {silicon wafer: 1}, gives: {RAM wafer: 1}, eu: 120, ticks: 1200, source: "the same, with a cyan lens"}
   cut_logic: {at: mv_cutting_machine, takes: {logic wafer: 1, water: 168}, gives: {logic chip: 8}, eu: 60, ticks: 1800, source: "CORE CuttingMachineRecipes.java; RecipeMaps.cutterRecipes: with water twice the ticks. Lubricant would halve them"}
@@ -354,6 +363,9 @@ fluids:
   refined glue: refinedglue         # GT5U LoaderGTBlockFluid.java; a cell takes it, and nothing of `glue` (seen in the lab)
   molten tin: molten.tin
   molten rubber: molten.rubber
+  biomass: biomass                  # Forestry's; IC2 has another, ic2biomass
+  ethanol: bioethanol
+  molten polyethylene: molten.plastic
   smeltery glass: glass.molten      # an assembler takes it for `molten.glass` (seen in the lab)
 
 fuel:                   # a boiler gets a tenth of a thing's furnace ticks as heat, a degree each (MTEBoilerBronze.updateFuel)

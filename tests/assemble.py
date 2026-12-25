@@ -173,7 +173,7 @@ class Field(fakemod.World):
         b, o = self.cells[at], self.cells.get(add(at, side))
         was = b["mConnections"] >> side & 1
         now = (not was) if on is None else on
-        if now and (o is None or o["id"] != GT and not o["id"].startswith(("StorageDrawers", "Railcraft:machine", "minecraft:chest", "minecraft:hopper", "minecraft:furnace"))):
+        if now and (o is None or o["id"] != GT and not o["id"].startswith(("StorageDrawers", "Railcraft:machine", "Forestry:factory", "minecraft:chest", "minecraft:hopper", "minecraft:furnace"))):
             return
         b["mConnections"] = b["mConnections"] & ~(1 << side) | now << side
         if o and "mConnections" in o:

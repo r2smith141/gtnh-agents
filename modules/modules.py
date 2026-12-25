@@ -762,10 +762,10 @@ class Base:
                 pipe = wide["pipe"] if wide and wide["from"] <= c[0] <= wide["to"] and c[2] == row or wide and wide["from"] < c[0] <= wide["to"] else j["pipe"]
                 out[c] = {"place": KINDS[pipe]["id"], "connect": hold}
             made = sum(p["rate"] for _, p, _ in ports if p["way"] == "out")
-            # (What `turns` names works only while the rest of the line stands still.)
+            # (Each that `turns` names works only while the rest of the line stands still, the others it names too.)
             late = set(j.get("turns", []))
             asks = [(w, p["rate"]) for w, (_, p, _) in zip(j["ports"], ports) if p["way"] == "in"]
-            used = max(sum(r for w, r in asks if (w in late) == turn) for turn in (False, True))
+            used = max([sum(r for w, r in asks if w not in late)] + [r for w, r in asks if w in late])
             flow = KINDS[j["pipe"]].get("flow")
             if flow and "wide" not in j and sum(p["way"] == "out" for _, p, _ in ports) == 1 and used > flow * 1.02:
                 self.wrong.append("a line for %s is asked for %g, and its pipe carries %g" % (j["type"], used, flow))
@@ -783,7 +783,8 @@ class Base:
             self.ends.update(ends)
         for (lot, what, most), lines in shared.items():
             every = [(w, r, w in late) for asks, late in lines for w, r in asks]
-            used = max(sum(r for _, r, turn in every if not turn), sum(r for w, r, _ in every if w.split(".")[0] not in resting))
+            alone = sum(max([r for w, r in asks if w in late], default=0) for asks, late in lines)
+            used = max(sum(r for _, r, turn in every if not turn), alone + sum(r for w, r, turn in every if not turn and w.split(".")[0] not in resting))
             if used > most * 1.02:
                 self.wrong.append("%s gives %g %s in all, and its lines are asked for %g" % (lot, most, what, used))
         return out
