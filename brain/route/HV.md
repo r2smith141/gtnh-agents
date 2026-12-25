@@ -23,11 +23,11 @@ No cleanroom is needed for any of it. Titanium, the first HV energy hatch, a cle
 
 | Agents | First MV turbine | EBF on 480 EU | Kanthal done | First HV machines |
 |---|---|---|---|---|
-| 8 | 11 h 12 | 14 h 36 | 17 h 32 | 18 h 01 |
-| 12 | 8 h 01 | 10 h 31 | 13 h 05 | 13 h 34 |
+| 8 | 11 h 25 | 14 h 46 | 17 h 43 | 18 h 12 |
+| 12 | 8 h 06 | 10 h 30 | 13 h 05 | 13 h 34 |
 | 16 | 7 h 07 | 9 h 11 | 11 h 32 | 12 h 01 |
 | 24 | 6 h 42 | 8 h 26 | 10 h 47 | 11 h 16 |
-| 32 | 6 h 34 | 8 h 06 | 10 h 27 | 10 h 56 |
+| 32 | 6 h 34 | 8 h 12 | 10 h 33 | 11 h 02 |
 
 So HV comes four and a half to five hours after MV. Differences of ten minutes are within the guesses. No carrying, no tending of
 boilers and no shortage of power is counted.
@@ -41,7 +41,7 @@ steel > circuits > cutting machine and lathe > first chips > MV hatches > 480 EU
    an hour longer; twelve gain nothing.
 3. **Kanthal is the second long wait:** 128 ingots at 45 seconds each, 96 minutes. Sixteen coils take all of it, and only silicon
    for transistors needs them (2,273 K, where cupronickel reaches 1,801).
-4. **Make the boilers' bronze parts ahead,** bricks, casings and 50 huge pipes, as soon as the second bender stands
+4. **Make the boilers' bronze parts ahead,** bricks, casings and 61 huge pipes, as soon as the second bender stands
    (`hv_boiler_parts`). They want no steel and no circuit. Left until the circuits are done they hold 480 EU up by half an hour.
 5. **One electric furnace is enough.** See below.
 6. **The ender pearl is luck.** See below, and send somebody early.
@@ -52,15 +52,15 @@ Minutes until all is done, with 16, 24 and 32 agents:
 
 | | 16 | 24 | 32 |
 |---|---|---|---|
-| **The plan:** one EBF, two large boilers, six more coke ovens, steam lines of bronze, plastic from saplings | 721 | 676 | 656 |
-| The boilers' bronze parts not made ahead | 753 | 709 | 691 |
-| Steam lines of huge steel pipe, 288 steel | 779 | 731 | 718 |
+| **The plan:** one EBF, two large boilers, six more coke ovens, steam lines of bronze, plastic from saplings | 721 | 676 | 662 |
+| The boilers' bronze parts not made ahead | 757 | 714 | 695 |
+| Steam lines of 24 huge steel pipes, 288 steel | 779 | 731 | 718 |
 | Plastic from wood in a pyrolyse oven, 476 steel | 746 | 712 | 710 |
-| The same with twelve more coke ovens | 723 | 679 | 660 |
+| The same with twelve more coke ovens | 723 | 679 | 666 |
 | No more coke ovens than MV has | 773 | 744 | 741 |
-| Twelve more coke ovens | 721 | 676 | 659 |
-| A second EBF on 120 EU | 713 | 674 | 656 |
-| A second EBF on 480 EU, three large boilers | 727 | 694 | 692 |
+| Twelve more coke ovens | 721 | 676 | 665 |
+| A second EBF on 120 EU | 713 | 684 | 668 |
+| A second EBF on 480 EU, three large boilers | 727 | 698 | 696 |
 | Searches and ovens only after the steel of MV | 808 | 774 | 770 |
 
 The second EBF saves eight minutes at most, for its steel, wire and circuits, and gives another 400 of pollution a second. It pays after this
@@ -92,8 +92,8 @@ already made. So there are three ways, by the pack's files:
 | Circuits and aluminium | Cutting machine, lathe, MV assembler, LV laser engraver | 16 | the water pump, two large boilers, four turbines |
 | Those stand | Silicon boule, wafers, emerald lens, low power chips, then two MV energy hatches | 3 | mixer, chemical bath, distillery |
 | Hatches, turbines, boilers | The EBF gets its new hatches | 6 | oxygen, coolant |
-| EBF on 480 EU | 27 stainless, then 128 kanthal | 1 | Fermenter, MV chemical reactor, plastic, MV laser engraver, chips |
-| Kanthal | Sixteen coils into the furnace, a few silicon ingots, transistors | 3 | good integrated circuits, transformer |
+| EBF on 480 EU | 27 stainless, then 128 kanthal | 1 | Fermenter, MV chemical reactor, MV laser engraver, chips |
+| Kanthal | Sixteen coils into the furnace, plastic meanwhile, a few silicon ingots, transistors | 3 | good integrated circuits, transformer |
 | Last | Four HV circuits, electrolyzer, macerator | 8 | |
 
 Names in `code` are the building modules.
@@ -104,20 +104,20 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To MV | To HV |
 |---|---|---|
-| Clay | 23,548 | 29,364 |
-| Raw Coal Ore | 2,070 | 12,848 |
-| Raw Chalcopyrite Ore | 2,801 | 6,134 |
-| Raw Brown Limonite Ore | 3,636 | 4,473 |
-| Sand | 2,720 | 3,811 |
+| Clay | 23,548 | 29,444 |
+| Raw Coal Ore | 2,070 | 12,898 |
+| Raw Chalcopyrite Ore | 2,801 | 6,278 |
+| Raw Brown Limonite Ore | 3,636 | 4,482 |
+| Sand | 2,720 | 3,856 |
 | Cobblestone | 2,104 | 2,140 |
-| Sticky Resin | 984 | 1,890 |
+| Sticky Resin | 984 | 1,905 |
 | Logs | 815 | 1,491 |
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
-| Gravel | 1,034 | 1,305 |
-| Raw Redstone Ore | 468 | 979 |
-| Raw Cassiterite Sand Ore | 413 | 948 |
-| Raw Sulfur Ore | 478 | 582 |
+| Gravel | 1,034 | 1,350 |
+| Raw Cassiterite Sand Ore | 413 | 983 |
+| Raw Redstone Ore | 468 | 981 |
+| Raw Sulfur Ore | 478 | 592 |
 | Raw Ruby Ore | 0 | 282 |
 | Raw Gold Ore | 26 | 201 |
 | Raw Garnierite Ore | 134 | 192 |
@@ -157,7 +157,7 @@ fifths of it for kanthal in the furnace, and that burns some 7,000 coal. The goa
   1,920 together, for 400 of pollution a second. That feeds the four turbines, the water pump (75) and one more MV turbine or
   four LV ones, so **the thirty may go out.** Kept beside one large boiler they would give 1,410, which is too little.
 - **Steam lines of huge bronze pipe,** 480 L a tick, by `base_hv`: three output hatches a boiler, two with a line to a turbine each
-  and the third for its neighbour. That is 50 huge pipes, 600 bronze, and six medium ones for the water pump. By the source the
+  and the third for its neighbour. With the line to the plastic that is 61 huge pipes, 732 bronze, and six medium ones for the water pump. By the source the
   boiler fills the first hatch that has room and gives the rest to the next. One huge steel pipe would carry a whole boiler, but
   24 of them take 288 steel, 45 to 65 minutes of the route.
 - **Water comes by itself** from `water_works`: a steam pump and a wooden tank of 400 buckets. The two boilers drink 240 L a second.
@@ -187,9 +187,11 @@ A chunk standing alone clears about 520 a second (a simulation of GregTech's rul
 
 - **Build the 480 EU furnace by `base_hv`,** new and three chunks off, not in `base_mv`, whose western chunk has smog after an
   hour of work. It takes two chunks: the furnace with its turbines in the one, both boilers with the water works in the other, 400
-  a second in each. By simulation both stay clear for five hours at full work. The alloy line and the chip
-  line stand beside them, and two lots stay free for machines that do not smoke.
-- **The chip line of `base_hv` works only while the furnace rests,** since both hang on one steam line. The first ultra low power chips
+  a second in each. By simulation both stay clear for five hours at full work. The alloy line, the chip
+  line and the plastic line stand beside them, and one lot stays free for machines that do not smoke.
+- **Of the furnace, the chip line and the plastic line of `base_hv` only one works at a time,** since they hang on one steam line. The
+  plastic is one batch, so make it while the coils are changed after the kanthal, which holds nothing up. For its two turbines
+  take the MV one and an LV one from the workshop, once the chips are cut there. The first ultra low power chips
   come before that base, so make them in the workshop of MV, whose turbine is free. So may the others be.
 - The six new coke ovens stay out of the chunks of the blast furnaces.
 - Put the last blast furnaces out when the steel of this route is done. They smoke more than everything new together.
@@ -206,7 +208,7 @@ A chunk standing alone clears about 520 a second (a simulation of GregTech's rul
 - **Lenses from small ore.** Nine gems make a block, that nine plates, and a plate a lens in an MV lathe. An exquisite gem makes
   one in an LV lathe. With an LV sifter, which wants plastic for its filters, common ruby ore does too.
 - **The lathe wants a flawless diamond,** which small diamond ore gives about one time in fifteen.
-- **Plastic from saplings.** Forty saplings and a compost make 2,000 L of biomass in a Fermenter, a Forestry machine at the price of
+- **Plastic from saplings,** with `plastic_line`. Forty saplings and a compost make 2,000 L of biomass in a Fermenter, a Forestry machine at the price of
   an LV one. A distillery makes 1,000 L of ethanol of it, and an MV chemical reactor with sulfuric acid 1,000 L of ethylene.
   The route takes 720 of them. The acid is three short runs in the LV reactor, from one sulfur, oxygen and water. The pack plays
   Forestry in its hard mode, so a sapling gives 50 L. **If the Fermenter does not run on GregTech cable,** the way out is a pyrolyse oven:
