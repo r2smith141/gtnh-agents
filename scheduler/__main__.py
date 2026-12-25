@@ -23,6 +23,8 @@
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
   reserve NAME | free NAME            keep an agent for yourself, and give it back
+  avoid [X0 Z0 X1 Z1 | --clear]       a stretch of ground nobody is sent to nor looks for anything in, an oil pool say: give it with
+                                      some blocks to spare. Alone it tells those there are
   home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
                                       alone has the best pickaxe is kept so by itself, but for what only he can dig
   retry ID [--args JSON] | drop ID | release ID [--machine NAME X Y Z ...] | urgent ID U
@@ -82,6 +84,7 @@ def arguments():
     cmd("search", A("block"), A("whether", choices=("on", "off")))
     cmd("reserve", A("name"))
     cmd("home", A("name"))
+    cmd("avoid", A("box", type=int, nargs="*", metavar="X0 Z0 X1 Z1"), A("--clear", action="store_true"))
     cmd("free", A("name"))
     cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
     cmd("retry", A("id"), A("--args", type=json.loads))
@@ -273,6 +276,14 @@ def main():
         world.change(lambda f: f.update(unsought=[k for k in f.get("unsought", []) if k != block] + [block] * (a.whether == "off")))
         # (So that a slip of the pen is seen.)
         print("not looked for: " + (", ".join(world.config()["unsought"]) or "nothing"))
+    elif c == "avoid":
+        if len(a.box) not in (0, 4):
+            sys.exit("avoid X0 Z0 X1 Z1")
+        if a.box or a.clear:
+            (x0, z0, x1, z1) = a.box or (0, 0, 0, 0)
+            new = [[min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]] if a.box else []
+            world.change(lambda f: f.update(avoid=[b for b in f.get("avoid", []) if not a.clear and b not in new] + new))
+        print("kept away from: %s" % (world.config()["avoid"] or "nowhere"))
     elif c in ("reserve", "home", "free"):
         if c != "free":
             known(sched, [a.name])

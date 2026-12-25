@@ -15,7 +15,7 @@ def fit(hit, veins):
     return not hit.get("built") and not (veins and str(hit.get("label")).startswith("Small "))
 
 
-async def run(body, what, far=512, heading=None, pin=False, y=None, least=1, veins=False):
+async def run(body, what, far=512, heading=None, pin=False, y=None, least=1, veins=False, avoid=()):
     left = [what] if isinstance(what, str) else list(what)
     way = None
     if heading:
@@ -55,6 +55,8 @@ async def run(body, what, far=512, heading=None, pin=False, y=None, least=1, vei
     cells = [(x, z) for x in range(cx - r, cx + r + 1) for z in range(cz - r, cz + r + 1)]
     if way:
         cells = [c for c in cells if (d := math.hypot(c[0] - cx, c[1] - cz)) and ((c[0] - cx) * way[0] + (c[1] - cz) * way[1]) / d / math.hypot(*way) > 0.9]
+    # ('avoid': [[x0, z0, x1, z1], ...], where he does not go to look: an oil pool, say.)
+    cells = [c for c in cells if not any(b[0] <= (c[0] + .5) * step <= b[2] and b[1] <= (c[1] + .5) * step <= b[3] for b in avoid)]
     while left:
         done = [{tuple(c) for c in seen_from.get(k, [])} for k in left]
         todo = [c for c in cells if not all(c in d for d in done)]
