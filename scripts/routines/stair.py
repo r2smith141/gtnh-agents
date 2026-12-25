@@ -24,6 +24,7 @@ PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|dou
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
 LAVA = 6     # nearer than so many blocks to lava no ore is taken out of a wall
 CLAIM, FULL = 180, 32  # seconds an ore, and what is about it, is one miner's; stacks carried with which he goes home first
+GASP, SHORT = 3, 200    # so often it is looked at how much breath he has; with fewer than so many ticks of his 300 he goes up
 STRIDE = 8   # so many steps are walked at a time
 LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 FALLS = 24   # so much gravel may come down into one cell
@@ -521,6 +522,24 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             open_now.clear()
         return good and not still
 
+    async def breathing(work, i):
+        """A piece of work, dropped when he runs short of air: (what came of it, whether it was). Then the way is up the stair, not to
+        the hole that the water comes by: under water he has fifteen seconds, and swimming up only brings him to the roof."""
+        t = asyncio.ensure_future(work)
+        try:
+            while not (await asyncio.wait({t}, timeout=GASP))[0]:
+                if await body.air() < SHORT:
+                    t.cancel()
+                    await asyncio.wait({t})
+                    await body.attempt("stop")
+                    body.say("short of air: up the stair")
+                    return {"why": "water: he was short of air", "at": list(steps[i]), "feet": list(steps[i]), "shut": not open_now}, True
+            return t.result(), False
+        finally:
+            if not t.done():
+                t.cancel()
+                await asyncio.wait({t})
+
     async def up(i):
         """Back up by the stair on foot, which shows that it can be walked; out of it some other way if it cannot."""
         body.say("walking back up")
@@ -552,7 +571,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 await body.goto([x0 + 0.5, top, z0 + 0.5], range=0.8)
                 await walk(0, done)
             body.say(f"step {done + 1} of {len(steps) - 1}, down to {steps[done + 1][1]}")
-            if stopped := await step(done + 1):
+            stopped, _ = await breathing(step(done + 1), done)
+            if stopped:
                 break
             done += 1
             if done % look == 0:
@@ -592,7 +612,13 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 body.say(f"to the ore at {list(c)}")
                 await walk(here, i)
                 here = i
-                why, over = await take_out(c, i)
+                got, choked = await breathing(take_out(c, i), i)
+                if choked:
+                    stopped = got
+                    left_.append({"at": list(c), "why": got["why"]})
+                    body.got(left=left_)
+                    break
+                why, over = got
                 if why:
                     left_.append({"at": list(c), "why": why})
                     body.got(left=left_)
