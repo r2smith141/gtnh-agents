@@ -133,6 +133,7 @@ def left(item, tool=None):
 
 WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
 HOLDS = 300             # seconds that what was last seen in a chest still counts, once it is not known any more
+LOT = 180               # seconds that a lot in the furnaces takes at most
 LAPSE = 600             # seconds that a reserved one may stand about before he is given back
 FEW, REST = 12, 300         # so few cells to look at: he is shut in himself, whatever he was sent for; seconds that he is left out then
 NOROOM = "there was no room"
@@ -178,6 +179,7 @@ class Scheduler:
         """`runner` None: bodies are only written on the board (`who`), for whoever carries the jobs out."""
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
         self.lit, self.dark = {}, {}    # {chest: (what it held, its free slots)}; {chest nobody has looked into: (since when, looks sent, the last)}
+        self.gave = {}          # {step that let a fuller one go first to the furnaces: since when}
         self.stood = {}         # {who is reserved and at nothing: (since when, where)}
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
@@ -1392,6 +1394,9 @@ class Scheduler:
             # more than three minutes' work, or something pressing would wait long for its turn.
             free = [n for at, n in s.banks if (FURNACE, at) not in s.used]
             size, most = 16 * max(free, default=0), len(free)
+            # (A handful, less than one for each furnace, lets go first what lies there by the stack.)
+            if most == 1 and 16 * go < size and self.yields(s, step, wants, go):
+                most = 0
         elif r.at in CASTING:
             size, most = 1, 0 if any(s.using[c] for c in CASTING) or self.fouled(s, r) else 1
         else:
@@ -1447,6 +1452,22 @@ class Scheduler:
             out += max(0, upto - had) if self.due(s, w, step) and (among is None or w in among) else 0
             had = max(had, upto)
         return out
+
+    def yields(self, s, step, wants, runs):
+        """Whether so few runs for these wants let another step go first to the only furnaces that are free: one that has twice as much
+        lying ready, for a goal no less urgent whose turn it is. Not for longer than one such lot takes. (Three copper at a time took
+        the furnaces again and again, as copper has the longer chain, while 57 bronze dust lay there that the pickaxes waited for.)"""
+        first = max((s.planner.urgency.get(w, 0) for w in wants), default=0)
+
+        def ready(t):
+            due = max((n for w, n in t.part.items() if w in s.now_for and s.planner.urgency.get(w, 0) >= first), default=0)
+            return min(due, *(int(s.chest.have(k) / q + 1e-9) for k, q in t.recipe.takes.items()))
+        if not any(t is not step and t.recipe.at == FURNACE and not t.idle and ready(t) >= 2 * runs for t in s.steps):
+            return False
+        since = self.gave.setdefault(step.key, s.now)
+        if s.now - since > 2 * LOT:
+            del self.gave[step.key]
+        return s.now - since <= LOT
 
     def wearing(self, s, step, total, wants):
         """How many of a step's runs its tools may be worn out for now. What nobody can use yet (the goals it is for wait for others) gets
