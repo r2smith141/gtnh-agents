@@ -284,6 +284,14 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 return ("a cave under the floor", c)
         return None
 
+    async def settled(c):
+        """What is in a cell that something was just put in: for some looks yet it is told as it was."""
+        for _ in range(6):
+            if firm(b := await body.block(list(c))):
+                break
+            await asyncio.sleep(0.1)
+        return b
+
     async def step(i):
         """The cells of a step opened and gone down to. What stopped it, or None.
 
@@ -305,11 +313,16 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         veins = {tuple(h["at"]) for h in await body.find(ore, radius=6, limit=200)} & set(new) if flat else set()
         if len(veins) == len(new) and not hard:
             return await stop_at(("ore all over the way", new[0]), i)
-        dug_here = {}  # {cell: how often it was dug}
+        dug_here, refilled = {}, set()  # {cell: how often it was dug}; (those filled at once, unseen what lay behind)
         while True:
             # (All three looked at each time: gravel slides into those that were open, a while after, and hides the one below.)
             there = await blocks(new)
-            order = sorted(new, key=lambda c: c in veins) if flat else [new[1], new[0], new[2]]
+            order = sorted(new, key=lambda c: (c in refilled, c in veins)) if flat else [new[1], new[0], new[2]]
+            # (After an ore broken for nothing level with the feet, the one over it: so the far side of the hole is seen the moment it is
+            # open again, and no lava comes out of it unseen. By `dig`, which goes after no drop and so opens nothing over the stair.)
+            over = not flat and new[1] in refilled
+            if over:
+                order = new
             c = next((c for c in order if not there[c].get("air")), None)
             if c is None:
                 break
@@ -319,11 +332,12 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await back(i - 1)
             if c not in open_now:
                 open_now.append(c)
-            if (c not in veins or any(not there[o].get("air") for o in new if o != c) if flat else c == new[2]) and firm(b):
+            if (c not in veins or any(not there[o].get("air") for o in new if o != c) if flat else c == new[2] or over and c == new[0]) and firm(b):
                 # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.
                 # An ore too: what it drops lies on the step, where he goes next. One too hard for the pickaxe is lost.)
                 await body.attempt("equip", what=PICK)
                 br = await body.attempt("dig", at=list(c))
+                blind = c == new[0] and over and br.get("ok") is not False
             else:
                 br = await body.attempt("break", at=list(c), anyhow=True if PLANT.search(b.get("id") or "") else None)
             if hard and br.get("ok") is False and re.search("gets the drops|would take [0-9]+ ticks", br["error"]) and await is_ore(c):
@@ -368,8 +382,18 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 await asyncio.sleep(0.1)    # (Just dug, it is still told as it was, till the eyes have been there again.)
             dark = await hidden([c], 1)     # (What is still dark then is looked at before he goes in.)
             if blind and dark:
-                # (Lava comes a block nearer every second and a half: after `dig` the hole is not left open on what nobody sees.)
-                return await stop_at(await danger(new, {*mine_now, *open_now}) or ("what is beside it cannot be seen", dark), i)
+                # (Lava comes a block nearer every second and a half: after `dig` the hole is not left open on what nobody sees.
+                # From the step before, the eyes look down on a hole at the height of the feet and see nothing of its far wall while
+                # the block over it stands. So the hole is filled, and he goes on as through any other rock, what he put in too: all
+                # sides are looked at when the whole step is open, and before he goes in. With the rest of the step open already there
+                # is no more to be seen, and he ends here.)
+                if (found := await danger(new, {*mine_now, *open_now})) or c in refilled or all(now[o].get("air") for o in new if o != c):
+                    return await stop_at(found or ("what is beside it cannot be seen", dark), i)
+                if not await shut([c], i - 1) or not firm(await settled(c)):
+                    return await stop_at(("the hole of an ore broken for nothing could not be filled", c), i)
+                refilled.add(c)
+                dug_here[c] -= 1
+                continue
             # (Opened on the way to the drop: to be shut again with the others.)
             for o in new:
                 if now[o].get("air") and o not in open_now and o not in mine_now:
@@ -427,9 +451,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     async def take_out(c, i):
         """One ore out of the wall, the floor or the roof beside a step, from that step, and the hole filled again: (why it was
-        left, whether all ends here). Of what is under the height of the feet only the first block, with the two over it opened before."""
+        left, whether all ends here). Of what is under the height of the feet only the first block, with the two over it opened before;
+        and with one at the height of the feet the one over it: past that, the eyes see nothing of what is behind it."""
         x, y, z = steps[i]
-        hole = [q for q in ((c[0], y + 1, c[2]), (c[0], y, c[2])) if c[1] == y - 1 and q not in mine] + [c]
+        hole = [q for q in ((c[0], y + 1, c[2]), (c[0], y, c[2])) if c[1] < q[1] and c[1] <= y and q not in mine] + [c]
         open_now.clear()
         if not await is_ore(c):
             return "there is no ore there that has been seen", False

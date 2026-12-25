@@ -2,7 +2,7 @@
 """scripts/routines/stair.py and tunnel.py in a pretend world of cells, with no server: python tests/stair.py
 
 The body sees what lies open to a cell it has been in or has opened. Nothing here is shown to work in the game."""
-import asyncio, contextlib, importlib.util, pathlib, sys, types
+import asyncio, contextlib, importlib.util, math, pathlib, sys, types
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -28,6 +28,7 @@ class World:
         self.slow, self.stale = 0, {}    # (slow: so many looks at a block just dug still tell what it was, as in the game)
         self.run = types.SimpleNamespace(routines=types.SimpleNamespace(get=lambda n: stair, bind=lambda n, a: lambda body: stair.run(body, **a)))
         self.dark = {}      # {cell: so many looks at it, once it lies open, tell nothing yet}
+        self.eyes = False   # (Whether he sees only what a line from his eyes comes to, as in the game, and not round corners.)
         self.stuck = False  # (No way out of a cave, by a pillar neither.)
 
     def get(self, c):
@@ -41,6 +42,8 @@ class World:
 
     def see(self, c):
         """From an open cell: all that is open with it for a few cells, and what stands round that."""
+        if self.eyes:
+            return self.seen.add(c)
         todo, been = [(c, 0)], {c}
         while todo:
             c, d = todo.pop()
@@ -51,6 +54,22 @@ class World:
                 if self.open(n) and n not in been and d < 4:
                     been.add(n)
                     todo.append((n, d + 1))
+
+    def looks(self, c):
+        """Whether a line from his eyes comes to a side of a block through open cells only."""
+        eye = self.pos[0] + .5, self.pos[1] + 1.62, self.pos[2] + .5
+        if math.dist(eye, c) > 6:
+            return False
+        for s in SIDES:
+            if not self.open(tuple(a + b for a, b in zip(c, s))):
+                continue
+            for u in (.1, .5, .9):
+                for v in (.1, .5, .9):
+                    r = iter((u, v))
+                    to = [p + (.5 + .501 * d if d else next(r)) for p, d in zip(c, s)]
+                    if all(self.open(q) for q in {tuple(math.floor(e + (t - e) * k / 60) for e, t in zip(eye, to)) for k in range(61)}):
+                        return True
+        return False
 
     def way(self, a, b, walk):
         """Whether a body gets there on foot: one up with room to jump, or one down."""
@@ -104,6 +123,8 @@ class World:
         if self.dark.get(c) and any(self.open(tuple(a + b for a, b in zip(c, s))) for s in SIDES):
             self.dark[c] -= 1
             return {"ok": True, "seen": False}
+        if self.eyes and c not in self.seen and self.looks(c):
+            self.seen.add(c)
         if c not in self.seen:
             return {"ok": True, "seen": False}
         k = self.get(c)
@@ -319,6 +340,31 @@ for y in 62, 61, 60:
         w.put((5, y, 4), kind)
         r = go(w)
         check(f"  not asked for, it stops there", r["stopped"]["step"] == 5 and not w.open((5, y, 4)), r)
+for y in 62, 61, 60:
+    # (Hana's at 266 61 410: broken for nothing at the height of the feet, its far side is past what the eyes can see from the step before.)
+    w = World()
+    w.eyes = True
+    w.put((5, y, 4), "Tough Ore")
+    r = go(w, hard=2000)
+    check(f"  with eyes that see no more than eyes do, at {y}: the same", r["steps"] == 21 and r["lost"] == [[5, y, 4]] and shape(w, r) == (set(), set()), r)
+    if y == 61:
+        check("    filled at once, before anything else is opened", w.log[[n for n, o in enumerate(w.log) if o == ("dig", (5, 61, 4))][-1]:][1:6].count(("place", (5, 61, 4))) == 1, w.log)
+        digs = [o[1] for o in w.log if o[0] in ("dig", "break") and o[1][0] == 5]
+        check("    and dug again only once the block over it is out", (5, 62, 4) in digs and digs.index((5, 62, 4)) < len(digs) - 1 - digs[::-1].index((5, 61, 4)) and (5, 63, 4) not in digs, digs)
+w = World()
+w.eyes = True
+w.put((5, 61, 4), "Tough Ore")
+w.put((6, 61, 4), "lava")
+r = go(w, hard=2000)
+s = r["stopped"]
+check("  lava past it that he cannot see from there: seen before he goes in, and shut", s and s["why"] == "lava" and s["shut"] and not w.open((5, 61, 4)) and s["feet"] == [4, 61, 4] and r["walked_up"], s)
+w = World()
+w.eyes = True
+w.put((5, 61, 4), "Tough Ore")
+w.put((6, 61, 4), "lava")
+w.dark[(6, 61, 4)] = 10 ** 9
+s = go(w, hard=2000)["stopped"]
+check("  and what nobody ever sees there is not gone in beside", s and s["why"] == "what is beside it cannot be seen" and s["shut"] and not w.open((5, 61, 4)) and s["feet"] == [4, 61, 4], s)
 for stuck in (False, True):
     # (In the game at 216 33 346 the digger went down into a cave after the cobblestone. The cell in the middle may still be such a roof.)
     w = World()
