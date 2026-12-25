@@ -492,7 +492,7 @@ class Playing(unittest.TestCase):
         from pretend_first import FIRST, STANDS, play
         for chest, stands, most in ((FIRST, STANDS, 60), (None, (), 100)):
             when, fake = play(16, chest, stands)
-            self.assertEqual(26, len(when), [(j["goal"], j["status"], j.get("note")) for j in fake.all.values() if j["status"] != "done"][:20])
+            self.assertEqual(27, len(when), [(j["goal"], j["status"], j.get("note")) for j in fake.all.values() if j["status"] != "done"][:20])
             self.assertLess(when["flint_picks"], most / 2)
             self.assertLess(max(when.values()), most)
             self.assertFalse([l for l in fake.log if l[2] == "FAILED" and not l[3].startswith("full")])

@@ -276,8 +276,14 @@ async def main():
     for i in range(130):
         w.blocks[(-12 - i % 13, 64, 10 + i // 13)] = "minecraft:stone@0"
         w.seen.add((-12 - i % 13, 64, 10 + i // 13))
+    had = w.chest.get("minecraft:stone@0", 0)
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=60)
     check("level_pick: digs till the pickaxe has learnt it, and keeps it", r["state"] == "done" and r["result"]["level"] == 1 and 100 <= r["result"]["dug"] < 150 and "TConstruct:pickaxe@0" in w.agents["Ada"]["carries"], r)
+    check("  and does not fill the store with stone", 96 <= w.chest.get("minecraft:stone@0", 0) - had < 96 + 48, (had, w.chest))
+
+    w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
+    r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])
+    check("whoever puts things away keeps four blocks for its own safety", r["state"] == "done" and w.agents["Bram"]["carries"] == {"minecraft:dirt@0": 1, "minecraft:cobblestone@0": 3} and w.chest["minecraft:cobblestone@0"] == 197, (r, w.agents["Bram"], w.chest))
 
     good = await line.order("start", body="Cleo", routine="rounds", args={"orders": [{"order": "hold", "ticks": 2000}]})
     r = await go("Ada", "hog")

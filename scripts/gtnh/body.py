@@ -16,6 +16,7 @@ def near(a, b, far):
 
 
 FOOD = "any:food"
+POCKET = "minecraft:dirt|minecraft:cobblestone"
 
 
 class Body:
@@ -174,10 +175,18 @@ class Body:
         if a.get("ok") is False and not a.get("opened") and a["kind"] not in ("died", "busy", "args"):
             # (No chest was come to, out of a hole it dug, say. From where it got to there may be a way.)
             await self.come_to(store)
-            return (await self.order("stow", what=what, near=list(store), radius=radius, **more))["put"]
+            a = await self.order("stow", what=what, near=list(store), radius=radius, **more)
         if a.get("ok") is False:
             raise Failed(a["error"], a["kind"], a.get("lacks"), answer=a)
+        await self.pocket(store, radius)
         return a["put"]
+
+    async def pocket(self, store, radius=16):
+        """A few blocks to have on it, once the store has plenty: one of them gets a body out of oil, up a wall, or shuts off lava.
+        Never a reason to fail."""
+        a = await self.attempt("count", what=[POCKET], store=list(store), radius=radius)
+        if a.get("ok") is not False and a["carried"][POCKET] < 4 and a["stored"][POCKET] >= 128:
+            await self.attempt("fetch", take=[{"what": POCKET, "count": 4 - a["carried"][POCKET]}], near=list(store), radius=radius)
 
     async def provide(self, store=None):
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""

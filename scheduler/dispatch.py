@@ -493,7 +493,7 @@ class Scheduler:
 
     def enlarge(self, s, plan):
         """Goals of the scheduler's own, for the building team: one more of a machine that all wait for, and more chests."""
-        own = Counter(data(j)["extra"] for j in s.jobs if data(j).get("extra") and j["status"] in GOING)
+        own = Counter(data(j).get("extra") or "room" for j in s.jobs if (data(j).get("extra") or j.get("routine") == "more_chests") and j["status"] in GOING)
         # (Chests cost a hundred planks. While there is a goal its own things go first, as long as there is room for them.)
         goals = [t for t in plan.steps.values() if not t.idle]
         brings = sum(math.ceil(sum(t.recipe.out.values()) * t.runs / 64) for t in goals if t.recipe.at == GATHER)
@@ -842,7 +842,8 @@ class Scheduler:
         """What a free body still carries is of no use to the others: what is needed goes in the chests first."""
         needed = {k for t in plan.steps.values() for k in t.recipe.takes} | {tidy(k) for j, *_ in s.wishes if j.get("routine") for k in data(j).get("needs") or ()}
         for body in list(s.free):
-            what = [i for i, n in s.carried[body].items() if n > 0 and any(self.book.kinds.match(k, i) for k in needed)]
+            # (The few blocks that the scripts leave each body for its own safety are not taken from it: `pocket` in scripts/gtnh/body.py.)
+            what = [i for i, n in s.carried[body].items() if n > (4 if i in ("minecraft:dirt@0", "minecraft:cobblestone@0") else 0) and any(self.book.kinds.match(k, i) for k in needed)]
             key = "stow " + body
             if not what or s.room == 0 or any(data(j).get("step") == key and j["status"] == "blocked" for j in s.jobs):
                 continue
