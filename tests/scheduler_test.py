@@ -4,7 +4,7 @@
 Made-up recipes and simulated time: it shows that the counting, the order and the sharing out hold together, not that
 the pack's recipes are read rightly nor how long anything takes in the game.
 """
-import contextlib, io, json, math, os, subprocess, sys, tempfile, threading, time, unittest, unittest.mock
+import contextlib, io, json, math, os, subprocess, sys, tempfile, threading, time, types, unittest, unittest.mock
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1779,6 +1779,36 @@ class Playing(unittest.TestCase):
         base = s.world.config()["base"]
         got = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertTrue(got and all(a["near"] == [40, 66, 0] and a["y"] == [base[1] - 6, 255] for a in got), got)
+
+    def test_a_place_too_deep_is_not_gone_to_by_heart(self):
+        """Nor when nobody can say what is in sight, or nobody is free to be asked."""
+        for asked in True, False:
+            fake = Fake(2)
+            fake.do_find = lambda **q: {"ok": False, "error": "no such agent"}
+            fake.pos = {n: [0, 64, 0] for n in fake.names}
+            world = self.world(gather=[*GATHER, {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 32}])
+            world.change(lambda c: c.setdefault("found", {}).update({"minecraft:stone": [1, 53, 0]}))
+            s = self.sched(fake, world)
+            if asked:
+                self.goal(fake, {"minecraft:cobblestone@0": 32})
+                s.tick()
+                got = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
+                self.assertTrue(got and all("near" not in a for a in got), got)
+            else:
+                state = types.SimpleNamespace(config={"found": {"minecraft:stone": [1, 53, 0]}, "avoid": []})
+                self.assertIsNone(s.minded(state, "minecraft:stone", [58, 255]))
+                self.assertEqual([1, 53, 0], s.minded(state, "minecraft:stone"))
+
+    def test_stone_seen_only_far_below_is_scouted_for(self):
+        """Then it is looked for higher up, and had: the work does not stand still."""
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 32}])
+        fake.unseen, fake.where = {"minecraft:stone"}, {"minecraft:stone": "southeast"}
+        fake.finds = {"minecraft:stone": ([300, 66, 300], 40)}
+        world.change(lambda c: c.setdefault("found", {}).update({"minecraft:stone": [1, 40, 0]}))
+        id = self.goal(fake, {"minecraft:cobblestone@0": 32})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[id]["status"] == "done")
+        low = [j["args"]["y"][0] for j in fake.all.values() if j.get("routine") == "scout"]
+        self.assertTrue(low and set(low) == {world.config()["base"][1] - 6}, low)
 
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
