@@ -110,7 +110,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 |---|---|---|
 | Clay | 3,960 | 23,200 |
 | Raw Brown Limonite Ore | 899 | 3,453 |
-| Raw Chalcopyrite Ore | 833 | 2,700 |
+| Raw Chalcopyrite Ore | 845 | 2,712 |
 | Sand | 644 | 2,284 |
 | Cobblestone | 574 | 2,048 |
 | Raw Coal Ore | 212 | 1,926 |
@@ -118,7 +118,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 977 |
 | Gravel | 327 | 958 |
-| Raw Cassiterite Sand Ore | 123 | 392 |
+| Raw Cassiterite Sand Ore | 125 | 394 |
 | Raw Sulfur Ore | 98 | 473 |
 | Logs | 237 | 561 |
 | Raw Redstone Ore | 56 | 466 |
