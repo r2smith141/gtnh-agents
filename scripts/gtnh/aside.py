@@ -33,6 +33,12 @@ class Aside:
         except (OSError, ValueError, AttributeError):
             return set()
 
+    def heard(self, name):
+        """An order of his is over. If it was of no run and no walk of ours, somebody has him in hand; many of those are over between two
+        looks, and he is not to be walked off while whoever gave them thinks of the next."""
+        if name not in self.runner.holds and name not in self.walks:
+            self.hand[name] = time.monotonic()
+
     def look(self, bodies):
         """At every look at the bodies: who has stood idle long enough is sent off, one at a time."""
         now, store = time.monotonic(), self.runner.larder
@@ -105,7 +111,8 @@ class Aside:
             if spot is None:
                 return
             self.spots[name] = spot
-            a = await line.order("goto", name=name, to=[spot[0] + 0.5, spot[1], spot[2] + 0.5], range=0.7, ticks=600)
+            # (On foot only: else the mod breaks a way through what stands about the base, for no more than to be out of the way.)
+            a = await line.order("goto", name=name, to=[spot[0] + 0.5, spot[1], spot[2] + 0.5], range=0.7, walk=True, ticks=600)
             if a.get("ok") is False:
                 self.bad[spot[0], spot[2]] = time.monotonic() + 600
                 self.spots.pop(name, None)
