@@ -30,7 +30,7 @@ STATIONS = {'furnace': 'furnace', 'cauldron': 'cauldron', 'cokeoven': 'coke_oven
             'mv distillery': 'mv_distillery', 'mv assembler': 'mv_assembler', 'mv laserengraver': 'mv_laser_engraver',
             'chemicalbath': 'mv_chemical_bath', 'cuttingmachine': 'mv_cutting_machine', 'lathe': 'mv_lathe',
             'laserengraver': 'lv_laser_engraver', 'circuitassembler': 'lv_circuit_assembler',
-            'pyrolyseoven': 'pyrolyse_oven',
+            'pyrolyseoven': 'pyrolyse_oven', 'fermenter': 'fermenter', 'mv chemicalreactor': 'mv_chemical_reactor',
             # The electric furnace once it has 480 EU: the hatch stands for it, as its controller is the old one.
             'hv blastfurnace': 'mv_energy_hatch'}
 # Machines that do the work of another: whose, and how many of it they are worth. (Steam takes twice as long.)
