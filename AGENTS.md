@@ -116,6 +116,19 @@ too, on the port in the client's own config.
 The board only records jobs: it starts nothing. A pin's answer says nothing of what stands there, so pinning is no
 way for an agent to look at what it has not seen.
 
+## Progress in the browser (optional)
+
+    python brain/progress.py --port 25660        # then open http://127.0.0.1:28660
+
+The milestones of the route as a graph (done, in progress, ready to build, stuck, can start, waiting) and the job board as
+another: each step leads to the goal it is for. Click a box for what it needs, what it waits for and who is at it. It only looks,
+and asks the mod for `jobs` every 10 seconds at most, while a page is open. Run it in the clone that the scheduler runs in,
+where `brain/worlds/` holds the milestones reached. With the server off these still show; add `--board
+<world folder>/gtnhagents-board.json` for the jobs as they were saved. The page is for that computer alone.
+
+The board says which goals a step is for. That one step feeds another is worked out from what they take and make, so such a line
+is missing where the two name a thing differently (`ore:plankWood` and a sort of planks).
+
 ## The config
 
 `<server>/config/gtnhagents.cfg`, read at a start (written here as category.key):
