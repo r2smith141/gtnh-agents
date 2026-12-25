@@ -248,4 +248,4 @@ quartz, diodes and resistors. Only Richie and one agent claim.
 8. Trichlorosilane: that the acid comes back whole.
 9. HV circuit and good integrated circuit with `molten.tin` in place of solder.
 10. The transformer: turned so that it takes 128 V and gives 512.
-11. Pick levels: ruby, green sapphire and pyrolusite 2 by the source; salt, saltpeter, cobaltite and certus quartz 1.
+11. Pick levels by the source: small emerald ore 3, small ruby and green sapphire 1, ruby and pyrolusite 2; salt, saltpeter, cobaltite and certus quartz 1.
