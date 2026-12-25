@@ -138,8 +138,9 @@ if out("Oiler", "a puddle of one block"):
 
 fresh("Oiler", x0 + 2, Y - 1, z0 + 52, "minecraft:cobblestone 8", "minecraft:iron_shovel")
 if out("Oiler", "a deep pool in earth"):
-    r = ask("goto", name="Oiler", to=[x0 - 3.5, Y, z0 + 52.5], wait=90)
-    check("a deep pool in earth: and up it comes", r.get("arrived") is True, r)
+    time.sleep(20)
+    r = ask("goto", name="Oiler", to=[x0 - 3.5, Y, z0 + 52.5], walk=True, wait=90)
+    check("a deep pool in earth: and up it comes by itself, and walks on", r.get("arrived") is True, r)
 
 fresh("Oiler", x0 + 26, Y - 1, z0 + 52, "TConstruct:pickaxe 1 0 {InfiTool:{Head:2,RenderHead:2,Handle:0,RenderHandle:0,Accessory:0,RenderAccessory:0,BaseDurability:9000,"
       "TotalDurability:9000,Damage:0,MiningSpeed:900,HarvestLevel:5,Attack:3,Modifiers:0,Broken:0b}}", "minecraft:iron_pickaxe")
