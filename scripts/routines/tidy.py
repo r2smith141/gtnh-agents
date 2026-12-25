@@ -12,6 +12,7 @@ LONG = True  # (Fed first, and with food along.)
 LOGS = "ore:logWood"
 FILL, LEAST, SPARE = 16, 8, 32      # blocks to climb with: so many fetched, so many needed, so many the store has to have
 AGAIN = 7200                        # seconds till a crown given up is tried again
+ASIDE = 3                           # a log so much farther to the side is another pillar's
 FIGURES = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 
@@ -73,6 +74,10 @@ async def run(body, near, store=None, radius=32, crowns=3, most=240, high=5):
             b = await body.block(list(p))
             if b.get("seen") and ("log" not in b.get("id", "").lower()):
                 continue  # (Down already: another was here, or it was broken on the way up.)
+            if stood and max(abs(p[0] + .5 - x), abs(p[2] + .5 - z)) > ASIDE:
+                # (Too far to reach from here. From the ground the top of this pillar is got at only by raising another beside it.)
+                await down(body, land, stood[::-1])
+                stood = []
             body.say(f"taking down a treetop at {done}: {len(logs) + 1} logs left")
             a = await body.attempt("break", at=list(p), ticks=int(rest * 20))
             x, y, z = (int(v // 1) for v in (await body.pulse())["pos"])
@@ -113,6 +118,8 @@ async def down(body, land, stood, most=60):
     for x, y, z in stood:
         while (x, z) in land and (y := y - 1) > land[x, z] and time.monotonic() < end:
             b = await body.block([x, y, z])
+            if b.get("id") == "minecraft:air":
+                continue  # (Its top went when he came down for what had dropped; the foot may stand yet.)
             if b.get("id") not in POCKET.split("|"):
                 break
             a = await body.attempt("break", at=[x, y, z], ticks=200)

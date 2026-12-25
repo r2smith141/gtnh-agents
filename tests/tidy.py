@@ -16,7 +16,7 @@ class Body:
 
     def __init__(self, logs, dirt=0, chest=64, hard=(), slow=0):
         self.cells, self.dirt, self.chest, self.hard, self.slow = {tuple(p): "minecraft:log" for p in logs}, dirt, chest, set(hard), slow
-        self.pos, self.result, self.kept, self.tried, self.stowed, self.clock = [0.5, 64, 0.5], {}, {}, [], None, 0
+        self.pos, self.result, self.kept, self.tried, self.stowed, self.clock, self.above = [0.5, 64, 0.5], {}, {}, [], None, 0, 0
 
     def say(self, *_): pass
     def got(self, **k): self.result.update(k)
@@ -41,13 +41,18 @@ class Body:
         p = tuple(at)
         if self.cells.get(p) == "minecraft:dirt":
             del self.cells[p]
-            self.dirt, self.pos = self.dirt + 1, [self.pos[0], p[1], self.pos[2]]
+            on = [int(v // 1) for v in self.pos] == [p[0], p[1] + 1, p[2]]
+            self.above += not on and p[1] > 67
+            self.dirt, self.pos = self.dirt + 1, [self.pos[0], p[1], self.pos[2]] if on else self.pos
             return {"ok": True}
         self.tried.append(p)
         self.clock += self.slow
         if p in self.hard:
             return {"ok": False, "kind": "unreachable", "error": "no way"}
         top = max(64, p[1] - 4)
+        if self.pos[1] >= top and abs(p[0] + .5 - self.pos[0]) <= 3 and abs(p[2] + .5 - self.pos[2]) <= 3:  # (within reach already)
+            del self.cells[p]
+            return {"ok": True, "gained": {"minecraft:log@0": 1}}
         for y in range(64, top):
             if self.dirt and (p[0] + 1, y, p[2]) not in self.cells:
                 self.cells[p[0] + 1, y, p[2]], self.dirt = "minecraft:dirt", self.dirt - 1
@@ -87,6 +92,13 @@ b = Body(top(10, 0) + [(10, y, 0) for y in range(67, 72)])
 check("a top joined to logs near the ground is of a tree that stands", go(b)["hanging"] == 0 and not b.tried, b.tried)
 b = Body([p for x in (10, 16, 22, 28) for p in top(x, 0)])
 check("no more than three in one go", go(b)["cleared"] == 3 and len(b.tried) == 9, b.result)
+b = Body([(x, 76, 0) for x in range(10, 19, 2)])
+go(b)
+check("  nor along a wide one: each comes down before the next goes up, not from beside it", "minecraft:dirt" not in b.cells.values() and not b.above, (b.above, b.cells))
+b = Body([])
+b.cells = {(11, y, 0): "minecraft:dirt" for y in (64, 65)}
+asyncio.run(tidy.down(b, {(11, 0): 63}, [(11, 70, 0)]))
+check("  nor the foot of one whose top is gone", "minecraft:dirt" not in b.cells.values(), b.cells)
 b = Body(top(10, 0), chest=20)
 r = go(b)
 check("with no blocks to climb with nobody goes up", not b.tried and "nobody goes up" in r["note"] and not b.kept, r)
