@@ -9,7 +9,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
-from fakemod import RECIPES, World  # noqa: E402
+from fakemod import ORES, RECIPES, World, match  # noqa: E402
 from gtnh import Broken, Line, classify, lacks  # noqa: E402
 from gtnh.ground import Ground  # noqa: E402
 from gtnh.runner import Runner  # noqa: E402
@@ -27,6 +27,8 @@ def check(what, ok, got=""):
 def words():
     w = "cannot make 1 gregtech:gt.metatool.01@24 from what is carried: missing 2 Flint [minecraft:flint@0], 5 ore:stone (Stone [minecraft:stone@0] or 18 more)"
     check("what a craft lacks is read", lacks(w) == {"minecraft:flint@0": 2, "ore:stone": 5}, lacks(w))
+    w = "cannot make 118 Clay Dust [a:b@1] from what is carried: missing 118 ore:craftingToolMortar (Flint Mortar [gregtech:gt.metatool.01@24] or 80 more)"
+    check("  a tool is lacking once, however often it is wanted", lacks(w) == {"ore:craftingToolMortar": 1}, lacks(w))
     w = "cannot make 1 T:B@10 from what is carried: missing 2 ore:fenceWood (Eucalyptus Fence [Natura:Natura.fence] or 19 more), 3 Water Bucket [minecraft:water_bucket@0]"
     check("  with an ore first", lacks(w) == {"ore:fenceWood": 2, "minecraft:water_bucket@0": 3}, lacks(w))
     for kind, said in {
@@ -114,6 +116,78 @@ async def crowded_store(w, line, go):
         RECIPES.clear()
         RECIPES.update(was)
         w.blocks, w.do_craft, w.at_once, w.chest = blocks, craft, at_once, chest
+
+
+async def worn_and_sorted(w, line, go):
+    """A mortar that breaks in the middle of a job, and a machine whose one slot takes logs of one sort."""
+    was, ores, craft, tend, at_once, chest = dict(RECIPES), dict(ORES), w.do_craft, w.do_tend, w.at_once, dict(w.chest)
+    CLAY, DUST, MORTAR = "minecraft:clay_ball@0", "gregtech:gt.metaitem.01@1805", "gregtech:gt.metatool.01@24"
+    KIND, OAK, BIRCH = "ore:craftingToolMortar", "minecraft:log@0", "minecraft:log@2"
+    ORES[KIND] = ("gregtech:gt.metatool.01",)
+    RECIPES[DUST] = (1, {CLAY: 1})
+    uses, slot = [32], {}
+
+    async def do_craft(a, q):
+        if q["what"] != DUST:
+            return await craft(a, q)
+        n = min(q["count"], uses[0]) if a["carries"].get(MORTAR) else 0
+        if n:
+            await craft(a, {**q, "count": n})
+            uses[0] -= n
+            if not uses[0]:
+                w.shift(a["carries"], {}, MORTAR, 1)
+                uses[0] = 32
+        left = q["count"] - n
+        return {"made": n, "gained": {DUST: n}} if not left else {"ok": False, "error": f"cannot make {left} {DUST} from what is carried: missing {left} {KIND} (Flint Mortar [{MORTAR}] or 80 more)"}
+
+    async def do_tend(a, q):
+        await w.walk(a, q["at"])
+        put, short, took = {}, [], {}
+        for t in q.get("take", ()):
+            for k in list(slot):
+                took |= w.shift(slot, a["carries"], k, t["count"])
+        for p in q.get("put", ()):
+            kind = next((k for k in slot if slot[k]), None) or next((k for k in a["carries"] if match(p["what"], k)), None)
+            n = min(p["count"], 64 - sum(slot.values()), a["carries"].get(kind, 0)) if kind and match(p["what"], kind) else 0
+            if n:
+                put |= w.shift(a["carries"], slot, kind, n)
+            if n < p["count"]:
+                short.append(f"put {n} of {p['count']} {p['what']}")
+        return {"took": took, "put": put, "short": short, "holds": [{"slot": 0, "id": k.split("@")[0], "meta": int(k.split("@")[1]), "count": n} for k, n in slot.items() if n]}
+
+    def orders(order, q):
+        if order == "items":
+            return {"items": [{"kind": k, "label": k} for k in (OAK, BIRCH)]}
+        return at_once(order, q)
+    w.do_craft, w.do_tend, w.at_once = do_craft, do_tend, orders
+    try:
+        w.agents["Ada"]["carries"].clear()
+        parts = {CLAY: 118, KIND: 1}
+        w.chest = {CLAY: 118, MORTAR: 1}
+        r = await go("Ada", "craft", what=DUST, count=118, store=[0, 64, 0], parts=parts)
+        check("a mortar breaks after 32 of 118: those are made, and the rest is brought back", r["state"] == "done" and r["result"]["made"] == 32 and w.chest == {CLAY: 86, DUST: 32}, (r, w.chest))
+        w.chest = {CLAY: 40, MORTAR: 2}
+        r = await go("Ada", "craft", what=DUST, count=40, store=[0, 64, 0], parts={CLAY: 40, KIND: 1})
+        check("  with another in the chests he goes on, and makes no more than was asked", r["state"] == "done" and r["result"]["made"] == 40 and w.chest == {DUST: 40, MORTAR: 1}, (r, w.chest))
+        w.chest = {CLAY: 40}
+        r = await go("Ada", "craft", what=DUST, count=40, store=[0, 64, 0], parts={CLAY: 40, KIND: 1})
+        check("  with none at all one is missing, not forty", r["state"] == "failed" and r["lacks"] == {KIND: 1} and w.chest == {CLAY: 40}, (r, w.chest))
+        load = dict(at=[4, 64, 0], machine="cokeoven", store=[0, 64, 0], leave=True)
+        w.chest = {OAK: 17, BIRCH: 70}
+        r = await go("Ada", "machine", put=[{"what": "ore:logWood", "count": 64}], **load)
+        check("a coke oven is loaded with logs of one sort", r["state"] == "done" and slot == {BIRCH: 64} and w.chest == {OAK: 17, BIRCH: 6}, (r, slot, w.chest))
+        w.chest = {OAK: 17, BIRCH: 47}
+        slot.clear()
+        r = await go("Ada", "machine", put=[{"what": "ore:logWood", "count": 64}], **load)
+        check("  with too few of any one it says so, and nothing goes in", r["state"] == "failed" and r["kind"] == "missing" and not slot and w.chest == {OAK: 17, BIRCH: 47}, (r, slot, w.chest))
+        w.chest, slot[OAK] = {OAK: 64}, 17
+        r = await go("Ada", "machine", put=[{"what": OAK, "count": 64}], **load)
+        check("  what lay in it already counts, and what is over goes back", r["state"] == "done" and slot == {OAK: 64} and w.chest == {OAK: 17}, (r, slot, w.chest))
+    finally:
+        for now, old in (RECIPES, was), (ORES, ores):
+            now.clear()
+            now.update(old)
+        w.do_craft, w.do_tend, w.at_once, w.chest = craft, tend, at_once, chest
 
 
 async def side_by_side(w, line):
@@ -439,6 +513,7 @@ async def main():
     check("more_chests: two made and put up", r["state"] == "done" and len(stand) == 2 and all(w.blocks.get(tuple(c)) == "minecraft:chest@0" for c in stand), r)
     check("  on the ground, and not before the door", all(c[1] == 64 and max(map(abs, (c[0], c[2]))) <= 2 and abs(c[0] - 1) + abs(c[2]) > 1 for c in stand), stand)
     await crowded_store(w, line, go)
+    await worn_and_sorted(w, line, go)
     for n in (3, 1):
         gather, tries = w.do_gather, []
 

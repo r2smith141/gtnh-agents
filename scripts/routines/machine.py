@@ -11,6 +11,23 @@ def moves(kinds):
     return [{"what": k["what"], "count": k.get("count", 1), **({"slot": k["slot"]} if "slot" in k else {})} for k in kinds]
 
 
+async def one_sort(body, store, put):
+    """`put` with one sort for each thing that may be of several: oak and birch are both logs, but do not lie in one slot. The sort of
+    which there is the most; none if no one sort will do."""
+    out = []
+    for p in put:
+        if p["what"].startswith(("ore:", "any:")) or "|" in p["what"]:
+            sorts = [i["kind"] for k in p["what"].split("|") for i in (await body.order("items", what=k, limit=2000)).get("items", []) if "kind" in i]
+            if sorts:
+                carried, stored, _ = await body.stock(store, *sorts)
+                best = max(sorts, key=lambda k: carried[k] + stored[k])
+                if (there := carried[best] + stored[best]) < p.get("count", 1):
+                    raise Failed(f"no one sort of {p['what']} for all of it, and they do not go into one slot: the most is {there} {best}", "missing", {p["what"]: p.get("count", 1) - there})
+                p = {**p, "what": best}
+        out.append(p)
+    return out
+
+
 async def gathered(body, at, machine, steam):
     """Wait till a machine has its steam. (A mod from before 2026-12-25 does not tell how much there is.)"""
     waited, last = 0, None
@@ -32,11 +49,13 @@ async def gathered(body, at, machine, steam):
 
 async def run(body, at, put=(), machine=None, take=None, store=None, leave=False, wait=600, steam=0):
     need = {}
+    if store and put:
+        await body.come_to(store)
+        put = await one_sort(body, store, put)
     for p in put:
         need[p["what"]] = need.get(p["what"], 0) + p.get("count", 1)
     before = {}
     if store and need:
-        await body.come_to(store)
         carried, _, _ = await body.stock(store, *need)
         before = await body.fetch(store, {k: n - carried[k] for k, n in need.items()})
     if need:
@@ -53,6 +72,13 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
         k = f"{h['id']}@{h['meta']}"
         stood[k] = stood.get(k, 0) + h["count"]
         lay[h["slot"]] = (k, h["count"])
+    # (Some of the same lies in it still, of a load before: it counts, and only what a stack leaves room for goes in.)
+    over = {}
+    for i, p in enumerate(put):
+        there = sum(n for k, n in lay.values() if k == p["what"] and "slot" not in p)
+        if 0 < 64 - there < p.get("count", 1):
+            over[p["what"]] = p["count"] - (64 - there)
+            put = [*put[:i], {**p, "count": 64 - there}, *put[i + 1:]]
     try:
         # (Only now, as he stands at it: what a machine holds is told to nobody who does not see it.)
         await gathered(body, at, machine, steam)
@@ -69,16 +95,18 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
         # Half loaded is of no use to anybody: what did go in comes out again.
         for h in (await body.order("tend", at=at))["holds"]:
             k = f"{h['id']}@{h['meta']}"
-            over = h["count"] - stood.get(k, 0)
-            stood[k] = max(0, -over)
-            if over > 0:
-                back = (await body.attempt("tend", at=at, take=[{"slot": h["slot"], "count": over}])) or {}
+            more = h["count"] - stood.get(k, 0)
+            stood[k] = max(0, -more)
+            if more > 0:
+                back = (await body.attempt("tend", at=at, take=[{"slot": h["slot"], "count": more}])) or {}
                 for w, n in (back.get("took") or {}).items():
                     before[w] = before.get(w, 0) + n
         if store and before:
             await body.stow(store, before)
         raise
     ours = {k for k in a["put"]}
+    if store and over:
+        await body.stow(store, over)
     gt = (await body.block(at, machine=True)).get("gregtech", {})
     left = max(0, gt.get("mMaxProgresstime", 0) - gt.get("mProgresstime", 0)) / 20
     if leave:

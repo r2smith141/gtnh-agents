@@ -532,6 +532,23 @@ class Playing(unittest.TestCase):
         self.assertEqual([cast[0]] * first, cast[:first])
         self.assertNotEqual(cast[0], cast[first])
 
+    def test_a_machine_gets_one_sort_of_each_thing(self):
+        """Coal and charcoal do not lie in one slot: a load takes one of them, and no more than there is of it."""
+        fake = Fake(6, {"minecraft:iron_ingot@0": 6, "minecraft:coal@0": 9, "minecraft:coal@1": 17})
+        id = self.goal(fake, {"gt:steel@0": 6})
+        self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
+        loads = [p for j in fake.all.values() if j.get("routine") == "machine" for p in j["args"]["put"]]
+        self.assertTrue(loads)
+        self.assertLessEqual({p["what"] for p in loads}, {"minecraft:iron_ingot@0", "minecraft:coal@0", "minecraft:coal@1"})
+        self.assertEqual([], self.failures(fake))
+
+    def test_no_more_in_one_job_than_a_tool_lasts_for(self):
+        fake = Fake(6, {"minecraft:iron_ingot@0": 100, "gt:hammer@0": 1})
+        self.goal(fake, {"gt:plate@32": 40})
+        with unittest.mock.patch.dict("scheduler.dispatch.WEARS", {"ore:craftingToolHardHammer": 8}):
+            self.sched(fake).tick()
+        self.assertEqual([8], [j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["status"] == "taken"])
+
     def test_warped_time(self):
         """The game at twenty times its pace: what takes 6 minutes an ingot is fetched when it is done, not by the clock."""
         fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
