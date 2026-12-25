@@ -519,6 +519,18 @@ class Playing(unittest.TestCase):
             dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
             self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870}, dug)
 
+    def test_fences_want_no_oak(self):
+        """Three planks make the piston's fence only if they are oak: it is made of Carpenter's Blocks, with neither steel nor screws of its own."""
+        b = Book()
+        for f in ("start.json", "lv.json"):
+            with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                b.load_route(json.load(file))
+        ways = [r for r in b.ways("minecraft:fence@0", ()) if r.at == "hand"]
+        self.assertEqual([{"CarpentersBlocks:blockCarpentersBlock@0": 2, "minecraft:stick@0": 4}], [r.takes for r in ways])
+        plan = Planner(b, {"furnace": 2, "pick level 1": 1, "alloysmelter": 1}).plan([Want("w", {"minecraft:piston@0": 6})], {"minecraft:redstone@0": 64}, {"TConstruct:pickaxe@0": 1})
+        self.assertEqual({}, plan.missing)
+        self.assertFalse([k for t in plan.steps.values() for k in (*t.recipe.takes, *t.recipe.out) if k.startswith("gregtech:gt.metaitem.01@") and k.endswith("305")])
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
@@ -925,6 +937,34 @@ class Playing(unittest.TestCase):
             s.tick()
         self.assertLessEqual(sum(l[2] == "gather" and "Iron Ore" in l[3] for l in fake.log) - tried, 2)
 
+    def test_one_plant_is_a_find(self):
+        """Gardens stand singly: the first one seen is gone to, and nobody looks for eight in one place."""
+        what = "~Garden"
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "gt:herb@0", "what": what, "seconds": 10, "batch": 16}])
+        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([99, 73, 497], 1)}
+        goal = self.goal(fake, {"gt:herb@0": 16})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[goal]["status"] == "done", hours=1)
+        self.assertEqual([99, 73, 497], world.config()["found"][what])
+        self.assertEqual({}, world.config()["poor"])
+        self.assertEqual({1}, {j["args"]["least"] for j in fake.all.values() if j.get("routine") == "scout"})
+
+    def test_a_find_kept_as_too_little_is_taken_once_it_is_enough(self):
+        """A garden passed over before one of them counted: gone to at once, with nobody sent to look."""
+        what = "~Garden"
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "gt:herb@0", "what": what, "seconds": 10, "batch": 16}], poor={what: {"at": [99, 73, 497], "many": 1}})
+        fake.unseen, fake.where, fake.finds = {what}, {what: "nowhere"}, {}
+        goal = self.goal(fake, {"gt:herb@0": 16})
+        s = self.sched(fake, world)
+        for _ in range(12):
+            fake.now += 5
+            fake.work()
+            s.tick()
+            near = [j["args"]["near"] for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == what and j["args"].get("near")]
+            if near:
+                break
+        self.assertEqual({(99, 73, 497)}, {tuple(p) for p in near})
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout"])
+
     def test_a_few_are_enough_for_a_small_need(self):
         fake, world = Fake(4), self.world()
         what = "minecraft:iron_ore"
@@ -1246,6 +1286,22 @@ class Playing(unittest.TestCase):
             self.assertGreaterEqual(len(at), 14)
             self.assertNotIn(None, at)
             self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
+
+    def test_standing_trees_go_before_tops_left_hanging(self):
+        """Tops by the chests, trees farther off: to the trees. With nothing but tops left, to those."""
+        tops = [[x, 71, z] for x in range(4) for z in range(4)]
+        trees = [[70 + 4 * i, 64 + y, 4 * k] for i in range(2) for k in range(2) for y in range(8)]
+        for sights, far in (tops + trees, True), (tops + trees[:4], True), (tops, False), (tops + [[20, 64, 0]] + trees, True):
+            fake = Fake(3)
+            fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+            fake.sights = {"ore:logWood": sights}
+            self.goal(fake, {"ore:logWood": 90})
+            s = self.sched(fake, self.world(levels={}))
+            for _ in range(3):
+                s.tick()
+            at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+            self.assertTrue(at and None not in at)
+            self.assertEqual({far}, {p[0] > 40 for p in at}, at)
 
     def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
         """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
@@ -1823,6 +1879,20 @@ class Playing(unittest.TestCase):
         id = self.goal(fake, {"minecraft:chest@0": 1})
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual({"rounds", "craft"}, {l[2] for l in fake.log})
+
+    def test_only_what_mines_has_a_level(self):
+        """An iron hatchet reads level 3: who carries it breaks no ore with it."""
+        fake, agents = Fake(3), Fake.do_agents
+
+        def do_agents():
+            a = agents(fake)
+            for b, more in zip(a["agents"], ("hatchet", "hammer", "shovel")):
+                b["inventory"].append({"id": "TConstruct:" + more, "meta": 0, "count": 1, "slot": 9, "label": more, "tool": {"HarvestLevel": 3}})
+            return a
+        fake.do_agents = do_agents
+        s = self.sched(fake, self.world(levels={})).look()
+        self.assertEqual({"Body00": 1, "Body01": 3, "Body02": 1}, s.level)
+        self.assertEqual([3, 1, 1], [s.machines["pick level %d" % n] for n in (1, 2, 3)])
 
     def test_the_pickaxes_made_for_all_go_in_the_chests(self):
         """Who made them and found no room has them in hand: he keeps one, and one that has learnt something is not touched."""
