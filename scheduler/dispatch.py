@@ -26,7 +26,7 @@ APART = 24              # furnaces farther from each other are lit and emptied b
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
-TALL, GROVE, MAPS = 5, 8, 30        # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
+TALL, GROVE, MAPS = 5, 8, 8         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -140,6 +140,7 @@ class Scheduler:
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
+        self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
@@ -251,6 +252,7 @@ class Scheduler:
             if self.book:
                 self.book.close()
             book = Book(self.mod, "%s/recipes.json" % self.world.dir, **({"fuels": c["fuels"]} if c.get("fuels") else {}))
+            book.kept_only = self.aside
             for g in c["gather"]:
                 book.add_source(g)
             for path in c["routes"]:
@@ -688,7 +690,7 @@ class Scheduler:
         for j in chests if s.first else ():
             for k, n in FIRST.items():
                 s.chest.take(k, n * (j["args"].get("count") or 1))
-        s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
+        s.posted, s.waiting, s.top = 0, 0, max((t.rank for t in plan.steps.values()), default=0)
         self.stow(s, plan)
         self.laid(s)
 
