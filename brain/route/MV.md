@@ -181,8 +181,7 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   a faucet stands over the second assembler for glue and glass, and another over the distillery for creosote: a bucket
   or cell is used on the tank, then a click on the faucet lets it run. The centrifuge pushes its glue by a pump on its
   top into a seared tank on that, where two cells take it. The fluid extractor stands beside the second assembler and
-  pumps the tin straight into it. This has been seen to work, all but the pump for the glue
-  and a bucket of glass in the tank.
+  pumps the tin straight into it. This has been seen to work, all but the pump for the glue.
 - **The second assembler takes its fluids in this order:** tin for the coils, lubricant for the energy hatches, glue for
   the buses and boards, glass for the diodes. It holds one fluid at a time. Melt just
   the sixteen tin that the coils want, because what is left over keeps the lubricant out. The lubricant waits in the
@@ -215,7 +214,7 @@ of LV cannot make duct tape.
 | Reactor to assembler | a pump as a cover, put on while sneaking |
 | Fluids an assembler takes | poured in by the lab: `molten.tin`, `molten.glass` and `glass.molten`, but no `tin.molten`, the smeltery's tin |
 | Bucket on an assembler | nothing goes in, neither by using it on the machine nor in its slots |
-| Seared tank and faucet | a water bucket empties into the tank; at a click the faucet pours into a distillery and an assembler |
+| Seared tank and faucet | a bucket of water or of `glass.molten` empties into the tank; at a click the faucet pours into a distillery and an assembler |
 | Empty cell | takes 1,000 L of refined glue, water or creosote, and 144 L of `molten.tin`; no `tin.molten` |
 | Pumps on extractor and distillery | they bring tin and lubricant into the assembler; the distillery's waits until the distillery is turned off |
 | `base_mv` as a whole | ran: 4 aluminium, 20 alumina and 16 plates |
@@ -234,7 +233,7 @@ of LV cannot make duct tape.
 
 The most important first.
 
-1. A pump on top of the centrifuge brings its glue into a seared tank, and a seared tank takes a bucket of `glass.molten`.
+1. A pump on top of the centrifuge brings its glue into a seared tank.
 2. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
 3. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
    careful and asks for 3 (2 for lapis).
