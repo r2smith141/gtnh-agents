@@ -107,8 +107,8 @@ kinds:
   polarizer: {id: "gregtech:gt.blockmachines@551", role: electric_machine, volts: 32, source: the same}
   electric_alloy_smelter: {id: "gregtech:gt.blockmachines@201", role: electric_machine, volts: 32, source: the same}
 
-  seared_tank: {id: "TConstruct:LavaTank@0", role: tank, source: "Tinkers' Construct, by the MV route's reading: a bucket or cell used on it empties into it or fills from it"}
-  seared_faucet: {id: "TConstruct:SearedBlock@1", role: faucet, source: "the same: hung on a tank's side, and at a click it pours that tank into what stands under the faucet"}
+  seared_tank: {id: "TConstruct:LavaTank@0", role: tank, source: "Tinkers' Construct, seen in the lab: a bucket used on it empties into it, and a cell fills from it"}
+  seared_faucet: {id: "TConstruct:SearedBlock@1", role: faucet, source: "seen in the lab: hung on a tank's side, and at a click it pours that tank into what stands under the faucet"}
 
   # ---- the blast furnace
   firebricks: {id: "gregtech:gt.blockcasings4@15", role: casing, source: GT5U MTEBrickedBlastFurnace.java}

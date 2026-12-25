@@ -1,4 +1,4 @@
-{"name": "base_mv", "status": "untested", "corner": [0, 0, 8],
+{"name": "base_mv", "status": "passed", "corner": [0, 0, 8],
  "about": "Two chunks side by side for the way to MV. Thirty boilers on one steam line carry the electric furnace and the workshop at the same time, and the two storage walls stand beside them.",
  "do": [
   {"place": "gregtech:gt.blockmachines@101", "facing": "north", "at": [0, 0, 11]},
