@@ -455,7 +455,7 @@ class Scheduler:
         """Whether whoever does a job stays where he keeps those chunks loaded."""
         a = j.get("args") or {}
         place = a.get("at") or a.get("furnaces") or a.get("from") or a.get("store") or j.get("at") or s.config["base"]
-        return (j.get("routine") in STAY or (data(j).get("step") or "").startswith(("stow ", "stay "))) and self.keeps(s, place, held)
+        return (j.get("routine") in STAY or (data(j).get("step") or "").startswith(("stow ", "stay ", "good pick "))) and self.keeps(s, place, held)
 
     @staticmethod
     def keeps(s, place, held):
@@ -514,7 +514,7 @@ class Scheduler:
         """Nobody carries a pickaxe of this level, and one lies in the chests: one of the free ones goes and takes it for his own."""
         fit = sorted((n, item) for item, n in s.good.items() if n >= level)
         key = "good pick %d" % level
-        if not fit or not s.free or any(b in s.bodies and n >= level for b, n in s.level.items()):
+        if not fit or not (s.free or s.tied) or any(b in s.bodies and n >= level for b, n in s.level.items()):
             return
         if any((data(j).get("step") or "").startswith("good pick") and j["status"] in ("taken", "blocked") for j in s.jobs + s.given):
             return
@@ -523,7 +523,7 @@ class Scheduler:
                  args={"orders": [{"order": "fetch", "what": fit[0][1], "count": 1, "near": s.config["base"]}]}, data={"step": key, "tries": s.tried.get(key, 0), "takes": {}, "makes": {}})
         j = self.post(id=old[0]["id"], expect="open", **q) if old else self.add(**q)
         if j:
-            self.assign(s, j, [b for b in s.free if not s.tools[b].have(PICK)] or None)
+            self.assign(s, j, [b for b in (*s.free, *s.tied) if not s.tools[b].have(PICK)] or None)
 
     def machines(self, s, body):
         """{machine: how many stand}, {machine: their places}: as told, and the furnaces and labelled ones `base` shows."""
