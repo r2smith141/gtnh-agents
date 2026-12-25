@@ -560,7 +560,7 @@ class Playing(unittest.TestCase):
             for f in ("start.json", "lv.json"):
                 with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
                     b.load_route(json.load(file))
-            banned = {r.key for r in b.sources if r.args["what"] == "~limonite"}
+            banned = {r.key for r in b.sources if r.args["what"] == "~brown limonite"}
             plan = Planner(b, {"furnace": 2, "pick level 1": 1, "pick level 2": 1}, banned=banned).plan([Want("w", {"minecraft:iron_ingot@0": 5})], {"minecraft:coal@0": 64, **stock}, {"TConstruct:pickaxe@0": 1})
             self.assertEqual({}, plan.missing)
             dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
@@ -1282,6 +1282,23 @@ class Playing(unittest.TestCase):
         self.sched(fake, self.world(gather=self.CLAY)).tick()
         near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertTrue(near and all(p and p[1] == 64 for p in near), near)
+
+    def test_raw_ore_is_dug_in_veins(self):
+        """Small ore gives none, so nobody is sent to it, however near it is."""
+        fake, find = Fake(4), Fake.do_find
+        small, vein, RAW = [[10 + i, 64, 0] for i in range(9)], [[70 + i, 64, 0] for i in range(9)], "gregtech:gt.metaitem.03@5855"
+
+        def labelled(**q):
+            a = find(fake, **q)
+            for h in a.get("nearest", ()):
+                h.update(id="gt:ore", meta=0, label="Small Chalcopyrite Ore" if h["at"] in small else "Chalcopyrite Ore")
+            return a
+        fake.do_find, fake.pos = labelled, {n: [0, 64, 0] for n in fake.names}
+        fake.sights = {"~chalcopyrite": small + vein}
+        self.goal(fake, {RAW: 40})
+        self.sched(fake, self.world(gather=[*GATHER, {"item": RAW, "what": "~chalcopyrite", "seconds": 4}])).tick()
+        near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertTrue(near and all(p and p[0] >= 70 for p in near), near)
 
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)

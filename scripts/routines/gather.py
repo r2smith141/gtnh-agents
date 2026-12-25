@@ -15,6 +15,7 @@ WET, DRY = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}, [62, 255]
 
 async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None, worn=None, fresh=None):
     got, gained, looked, lent = 0, {}, 0, {}
+    raw = str(want).startswith("gregtech:gt.metaitem.03@")
     if what.split("@")[0] in WET:
         y = y or DRY
         if near and near[1] < y[0]:
@@ -29,14 +30,26 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         if left := [k for k in (await body.pulse())["carries"] if k.rsplit("@", 1)[0] in kinds]:
             await body.stow(store, left)
 
+    async def in_sight(reach):
+        """What is seen of it: (where it may be got, whether there is any at all). Small ore gives crushed ore or dust, never raw ore."""
+        seen = (await body.attempt("find", what=what, radius=reach, limit=200, **({"y": y} if y else {}))).get("nearest") or ()
+        return [h["at"] for h in seen if not h.get("built") and not (raw and str(h.get("label")).startswith("Small "))], bool(seen)
+
+    told = near
     if store and not near:
         # (Told of no place: about himself, but from far off only if he sees some there, a grove or a garden; else about the store.
         # One far off saw no stone, and scouts were sent for it.)
         near = (await body.state())["pos"]
-        if not close(near, store, radius):
-            here = (await body.attempt("find", what=what, radius=min(radius, 96), limit=200, **({"y": y} if y else {}))).get("nearest") or ()
-            if sum(not h.get("built") for h in here) < min(count, FEW):
-                near = store
+        if not close(near, store, radius) and len((await in_sight(min(radius, 96)))[0]) < min(count, FEW):
+            near = store
+    if raw and not told and not scout:
+        if near is store and store:
+            await body.come_to(store)
+        good, any_ = await in_sight(96)
+        if good:
+            near = good[0]
+        elif any_:
+            raise Failed(f"no {what} has been seen within 96 blocks but small ore, which gives none raw", "unseen")
 
     async def lacks(kinds):
         worn_out = await body.counts(all_worn) if (all_worn := [i for k in kinds for i in (worn or {}).get(k, ())]) else {}
