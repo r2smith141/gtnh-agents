@@ -11,6 +11,7 @@ smelt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smelt)
 smelt.LOOK = 0
 CLAY, COAL, BRICK, STORE = "minecraft:clay_ball", "minecraft:coal", "minecraft:brick", [0, 64, 0]
+LOG = "minecraft:log@0"
 
 
 class Bank:
@@ -21,6 +22,7 @@ class Bank:
         self.all = {f: {"in": 0, "fuel": 0, "burn": 0, "out": 0, "cook": 0} for f in furnaces}
         self.share, self.dead, self.early, self.blind, self.fuel = share, set(dead), early, blind, fuel
         self.now, self.pos, self.has, self.chest, self.result = 0, STORE, {}, {CLAY: 200, COAL: 64}, {}
+        self.top = {}   # {furnace: how much wood lies on top in it}
         self.kept, self.halt, self.doing, self.log = {}, False, None, []
 
     def pass_(self, s):
@@ -87,6 +89,11 @@ class Bank:
         if o == "tend":
             t = self.all[tuple(a["at"])]
             self.pass_(3)
+            if n := self.top.get(tuple(a["at"])):
+                if a.get("take"):
+                    self.give(LOG, self.top.pop(tuple(a["at"])))
+                    return {"ok": True, "took": {LOG: n}, "holds": []}
+                return {"ok": True, "took": {}, "holds": [{"id": "minecraft:log", "meta": 0, "count": n, "slot": 0}] + [{"id": COAL, "meta": 0, "count": 1, "slot": 1}] * bool(t["fuel"])}
             took = {}
             for m in a.get("take") or ():
                 assert m["slot"] == 0 and m["what"].split("@")[0] == CLAY, m
@@ -96,7 +103,7 @@ class Bank:
                 took = {CLAY: n}
             return {"ok": True, "took": took, "holds": [{"id": k, "meta": 0, "count": t[s], "slot": i} for i, (s, k) in enumerate((("in", CLAY), ("fuel", COAL), ("out", BRICK))) if t[s]]}
         assert o == "smelt", o
-        near = [f for f in self.all if max(abs(f[0] - self.pos[0]), abs(f[2] - self.pos[2])) <= a.get("radius", 16)]
+        near = [f for f in self.all if f not in self.top and max(abs(f[0] - self.pos[0]), abs(f[2] - self.pos[2])) <= a.get("radius", 16)]
         self.log.append((a.get("what"), near))
         if "what" not in a:
             n = 0
@@ -185,5 +192,13 @@ check("one named to be left out is", a == {"made": 16} and ROW[0] not in b.log[0
 b = Bank(ROW[:1], [8])
 a, s = run(b, 8, without=[[2, 64, 0]])
 check("  and if it is the only one, that is said, and nothing is put in", "of use" in str(a) and not b.log, a)
+b = Bank(ROW, [16])
+b.top[ROW[0]] = 1
+a, s = run(b, 16)
+check("a log on top without fuel: taken out and put away, and the furnace used", a == {"made": 16} and b.chest.get(LOG) == 1 and ROW[0] in b.log[0][1] and "cleared" in b.result, (a, b.chest, b.log))
+b = Bank(ROW, [16])
+b.top[ROW[0]], b.all[ROW[0]]["fuel"] = 5, 1
+a, s = run(b, 16)
+check("  with fuel under it, it is somebody's charcoal, and stays", a == {"made": 16} and b.top == {ROW[0]: 5} and "cleared" not in b.result, (a, b.chest))
 print("%d FAILED" % bad if bad else "all well")
 sys.exit(bool(bad))
