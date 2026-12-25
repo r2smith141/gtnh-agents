@@ -351,6 +351,8 @@ class World:
             if at == [9, 64, 9]:
                 # (A steam machine, its boilers at work. The mod gives GregTech's count, of two litres each.)
                 self.steam = min(16000, self.steam + self.boils)
+                if max(abs(a["pos"][0] - at[0]), abs(a["pos"][2] - at[2])) > 5:
+                    return {"seen": True, "id": "gregtech:gt.blockmachines", "meta": 118, "air": False, "inSight": False}
                 return {"seen": True, "id": "gregtech:gt.blockmachines", "meta": 118, "air": False, "gregtech": {"isActive": False, "getStoredSteam": self.steam, "getSteamCapacity": 16000}}
             if at == [2, 64, 0]:
                 return {"seen": True, "id": "minecraft:lit_furnace", "meta": 2, "air": False}

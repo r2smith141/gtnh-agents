@@ -119,7 +119,7 @@ async def main():
     r = await go("Bram", "collect", what="minecraft:stone", count=8, from_=[2, 64, 0], store=[0, 64, 0], **{})
     w.chest["glass_dust@0"] = 2
     glass = dict(at=[9, 64, 9], put=[{"what": "glass_dust@0", "count": 2}], store=[0, 64, 0], leave=True, steam=21600)
-    w.steam, w.boils = 8000, 1500
+    w.steam, w.boils = 3000, 3000
     s = await go("Bram", "machine", **glass)
     check("machine: loaded once there is steam for all of it", s["state"] == "done" and 2 * w.steam >= 21600 and not w.chest.get("glass_dust@0"), (s, w.steam))
     w.smeltery.clear()

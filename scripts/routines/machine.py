@@ -46,13 +46,6 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
             if store:
                 await body.stow(store, before)
             raise Failed("not at hand: " + ", ".join(lack), "missing", lack)
-    try:
-        await gathered(body, at, machine, steam)
-    except Failed:
-        if store and before:
-            await body.come_to(store)
-            await body.stow(store, before)
-        raise
     body.say(f"loading the {machine or 'machine'}")
     stood = {}  # (what was in it before is not ours to take back)
     lay = {}  # (slot: what lay there: its battery, its circuit)
@@ -60,6 +53,14 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
         k = f"{h['id']}@{h['meta']}"
         stood[k] = stood.get(k, 0) + h["count"]
         lay[h["slot"]] = (k, h["count"])
+    try:
+        # (Only now, as he stands at it: what a machine holds is told to nobody who does not see it.)
+        await gathered(body, at, machine, steam)
+    except Failed:
+        if store and before:
+            await body.come_to(store)
+            await body.stow(store, before)
+        raise
     try:
         a = await body.order("tend", at=at, put=moves(put))
         if a.get("short"):
