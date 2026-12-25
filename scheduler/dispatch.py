@@ -1491,12 +1491,14 @@ class Scheduler:
         them, if there are no others."""
         low, later = [], []
         grove = lambda of: [p for p in of if sum(math.dist(p, q) <= SPOT for q in of) >= GROVE]
-        asked = 0
+        asked, rich = 0, False
         for x, y, z in logs:
             square = x // SPOT, z // SPOT
             when, land = self.lands.get(square, (0, None))
             if land is None or s.now - when > 600:
-                if s.pos and (asked < MAPS or asked < MOST and not grove(low)):
+                # (Asked but till there is one: to look through hundreds of logs for each log took longer than the maps.)
+                rich = rich or MAPS <= asked < MOST and bool(grove(low))
+                if s.pos and asked < (MAPS if rich else MOST):
                     asked += 1
                     middle = [c * SPOT + SPOT // 2 for c in square]
                     a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
