@@ -94,7 +94,7 @@ Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone d
 | Next | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
 | Next | The forge hammer of `boiler_steam` | 2 | |
 | Diamonds and red alloy in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
-| 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | |
+| 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | the stock is laid by for the first alone; the second's 24 casings follow |
 | Blast furnace 1 lit | The frame of the Nether portal, not lit yet: `portal` with `light` false | 2 | |
 | Five steel | Flint and steel, light the portal, sulfur | 3 | the furnaces make 4 steel for the block mould, then 4 for the ball mould |
 | Block mould cast | Glass in the alloy smelter, the extractor of `boiler_steam` | 2 | raw rubber, which needs no sulfur |
