@@ -48,7 +48,7 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
   Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
 - **The first chests** (`more_chests`, while the store is one or two) come before all that is crafted: their flint and logs are
-  kept for them, and nobody crafts at the store till they stand, for five minutes at most or till it has failed three times.
+  kept for them, and nobody crafts at the store till they stand, for five minutes a try at most, begun or not, and three tries.
   Whoever finds the chests full tries again after a minute and is given other work meanwhile. The crafting table that is put
   up first stays there for everybody.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a

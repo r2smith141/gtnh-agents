@@ -1116,6 +1116,34 @@ class Playing(unittest.TestCase):
         self.assertLessEqual(len(tries), 4)
         self.play(fake, s, lambda: any(l[2] == "craft" for l in fake.log), 600)
 
+    def test_first_chests_that_nobody_can_make_hold_nobody_up_for_long(self):
+        """Open and never taken, or stopped and opened again and again: after five minutes the others craft all the same."""
+        for how in ("open", "stopped"):
+            fake = Fake(4, {"minecraft:log@0": 40, "minecraft:flint@0": 13})
+            store = fake.do_store
+            fake.do_store = lambda **q: {**store(**q), "freeSlots": 30}
+            id = fake("job", goal="Two more chests", routine="more_chests", args={"count": 2}, data={"urgency": 1})["job"]["id"]
+            fake.at_more_chests = lambda body, run, a: None
+            self.goal(fake, {"ore:plankWood": 16})
+            s = self.sched(fake, self.world(levels={}))
+            if how == "open":
+                assign = s.assign
+                s.assign = lambda look, j, *a, **k: False if j["id"] == id else assign(look, j, *a, **k)
+            crafted = None
+            for i in range(80):
+                s.tick()
+                fake.now += 5
+                fake.work()
+                if how == "stopped" and i % 10 == 9:
+                    for body, run in list(fake.runs.items()):
+                        if fake.all[id]["status"] == "taken" and run.get("job") == id:
+                            fake.stop(body, "")
+                    fake.do_job(id=id, status="open")
+                if crafted is None and any(l[2] == "craft" for l in fake.log):
+                    crafted = 5 * i
+            self.assertIsNotNone(crafted, how)
+            self.assertTrue(290 <= crafted <= 330, (how, crafted))
+
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
         store, slots = fake.do_store, lambda: sum(-(-n // 64) for n in fake.chest.values())

@@ -413,6 +413,19 @@ async def main():
     r = await go("Ada", "flint_tools", store=[0, 64, 0], count=12, seconds=60)
     ends = [await line.order("wait", run=x["run"], seconds=60) for x in runs]
     check("flint_tools: makes all its pickaxes while others mend theirs at the same Tool Station", r["state"] == "done" and sum(r["result"]["made"].values()) == 12 and count() == had + 12 and not w.station, (r, had, count(), w.station, ends))
+    # (Called off, or dead, in the middle of his turn: the next one need not wait for the minute to be over.)
+    was, w.do_mend = w.do_mend, lambda a, q: asyncio.sleep(30, {"mended": []})
+    for how in ("stop", "die"):
+        run = (await line.order("start", body="Dov", routine="rounds", args={"orders": [{**mending, "anyway": False}]}))["run"]
+        while not runner.memory.get("turns"):
+            await asyncio.sleep(0.01)
+        if how == "stop":
+            await line.order("stop", run=run)
+        else:
+            runner.runs[run].task.cancel()
+        await line.order("wait", run=run, seconds=5)
+        check(f"a turn at the Tool Station is given back by one who has to {how}", not runner.memory["turns"], runner.memory["turns"])
+    w.do_mend = was
     w.learns = 100
 
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}

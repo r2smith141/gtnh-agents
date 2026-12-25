@@ -115,6 +115,7 @@ class Scheduler:
         self.tidied = 0
         self.crammed = -math.inf    # when it was last said that the board is full
         self.unlevelled = None      # since when nobody has had a pickaxe of level 1, though there was one
+        self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
         self.mended = {}            # {who: when he was last sent to mend his tool}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
@@ -571,7 +572,11 @@ class Scheduler:
                 s.tried[data(j)["step"]] = 0 if j["status"] == "done" else data(j).get("tries", 0)
         # In a store of a chest or two the next chests come before all that is made: what they take is kept for them, and nobody
         # crafts beside whoever makes them. (In the second rehearsal two furnaces and a table took their flint in the first 16 s.)
-        chests = [j for j in s.jobs if j.get("routine") == "more_chests" and (j["status"] == "open" or j["status"] == "taken" and s.now - j["updated"] / 1000 < WHILE) and data(j).get("tries", 0) < TRIES]
+        chests = [j for j in s.jobs if j.get("routine") == "more_chests" and j["status"] in ("open", "taken") and data(j).get("tries", 0) < TRIES]
+        # (Each try is given its five minutes from when it was first seen here, begun or not: a job that nobody can take, or that
+        # is stopped and opened again and again, must not hold up the rest.)
+        self.waited = {k: self.waited.get(k, s.now) for k in ((j["id"], data(j).get("tries", 0)) for j in chests)}
+        chests = [j for j in chests if s.now - self.waited[j["id"], data(j).get("tries", 0)] < WHILE]
         s.first = s.room is not None and s.size <= SMALL and bool(chests)
         for j in chests if s.first else ():
             for k, n in FIRST.items():
