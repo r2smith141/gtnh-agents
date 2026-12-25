@@ -25,6 +25,9 @@ LOW, FULL = 200, 280  # (Ticks of breath, 300 when full: below the first he leav
 WATER = re.compile(r"water|kelp|coral|sea_?grass|algae", re.I)
 LOOSE = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}  # (What lies in the beds of lakes and ponds.)
 DEEP = 8              # (So many blocks up it is looked for water.)
+NEAREST = re.compile(r"the nearest a body gets is (-?\d+) (-?\d+) (-?\d+)")
+HOLLOW = re.compile(r"cauldron|hopper", re.I)   # (Who walks over one falls in, and no way is found over its rim: seen in the game.)
+BAD = re.compile(r"lava|water|fire|cactus|web|cauldron|hopper", re.I)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
 EARTH = "minecraft:dirt"
 
@@ -68,6 +71,34 @@ class Body:
         if order == "chat" and str(args.get("text", "")).lstrip().startswith("/"):
             raise Failed("scripts give no commands", "args")
         args = {k.rstrip("_"): v for k, v in args.items() if v is not None}
+        a = await self._asked(order, args)
+        if (m := NEAREST.search(str(a.get("error")))) and await self._hop([int(v) for v in m.groups()]):
+            a = await self._asked(order, args)
+        return a
+
+    async def _hop(self, cell):
+        """Out of a cauldron he stands in, by a jump over its rim. Whether he is out."""
+        async def stands():
+            return [int(v // 1) for v in (await self._asked("state", {})).get("pos") or ()]
+        block = lambda x, y, z: self._asked("block", {"at": [x, y, z]})
+        if await stands() != cell or not HOLLOW.search((await block(*cell)).get("id") or ""):
+            return False
+        x, y, z = cell
+        if not (await block(x, y + 1, z)).get("air") or not (await block(x, y + 2, z)).get("air"):
+            return False
+        for dx, dz, yaw in (1, 0, -90), (-1, 0, 90), (0, 1, 0), (0, -1, 180):
+            side = [await block(x + dx, y + up, z + dz) for up in (2, 1, 0, -1)]
+            floor = next((b for b in side[2:] if not b.get("air")), None)
+            # (Only to where all of it has been seen, and he lands a block lower at most.)
+            if not all(b.get("seen") for b in side) or not (side[0].get("air") and side[1].get("air")) or floor is None or BAD.search(floor.get("id") or ""):
+                continue
+            await self._asked("look", {"yaw": yaw, "pitch": 0})
+            await self._asked("hold", {"forward": 1, "jump": True, "ticks": 14})
+            if await stands() != cell:
+                return True
+        return False
+
+    async def _asked(self, order, args):
         began, a = time.monotonic(), {}
         try:
             a = await self.line.order(order, **{**args, "name": self.name})
