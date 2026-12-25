@@ -173,9 +173,8 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
 - **A distillery makes the lubricant.** A brewery wants a blaze rod, and there is none on Peaceful.
 - **The Twilight portal takes a Twilight Crystal,** a diamond and four LV circuits in the assembler. A bare diamond
   does nothing in this pack. A throw can miss, so look whether the portal opened. Take a second crystal for the way home.
-- **Dying in the Twilight Forest is a risk.** An agent of the lab that died there woke there, and the portal did not take
-  it back for over a minute, nobody knows why. Another was found dead after its return, probably from a fall off the
-  test platform. So send agents fed, and never the only one who minds the machines.
+- **To go through the portal, aim at the middle of one of its cells** and stop walking on arrival. The body must sink into
+  it: an agent of the lab that stood on the rim was not taken back.
 - **Glass is melted in the smeltery, tin is not.** An assembler takes the smeltery's `glass.molten`, but none of
   `tin.molten`, which is what the smeltery makes of tin. The coils want GregTech's `molten.tin`, so the
   route has a fluid extractor for the 16 ingots.
@@ -242,5 +241,4 @@ cupronickel wires, the casings and the buses in it are optional. An assembler of
 ## Still to check
 
 1. *EBF Time*, claimed in the game, pays the two duct tapes, and does not ask for the optional parts.
-2. Why the portal does not take back an agent that died in the Twilight Forest.
-3. Realgar: its pick level, and by hammer and cauldron.
+2. Realgar: its pick level, and by hammer and cauldron.
