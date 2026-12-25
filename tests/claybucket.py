@@ -12,7 +12,7 @@ import json, sys, time, urllib.error, urllib.request
 server, port = (sys.argv[1:] + ["C:/GTNH/test-server"])[0], int((sys.argv[2:] + [25620])[0])
 span, failed = float((sys.argv[3:] + [60])[0]), []
 EMPTY, FULL, TANK = "IguanaTweaksTConstruct:clayBucketFired", "IguanaTweaksTConstruct:clayBucketLava", "TConstruct:LavaTank"
-N = "Potter"
+N = "Peeker"
 
 
 def ask(order, **q):
