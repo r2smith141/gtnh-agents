@@ -167,6 +167,11 @@ plates in its little blast furnace), a compressor or macerator 18, a hopper 22, 
   `--only stone_kit earthworks first_hammer first_tools cauldron more_furnaces coke_oven coke_ovens_more smeltery casting_table first_bronze_pick
   better_pick zinc diamonds alloy_smelter first_compressor first_macerator stone_dust gypsum_calcite firebricks blast_furnace_1`.
   With iron plentiful, only the three of step 5 above need to wait.
+- **Hammers of bronze:** `pin gregtech:gt.metatool.01@12 gt.metaitem.01@11300`. Six bronze ingots make one that is good for 48 things (one of iron: 64).
+  The 72 crushed gypsum and 72 crushed calcite are hammered to impure dust by hand, three such hammers, as the forge hammer comes only after the
+  first blast furnace: so no pin to a machine on the impure dusts (`@3934`, `@3823`) till it stands. A macerator would do it without wear, but
+  takes 40 s and 3,200 L of steam for each, an hour and a half and an hour's steam of one boiler. Crushing the raw ore (`@5934`, `@5823`) is worth
+  its while: `pin gregtech:gt.metaitem.01@5934 macerator`, and the same for `@5823`, give two for one.
 - **Once the macerator stands, iron ore goes through it:** `pin minecraft:iron_ingot@0 gt.metaitem.01@`. Raw brown limonite, magnetite and banded iron then
   give two ingots each, not one, at 40 seconds a piece, so the controller takes 28 ore in place of 56. Raw iron ore is left out by that pin: smelt it by hand. `unpin` when
   there is iron enough. For copper from chalcopyrite: `pin gregtech:gt.metaitem.01@11035 gt.metaitem.01@5855`.
