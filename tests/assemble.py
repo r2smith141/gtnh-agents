@@ -5,6 +5,7 @@ GT5-Unofficial 5.09.54.265: a machine turns to whoever puts it down, a pipe take
 means the side its click points to. What passes here is not shown to work in the game: tests/assemble_live.py is for that.
 
     tests/assemble.py [module ...]     (all of them unless given, each all four ways round; some minutes on four processors)
+    tests/assemble.py -n 20 [module ...]    the same so many times over: who meets whom is chance, and one pass can miss a fault
 """
 import asyncio
 import json
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "modules"), str(ROOT / "scripts"), str(ROOT / "tests")]
@@ -22,7 +24,9 @@ import build  # noqa: E402
 import fakemod  # noqa: E402
 import modules as lib  # noqa: E402
 import same_server  # noqa: E402
+from gtnh.body import Body  # noqa: E402
 from gtnh.runner import Runner  # noqa: E402
+from routines.assemble import get_out  # noqa: E402
 from scheduler.dispatch import Scheduler  # noqa: E402
 from scheduler.world import World as Kept  # noqa: E402
 
@@ -53,6 +57,8 @@ class Field(fakemod.World):
         self.cells, self.chest, self.at_once_most, self.old = {}, {}, 0, False
         self.cells[CHEST] = {"id": "minecraft:chest", "meta": 3}
         self.bad, self.used, self.dark, self.under = [], [], set(), {}
+        self.closed = set()                          # what may be broken by who is walled in
+        self.barred, self.short = 0, False           # so many ways to the chests are refused; who goes to a block stays where he is
 
     def spawn(self, name):
         super().spawn(name)
@@ -127,6 +133,11 @@ class Field(fakemod.World):
     # ---- orders
 
     async def do_goto(self, a, q):
+        if self.barred and not any(j["routine"] == "assemble" and j["status"] == "open" for j in self.jobs.values() if j.get("routine")) and q.get("to") and math.dist(q["to"][::len(q["to"]) - 1], CHEST[::2]) < 1:
+            self.barred -= 1
+            return {"ok": False, "error": f"no way to {q['to']}"}
+        if q.get("block") and self.short:
+            return {"arrived": True}
         if q.get("block"):
             at = tuple(q["block"])
 
@@ -314,6 +325,12 @@ class Field(fakemod.World):
 
     async def do_break(self, a, q):
         at = tuple(q["at"])
+        if q.get("built") and at in self.closed:
+            b = self.cells.pop(at)
+            if not q.get("anyhow"):
+                self.cells[at] = b
+                return {"ok": False, "error": "nothing carried would get its drops"}
+            return {}
         if self.cells.get(at, {}).get("id") != FILL:
             self.bad.append(("broke", at))
             return {"ok": False, "error": "it is left standing"}
@@ -498,6 +515,11 @@ class Game:
                 for k, n in j["data"]["needs"].items():
                     k = k if "@" in k else k + "@0"
                     self.world.chest[k] = self.world.chest.get(k, 0) + n
+            elif j["status"] in ("open", "blocked") and (j.get("data") or {}).get("step", "").startswith("gather:") and list(j["data"].get("makes") or ()) == [FILL + "@0"]:
+                # (Read at the moment that a body has its hands in the chests, they seem to hold too little, and the scheduler
+                # sends for a few of earth more. This world has none to be dug: they are brought.)
+                j["status"] = "done"
+                self.world.chest[FILL + "@0"] = self.world.chest.get(FILL + "@0", 0) + j["data"]["makes"][FILL + "@0"]
 
     async def work(self, seconds=60):
         """The scheduler's rounds till nothing of it is open or under way."""
@@ -555,6 +577,45 @@ async def mended(port):
         strip = lambda rows: [[at, {k: v for k, v in b.items() if k != "last"}] for at, b in rows]
         check("and it is whole again, with nothing else touched", not left and not right(w, g.site.module, AT, "west") and len(w.used) - was < 9, (left, right(w, g.site.module, AT, "west")[:2], w.used[was:]))
         check("  the rest is as it was", {str(a): b for a, b in strip(now)} == {str(a): b for a, b in strip(good)})
+
+
+async def in_the_way(port):
+    """Who cannot get home for a while has built all the same; and a job done over looks at what stands from where it shows."""
+    async with Game(port) as g:
+        w = g.world
+        w.barred = 3
+        await g.tell("boiler_steam")
+        left = await g.work()
+        jobs = [j for j in w.jobs.values() if j.get("routine") == "assemble"]
+        check("nothing is built over for want of a way home", not left and not w.barred and not any(j["data"].get("tries") for j in jobs) and not right(w, g.site.module, AT, "south"), (left, w.barred, [j["data"] for j in jobs]))
+        for known in (True, False):
+            if not known:
+                g.runner.memory["seen"].clear()
+            w.short = True
+            stood = json.dumps([[c, b.get("mID")] for c, b in w.cells.items()])
+            for j in jobs:
+                # (The scheduler would wait for its parts, which are used up.)
+                j["status"], j["data"] = "open", {k: v for k, v in j["data"].items() if k != "needs"}
+            left = await g.work()
+            check("a job given again finds its machines standing" + ("" if known else ", with nothing remembered of them"), not left and stood == json.dumps([[c, b.get("mID")] for c, b in w.cells.items()]), left)
+
+
+async def walled_in(port):
+    """Shut in by blocks: out by one that the agents put there, and by nothing of anybody else's."""
+    async with Game(port) as g:
+        w, (x, y, z), casing = g.world, (120, 64, 220), "gregtech:gt.blockcasings@11"
+        ring = [(x + dx, y + up, z + dz) for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)) for up in (0, 1)]
+        for ours in (True, False):
+            w.agents["Ada"].update(cell=(x, y, z), pos=[x + .5, float(y), z + .5], carries={casing: 2})
+            w.cells.update({c: {"id": "gregtech:gt.blockcasings", "meta": 11} for c in ring})
+            w.closed, w.bad = set(ring[2:4]) if ours else set(), []
+            g.runner.memory["laid"] = {"%d %d %d" % c: casing for c in w.closed}
+            body = Body(g.runner.line, "Ada", types.SimpleNamespace(memory=g.runner.memory, result={}, job=None, note=None))
+            body.say = lambda *a, **k: None
+            out = await get_out(body, list(CHEST))
+            stands = all(c in w.cells for c in ring)
+            check("walled in, a body gets out by a block of the agents' own and puts it back" if ours else "and breaks nothing that somebody else put there",
+                  out is ours and stands and not w.bad and bool(body.result.get("broke")) is ours and not body.result.get("open"), (out, stands, w.bad, body.result))
 
 
 async def refused(port):
@@ -738,15 +799,19 @@ async def all_at_once(names):
 
 
 async def main():
-    given = sys.argv[1:]
-    if len(given) != 1 or given[0] != "faults" and ":" not in given[0]:
+    given, times = sys.argv[1:], 1
+    if given[:1] == ["-n"]:
+        times, given = int(given[1]), given[2:]
+    if times > 1 or len(given) != 1 or given[0] != "faults" and ":" not in given[0]:
         given = given or ["faults", *sorted((m.name for m in lib.everything()), key=lambda n: not n.startswith("base"))]
-        return await all_at_once([n if n == "faults" else f"{n}:{s}" for n in given for s in (("south", "east", "north", "west") if n != "faults" else [""])])
+        return await all_at_once([n if n == "faults" or ":" in n else f"{n}:{s}" for n in given for s in (("south", "east", "north", "west") if n != "faults" and ":" not in n else [""])] * times)
     port = PORT + 11 * int(os.environ.get("ASSEMBLE_ROW", 0))
     if given == ["faults"]:
         await mended(port)
         await refused(port + 1)
         await hung(port + 6)
+        await in_the_way(port + 5)
+        await walled_in(port + 7)
         asked()
         which()
     else:

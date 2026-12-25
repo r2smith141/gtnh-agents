@@ -47,6 +47,8 @@ reset, does the test itself run. So a furnace is loaded when its batteries are r
     modules/build.py post boiler_steam --at 100 64 200 --south east --port 25630     the materials, the jobs, and a look at the end
     modules/build.py check boiler_steam --at 100 64 200 --south east --port 25630    only the look
     tests/assemble.py [module ...]                                      builds in a made-up world, without a server
+    tests/assemble.py -n 20 [module ...]                                the same many times: who meets whom is chance
+    tests/orders.py [module ...]                                        the jobs in orders of chance: no blocks close a builder in
     tests/assemble_live.py 25630 C:/GTNH/lab-server boiler_steam 6      builds one on a running server, with 6 agents
 
 `--at` is the north-west corner of the lot on the floor (the lowest x and z, and the y of the lowest blocks), and `--south`
@@ -62,7 +64,8 @@ time, and last one for `look_over`. Nobody need release anything. **Give the sam
 look**: only what that found missing or wrong is posted. If the look has not been taken yet, it posts that first. A job that
 is blocked stops the rest: read its note, `retry` or `drop` it, then `post` again.
 
-What agents may not do is left and told: they take up nothing that stands, so a wrong block, or a chest that looks the
+What agents may not do is left and told: they take up nothing that stands (but for one who is walled in with no other way
+out: a block that `assemble` itself put down there, which goes back after; the job then tells it as "broke"), so a wrong block, or a chest that looks the
 wrong way, is for a person. What is walled in is judged by what an agent saw of it last. What nobody saw is told as "unseen".
 
 It is cut into jobs for as many agents as there are (`--hands N` for fewer), in the way that is over soonest by the times
