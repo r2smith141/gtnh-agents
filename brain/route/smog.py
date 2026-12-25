@@ -3,7 +3,8 @@
 
   ./smog.py                  the places of places.json, with 16, 24 and 32 agents
   ./smog.py --after 180      and three hours on, with every blast furnace, boiler and the EBF at work
-  ./smog.py --places         where each milestone builds, in blocks
+  ./smog.py --places         where each milestone builds, in blocks, with its lot's north-west corner where one is known,
+                             and where agents have to stay
   ./smog.py --middle 100 -200   and where it would with this block in the middle chunk, round which the MV base goes
 
 Every chunk has a count of its own. Over 550,000 whoever is in it gets slow, weak and tired at mining, over 750,000
@@ -24,6 +25,8 @@ SMOG, POISON = 550_000, 750_000
 with open(os.path.join(HERE, 'places.json')) as f:
     WORLD = json.load(f)
 PLACES = {id: [tuple(c) for c in chunks] for id, chunks in WORLD['places'].items()}
+BODIES = [tuple(c) for c in WORLD['bodies']]      # where an agent stays, so that all of it stays loaded
+LOTS = WORLD['lots']
 FIRST = PLACES['stone_kit'][0]
 
 
@@ -88,11 +91,11 @@ def main():
     a = a.parse_args()
     if a.places or a.middle:
         middle = [n // 16 for n in a.middle or WORLD['middle']]
-        if not a.middle:
-            print(WORLD['about'].split('. ')[0] + '.')
+        spots = lambda chunks: ', '.join(f'x {x} to {x + 15}, z {z} to {z + 15}' for x, z in ([(n + d) * 16 for n, d in zip(middle, c)] for c in chunks))
         for id, chunks in PLACES.items():
-            at = [[(n + d) * 16 for n, d in zip(middle, c)] for c in chunks]
-            print(f'{id:24}' + ', '.join(f'x {x} to {x + 15}, z {z} to {z + 15}' for x, z in at))
+            lots = '' if a.middle else ', '.join(f'{x} {z} on ground y {y}' for x, z, y in LOTS.get(id, []))
+            print(f'{id:24}{spots(chunks)}' + (f'; lot at {lots}' if lots else ''))
+        print(f"{'an agent stays in':24}{spots(BODIES)}")
         return
     r = Route(load(os.path.join(HERE, 'mv.json')))
     for n in a.agents:
