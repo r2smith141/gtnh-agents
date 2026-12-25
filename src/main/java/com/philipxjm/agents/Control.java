@@ -239,7 +239,12 @@ final class Control {
         }));
         route("/job", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
-            m.put("job", Board.job(str(q, "id"), str(q, "goal"), str(q, "done"), str(q, "items"), q.has("area") ? ints(q, "area", 6) : null, q.has("at") ? ints(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, str(q, "who"), str(q, "status"), str(q, "note")));
+            try {
+                m.put("job", Board.job(str(q, "id"), str(q, "expect"), str(q, "routine"), q.has("args") && q.get("args").isJsonObject() ? q.getAsJsonObject("args") : null, str(q, "team"), q.has("data") && q.get("data").isJsonObject() ? q.getAsJsonObject("data") : null, str(q, "goal"), str(q, "done"), str(q, "items"), q.has("area") ? ints(q, "area", 6) : null, q.has("at") ? ints(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, str(q, "who"), str(q, "status"), str(q, "note")));
+            } catch (Board.Lost e) {
+                m = Agent.no(e.getMessage());
+                m.put("kind", "expect");
+            }
             return m;
         }));
         route("/jobs", q -> now(() -> {

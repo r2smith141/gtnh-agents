@@ -1,0 +1,67 @@
+"""Go and look for one kind of block or several, over ground no other scout has looked at for them, and mark where they are."""
+import math
+
+from gtnh import Failed
+
+LOOK = 2  # (Seconds the eyes take to go round.)
+STEP = 128  # (A look reaches 96 blocks each way, or as far as the server has the world about a body: then less.)
+WAYS = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
+
+LONG = True  # (Fed first, and with food along.)
+
+
+async def run(body, what, far=512, heading=None, pin=False, y=None):
+    left = [what] if isinstance(what, str) else list(what)
+    way = None
+    if heading:
+        way = [sum(WAYS[w][i] for w in WAYS if w in heading) for i in (0, 1)]
+        if way == [0, 0]:
+            raise Failed("heading: north, south, east, west, or two of them", "args")
+    found, looked, missed = {}, 0, 0
+    start = (await body.state())["pos"]
+    view = await body.view()
+    step = STEP if view is None else max(32, min(STEP, 2 * view))
+    seen_from = body.memory("looked" if step == STEP else f"looked {step}")  # {kind: [[cell x, cell z], ...]}, shared by all bodies and kept
+
+    async def look():
+        for kind in list(left):
+            hits = await body.find(kind, radius=96, limit=1, y=y)
+            if hits:
+                found[kind] = hits[0]["at"]
+                left.remove(kind)
+                if pin:
+                    await body.order("pin", at=hits[0]["at"], label=(hits[0].get("label") or kind)[:40], note=f"found by {body.name}")
+        body.got(found=found, looked=looked)
+
+    await look()
+    r = far // step
+    cx, cz = (math.floor(start[i] / step) for i in (0, 2))
+    cells = [(x, z) for x in range(cx - r, cx + r + 1) for z in range(cz - r, cz + r + 1)]
+    if way:
+        cells = [c for c in cells if (d := math.hypot(c[0] - cx, c[1] - cz)) and ((c[0] - cx) * way[0] + (c[1] - cz) * way[1]) / d / math.hypot(*way) > 0.9]
+    while left:
+        done = [{tuple(c) for c in seen_from.get(k, [])} for k in left]
+        todo = [c for c in cells if not all(c in d for d in done)]
+        if not todo:
+            raise Failed(f"no {', '.join(left)} found within {far} blocks" + (f"; {missed} places could not be come to" if missed else ""), "unseen")
+        pos = (await body.pulse())["pos"]
+        # The nearest, and of those as near the ones by the start: a widening round, not a long line.
+        c = min(todo, key=lambda c: math.hypot((c[0] + .5) * step - pos[0], (c[1] + .5) * step - pos[2]) + 0.5 * math.hypot((c[0] + .5) * step - start[0], (c[1] + .5) * step - start[2]))
+        # Told of on setting out, so that no other goes there meanwhile.
+        for k in left:
+            seen_from.setdefault(k, []).append(list(c))
+        body.say(f"looking for {', '.join(left)}: going to {(c[0] + .5) * step:.0f} {(c[1] + .5) * step:.0f} ({looked} places looked at)")
+        try:
+            a = await body.attempt("goto", to=[(c[0] + .5) * step, (c[1] + .5) * step], range=12)
+            if a.get("ok") is False:
+                if a["kind"] == "busy":
+                    raise Failed(a["error"], "busy")
+                missed += 1
+            await body.sleep(LOOK, "a look round")
+        except BaseException:
+            for k in left:
+                seen_from[k].remove(list(c))  # (Not looked at after all.)
+            raise
+        looked += 1
+        await look()
+    return {"found": found}

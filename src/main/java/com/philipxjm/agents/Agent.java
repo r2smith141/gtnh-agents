@@ -85,6 +85,7 @@ final class Agent {
         if (wasAlive && !alive) {
             deaths++;
             AgentLog.info(name + " died at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + " in dimension " + player.dimension + (hurtBy == null ? "" : " (" + hurtBy + ")"));
+            Line.tell("died", "name", name, "by", hurtBy, "dimension", player.dimension, "pos", new double[] { r(player.posX), r(player.posY), r(player.posZ) });
             fail("died");
         }
         wasAlive = alive;
