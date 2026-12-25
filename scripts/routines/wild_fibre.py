@@ -8,7 +8,9 @@ from gtnh import Failed
 LONG = True  # (Fed first, and with food along.)
 WAYS = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
 CROPS, COTTON, FLAX, STRING = "Natura:N Crops", "Natura:barleyFood@3", "BiomesOPlenty:foliage@3", "minecraft:string"
-RIPE = 8  # (Seen from afar the plant tells another meta than it has: it is looked at from beside it. Picked, it stays and grows again.)
+# ('blockMeta' tells how far it has grown; 'meta' is the number of the thing in a hand. What was seen from afar may be long ago, so
+# such a plant is looked at from beside it. Picked, it stays and grows again.)
+RIPE, NEAR = 8, 24
 AGAIN = 1200  # (Seconds till a plant that was not ripe is worth another look.)
 STEP = 96
 
@@ -41,6 +43,8 @@ async def run(body, store, string=2, heading=None, far=512):
                 if time.time() - tried.get(key, 0) < AGAIN:
                     continue
                 tried[key] = time.time()
+                if what == CROPS and hit.get("distance", NEAR + 1) <= NEAR and hit.get("blockMeta", RIPE) != RIPE:
+                    continue
                 body.say(f"going to the {what} at {key}")
                 if what == CROPS:
                     if (await body.attempt("goto", to=hit["at"], range=3)).get("ok") is False:

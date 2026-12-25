@@ -237,6 +237,13 @@ async def main():
     ends = [await line.order("wait", run=r["run"], seconds=30) for r in runs]
     check("wild_fibre: two look, and four more cotton make two string", all(r["state"] == "done" and r["result"]["enough"] for r in ends) and w.chest.get("minecraft:string@0") == 2, (ends, w.chest))
     check("  the unripe plant is left, and what is in hand brought home", w.blocks[(-50, 64, 0)] == "Natura:N Crops@6" and not any("barleyFood" in k for a in w.agents.values() for k in a["carries"]), w.agents)
+    w.agents["Ada"]["pos"], w.blocks[(6, 64, 40)], found = [0.0, 64.0, 40.0], "Natura:N Crops@6", w.found
+    w.seen.add((6, 64, 40))
+    w.found = lambda *a: [{**h, "meta": 1, "blockMeta": h["meta"]} for h in found(*a)]
+    w.log.clear()
+    await go("Ada", "wild_fibre", store=[0, 64, 0], string=9, heading="south", far=40)
+    check("  a plant close by that is seen to be unripe is not gone to", not any(o == "goto" and q["to"] == [6, 64, 40] for o, q in w.log), w.log)
+    w.found = found
     r = await go("Ada", "wild_fibre", store=[0, 64, 0], string=2, heading="north")
     check("  and nobody goes when there is enough", r["state"] == "done" and r["result"]["enough"] and w.agents["Ada"]["pos"][2] > -48, (r, w.agents["Ada"]))
     w.dug = 0

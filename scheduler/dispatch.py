@@ -17,6 +17,7 @@ AGAIN = {"missing", "unreachable", "tool", "full", "died", "hungry", "time", "bu
 TRIES = 3
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
+PICK = "TConstruct:pickaxe"
 APART = 24              # furnaces farther from each other are lit and emptied by themselves (the mod looks 16 blocks about it)
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
@@ -844,12 +845,17 @@ class Scheduler:
         for body in list(s.free):
             # (The few blocks that the scripts leave each body for its own safety are not taken from it: `pocket` in scripts/gtnh/body.py.)
             what = [i for i, n in s.carried[body].items() if n > (4 if i in ("minecraft:dirt@0", "minecraft:cobblestone@0") else 0) and any(self.book.kinds.match(k, i) for k in needed)]
+            orders = [{"order": "stow", "what": what, "near": s.config["base"]}] if what else []
+            # (Who made pickaxes for all, and found the chests full, has the rest of them in hand: he keeps one. New ones only, as
+            # a pickaxe that has learnt something is its owner's.)
+            if s.tools[body].have(PICK) > 1 and not s.level.get(body) and s.room:
+                orders += [{"order": "stow", "what": PICK, "near": s.config["base"]}, {"order": "fetch", "what": PICK, "count": 1, "near": s.config["base"]}]
             key = "stow " + body
-            if not what or s.room == 0 or any(data(j).get("step") == key and j["status"] == "blocked" for j in s.jobs):
+            if not orders or s.room == 0 or any(data(j).get("step") == key and j["status"] == "blocked" for j in s.jobs):
                 continue
-            base, old = s.config["base"], s.left.pop(key, None)
-            q = dict(goal=("%s puts away %s" % (body, self.some({i: s.carried[body][i] for i in what})))[:200], routine="rounds", team="production",
-                     args={"orders": [{"order": "stow", "what": what, "near": base}]}, data={"step": key, "tries": s.tried.get(key, 0)})
+            old = s.left.pop(key, None)
+            q = dict(goal=("%s puts away %s" % (body, self.some({i: s.carried[body][i] for i in what}) or "the pickaxes he has too many"))[:200], routine="rounds", team="production",
+                     args={"orders": orders}, data={"step": key, "tries": s.tried.get(key, 0)})
             j = self.post(id=old[0]["id"], expect="open", **q) if old else self.post(**q)
             if j:
                 self.assign(s, j, [body])
