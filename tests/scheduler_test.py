@@ -849,6 +849,31 @@ class Playing(unittest.TestCase):
         self.assertNotIn(None, at)
         self.assertLessEqual(max(sum(math.dist(p, q) <= 16 for q in at) for p in at), 3)
 
+    def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
+        """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
+        fake = Fake(12)
+        fake.pos = {n: [i % 4, 64, i // 4] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": [[x, 64, z] for x in range(20, 36) for z in range(-8, 8)]}
+        self.goal(fake, {"ore:logWood": 600})
+        gather = fake.at_gather
+
+        def at(body, run, a):
+            there = [p for p in fake.sights["ore:logWood"] if max(abs(p[0] - a["near"][0]), abs(p[2] - a["near"][2])) <= a.get("radius", 64)]
+            return gather(body, run, a) if there else fake.end(body, "unseen: none has been seen there")
+        fake.at_gather = at
+        s, hill = self.sched(fake, self.world(levels={})), 0
+        for _ in range(60):
+            fake.now += 5
+            fake.work()
+            s.tick()
+            going = [j["args"] for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+            self.assertLessEqual(sum("radius" not in a for a in going), 3)
+            self.assertTrue(all(a["radius"] == 8 for a in going if "radius" in a))
+        beside = [tuple(j["args"]["near"]) for j in fake.all.values() if j.get("routine") == "gather" and "radius" in j["args"]]
+        self.assertTrue(beside)
+        self.assertLessEqual(max(Counter(beside).values()), 3)
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "scout" or j["status"] == "blocked"])
+
     def test_no_worn_pickaxe_is_taken_along(self):
         """No more is asked of a wooden pickaxe than it still breaks, and one all but worn out is none."""
         kind, stone = "minecraft:wooden_pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["minecraft:wooden_pickaxe"]}

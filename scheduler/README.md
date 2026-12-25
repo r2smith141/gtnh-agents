@@ -94,6 +94,8 @@ the pack's own recipes, and logs that make none, like dead ones, are not counted
 No more than three gather within 16 blocks of each other (`CROWD`, `SPOT` in dispatch.py): in the game eleven in one gravel hill
 dug the ground from under each other, and two died. The next ones are sent to the next place where it has been seen, by the
 mod's `find`. With no other place known they get other work.
+Where the mod has seen more than it lists, they are sent beside the full place, to look within 8 blocks there (`beside` in the
+job's `data`). Whoever finds none there is given other work, and nobody is sent there again for half an hour.
 
 The recipe book is read from the mod as it is needed, one question at a time on a thread of its own, with a pause after each
 one that the mod was slow to answer: a round waits 3 s for it at most. What can be begun

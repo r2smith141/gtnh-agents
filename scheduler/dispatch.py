@@ -59,6 +59,10 @@ def left(item, tool=None):
 FULL = object()             # (no place for one more)
 
 
+class Beside(list):
+    """A place beside a full one, where nobody has yet told of any: there may be none."""
+
+
 class Pool(Counter):
     """Things that are there now, by item, asked for by kind."""
 
@@ -97,7 +101,8 @@ class Scheduler:
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
         self.tidied = 0
         self.mended = {}            # {who: when he was last sent to mend his tool}
-        self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen)}
+        self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
+        self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
@@ -432,7 +437,11 @@ class Scheduler:
                     self.post(id=j["id"], data={**d, "noted": True}, **({"status": "dropped", "note": "none there"} if j["status"] == "blocked" else {}))
             elif j["status"] == "blocked" and (ours or j.get("routine")):
                 kind, words = why(j)
-                if kind == "unseen":
+                if d.get("beside") and kind in ("unseen", "unreachable"):
+                    # (It was a guess that there is some there. Nothing is wrong with the way, and nobody need look for it.)
+                    self.barren.setdefault(j["args"]["what"], []).append((now, j["args"]["near"]))
+                    self.post(id=j["id"], status="dropped", expect="blocked", note="none to be had there")
+                elif kind == "unseen":
                     self.scout(j, by)
                 elif kind == "full" and ours and d.get("phase") != "collect":
                     # (Nothing is wrong with the way. It is begun afresh when there is room.)
@@ -805,6 +814,9 @@ class Scheduler:
                 return False
             if place:
                 args["near"] = place
+            if isinstance(place, Beside):
+                # (Narrow: else the mod does not send him there from the full place, and he digs what is nearest to him, which is there.)
+                args["radius"], d["beside"] = SPOT // 2, True
         elif r.at == FILL:
             routine, args = "rounds", {"orders": [{"order": "fetch", "take": [{"what": k, "count": n} for k, n in takes.items()], "near": base},
                                                   {"order": "use", "on": "minecraft:water", "with": next(iter(takes)), "times": runs},
@@ -946,9 +958,10 @@ class Scheduler:
         places = hits + [told] * bool(told and all(math.dist(told, p) > SPOT for p in hits))
         free = [p for p in places if not crowded(p)]
         if not free and more:
-            # (There is more of it than was told, nobody knows on which side: they go round the place, and dig what is nearest there.)
+            # (There is more of it than was told, nobody knows on which side: they go round the place, and dig only there.)
             ring = [[round(p[0] + 1.5 * SPOT * math.cos(k * math.pi / 4)), p[1], round(p[2] + 1.5 * SPOT * math.sin(k * math.pi / 4))] for p in places for k in range(8)]
-            free = [p for p in thin(ring) if not crowded(p)]
+            barren = [p for t, p in self.barren.get(what, ()) if s.now - t < FORGET]
+            free = [Beside(p) for p in thin(ring) if not crowded(p) and all(math.dist(p, q) > SPOT for q in barren)]
         if not free:
             return FULL if places else None
         free.sort(key=lambda p: math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
