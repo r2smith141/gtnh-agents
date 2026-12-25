@@ -213,6 +213,7 @@ final class Agent {
         boolean under = alive() && p.isInsideOfMaterial(net.minecraft.block.material.Material.water) && (task == null || p.getAir() < 100) && !(reflex != null && reflex.drives);
         p.setJumping((jump && held) || under);
         double x0 = p.posX, y0 = p.posY, z0 = p.posZ;
+        World from = p.worldObj;
         // A client pushes its body out of a block it finds a corner of itself in (the far side of a portal sets one
         // down against the portal's post, and whoever stays there smothers).
         double half = p.width * 0.35D;
@@ -222,7 +223,8 @@ final class Agent {
         p.onUpdateEntity();
         p = handler.playerEntity;
         // A fall's damage: the server takes a client's word for how far it fell, and so counts it here.
-        p.handleFalling(p.posY - y0, p.onGround);
+        // (A portal it touched in this move set it down in another world: how much lower that place lies is no fall.)
+        if (p.worldObj == from) p.handleFalling(p.posY - y0, p.onGround);
         // Where it is, told each tick as a client's every movement packet tells it: the chunks about it are loaded
         // for where it is told to be, and a body set down elsewhere (by a command, by its own respawn) and standing
         // still was never told of. (Nothing is done by it till the body is eight blocks from where it was last told.)
