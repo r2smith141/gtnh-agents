@@ -485,6 +485,32 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual([], self.failures(fake))
 
+    def test_any_raw_iron_is_smelted(self):
+        """Raw iron ore and magnetite that lie in the chests are used like limonite; and without limonite they are dug, with a pickaxe of level 2."""
+        ore = "gregtech:gt.metaitem.03@%d"
+        for stock in ({ore % 5032: 3, ore % 5870: 2}, {}):
+            b = Book()
+            for f in ("start.json", "lv.json"):
+                with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                    b.load_route(json.load(file))
+            banned = {r.key for r in b.sources if r.args["what"] == "~limonite"}
+            plan = Planner(b, {"furnace": 2, "pick level 1": 1, "pick level 2": 1}, banned=banned).plan([Want("w", {"minecraft:iron_ingot@0": 5})], {"minecraft:coal@0": 64, **stock}, {"TConstruct:pickaxe@0": 1})
+            self.assertEqual({}, plan.missing)
+            dug = {k for t in plan.steps.values() if t.recipe.at == "gather" for k in t.recipe.out}
+            self.assertTrue(not dug if stock else dug and dug <= {ore % 5032, ore % 5870}, dug)
+
+    def test_fences_want_no_oak(self):
+        """Three planks make the piston's fence only if they are oak: it is made of Carpenter's Blocks, with neither steel nor screws of its own."""
+        b = Book()
+        for f in ("start.json", "lv.json"):
+            with open(os.path.join(ROOT, "brain", "route", f), encoding="utf-8") as file:
+                b.load_route(json.load(file))
+        ways = [r for r in b.ways("minecraft:fence@0", ()) if r.at == "hand"]
+        self.assertEqual([{"CarpentersBlocks:blockCarpentersBlock@0": 2, "minecraft:stick@0": 4}], [r.takes for r in ways])
+        plan = Planner(b, {"furnace": 2, "pick level 1": 1, "alloysmelter": 1}).plan([Want("w", {"minecraft:piston@0": 6})], {"minecraft:redstone@0": 64}, {"TConstruct:pickaxe@0": 1})
+        self.assertEqual({}, plan.missing)
+        self.assertFalse([k for t in plan.steps.values() for k in (*t.recipe.takes, *t.recipe.out) if k.startswith("gregtech:gt.metaitem.01@") and k.endswith("305")])
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
@@ -768,6 +794,17 @@ class Playing(unittest.TestCase):
             fake.work()
             s.tick()
         self.assertLessEqual(sum(l[2] == "gather" and "Iron Ore" in l[3] for l in fake.log) - tried, 2)
+
+    def test_one_plant_is_a_find(self):
+        """Gardens stand singly: the first one seen is gone to, and nobody looks for eight in one place."""
+        what = "~Garden"
+        fake, world = Fake(4), self.world(gather=[*GATHER, {"item": "gt:herb@0", "what": what, "seconds": 10, "batch": 16}])
+        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([99, 73, 497], 1)}
+        goal = self.goal(fake, {"gt:herb@0": 16})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[goal]["status"] == "done", hours=1)
+        self.assertEqual([99, 73, 497], world.config()["found"][what])
+        self.assertEqual({}, world.config()["poor"])
+        self.assertEqual({1}, {j["args"]["least"] for j in fake.all.values() if j.get("routine") == "scout"})
 
     def test_a_few_are_enough_for_a_small_need(self):
         fake, world = Fake(4), self.world()

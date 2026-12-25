@@ -33,6 +33,7 @@ SMALL = 54              # slots of a store that is no more than a chest or two
 FIRST = {"minecraft:flint@0": 2, "ore:logWood": 7}      # what a new chest there takes, with its share of the first crafting table: 4 logs and 4 planks at 2 a log
 WHILE = 300             # seconds that others keep out of the way of whoever puts the first chests up
 ENOUGH, AFAR = 8, 600   # so many blocks in sight are a find worth a plan (or all that is needed, if less), and so many blocks from the base at most
+GROWS = re.compile(r"garden|crop|flower|sapling|bush|berr|reed|cactus|pumpkin|melon|mushroom|cotton|flax|web$", re.I)    # what stands singly: one of it is a find
 CLIMB = 8               # dirt or cobblestone left with everybody while trees are to be felled: to climb with
 FULLY = 60              # seconds till somebody who found the chests full tries to put his things away again
 
@@ -598,7 +599,7 @@ class Scheduler:
             return
         out = [by[i] for i in d.get("scouts") or () if i in by]
         # (One block of it in the farthest corner turned the whole plan over. Such a find is kept in mind, and the search goes on.)
-        need, poor = min(ENOUGH, max(self.short.get(what, 0), j["args"].get("count") or 1)), []
+        need, poor = 1 if GROWS.search(what) else min(ENOUGH, max(self.short.get(what, 0), j["args"].get("count") or 1)), []
         for o in out:
             place, many = self.runner.found(o["id"]).get(what) or (None, None) if self.runner and o["status"] == "done" else (None, None)
             if place and (many is not None and many < need or self.afar(place)):
