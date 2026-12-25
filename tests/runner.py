@@ -421,6 +421,12 @@ async def main():
         r = await go("Ada", "gather", what="minecraft:gravel", want="minecraft:flint", count=1)
         check("gather: gravel without flint is dug on for, " + ("and it comes" if n == 3 else "up to 72"), r["state"] == ("done" if n == 3 else "failed") and len(tries) == 3, (r, tries))
         w.do_gather = gather
+    # What lies in lake beds is dug from the water's top up, though a place under water was named; other things anywhere.
+    w.log.clear()
+    await go("Ada", "gather", what="minecraft:gravel", count=1, near=[20, 50, 0])
+    await go("Ada", "gather", what="minecraft:log", count=1)
+    asked = [(q["what"], q.get("y"), q.get("near")) for o, q in w.log if o == "gather"]
+    check("gather: gravel only from above the water", [y for k, y, _ in asked] == [[62, 255], None] and (asked[0][2] is None or asked[0][2][1] >= 62), asked)
     for x in (4, 6):
         w.blocks[(x, 64, 40)] = "Natura:N Crops@8"
         w.seen.add((x, 64, 40))
@@ -459,6 +465,37 @@ async def main():
     w.found = found
     r = await go("Ada", "wild_fibre", store=[0, 64, 0], string=2, heading="north")
     check("  and nobody goes when there is enough", r["state"] == "done" and r["result"]["enough"] and w.agents["Ada"]["pos"][2] > -48, (r, w.agents["Ada"]))
+    # An order walks so far and no farther: from a long way off it is given again, while it brings the body nearer.
+    goto, tired = w.do_goto, []
+
+    async def short(a, q, most=400):
+        to = [q["to"][0], q["to"][-1]]
+        d = max(abs(a["pos"][0] - to[0]), abs(a["pos"][2] - to[1]))
+        if d <= most:
+            return await goto(a, q)
+        tired.append(d)
+        a["pos"] = [round(p + (t - p) * most / d, 2) for p, t in zip(a["pos"], (to[0], 64, to[1]))]
+        return {"ok": False, "error": "out of time on the way to 0 64 0"}
+    w.do_goto = short
+    w.agents["Ada"]["pos"], w.agents["Ada"]["carries"]["gt:junk@0"] = [0.5, 64.0, 1000.5], 1
+    r = await go("Ada", "bring_home", store=[0, 64, 0])
+    check("come_to: out of time twice on the way, and home all the same", r["state"] == "done" and len(tired) == 2 and w.chest.pop("gt:junk@0", 0) == 1, (r, tired))
+    tired.clear()
+    w.do_goto = lambda a, q: short(a, q, 10)
+    w.agents["Ada"]["pos"] = [0.5, 64.0, 1000.5]
+    r = await go("Ada", "bring_home", store=[0, 64, 0])
+    check("  but it is not given for ever where it brings him no nearer", r["state"] == "failed" and r["kind"] == "time" and len(tired) == 1, (r, tired))
+    # A search begun with cotton in hand, far from home: home with it first, and the search goes out from there.
+    w.do_goto = goto
+    w.agents["Ada"].update(pos=[0.5, 64.0, 300.5])
+    w.agents["Ada"]["carries"]["Natura:barleyFood@3"] = 2
+    w.chest.pop("Natura:barleyFood@3", 0)
+    w.log.clear()
+    r = await go("Ada", "wild_fibre", store=[0, 64, 0], string=9, heading="north", far=100)
+    did = [(o, q.get("to")) for o, q in w.log if o in ("goto", "stow")]
+    check("wild_fibre: cotton in hand at the start is brought home first", r["state"] == "done" and w.chest.pop("Natura:barleyFood@3", 0) == 2 and [o for o, _ in did[:2]] == ["goto", "stow"] and did[0][1] == [0, 64, 0], (r, did))
+    out = [to for o, to in did[2:] if o == "goto" and len(to) == 2]
+    check("  and the search goes out from there", out and all(-100 <= to[1] <= -90 for to in out), did)
     w.dug = 0
     w.chest["TConstruct:pickaxe@0"] = 1
     for i in range(130):
