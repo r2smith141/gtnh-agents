@@ -1,6 +1,6 @@
 name: electric_blast_furnace
 about: An Electric Blast Furnace on LV with cupronickel coils, and a battery buffer straight onto each of its three energy hatches.
-status: passed          # every test green in the lab, on the full pack, 2026-12-24, before it had its roof
+status: untested        # with its roof. Without one every test was green in the lab, on the full pack, 2026-12-24
 size: [5, 5, 5]
 
 legend:

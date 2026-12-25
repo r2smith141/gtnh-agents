@@ -58,18 +58,21 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
                 table = await bench.stand(body, store)
         if table:
             await body.reach(table)
+        had, done = await body.count(what), 0
         for tries in range(8):
             body.say(f"making {count} {what}")
             crafting[body.name] = time.time()
-            a = await body.attempt("craft", what=what, count=count, using=using)
+            a = await body.attempt("craft", what=what, count=count - done, using=using)
             crafting.pop(body.name, None)
             if a.get("ok"):
                 made = a["gained"]
-                body.got(made=a["made"])
-                return {"made": a["made"], "gained": made}
+                body.got(made=done + a["made"])
+                return {"made": done + a["made"], "gained": made}
             e = Failed(a["error"], a["kind"], a["lacks"], a)
             if e.kind != "missing" or not e.lacks or not store:
                 raise e
+            # (A tool that broke on the way: what was made till then counts.)
+            done = max(0, min(count - 1, await body.count(what) - had))
             if "takes a crafting table" in e.why and not benched:
                 # One out of the store, carried and brought back; those who craft beside us may have it for the moment.
                 for _ in range(10):
@@ -85,6 +88,12 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
             if table and got:
                 await body.reach(table)
             if not got:
+                if done and all("craftingTool" in k or "metatool" in k for k in e.lacks):
+                    # No other to go on with. The rest is a job for whoever has a new one.
+                    now = (await body.pulse())["carries"]
+                    made = {k: n - before.get(k, 0) for k, n in now.items() if n > before.get(k, 0) and k not in fetched}
+                    body.got(made=done)
+                    return {"made": done, "gained": made}
                 # Not in the store as it is: made of what the store has, if it can be.
                 for k, n in e.lacks.items():
                     if k == what:

@@ -1,6 +1,6 @@
 name: lv_power_direct
 about: Ten high pressure coal boilers with two steam turbines on their pipe, no battery, and the steam let out too. 64 EU a tick or 150 L of steam, or some of each.
-status: passed          # every test green in the lab, on the full pack, 2026-12-24, before it had its roof
+status: untested        # with its roof. Without one every test was green in the lab, on the full pack, 2026-12-24
 size: [6, 3, 5]
 
 legend:

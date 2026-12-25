@@ -1,6 +1,6 @@
 name: lv_power
 about: Ten high pressure coal boilers, two steam turbines and a battery buffer. 64 EU a tick without a stop, and 4 amps while the batteries last.
-status: passed          # every test green in the lab, on the full pack, 2026-12-24, before it had its roof
+status: untested        # with its roof. Without one every test was green in the lab, on the full pack, 2026-12-24
 size: [5, 3, 5]
 
 legend:

@@ -11,7 +11,7 @@ scheduler.
 0. Check that you talk to the play server, by [README.md](README.md), "First". Not before that:
 1. `python brain/teams/watch.py --port 25660 building --fresh --minutes 0`: goals "all there, and kept" are ready for you now. The route's milestones that
    leave something standing are yours, and so are "One more ..." and "More chests", which the scheduler asks for.
-2. `modules/README.md`: which modules are `passed`. Build no others in the real world; ask engineering to test them.
+2. `modules/README.md`, and the `status` line of each module's own file: only `passed` ones. Build no others in the real world; ask engineering to test them.
 3. MCP `base` and `ground` at the lots: what stands, what is level.
 
 ## One module, start to end
@@ -68,7 +68,7 @@ Never post jobs that take a goal's things while it is still held: it would have 
 - **Blast furnaces**: light each the moment it stands. Every pair past the first is a `blast_furnace_outpost`, one in a chunk
   and three chunks from the next, four or five from the base (farther off nobody at the base keeps them loaded at view-distance 6): closer together their smoke slows and then poisons whoever is
   there. On the MV route their places, and all others, are in
-  `brain/route/places.json`: `brain/route/smog.py --first X Z` tells them in blocks for a first base at X Z. The furnaces
+  `brain/route/places.json`: `brain/route/smog.py --places` tells them in blocks. The furnaces
   stand still unless somebody is in reach. The scheduler keeps one agent there for that, once it was told where each of them stands
   (`machine`), and moves the place as more are told of. A blocked job tells the director of it. For any other base `modules/modules.py sites X Z` lists the chunks.
 

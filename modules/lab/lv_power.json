@@ -1,4 +1,4 @@
-{"name": "lv_power", "status": "passed", "corner": [13, 0, 13],
+{"name": "lv_power", "status": "untested", "corner": [13, 0, 13],
  "about": "Ten high pressure coal boilers, two steam turbines and a battery buffer. 64 EU a tick without a stop, and 4 amps while the batteries last.",
  "do": [
   {"place": "gregtech:gt.blockmachines@101", "facing": "north", "at": [13, 0, 14]},

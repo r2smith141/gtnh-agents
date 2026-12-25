@@ -1,6 +1,6 @@
 name: base_furnace
 about: The electric furnace on the steam of twenty boilers, in one chunk. Ten of them also turn the machines' two turbines, so the machines and the furnace take turns.
-status: passed          # every test green in the lab, on the full pack, 2026-12-24, before it had its roof
+status: untested        # with its roof. Without one every test was green in the lab, on the full pack, 2026-12-24
 
 lots:
   NW: {module: steam_boilers}

@@ -1,4 +1,4 @@
-{"name": "electric_blast_furnace", "status": "passed", "corner": [13, 0, 13],
+{"name": "electric_blast_furnace", "status": "untested", "corner": [13, 0, 13],
  "about": "An Electric Blast Furnace on LV with cupronickel coils, and a battery buffer straight onto each of its three energy hatches.",
  "do": [
   {"place": "gregtech:gt.blockmachines@1000", "facing": "north", "at": [15, 0, 14]},

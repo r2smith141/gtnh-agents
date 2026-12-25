@@ -16,6 +16,7 @@ GOING = ("open", "taken", "blocked")
 # (Who stood still is as a rule in a bad place himself: the next one goes from elsewhere.)
 AGAIN = {"still", "missing", "unreachable", "tool", "full", "died", "hungry", "time", "busy"}
 TRIES = 3
+KEPT, SLOW = 1000, 20   # so many answers of the recipe book kept from last time are most of it; a round of so many seconds is told of in the log
 PATIENCE = 600          # seconds till what failed so often is tried once more; each time so much later, up to half an hour
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
@@ -28,7 +29,7 @@ APART = 24              # furnaces farther from each other are lit and emptied b
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
-TALL, GROVE, MAPS = 5, 8, 8         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
+TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -68,6 +69,11 @@ def tree(block):
     return any(k.split(":")[-1].startswith("log") for k in block.split("|"))
 
 
+def raw(want):
+    """Whether what is wanted is raw ore, which only a vein gives: small ore gives crushed ore or dust."""
+    return str(want).startswith("gregtech:gt.metaitem.03@")
+
+
 def went(job):
     """Which way a scout was sent and how far, as `searched` keeps it. (512 is the routine's own.)"""
     return "%s %d" % (job["args"].get("heading") or "about", job["args"].get("far") or 512)
@@ -83,6 +89,9 @@ PARTS = {"pickaxe": (("TConstruct:pickaxeHead@3", "minecraft:flint"), ("TConstru
          "hatchet": (("TConstruct:hatchetHead@3", "minecraft:flint"),)}
 CUTS = {"pickaxe": (2, 9), "shovel": (3,), "hatchet": (4,)}
 TABLES = {"Tool Station": "tool station", "Part Builder": "part builder", "Stencil Table": "stencil table"}    # as the game calls them, and as a route's `once` does
+# How many things a hand tool makes before it breaks, for one that may be of flint: 12800 of wear in it (the pack's recipe list), 400 a
+# craft (GT5-Unofficial's ToolMortar). What the mod says of the chests does not tell how worn it is, nor of what it is made.
+WEARS = {"ore:craftingToolMortar": 32}
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
 
 
@@ -168,6 +177,7 @@ class Scheduler:
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
         self.pause = 0              # seconds between one question for a recipe and the next
         self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
+        self.spans = {}             # {what a round does: the seconds it took}
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
@@ -239,9 +249,12 @@ class Scheduler:
 
     def tick(self):
         """Look, plan and hand out once. Answers with the plan."""
+        self.spans, begun = {}, time.perf_counter()
         try:
             return self._tick()
         finally:
+            if (took := time.perf_counter() - begun) > SLOW:
+                self.log("this round took %.0f s: %s" % (took, ", ".join("%s %.0f" % x for x in self.spans.items())))
             # (Whatever broke off, what was read of the recipe book is kept.)
             if self.book:
                 self.book.save()
@@ -252,20 +265,27 @@ class Scheduler:
             # (A planner has stopped time to think. A job posted now would let it go on.)
             return None
         with self.world.lock():
-            self.settle(self.jobs())
-        seen = self.look()
+            self.timed("settling", self.settle, self.jobs())
+        seen = self.timed("looking", self.look)
         if seen is None:
             return None
-        plan = self.think(seen)
+        plan = self.timed("planning", self.think, seen)
         with self.world.lock():
             if self.mark(self.jobs()) != seen.mark:
                 # (Somebody was quicker: once more, with the door shut.)
-                seen = self.look()
+                seen = self.timed("looking", self.look)
                 if seen is None:
                     return None
-                plan = self.think(seen)
-            self.act(seen, plan)
+                plan = self.timed("planning", self.think, seen)
+            self.timed("handing out", self.act, seen, plan)
         return plan
+
+    def timed(self, what, f, *a):
+        begun = time.perf_counter()
+        try:
+            return f(*a)
+        finally:
+            self.spans[what] = self.spans.get(what, 0) + time.perf_counter() - begun
 
     @staticmethod
     def mark(jobs):
@@ -637,6 +657,16 @@ class Scheduler:
         for w in wants:
             rank(w.id)
         far, plan = max([1, *ranks.values()]), None
+        if self.deep == 0 and len(self.book.answers) >= KEPT:
+            # (Most of it is known from last time: all goals at once, for a plan for each depth took 16 plans at a start in the game.)
+            self.book.until = 0
+            s.planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
+            plan = s.planner.plan(wants + idle, stock, tools, s.idly)
+            if not plan.reading:
+                self.deep = None
+                return plan
+            plan = None
+            self.book.hurry(self.patience)
         while True:
             some = [w for w in wants if ranks[w.id] <= self.deep] + (idle if self.deep else [])
             planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
@@ -809,7 +839,7 @@ class Scheduler:
         gone = set(self.world.searched(what)) | {went(o) for o in going}
         left = [(h, far) for far in (256, 512) for h in HEADINGS if "%s %d" % (h, far) not in gone]
         idle, y = IDLE in (d.get("step") or ""), j["args"].get("y")
-        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
+        new = [self.add(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h, "least": need, **({"y": y} if y else {}), **({"veins": True} if raw(j["args"].get("want")) else {})}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})
                for h, far in left[:2 - len(going)]]
         new = [o["id"] for o in new if o]
         by.update({i: {"id": i, "status": "open", "routine": "scout", "args": {"what": what, "far": far, "heading": h}} for i, (h, far) in zip(new, left)})
@@ -1136,7 +1166,7 @@ class Scheduler:
                 best = max((self.lasting(s, b, k) for b in s.free), default=0)
                 size = min(size, max(1, best - KEPT)) if best else size
         elif r.at in (HAND, FILL):
-            size, most = max(1, min(120, int(1200 / max(1, sum(solid.values()))))), total
+            size, most = max(1, min([120, int(1200 / max(1, sum(solid.values())))] + [WEARS[k] for k in r.tools if k in WEARS])), total
         elif r.at == FURNACE:
             # Those standing together are lit and emptied together (the mod shares a lot out among those near). A lot is no
             # more than three minutes' work, or something pressing would wait long for its turn.
@@ -1154,11 +1184,15 @@ class Scheduler:
                 size = min(size, max(1, int(TANK / max(1, short(r)))))
         rest = total
         while go > 0 and most > 0:
-            runs = min(go, size)
+            runs, things = min(go, size), solid
+            if r.at not in (GATHER, HAND, FILL, FURNACE, *CASTING):
+                runs, things = self.one_sort(s, solid, runs)
+                if not runs:
+                    break
             if r.at == GATHER and s.gets[r.args["what"]] >= share:
                 s.over.append((step, rank, rest, wants))
                 break
-            if r.at == GATHER and s.away >= len(s.bodies) - len(s.bodies) // 6 or not self.step(s, step, rank, wants, runs, solid, each):
+            if r.at == GATHER and s.away >= len(s.bodies) - len(s.bodies) // 6 or not self.step(s, step, rank, wants, runs, things, each):
                 break
             if r.at == GATHER:
                 s.away += 1
@@ -1167,6 +1201,20 @@ class Scheduler:
         # What there is of its things but cannot be used yet is kept for its next turn.
         for k, q in solid.items():
             s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+
+    @staticmethod
+    def one_sort(s, solid, runs):
+        """A machine's load of one sort of each thing: (how many runs, {item: how many a run}). Oak and birch are both logs, but
+        they do not lie in one slot, and a coke oven has only one."""
+        left, out = Pool(s.chest.kinds, s.chest), {}
+        for k in narrow_first(solid):
+            best = max((i for i, n in left.items() if n > 0 and left.kinds.match(k, i)), key=lambda i: left[i], default=None)
+            if best is None:
+                return 0, {}
+            runs = min(runs, int(left[best] / solid[k] + 1e-9))
+            left[best] -= math.ceil(runs * solid[k] - 1e-9)
+            out[best] = out.get(best, 0) + solid[k]
+        return runs, out
 
     def later(self, s, step, wants):
         """Whether nothing can be done yet with what a step gives: the goals it is for wait for others, or it goes into machines that
@@ -1257,7 +1305,7 @@ class Scheduler:
                     # (By its number: told the kind alone, he would go with the worn one that he has, or take one from the chests.)
                     args["worn"] = {k: sorted(i for i in s.spent if self.book.kinds.match(k, i)) for k in r.tools}
                     args["fresh"] = {k: i for k in r.tools if (i := self.freshest(s, k))}
-            place = self.spot(s, args["what"], d["tries"], args.get("y")) if s.free else s.config["found"].get(args["what"])
+            place = self.spot(s, args["what"], d["tries"], args.get("y"), args.get("want")) if s.free else s.config["found"].get(args["what"])
             if place is FULL:
                 return False
             if place:
@@ -1388,7 +1436,7 @@ class Scheduler:
         s.waiting += not (s.free or IDLE in (data(j).get("step") or "") or data(j).get("idle"))
         return False
 
-    def spot(self, s, what, tries=0, y=None):
+    def spot(self, s, what, tries=0, y=None, want=None):
         """A place where some of it has been seen and where few are at work: the one with the shortest way there and to the chests.
         FULL if there are enough hands at every one, None if none is known (then he goes and sees). Tried in vain, the next one."""
         base, told = s.config["base"], s.config["found"].get(what)
@@ -1410,7 +1458,7 @@ class Scheduler:
                     if not who and len(asked) < 6:
                         who += [b for b in s.pos if b in s.bodies and all(math.dist(s.pos[b], s.pos[c]) > SPOT for c in asked)][:1]
                 # (A house is not dug up, and dead trees are left standing.)
-                fit = lambda h: what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"]))
+                fit = lambda h: not (raw(want) and str(h.get("label")).startswith("Small ")) and (what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"])))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
             hits = sorted({tuple(p) for p in hits}, key=lambda p: math.dist(p, base))
             if tree(what):
@@ -1442,12 +1490,15 @@ class Scheduler:
         up to twenty minutes, 32 of standing trees two to five.) If there are none, those whose ground was not looked at yet; all of
         them, if there are no others."""
         low, later = [], []
-        asked = 0
+        grove = lambda of: [p for p in of if sum(math.dist(p, q) <= SPOT for q in of) >= GROVE]
+        asked, rich = 0, False
         for x, y, z in logs:
             square = x // SPOT, z // SPOT
             when, land = self.lands.get(square, (0, None))
             if land is None or s.now - when > 600:
-                if asked < MAPS and s.pos:
+                # (Asked but till there is one: to look through hundreds of logs for each log took longer than the maps.)
+                rich = rich or MAPS <= asked < MOST and bool(grove(low))
+                if s.pos and asked < (MAPS if rich else MOST):
                     asked += 1
                     middle = [c * SPOT + SPOT // 2 for c in square]
                     a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
@@ -1457,11 +1508,13 @@ class Scheduler:
                     later.append((x, y, z))     # (Farther off than all those: next time.)
                     continue
             about = sorted(land[p] for p in ((x + i, z + k) for i in (-3, 0, 3) for k in (-3, 0, 3)) if p in land)
-            if about and y - about[len(about) // 2] <= TALL:
+            # (Of the ground under a hut or a crown little is known: one post beside it made a treetop look like a tree.)
+            if len(about) >= 5 and y - about[len(about) // 2] <= TALL:
                 low.append((x, y, z))
-        groves = [p for p in low if sum(math.dist(p, q) <= SPOT for q in low) >= GROVE]
+        groves = grove(low)
         self.groves = set(groves)
-        return groves + [p for p in low if p not in self.groves] or later or logs
+        # (While there is ground nobody has looked at, a log or two left low are not all there is.)
+        return groves + later + [p for p in low if p not in self.groves] or logs
 
     def near(self, s, j, bodies):
         """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of

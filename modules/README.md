@@ -3,12 +3,13 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-All but `blast_furnace_outpost`, `electric_blast_furnace_mv`, `mv_power`, `base_mv_power`, `base_mv_spread`, `large_bronze_boiler`, `water_works`, `electric_blast_furnace_hv`, `alloy_line`, `chip_line`, `plastic_line` and `base_hv` have passed their tests in the lab on the full pack, and say `status: passed`. A new or changed one says
-`untested` until its lamps are all green. The figures are read from the source of
-GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
+**Each says its `status` on its third line, and that line counts.** `passed`: all its tests were green in the lab on the full pack,
+as it is drawn now. A new or changed one says `untested` until its lamps are all green, and `build.py post` refuses it
+unless told `--untested`. In the played world nobody says that. The figures are read from the source of GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
-The roofs over powered machines came after those tests. **No module has been in the lab with its roof on, nor in the rain.**
-Four have a test for it, `in_the_rain`: `lv_machines`, `lv_power`, `workshop` and `electric_blast_furnace_steam`.
+**No module has been in the lab with its roof on, nor in the rain**, so everything with electric machines says `untested`. The line says
+which had passed without a roof. Four have a test for the rain, `in_the_rain`: `lv_machines`, `lv_power`, `workshop` and
+`electric_blast_furnace_steam`.
 
 | Module | Size (x, y, z) | What it does |
 |---|---|---|
@@ -129,7 +130,7 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
   own rule, and was not measured in the game. `modules/modules.py sites X Z [wide]` lists the chunks that keep the rule
   round a base whose north-west corner is at X Z, with 2 for a base of two chunks. It knows nothing of the ground there, nor of
   other smoke outside those chunks. For the route to MV the places of outposts, first base and `base_mv` are all in
-  `brain/route/places.json`, so ask `brain/route/smog.py --first X Z` there. Five is for a view-distance of 6 (`within`: the setting less one).
+  `brain/route/places.json`, so ask `brain/route/smog.py --places` there. Five is for a view-distance of 6 (`within`: the setting less one).
 - **Rain burns and bursts what holds power.** The pack has GregTech's rain, thunder and fire explosions on. In a land where it
   rains, about every 50 seconds of rain each turbine, battery buffer, energy hatch and electric machine that the rain reaches
   bursts one time in ten and sets fire about itself otherwise, and fire beside it may burst it as well. It need not be at work,

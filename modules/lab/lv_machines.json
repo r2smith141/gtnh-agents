@@ -1,4 +1,4 @@
-{"name": "lv_machines", "status": "passed", "corner": [13, 0, 14],
+{"name": "lv_machines", "status": "untested", "corner": [13, 0, 14],
  "about": "An assembler, an electrolyzer, a fluid extractor, a bender and a wiremill on one cable. They make what the electric blast furnace is built of, and its oxygen.",
  "do": [
   {"place": "gregtech:gt.blockmachines@211", "facing": "north", "output": "up", "at": [13, 0, 15]},

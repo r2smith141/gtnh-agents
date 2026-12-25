@@ -1,4 +1,4 @@
-{"name": "base_furnace", "status": "passed", "corner": [8, 0, 8],
+{"name": "base_furnace", "status": "untested", "corner": [8, 0, 8],
  "about": "The electric furnace on the steam of twenty boilers, in one chunk. Ten of them also turn the machines' two turbines, so the machines and the furnace take turns.",
  "do": [
   {"place": "gregtech:gt.blockmachines@101", "facing": "north", "at": [8, 0, 11]},

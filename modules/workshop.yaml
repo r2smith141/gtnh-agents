@@ -1,6 +1,6 @@
 name: workshop
 about: "The fourteen LV machines of the way to MV on one cable, in two rows back to back. Pumps bring rubber into one assembler, and tin and then lubricant into the other; tanks with faucets take what comes in buckets."
-status: passed          # every test green in the lab, on the full pack, 2026-12-25, before it had its roof
+status: untested        # with its roof. Without one every test was green in the lab, on the full pack, 2026-12-25
 size: [7, 3, 5]
 
 legend:                 # what a machine gives stays in it until it is taken; those with a pump give by the side it is on

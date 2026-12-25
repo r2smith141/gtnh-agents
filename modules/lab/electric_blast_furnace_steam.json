@@ -1,4 +1,4 @@
-{"name": "electric_blast_furnace_steam", "status": "passed", "corner": [13, 0, 13],
+{"name": "electric_blast_furnace_steam", "status": "untested", "corner": [13, 0, 13],
  "about": "An Electric Blast Furnace on LV with no cable and no battery. Four steam turbines have their fronts on its four energy hatches, and two pipes bring them steam, one to each pair.",
  "do": [
   {"place": "gregtech:gt.blockmachines@1000", "facing": "north", "at": [15, 0, 14]},

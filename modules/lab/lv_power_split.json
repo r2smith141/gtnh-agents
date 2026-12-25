@@ -1,4 +1,4 @@
-{"name": "lv_power_split", "status": "passed", "corner": [13, 0, 13],
+{"name": "lv_power_split", "status": "untested", "corner": [13, 0, 13],
  "about": "Ten high pressure coal boilers and two steam turbines, each with a cable of its own. 32 EU a tick on each line, so that batteries on one cannot starve the machines on the other.",
  "do": [
   {"place": "gregtech:gt.blockmachines@101", "facing": "north", "at": [13, 0, 14]},
