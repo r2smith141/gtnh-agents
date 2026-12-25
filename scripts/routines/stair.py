@@ -464,7 +464,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 if (await body.block(list(q))).get("air"):
                     break
                 await asyncio.sleep(0.1)
-            dark = await hidden(open_now, 5)
+            dark = await hidden(open_now, 1.5)      # (No longer: lava comes a block nearer in that time.)
             if found := await danger(open_now, set(open_now)) or dark and ("what is beside it cannot be seen", dark):
                 break
         if not found:
