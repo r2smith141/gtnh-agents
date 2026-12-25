@@ -754,6 +754,7 @@ class Scheduler:
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
+        s.calls = []                        # for each job that only some may take, who might be called off for it
         s.waiting, s.digs = 0, sum(t.recipe.at == GATHER and not t.idle and s.planner.stands(t.recipe) for t in plan.steps.values())
         line = [(rank, 1, (step, rank, runs, wants)) for step in plan.steps.values() for rank, runs, wants in step.slices(600 if step.recipe.ticks < 1200 else 0, 8 * max((n for _, n in s.banks), default=0) if step.recipe.at == FURNACE else 0) if not step.idle or not (step.wants <= set(plan.missing) or goals and step.recipe.takes)]
         for j in s.jobs:
@@ -785,7 +786,10 @@ class Scheduler:
             # his way then.)
             self.called &= {j["id"] for j in s.idlers}
             for j in s.idlers:
-                if s.waiting > len(self.called) and j["id"] not in self.called:
+                call = next((c for c in s.calls if j["who"] in c), None)
+                if call is not None:
+                    s.calls.remove(call)
+                if (call is not None or s.waiting > len(self.called)) and j["id"] not in self.called:
                     self.log("%s is called off: %s" % (j["who"], j["goal"]))
                     self.runner.stop(j["who"], "there is work for a goal")
                     self.called.add(j["id"])
@@ -1216,7 +1220,9 @@ class Scheduler:
                 self.post(id=j["id"], expect="open", note=note)
         if (bodies := [b for b in some if own or self.may(s, j, b, level)]) != list(some) and not bodies:
             s.posted += 1
-            s.waiting += IDLE not in (data(j).get("step") or "") and not data(j).get("idle")
+            if IDLE not in (data(j).get("step") or "") and not data(j).get("idle"):
+                # (Only one who may take it is called off for it: another was, and got his old job back, every six seconds.)
+                s.calls.append({b for b in s.bodies if s.level.get(b, 0) >= level and (own or self.may(s, j, b, level))})
             return False
         if data(j).get("without"):
             # (One for each agent, a pickaxe say: not for those who have theirs.)
