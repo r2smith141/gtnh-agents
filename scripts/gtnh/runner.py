@@ -359,7 +359,10 @@ class Runner:
         if self.kept:
             new = self.kept.with_suffix(".new")
             new.write_text(json.dumps(self.memory), encoding="utf-8")
-            os.replace(new, self.kept)
+            try:
+                os.replace(new, self.kept)
+            except PermissionError:
+                pass  # (Windows, while another program has it open: it is written again at the next change.)
 
     def write(self, o):
         """The log: every run and every order of every run, with how long it took."""

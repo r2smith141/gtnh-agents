@@ -49,10 +49,14 @@ it does not start, or it might be the test server's that answers. The way it tal
   Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
-- **Failures** (`died`, `time`, `missing`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
+- **Failures** (`died`, `time`, `missing`, `still`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
   has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Anything else, and what fails three times, stays `blocked` with the team whose goal it was
   for. If nobody claims it, it is tried once more after 10 minutes, then after 20, then every 30; not what is `unseen`, has cost three lives, or is wrong by its
-  `args` or a `bug`. Meanwhile another way is taken if there is one.
+  `args` or a `bug`. Meanwhile another way is taken if there is one,
+  and if another agent has done the same since, the way stays open for all. A `gather` alone is scouted for; what else is
+  `unseen` waits like the others. If a round breaks off by an error of the scheduler's own, it says so and begins the next.
+- **A full board** (200 jobs that are not over) is told of, and what is on it goes on.
+- **Pickaxes of level 1** that were all lost are made and levelled again, once nobody has had one for five minutes.
 - **Several planners at once**: every change is made under one lock for the world and with the board's `expect`. An LLM
   that changes jobs with the bare `job` order should give `expect` too.
 
@@ -78,7 +82,7 @@ marked `stock` are met when the things lie in the chests. The others are held fo
 after waits for `release ID`; give `--machine NAME X Y Z` with it for each machine that stands now. Or turn the goal
 into the building job itself, its things still kept for it: `begin ID build ARGS --machine NAME X Y Z`. A milestone
 with a `routine` (and its `args`) is no building but a job for one agent, or with `times` for so many, `each` with its own
-of some arguments; `without` a tool: only for those who do not carry one; `once`: what it takes besides for a machine that
+of some arguments; `without` a tool: only for those who do not carry one; `may_fail`: failed three times, it counts as over; `once`: what it takes besides for a machine that
 does not stand yet; `unless` that machine stands: not put up at all. A milestone's
 `shortcut`, a quest that can save some of it, is not scheduled: whoever does it puts what it gives in the chests.
 

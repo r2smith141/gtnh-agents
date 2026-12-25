@@ -4,6 +4,26 @@ import contextlib, json, os, socket, threading, time, urllib.error, urllib.reque
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def patient(how, seconds=2):
+    """how(), tried again for a while if it is refused: Windows opens no file that is being replaced, and replaces none that
+    somebody has open."""
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            return how()
+        except PermissionError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.02)
+
+
+def read_json(path):
+    def read():
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    return patient(read)
+
+
 class Down(Exception):
     """The server (or the runner) does not answer."""
 
@@ -104,8 +124,7 @@ class World:
         with open(os.path.join(HERE, "gather.json"), encoding="utf-8") as f:
             got["gather"] = json.load(f)
         if os.path.exists(self.file):
-            with open(self.file, encoding="utf-8") as f:
-                own = json.load(f)
+            own = read_json(self.file)
             first = {g["item"] for g in own.get("gather", ())}
             own["gather"] = [g for g in got["gather"] if g["item"] not in first] + own.get("gather", [])
             got.update(own)
@@ -116,12 +135,23 @@ class World:
         with self.lock():
             own = {}
             if os.path.exists(self.file):
-                with open(self.file, encoding="utf-8") as f:
-                    own = json.load(f)
+                own = read_json(self.file)
             how(own)
             with open(self.file + ".new", "w", encoding="utf-8") as f:
                 json.dump(own, f, indent=2)
-            os.replace(self.file + ".new", self.file)
+            patient(lambda: os.replace(self.file + ".new", self.file))
+
+    # When the scheduler last began a round: watch.py tells the director if that is long ago.
+    def beat(self):
+        with open(os.path.join(self.dir, "scheduler.beat"), "w", encoding="utf-8") as f:
+            f.write("%d" % time.time())
+
+    def silent(self):
+        """Seconds since a scheduler began a round here; None if none ever did."""
+        try:
+            return time.time() - os.path.getmtime(os.path.join(self.dir, "scheduler.beat"))
+        except OSError:
+            return None
 
     # What ground has been gone over for what: {what: ["north 256", ...]}. It is no job, so it is not on the board.
     def searched(self, what=None, add=None):
@@ -129,8 +159,7 @@ class World:
         with self.lock():
             got = {}
             if os.path.exists(path):
-                with open(path, encoding="utf-8") as f:
-                    got = json.load(f)
+                got = read_json(path)
             if add == "clear":
                 got.pop(what, None)
             elif add and add not in got.setdefault(what, []):
@@ -138,7 +167,7 @@ class World:
             if add:
                 with open(path + ".new", "w", encoding="utf-8") as f:
                     json.dump(got, f, indent=1)
-                os.replace(path + ".new", path)
+                patient(lambda: os.replace(path + ".new", path))
         return got if what is None else got.get(what, [])
 
     @contextlib.contextmanager
