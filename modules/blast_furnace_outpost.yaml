@@ -71,7 +71,7 @@ tend:
   - A full load for each is 64 iron, and 64 coal coke in EACH of the other two slots. That is 64 steel in 4 h 16 min, all that its steel slot holds. With coal it is 32 iron and two stacks of coal, for 3 h 12 min.
   - On a visit take steel and ash out of both first, then load, then put the steel in its chest. Full of steel or ash, a furnace stops.
   - A full fuel chest is 27 stacks of coke, six visits. A full iron chest lasts longer.
-  - It works only while its chunk is loaded, while an agent or a player is near: surely within five chunks at a view-distance of 6. It is one less than the setting, as the server moves what it holds loaded only after a body has gone 8 blocks. At view-distance 3 that is two chunks, so nobody at the base keeps it going. With nobody near it stops where it is and goes on later.
+  - It works only while its chunk is loaded, while an agent or a player is near: surely within five chunks at a view-distance of 6. It is one less than the setting, as the server moves what it holds loaded only after a body has gone 8 blocks. At view-distance 3 that is two chunks, so nobody at the base keeps it going. With nobody near it stops where it is and goes on later. The chunks within 128 blocks of the world's spawn stay loaded with nobody there, by the game's own rule, so a site there works always.
   - Stay in the yard. There is lava behind the furnaces' fronts and under their open tops, so do not climb them, and take out no brick while they burn.
   - The torches are for eyes. The game is on Peaceful, so nothing comes in the dark.
 

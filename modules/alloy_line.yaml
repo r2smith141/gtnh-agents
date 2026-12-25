@@ -1,0 +1,102 @@
+name: alloy_line
+about: What stainless steel and kanthal need besides the furnace. An electrolyzer for chrome, a mixer for the dusts and for coolant, and a chemical bath that cools hot kanthal, all of MV on one turbine. A pump brings the coolant from the mixer into the bath.
+status: untested
+size: [3, 2, 5]
+
+legend:
+  E: {is: mv_electrolyzer, facing: north, gives: up}
+  M: {is: mv_mixer, facing: north, gives: east}
+  B: {is: mv_chemical_bath, facing: north, gives: up}
+  T: {is: seared_tank}
+  h: {is: seared_faucet, hangs: west}
+  w: {is: copper_cable, joins: [E, M, B, t]}
+  t: {is: mv_steam_turbine, facing: north}
+  p: {is: large_steel_pipe, joins: [t]}
+
+layers:
+  - - "..."
+    - "EMB"
+    - "www"
+    - ".tp"
+    - "..p"
+  - - "..."
+    - "ThT"
+    - "..."
+    - "..."
+    - "..."
+
+ports:
+  - {name: steam, type: steam, way: in, at: [2, 0, 4], face: south, by: pipe, rate: 273.06666666666666}   # 341 while a machine works
+  - {name: work, type: item, way: both, at: [0, 0, 1], to: [2, 0, 1], face: north, by: hand}
+  - {name: water, type: fluid, way: in, at: [0, 1, 1], face: north, by: hand, takes: distilled water in cells}
+  - {name: hot_coolant, type: fluid, way: out, at: [2, 1, 1], face: north, by: hand, gives: hot coolant in cells}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [2, 1, 0], why: a body stands here to use the machines}
+
+runs:                   # cooling, which takes far the longest. The other two do their work before it
+  - {at: [1, 0, 3], recipe: spin_mv, duty: 0.8}
+  - {at: [2, 0, 1], recipe: cool_kanthal, duty: 0.8}
+  - {at: [0, 0, 1], recipe: split_ruby, duty: 0}
+  - {at: [1, 0, 1], recipe: mix_kanthal, duty: 0}
+  - {at: [1, 0, 1], recipe: mix_stainless, duty: 0}
+  - {at: [1, 0, 1], recipe: mix_coolant, duty: 0}
+
+setup:                  # LV pumps as covers. One gives the mixer's coolant to the bath, the other lifts hot coolant into the tank
+  - {use: "gregtech:gt.metaitem.01@32610", side: east, sneak: true, at: [1, 0, 1]}
+  - {use: "gregtech:gt.metaitem.01@32610", side: up, sneak: true, at: [2, 0, 1]}
+
+steps:
+  - The mixer's pump goes on its east side before the bath stands, and the bath's on its top before the tank does. The faucet is placed against its tank and not on the mixer.
+
+tend:
+  - NEVER join this cable to a tin one, and set no LV machine on it. 128 volts blow up what is made for 32.
+  - "One machine at a time. The turbine gives one amp, and mixing and cooling want 120 EU of its 128. The order for a batch: chrome, then the dusts, then coolant, then cooling while the furnace makes the next."
+  - Chrome is six ruby dust to one, with five alumina, in 7 s. Manganese is not made here. Three pyrolusite dust in an LV electrolyzer give one, with 2000 L of oxygen, so put them in the one beside the furnace.
+  - The mixer wants an integrated circuit. 1 for kanthal, 2 for stainless steel of 6 iron, 1 nickel, 1 manganese and 1 chrome, 4 for coolant.
+  - Coolant is lapis dust with DISTILLED water, 1000 L from a dust in 13 s. Plain water gives 125 L from a dust, so eight times the lapis and the time. Empty the cells into the tank over the electrolyzer, then click the faucet. It pours until the tank is empty.
+  - An ingot of hot kanthal takes 250 L of coolant and 40 s, less than the furnace needs to make it. The 128 for one set of coils take 32000 L, 32 lapis dust and 85 minutes. Kanthal needs a third as much chrome as it gives ingots, so 43 chrome and 258 ruby dust.
+  - Hot ingots burn the hand that carries them. Put them straight from the furnace into the bath, 64 at a time.
+  - The hot coolant goes up into the tank, 4000 L, and then stays in the bath, 32000 L more. That is 144 ingots. After that the bath stops until the tank is emptied into cells.
+
+tests:
+  - name: chrome_and_dusts
+    about: Six ruby dust give a chrome and five alumina, and the mixer makes three kanthal dust.
+    ticks: 1400
+    steps:
+      - &steam {fluid: steam, count: 342, at: [2, 0, 4], every: 1}
+      - {put: "gregtech:gt.metaitem.01@2502", count: 6, slot: 5, at: [0, 0, 1], tick: 500}
+      - {put: "gregtech:gt.integrated_circuit@1", count: 1, slot: 4, at: [1, 0, 1], tick: 800}
+      - {put: "gregtech:gt.metaitem.01@2032", count: 1, slot: 5, at: [1, 0, 1], tick: 800}
+      - {put: "gregtech:gt.metaitem.01@2019", count: 1, slot: 6, at: [1, 0, 1], tick: 800}
+      - {put: "gregtech:gt.metaitem.01@2030", count: 1, slot: 7, at: [1, 0, 1], tick: 800}
+    expect:
+      - {item: "gregtech:gt.metaitem.01@2030", min: 1, max: 1, at: [0, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 5, max: 5, at: [0, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2312", min: 3, max: 3, at: [1, 0, 1]}
+  - name: coolant_to_cold_kanthal
+    about: Distilled water runs by the faucet into the mixer. Its coolant goes by the pump into the bath, which cools two hot ingots and lifts the hot coolant into the tank.
+    ticks: 3000
+    steps:
+      - *steam
+      - {fluid: ic2distilledwater, count: 1000, at: [0, 1, 1]}
+      - {use: hand, side: north, at: [1, 1, 1], tick: 20}
+      - {put: "gregtech:gt.integrated_circuit@4", count: 1, slot: 4, at: [1, 0, 1], tick: 500}
+      - {put: "gregtech:gt.metaitem.01@2526", count: 1, slot: 5, at: [1, 0, 1], tick: 500}
+      - {put: "gregtech:gt.metaitem.01@12312", count: 2, slot: 5, at: [2, 0, 1], tick: 1000}
+    expect:
+      - {item: "ore:ingotKanthal", min: 2, max: 2, at: [2, 0, 1]}
+      - {fluid: ic2coolant, min: 500, max: 500, at: [2, 0, 1]}
+      - {fluid: ic2hotcoolant, min: 500, max: 500, at: [2, 1, 1]}
+  - name: stainless_steel_dust
+    about: Six iron, a nickel, a manganese and a chrome become nine stainless steel dust.
+    ticks: 1600
+    steps:
+      - *steam
+      - {put: "gregtech:gt.integrated_circuit@2", count: 1, slot: 4, at: [1, 0, 1], tick: 500}
+      - {put: "gregtech:gt.metaitem.01@2032", count: 6, slot: 5, at: [1, 0, 1], tick: 500}
+      - {put: "gregtech:gt.metaitem.01@2034", count: 1, slot: 6, at: [1, 0, 1], tick: 500}
+      - {put: "gregtech:gt.metaitem.01@2031", count: 1, slot: 7, at: [1, 0, 1], tick: 500}
+      - {put: "gregtech:gt.metaitem.01@2030", count: 1, slot: 8, at: [1, 0, 1], tick: 500}
+    expect:
+      - {item: "gregtech:gt.metaitem.01@2306", min: 9, max: 9, at: [1, 0, 1]}
