@@ -35,6 +35,7 @@ SMALL = 54              # slots of a store that is no more than a chest or two
 FIRST = {"minecraft:flint@0": 2, "ore:logWood": 7}      # what a new chest there takes, with its share of the first crafting table: 4 logs and 4 planks at 2 a log
 WHILE = 300             # seconds that others keep out of the way of whoever puts the first chests up
 ENOUGH, AFAR = 8, 600   # so many blocks in sight are a find worth a plan (or all that is needed, if less), and so many blocks from the base at most
+GROWS = re.compile(r"garden|crop|flower|sapling|bush|berr|reed|cactus|pumpkin|melon|mushroom|cotton|flax|web$", re.I)    # what stands singly: one of it is a find
 CLIMB = 8               # dirt or cobblestone left with everybody while trees are to be felled: to climb with
 FULLY = 60              # seconds till somebody who found the chests full tries to put his things away again
 BLAST = "primitiveblastfurnace"
@@ -771,7 +772,7 @@ class Scheduler:
             return
         out = [by[i] for i in d.get("scouts") or () if i in by]
         # (One block of it in the farthest corner turned the whole plan over. Such a find is kept in mind, and the search goes on.)
-        need, poor = min(ENOUGH, max(self.short.get(what, 0), j["args"].get("count") or 1)), []
+        need, poor = 1 if GROWS.search(what) else min(ENOUGH, max(self.short.get(what, 0), j["args"].get("count") or 1)), []
         for o in out:
             place, many = self.runner.found(o["id"]).get(what) or (None, None) if self.runner and o["status"] == "done" else (None, None)
             if place and (many is not None and many < need or self.afar(place)):
@@ -780,7 +781,13 @@ class Scheduler:
             elif place:
                 d = {**d, "near": place}
         out = [o for o in out if o not in poor]
-        if any(o["status"] == "done" for o in out):
+        last = self.world.config()["poor"].get(what)
+        # (One kept as too little that is enough by now: for each job that waited then, so long as it is not dug out.)
+        kept = bool(last) and (last["many"] or 0) >= need and not self.afar(last["at"]) and j["updated"] / 1000 <= last.get("taken", math.inf)
+        if kept and not d.get("near"):
+            d = {**d, "near": last["at"]}
+            self.world.change(lambda c: c["poor"][what].setdefault("taken", self.clock()))
+        if kept or any(o["status"] == "done" for o in out):
             for o in out:
                 if o["status"] == "open":
                     self.post(id=o["id"], status="dropped", expect="open", note="found elsewhere")
@@ -801,7 +808,6 @@ class Scheduler:
                for h, far in left[:2 - len(going)]]
         new = [o["id"] for o in new if o]
         by.update({i: {"id": i, "status": "open", "routine": "scout", "args": {"what": what, "far": far, "heading": h}} for i, (h, far) in zip(new, left)})
-        last = self.world.config()["poor"].get(what)
         # (Once for each job that waits by then. When it is dug out, it is looked for as ever.)
         if last and not going and not new and j["updated"] / 1000 <= last.get("taken", math.inf) and self.lost & set(d.get("for") or ()):
             # (Nowhere left to look, and the goal has no other way: then it is the best there is.)
