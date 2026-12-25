@@ -1207,6 +1207,98 @@ class Playing(unittest.TestCase):
             self.assertTrue(at and None not in at)
             self.assertEqual({far}, {p[0] > 40 for p in at}, at)
 
+    def picks(self, fake, level):
+        """The first body has a pickaxe of this level, the others of level 1."""
+        agents = fake.do_agents
+
+        def do_agents():
+            a = agents()
+            for b in a["agents"][:1]:
+                b["inventory"].append({"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 9, "label": "Iron Pickaxe", "tool": {"HarvestLevel": level}})
+            return a
+        fake.do_agents = do_agents
+
+    def test_who_alone_has_the_best_pickaxe_stays_by_the_base(self):
+        def sent(level, needs=None, **job):
+            fake = Fake(5)
+            fake.pos = {n: [100 if i else 60, 64, 0] for i, n in enumerate(fake.names)}
+            self.picks(fake, level)
+            s = self.sched(fake, self.world(levels={}, gather=[*GATHER, {"item": "gt:deep@0", "what": "gt:deepore", "seconds": 5, "tool_level": 2}]))
+            ids = [fake.do_job(status="open", team="scouting", data={}, **job)["job"]["id"] for _ in range(5)]
+            s.tick()
+            return {fake.all[i].get("who") for i in ids if fake.all[i]["status"] == "taken"}
+        far, by, below = ({"goal": "g", "routine": "gather", "args": {"what": "x", "near": p}} for p in ([90, 64, 0], [20, 64, 0], [20, 34, 0]))
+        self.assertEqual(4, len(sent(2, **far)))
+        self.assertNotIn("Body00", sent(2, **far))
+        self.assertNotIn("Body00", sent(2, **below))
+        self.assertNotIn("Body00", sent(2, goal="g", routine="gather", args={"what": "x"}))
+        self.assertNotIn("Body00", sent(2, goal="g", routine="scout", args={"what": "x"}))
+        self.assertIn("Body00", sent(2, **by))
+        self.assertIn("Body00", sent(1, **far))     # (All have one as good.)
+
+    def test_what_only_the_best_pickaxe_digs_is_given_to_him(self):
+        fake = Fake(5)
+        self.picks(fake, 2)
+        s = self.sched(fake)
+        seen = s.look()
+        j = {"id": "x", "routine": "gather", "args": {"near": [900, 20, 0]}, "data": {}}
+        self.assertEqual({"Body00"}, seen.homely)
+        self.assertTrue(s.may(seen, j, "Body00", 2))
+        self.assertFalse(s.may(seen, j, "Body00", 1))
+        self.assertTrue(s.may(seen, j, "Body01", 1))
+
+    def test_the_one_kept_by_the_base_is_not_left_without_work(self):
+        """The others are far off, and more waits there than may be posted at once: what can be done at the chests is his."""
+        fake = Fake(5, {"minecraft:log@0": 64})
+        fake.pos = {n: [0, 64, 0] for n in fake.names}
+        self.picks(fake, 2)
+        far = ["gt:far%d@0" % i for i in range(12)]
+        fake.sights = {k: [[200, 64, 40 * i]] for i, k in enumerate(far)}
+        for n in fake.names[1:]:
+            fake.runs[n] = {"job": "x", "until": math.inf}
+        for k in far:
+            self.goal(fake, {k: 20}, urgency=9)
+        self.goal(fake, {"minecraft:planks@0": 16})
+        s = self.sched(fake, self.world(levels={}, gather=[*GATHER, *({"item": k, "seconds": 5} for k in far)]))
+        s.tick()
+        mine = [j["routine"] for j in fake.all.values() if j["status"] == "taken" and j.get("routine")]
+        self.assertEqual(["craft"], mine)
+        self.assertLessEqual(sum(j["status"] == "open" and j.get("routine") == "gather" for j in fake.all.values()), s.ahead)
+
+    def test_a_worn_pickaxe_is_still_the_best_and_a_broken_one_is_not(self):
+        for tool, kept in ({"TotalDurability": 250, "Damage": 245}, {"Body00"}), ({"TotalDurability": 250, "Damage": 250, "Broken": True}, set()):
+            fake = Fake(5)
+            self.picks(fake, 3)
+            agents = fake.do_agents
+
+            def worn(agents=agents, tool=tool):
+                a = agents()
+                a["agents"][0]["inventory"][-1]["tool"].update(tool)
+                return a
+            fake.do_agents = worn
+            self.assertEqual(kept, self.sched(fake).look().homely)
+
+    def test_a_job_that_nobody_may_take_says_so(self):
+        fake, world = Fake(4), self.world(levels={})
+        world.change(lambda c: c.update(home=["Body00"]))
+        id = fake.do_job(goal="g", routine="scout", args={"what": "x"}, status="open", team="scouting", data={"not": fake.names[1:]})["job"]["id"]
+        s = self.sched(fake, world)
+        s.tick()
+        self.assertEqual("open", fake.all[id]["status"])
+        self.assertIn("nobody may take it", fake.all[id].get("note") or "")
+        world.change(lambda c: c.update(home=[]))
+        s.tick()
+        self.assertEqual(("taken", "Body00"), (fake.all[id]["status"], fake.all[id].get("who")))
+
+    def test_named_agents_are_left_out_or_kept_by_the_base(self):
+        fake, world = Fake(4), self.world(levels={})
+        world.change(lambda c: c.update(home=["Body02"]))
+        s = self.sched(fake, world)
+        ids = [fake.do_job(goal="g%d" % i, routine="gather", args={"what": "x", "near": [90, 64, 0]}, status="open", team="scouting", data={"not": ["Body01"]})["job"]["id"] for i in range(4)]
+        s.tick()
+        self.assertEqual({"Body00", "Body03"}, {fake.all[i].get("who") for i in ids if fake.all[i]["status"] == "taken"})
+        self.assertEqual(2, sum(fake.all[i]["status"] == "open" for i in ids))
+
     def test_a_post_beside_a_top_does_not_make_it_a_tree(self):
         """Of the ground about a hut little is known: one high spot beside a top is not the ground under it."""
         tops = [[x, 72, z] for x in range(4) for z in range(4)]

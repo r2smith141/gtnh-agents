@@ -97,7 +97,8 @@ does not stand yet; `unless` that machine stands: not put up at all. A milestone
 `shortcut`, a quest that can save some of it, is not scheduled: whoever does it puts what it gives in the chests.
 
 `limits` tells what all of it waits for, link by link, and which machines are the busiest. `reserve NAME` keeps an agent
-for yourself, `free NAME` gives it back.
+for yourself, `free NAME` gives it back. `home NAME` keeps it near the base, and `--not NAME` leaves it out of a job. Who alone
+has the best pickaxe, in a swarm of more than three, is kept near the base unasked: he digs only what nobody else can.
 
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.

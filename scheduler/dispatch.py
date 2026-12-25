@@ -28,6 +28,8 @@ WALK = 2.3              # blocks a second, pauses for doors and trees and all (1
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
 TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
+NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
+RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -315,6 +317,7 @@ class Scheduler:
         s.size, s.slots = size, s.room      # (`room` will count what is promised too; `slots` is what is free now)
         s.spare = min(max(27, 2 * len(bodies)), size // 3), min(27, size // 5), min(9, size // 9)
         s.owns, s.worn = {}, {}     # all he has, for whether he needs one more; {who: the names of his tools that want mending}
+        s.picks = {}                # {who: the level of the best pickaxe he has, worn or not}: what would be lost with him
         s.carried, s.tools, s.level, s.pos = {}, {}, {}, {a["name"]: a["pos"] for a in bodies if a.get("pos")}
         for a in bodies:
             s.carried[a["name"]], s.tools[a["name"]], s.owns[a["name"]] = (Pool(self.book.kinds) for _ in range(3))
@@ -325,6 +328,8 @@ class Scheduler:
                     s.owns[a["name"]][item] += st["count"]
                     if tool and left(item, tool) <= MEND:
                         s.worn.setdefault(a["name"], []).append(st.get("label") or "")
+                    if tool and st["id"] in MINES and not tool.get("Broken"):
+                        s.picks[a["name"]] = max(s.picks.get(a["name"], 0), int(tool.get("HarvestLevel") or 0))
                     if left(item, tool) <= WORN:
                         s.spent.add(item)
                         continue
@@ -341,6 +346,11 @@ class Scheduler:
         # (Two failures in a row for being shut in: one more try now and then.)
         s.free = [n for n in s.free if self.shut.get(n, [0])[0] < 2 or s.now - self.shut[n][1] > REST]
         s.bodies = [a["name"] for a in bodies if a["name"] not in s.config["reserved"]]
+        # Who is kept by the base: those named so, and who alone has the best pickaxe there is. (Three times within minutes the one
+        # with the iron pickaxe was sent far off for what anybody can do. With him it would have been gone for good.)
+        s.homely, best = set(s.config["home"]), max((s.picks.get(b, 0) for b in s.bodies), default=0)
+        if best and len(s.bodies) > 3 and len(only := [b for b in s.bodies if s.picks.get(b, 0) == best]) == 1:
+            s.homely |= set(only)
         s.machines, s.places = self.machines(s, bodies[0]["name"])
         for level in range(1, 1 + max(s.level.values(), default=0)):
             s.machines[pick(level)] = sum(s.level.get(b, 0) >= level for b in s.bodies)
@@ -1129,6 +1139,9 @@ class Scheduler:
                  done=("%s in the chests at %s" % (self.some(makes), " ".join(map(str, base))))[:300])
         if takes:
             q["items"] = self.some(takes)[:300]
+        if s.posted >= self.ahead and not any(self.may(s, q, b, level) for b in bodies):
+            # (Free are only those who may not: enough wait already. What comes after this may be something for them.)
+            return False
         if old:
             j = old.pop(0)
             if any(j.get(k) != v for k, v in q.items() if k != "data") or data(j).get("takes") != takes:
@@ -1147,7 +1160,7 @@ class Scheduler:
         if d.get("machine"):
             s.using[r.at] += 1
             s.used.append((r.at, d["at"]))
-        if self.assign(s, j, bodies) and j["id"] not in self.drew:
+        if self.assign(s, j, bodies, level) and j["id"] not in self.drew:
             # (Once somebody is at it, and once for all: not each round that it waits, nor when it is tried again.)
             self.drew.add(j["id"])
             self.drawn(s, wants, takes)
@@ -1166,8 +1179,36 @@ class Scheduler:
         """The tool of a kind in the chests that breaks the most blocks yet."""
         return max((item for item in s.lasts[None] if s.chest[item] > 0 and self.book.kinds.match(kind, item)), key=s.lasts[None].get, default=None)
 
-    def assign(self, s, j, bodies=None):
-        """Give an open job to a free body; it stays open, for the next one free, when there is none."""
+    def by_the_base(self, s, j):
+        """Whether a job is done near the base, as far as it says: one that names no place to dig may lead anywhere."""
+        args, base = j.get("args") or {}, s.config["base"]
+        if j.get("routine") in RISKY or j.get("routine") in ("gather", "harvest") and not args.get("near"):
+            return False
+        # (The orders of `rounds` name places too.)
+        all_ = [args, *(o for o in args.get("orders") or () if isinstance(o, dict))]
+        at = [a[k] for a in all_ for k in ("near", "at", "from", "to", "store") if a.get(k)] + [args["box"][i:i + 3] for i in range(0, len(args.get("box") or ()), 3)] + [j.get("at")]
+        at = [p for p in at if isinstance(p, (list, tuple)) and len(p) == 3 and all(isinstance(v, (int, float)) for v in p)]
+        return all(math.dist(p[::2], base[::2]) <= NEARBY and p[1] >= base[1] - DEEP for p in at)
+
+    def may(self, s, j, body, level=0):
+        """Whether this one is to be given that job: `not` names those who are not; and who is kept by the base goes far only for what
+        nobody without a pickaxe like his can dig."""
+        if body in (data(j).get("not") or ()):
+            return False
+        return body not in s.homely or level and not any(s.level.get(b, 0) >= level for b in s.bodies if b not in s.homely) or self.by_the_base(s, j)
+
+    def assign(self, s, j, bodies=None, level=0, own=False):
+        """Give an open job to a free body; it stays open, for the next one free, when there is none. `own`: it is his own affair, which
+        nobody else can see to, wherever it leads."""
+        some = s.free if bodies is None else bodies
+        if not own and s.bodies and not any(self.may(s, j, b, level) for b in s.bodies):
+            note = "nobody may take it: all agents are named in its `not` or kept by the base"
+            if note != j.get("note"):
+                self.post(id=j["id"], expect="open", note=note)
+        if (bodies := [b for b in some if own or self.may(s, j, b, level)]) != list(some) and not bodies:
+            s.posted += 1
+            s.waiting += IDLE not in (data(j).get("step") or "") and not data(j).get("idle")
+            return False
         if data(j).get("without"):
             # (One for each agent, a pickaxe say: not for those who have theirs.)
             bodies = [b for b in (s.free if bodies is None else bodies) if not s.owns[b].have(data(j)["without"])]
@@ -1304,7 +1345,7 @@ class Scheduler:
             # waited for by one job at a time.)
             for k in s.jobs + s.given:
                 who, d = k.get("who"), data(k)
-                if k["status"] != "taken" or k.get("routine") not in ("craft", "smelt", "collect", "machine") or who not in s.pos or who in s.awaited:
+                if k["status"] != "taken" or k.get("routine") not in ("craft", "smelt", "collect", "machine") or who not in s.pos or who in s.awaited or not self.may(s, j, who):
                     continue
                 since = 0 if any(k is g for g in s.given) else s.now - k["updated"] / 1000
                 left = max(2, (d.get("secs") or 12) - since)
@@ -1355,7 +1396,7 @@ class Scheduler:
             q = dict(goal=("%s puts away %s" % (body, self.some({i: s.carried[body][i] for i in what}) or ("a worn tool, mended" if mending else "the pickaxes he has too many")))[:200], routine="rounds", team="production",
                      args={"orders": orders}, data={"step": key, "tries": s.tried.get(key, 0)})
             j = self.post(id=old[0]["id"], expect="open", **q) if old else self.add(**q)
-            if j and self.assign(s, j, [body]) and mending:
+            if j and self.assign(s, j, [body], own=True) and mending:
                 self.mended[body] = s.now
 
     # ------------------------------------------------------------------------------------------ in words
