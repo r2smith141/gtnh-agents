@@ -1,0 +1,136 @@
+# How a job is given to a routine, and what comes back
+
+For whoever writes the scheduler. Version 1.
+
+- A **routine** is a Python file in `scripts/routines/`: one errand of one body (`gather`, `craft`, `ensure`, ...).
+  Changed on disk, the next start uses the new text; nothing restarts.
+- A **run** is one start of a routine on one body.
+- The **runner** (`python scripts/run.py --port N serve`, which does not start without the port) is one process a server. It holds the bodies, runs all the routines
+  side by side, and is the only one that starts them, so several planners and a scheduler can use it at once.
+- The **board** (the mod's `job` / `jobs`) stays the one list of jobs.
+
+## A job on the board
+
+    {"id": "j12", "goal": "32 logs at the hut", "status": "open", "team": "production", "data": {...},
+     "routine": "gather", "args": {"what": "ore:logWood", "count": 32, "store": [184, 64, 377]}}
+
+| Field of `job` | |
+|---|---|
+| `routine`, `args` | which script, and what it takes (20000 characters at most). A job without them is for people and planners |
+| `team` | who put it up (32 characters), and hears of it when it is stuck |
+| `data` | an object the mod keeps and tells back as it is (2000 characters at most) |
+| `expect` | with `id`: the status the job must have now. If it has another, nothing is changed and the answer is `{"ok": false, "kind": "expect", ...}`. Looked at and changed in one step, so of two who go for a job one gets it |
+
+`args` and `data` are not sent to the players' games.
+
+## Starting a run
+
+The runner listens on loopback, on the control port + 2000 (25660 -> 27660), one JSON object a line. The first line
+is `{"hello": 1}` (with `"token"` if the server has one). Then `{"id": <any>, "order": <name>, "args": {...}}`,
+answered by `{"id": <same>, "answer": {...}}`, in any order; events come between as `{"event": ..., ...}`. The mod's own
+line speaks the same on the control port + 1000. In Python, with `scripts/` on the path:
+
+    from gtnh import Line
+    runner = await Line.open(27660)
+    runner.hear(lambda event: ...)
+    r = await runner.order("start", body="Ada", job="j12")
+    # {"ok": true, "run": "r7"}       or {"ok": false, "error": "Ada is busy with r5 (craft)", "kind": "busy"}
+
+| Order | Takes | Answers |
+|---|---|---|
+| `start` | `body`, and `job` (routine and args are read from the board) or `routine` and `args`; `minutes`: give up after (60); `team`: whose it is (the job's, unless given) | `run`, at once |
+| `wait` | `run`, `seconds`? | the run (below), when it is over or the time is up |
+| `runs` | `body`?, `state`? | `runs`: those going, and the last 200 over |
+| `stop` | `run` or `body`, `why`? | the run, `stopped` |
+| `bodies` | | `bodies`: each with `free`, its `run`, `pos`, `health`, `food`, `task`, `doing`, `carries`: {id@meta: n}, and `slots`, how many are empty |
+| `hear` | `teams`: [names], `""` for what is of no team | from now on this connection gets only the events of those teams; without `teams`: all of them again |
+| `routines` | | each routine: what it does, its arguments, and why it does not load if it does not |
+
+A `start` that is refused changes nothing on the board, and its `kind` is `busy` (another body), `expect` (somebody
+else has the job), `args` or `bug` (the job is wrong, or the script does not load) or `other`.
+
+## What comes back
+
+A run, as `wait` and `runs` tell it and as the event `run` brings it when it starts and when it is over:
+
+    {"run": "r7", "routine": "gather", "body": "Ada", "job": "j12", "team": "production", "args": {...},
+     "state": "failed", "kind": "unseen", "why": "no more ore:logWood has been seen within 96 blocks",
+     "lacks": {}, "result": {"got": 20}, "seconds": 212.4}
+
+| State | Means | The scheduler should |
+|---|---|---|
+| `running` | at it; `doing` says at what in words; `waiting` is there while it waits on purpose (a crop, a furnace) | nothing |
+| `done` | what was asked is so; `result` says what came of it | go on |
+| `failed` | the world stood in the way; `kind` says how, `why` in words, `result` what was got all the same | re-plan by `kind` |
+| `stuck` | `kind` `still`: nothing moved for 90 seconds (place, things carried, what it says it does). `kind` `bug`: the script itself broke | ask an LLM; do not start it again unchanged |
+| `stopped` | somebody called it off | nothing, or start it later |
+
+| `kind` of a failure | Means | Helps |
+|---|---|---|
+| `missing` | things lacking to go on; `lacks`: {kind in the mod's words: how many} where it is known | jobs for those |
+| `unseen` | nobody has seen any (more) of it within reach | a `scout` job |
+| `unreachable` | seen, but no way there | another place |
+| `tool` | the tool is worn out or too weak | mend it, bring another |
+| `full` | no room: in the hands, the chests or the furnaces | a chest, `bring_home` |
+| `died` | the body died | nothing: the runner brings it back; its things lie where it fell |
+| `hungry` | nothing to eat | food |
+| `time` | the time given was up | more time, or another way |
+| `busy` | the body was given an order by somebody else | another body |
+| `args` | the arguments made no sense | fix the job |
+| `other` | none of these; read `why` | an LLM |
+
+The kinds are read off the mod's sentences (`scripts/gtnh/outcome.py`), so a sentence nobody thought of is `other`.
+
+With a `job` given, the runner writes the board itself: `taken` with the body's name at the start, `done` at the end,
+`blocked` with "kind: why" as the note when it failed or is stuck, `open` again when stopped. When the runner starts,
+jobs that are `taken` and name a routine are opened again: nobody is at them.
+
+Events of the mod are passed on too: `job` {job, status, who} at every change on the board, `died`, `hurt`, `joined`,
+`left`, `ask` (a player said something to an agent).
+
+An event is of a team if its run or its job is; `died`, `hurt` and the like are of the team whose run the body is at.
+`revived` {name, deaths} tells that a dead body was brought back: the runner does so 5 seconds after a first death, and
+waits longer after each more in ten minutes. What it carried lies where it died (`pos` in `died`).
+
+## Food
+
+Before `gather`, `scout`, `harvest`, `build` and `haul` the runner has the body eat if it is hungry, and take up to 8
+of any food along if the store (the job's, or the last one named) was seen to hold some and is within 16 blocks, or
+48 for the hungry. With none to be had the work
+begins all the same. A routine asks for this with `LONG = True`.
+
+## The routines and their arguments
+
+A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:logWood`, `~copper ore`, with `|`).
+`store` is a place [x, y, z] with chests about it; `?` marks what may be left out.
+
+| Routine | Arguments | Result |
+|---|---|---|
+| `ensure` | `items`: {kind: how many to carry}, `store`?, `table`?, `furnaces`?, `gather`? (true), `smelt`? (true), `sources`? {kind: block it comes of}, `scout`? | `held`; failing, `lacks` names the raw things short |
+| `gather` | `what` (block), `count`, `want`? (item to count), `near`?, `radius`? (64), `scout`? (how far to go looking; 0: not), `store`? (put it there after), `tools`? ([kinds] it takes: fetched from the store if not carried, and brought back) | `got`, `gained` |
+| `craft` | `what`, `count`, `store`? (take what is lacking, or what it is made of; put the thing made and borrowed tools back), `table`?, `using`?, `keep`? | `made` |
+| `smelt` | `what`, `count`, `store`?, `furnaces`? (place), `fuel`?, `leave`? | `made`; with `leave`: `loaded`, `ready_in` (seconds, reckoned) |
+| `collect` | `what`, `count`, `from` (furnace or machine), `store`?, `wait`? (120 s) | `got` |
+| `machine` | `at`, `put`: [{what, count, slot?}], `machine`? (a name, for the log), `take`?, `store`?, `leave`?, `wait`? | `made`; with `leave`: `ready_in`, `running` |
+| `cast` | `what`, `metal` (the item melted), `count` (how many of it), `mb`, `at` (table or basin), `into`?, `cast`? (laid on it, and put back), `store`?, `smeltery`? (the controller; the nearest seen), `wait`? (300 s) | `made` |
+| `haul` | `take`: [{what, count}], `from`, `to` | `moved` |
+| `bring_home` | `store`, `keep`?: [kinds] | `put` |
+| `scout` | `what` (one kind or a list), `far`? (512), `heading`?, `pin`? | `found`: {kind: place}, `looked` |
+| `build` | `blocks`: [[x, y, z, kind], ...], or `box` + `kind` + `shape` (walls, floor, hollow, fill); `but`?: cells left open; `store`? | `placed`, `stood`, `left` |
+| `harvest` | `at`: [places], `ripe` (block with its meta), `want`, `count`, `store`?, `built`? (true: a field somebody tilled, known to be ours to pick; else it is left and the run fails) | `got` |
+| `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |
+
+`scout` keeps, for all bodies together, where was looked for which kind, so no ground is searched twice. `build` given
+again goes on where it ended.
+
+## Trying a scheduler without a server
+
+`python tests/fakemod.py 25700 10` is a stand-in for the mod with three bodies in a toy world, ten times as fast
+as the game; then `python scripts/run.py --port 25700 serve`. It knows few orders and nothing of GregTech: what
+passes there is not shown to work in the game.
+
+## Rules
+
+- A routine reaches the world only through the mod's orders, so it knows only what the agents have seen. Scripts give
+  no commands (`chat` with `/` is refused) and do not spawn bodies.
+- One body, one run. An LLM may still give a free body orders over MCP; the runner sees that and answers `busy`.

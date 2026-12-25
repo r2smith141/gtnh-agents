@@ -159,7 +159,8 @@ final class Terrain {
         Cell c = new Cell();
         c.block = b;
         Material m = b.getMaterial();
-        if (m == Material.water) c.flags |= WATER;
+        if (Mire.drags(world, b)) c.flags |= HAZARD; // (crude oil: water to the game, and nobody swims in it)
+        else if (m == Material.water) c.flags |= WATER;
         else if (m.isLiquid()) c.flags |= HAZARD; // lava, and whatever else a mod pours
         if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b) || hurts(b) || quicksand(b, Sight.meta(world, x, y, z))) c.flags |= HAZARD;
         if (m == Material.portal && !portals) c.flags |= HAZARD;
@@ -203,11 +204,12 @@ final class Terrain {
     }
 
     /** What was seen in a place that holds something else by now: as much of it as is known without asking the world. */
-    private static Cell remembered(Block b, int meta, int x, int y, int z) {
+    private Cell remembered(Block b, int meta, int x, int y, int z) {
         Cell c = new Cell();
         c.block = b;
         Material m = b.getMaterial();
-        if (m == Material.water) c.flags |= WATER | EMPTY;
+        if (Mire.drags(world, b)) c.flags |= HAZARD | EMPTY;
+        else if (m == Material.water) c.flags |= WATER | EMPTY;
         else if (m.isLiquid() || m == Material.fire || m == Material.web || m == Material.portal || quicksand(b, meta)) c.flags |= HAZARD | EMPTY;
         else if (!m.blocksMovement()) c.flags |= EMPTY;
         else {

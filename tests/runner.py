@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""The runner and its routines against the stand-in for the mod (fakemod.py): no server is wanted. A few seconds."""
+import asyncio
+import pathlib
+import shutil
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
+from fakemod import World  # noqa: E402
+from gtnh import Broken, Line, classify, lacks  # noqa: E402
+from gtnh.runner import Runner  # noqa: E402
+
+failed = []
+PORT = 25710
+
+
+def check(what, ok, got=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f"   got: {str(got)[:700]}"), flush=True)
+    if not ok:
+        failed.append(what)
+
+
+def words():
+    w = "cannot make 1 gregtech:gt.metatool.01@24 from what is carried: missing 2 Flint [minecraft:flint@0], 5 ore:stone (Stone [minecraft:stone@0] or 18 more)"
+    check("what a craft lacks is read", lacks(w) == {"minecraft:flint@0": 2, "ore:stone": 5}, lacks(w))
+    w = "cannot make 1 T:B@10 from what is carried: missing 2 ore:fenceWood (Eucalyptus Fence [Natura:Natura.fence] or 19 more), 3 Water Bucket [minecraft:water_bucket@0]"
+    check("  with an ore first", lacks(w) == {"ore:fenceWood": 2, "minecraft:water_bucket@0": 3}, lacks(w))
+    for kind, said in {
+        "tool": "no more dreamcraft:ZincGravelOre has been seen within 32 blocks that could be got (1 could not: nothing carried gets the drops of dreamcraft:ZincGravelOre (it wants a pickaxe of level 1))",
+        "unseen": "no more minecraft:log@0 has been seen within 24 blocks", "missing": "no minecraft:dirt is carried", "busy": "busy: goto (stop it first)", "died": "died",
+        "unreachable": "ended at order 3 of 4 (goto): stuck on the way to 186.0 64.0 378.0: could not walk to 185 62 390", "args": "at must be 2 numbers",
+        "time": "no oak found within 512 blocks of 1 2 (out of time)", "full": "no room in the chests about for 3 of the 9 things (1 chests)", "other": "the server did not break it"}.items():
+        check(f"'{said[:50]}' is {kind}", classify(said) == kind, classify(said))
+
+
+async def main():
+    words()
+    here = pathlib.Path(tempfile.mkdtemp(prefix="routines-"))
+    shutil.copytree(ROOT / "scripts" / "routines", here, dirs_exist_ok=True)
+    (here / "sit.py").write_text("async def run(body, n=1):\n    import asyncio\n    await asyncio.sleep(600)\n")
+    (here / "bad.py").write_text("async def run(body):\n    return 1 / 0\n")
+    (here / "hog.py").write_text("async def run(body):\n    while True: pass\n")
+    (here / "live.py").write_text("async def run(body):\n    return {'v': 1}\n")
+    scout = (here / "scout.py").read_text(encoding="utf-8")
+    (here / "scout.py").write_text(scout.replace("LOOK = 2", "LOOK = 0.02"), encoding="utf-8")
+    w = World(speed=200)
+    for n in ("Ada", "Bram", "Cleo", "Dov"):
+        w.spawn(n)
+    mod = await w.serve(PORT)
+    runner = Runner(PORT, routines=here)
+    runner.STUCK, runner.LOOK, runner.HOG, runner.REVIVE = 2, 0.2, 2, 1
+    w.order_job = lambda **q: w.at_once("job", q)["job"]["id"]
+    old = w.order_job(goal="left over", routine="gather", args={}, who="Ada")
+    ready = asyncio.Event()
+    whole = asyncio.create_task(runner.serve(ready))
+    await ready.wait()
+    while not runner.line:
+        await asyncio.sleep(0.05)
+    await asyncio.sleep(0.3)
+    line = await Line.open(PORT + 2000)
+    told = []
+    line.hear(told.append)
+
+    async def go(body, routine, seconds=20, job=None, **args):
+        r = await line.order("start", body=body, routine=routine, args=args, job=job)
+        return await line.order("wait", run=r["run"], seconds=seconds) if r["ok"] else r
+
+    check("a job a dead runner had begun is open again", w.jobs[old]["status"] == "open", w.jobs[old])
+    try:
+        await Runner(PORT).serve()
+        check("a second runner does not start", False)
+    except OSError:
+        check("a second runner does not start", True)
+    r, wr = await asyncio.open_connection("127.0.0.1", PORT + 2000)
+    wr.write(b"POST /start HTTP/1.1\r\n\r\n")
+    check("what says no hello is cut off", await r.read() == b"")
+
+    r = await go("Ada", "gather", what="ore:logWood", count=8, store=[0, 64, 0])
+    check("gather, and into the store", r["state"] == "done" and r["result"]["got"] == 8 and w.chest.get("minecraft:log@0") == 8, r)
+    r = await go("Ada", "craft", what="minecraft:chest", count=1, store=[0, 64, 0])
+    check("craft by way of what the store holds only the raw stuff for", r["state"] == "done" and w.chest.get("minecraft:chest@0") == 1 and w.chest["minecraft:log@0"] == 4, (r, w.chest))
+    del w.chest["minecraft:chest@0"]
+    r = await go("Ada", "craft", what="minecraft:chest", count=2, store=[0, 64, 0])
+    check("a craft the store cannot feed says the raw stuff it lacks", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"minecraft:log@0": 4}, r)
+    check("  and what was taken for it is back", w.chest["minecraft:log@0"] == 4 and not w.agents["Ada"]["carries"], (w.chest, w.agents["Ada"]))
+    r = await go("Ada", "craft", what="minecraft:planks", count=8, store=[0, 64, 0])
+    check("craft from the store and back", r["state"] == "done" and w.chest.get("minecraft:planks@0") == 8 and "minecraft:log@0" not in w.chest and not w.agents["Ada"]["carries"], (r, w.chest))
+    w.chest["minecraft:coal@0"] = 4
+    r = await go("Ada", "smelt", what="minecraft:cobblestone", count=8, store=[0, 64, 0])
+    check("smelt and wait", r["state"] == "done" and w.chest.get("minecraft:stone@0") == 8, r)
+    r = await go("Ada", "smelt", what="minecraft:cobblestone", count=8, store=[0, 64, 0], leave=True)
+    check("smelt and leave", r["state"] == "done" and r["result"]["ready_in"] == 85, r)
+    r = await go("Bram", "collect", what="minecraft:stone", count=8, from_=[2, 64, 0], store=[0, 64, 0], **{})
+    check("collect by another", r["state"] == "done" and w.chest["minecraft:stone@0"] == 16, r)
+    r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
+    check("gather: no tool for it", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"axe@0": 1}, r)
+    w.chest["axe@0"] = 1
+    r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
+    check("gather: the tool fetched, and brought back", r["state"] == "done" and w.chest.get("axe@0") == 1 and ("fetch" in [o for o, _ in w.log[-12:]]), (r, w.chest))
+    w.chest.update({"minecraft:iron_ingot@0": 5, "cast@0": 1})
+    casting = dict(what="head@0", metal="minecraft:iron_ingot", count=2, mb=288, into="casting table", cast="cast@0", at=[6, 64, 0], store=[0, 64, 0])
+    r = await go("Bram", "cast", **casting)
+    check("cast: poured, the head and the cast in the store", r["state"] == "done" and r["result"]["made"] == 1 and w.chest.get("head@0") == 1 and w.chest.get("cast@0") == 1 and w.chest["minecraft:iron_ingot@0"] == 3, (r, w.chest))
+    w.molten.append(["iron.molten", 144])
+    r = await go("Bram", "cast", **casting)
+    check("cast: what is molten already is used first", r["state"] == "done" and w.chest["minecraft:iron_ingot@0"] == 2, (r, w.chest))
+    w.molten[:] = [["tin.molten", 144]]
+    r = await go("Bram", "cast", **casting)
+    check("cast: another metal lying lowest is told, and nothing taken", r["state"] == "failed" and "tin.molten" in r["why"] and w.chest["minecraft:iron_ingot@0"] == 2, (r, w.chest))
+    w.molten.clear()
+    r = await go("Bram", "cast", **{**casting, "at": [30, 64, 0]})
+    check("cast: no faucet there", r["state"] == "failed" and r["kind"] == "missing" and "faucet" in r["why"], r)
+    w.fuel = False
+    r = await go("Bram", "cast", **casting, wait=2)
+    check("cast: no fuel, and the metal is out again", r["state"] == "failed" and r["kind"] == "time" and w.chest["minecraft:iron_ingot@0"] == 2 and w.chest["cast@0"] == 1, (r, w.chest))
+    r = await go("Bram", "haul", take=[{"what": "minecraft:cobblestone", "count": 40}], **{"from": [0, 64, 0], "to": [0, 64, 0]})
+    check("haul", r["state"] == "done" and r["result"]["moved"] == {"minecraft:cobblestone": 40}, r)
+    r = await go("Bram", "haul", take=[{"what": "minecraft:dirt", "count": 4}], **{"from": [0, 64, 0], "to": [0, 64, 0]})
+    check("haul says what is not there", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"minecraft:dirt": 4}, r)
+    r = await go("Bram", "ensure", items={"minecraft:chest": 1}, store=[0, 64, 0])
+    check("ensure: a chest out of what the store has", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 1, r)
+    r = await go("Bram", "ensure", items={"minecraft:chest": 3}, store=[0, 64, 0])
+    check("ensure: the logs for it gathered too", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 3, r)
+    r = await go("Bram", "ensure", items={"gregtech:gt.metatool.01@24": 1}, store=[0, 64, 0])
+    check("ensure: says the raw thing it is short of", r.get("kind") == "missing" and r["lacks"] == {"minecraft:flint@0": 2}, r)
+    r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:chest"])
+    check("bring_home keeps what it is told to", r["state"] == "done" and list(w.agents["Bram"]["carries"]) == ["minecraft:chest@0"], (r, w.agents["Bram"]))
+    r = await go("Bram", "build", box=[5, 64, 5, 7, 65, 7], kind="minecraft:cobblestone", but=[[6, 64, 5], [6, 65, 5]], store=[0, 64, 0])
+    check("build walls with a doorway", r["state"] == "done" and r["result"]["placed"] == 14, r)
+    r = await go("Bram", "build", box=[5, 64, 5, 7, 65, 7], kind="minecraft:cobblestone")
+    check("the same again goes on where it ended", r["kind"] == "missing" and r["result"] == {} or r["result"].get("stood") == 14, r)
+    r = await go("Cleo", "gather", what="ore:logWood", count=30, scout=512, radius=96)
+    check("gather goes looking when it sees no more", r["state"] == "done" and r["result"]["got"] == 30 and w.agents["Cleo"]["pos"][0] > 200, r)
+    a, b = await asyncio.gather(go("Cleo", "scout", 75, what="minecraft:gravel", far=256), go("Dov", "scout", 75, what="minecraft:gravel", far=256))
+    cells = [tuple(c) for c in runner.memory["looked"]["minecraft:gravel"]]
+    check("two scouts look nowhere twice, and say unseen", a.get("kind") == b.get("kind") == "unseen" and len(cells) == len(set(cells)) > 25 and a["result"]["looked"] and b["result"]["looked"], (a, b, len(cells)))
+    r = await go("Dov", "gather", what="ore:logWood", count=99)
+    check("without scouting it says unseen, and what it got", r["state"] == "failed" and r["kind"] in ("unseen",), r)
+
+    # Many at once, and one body once.
+    t = time.monotonic()
+    a, b = await asyncio.gather(line.order("start", body="Ada", routine="sit"), line.order("start", body="Ada", routine="sit"))
+    check("two who ask for one body: one gets it", a["ok"] != b["ok"] and (a if not a["ok"] else b)["kind"] == "busy", (a, b))
+    r = await line.order("stop", body="Ada")
+    check("stop", r["state"] == "stopped", r)
+    j = w.order_job(goal="logs", routine="sit", args={"n": 2})
+    a, b = await asyncio.gather(line.order("start", body="Ada", job=j), line.order("start", body="Bram", job=j))
+    check("two bodies for one job: one gets it", a["ok"] != b["ok"] and (a if not a["ok"] else b)["kind"] == "expect", (a, b))
+    r = await line.order("wait", run=(a if a["ok"] else b)["run"], seconds=10)
+    check("one that stands still is stuck", r["state"] == "stuck" and r["kind"] == "still", r)
+    check("  and its job is blocked, with why", w.jobs[j]["status"] == "blocked" and "still: nothing moved" in w.jobs[j]["note"], w.jobs[j])
+    j = w.order_job(goal="wood", routine="rounds", args={"orders": [{"order": "hold", "ticks": 200}]})
+    r = await line.order("start", body="Ada", job=j)
+    check("a job taken is told on the board", w.jobs[j]["status"] == "taken" and w.jobs[j]["who"] == "Ada", w.jobs[j])
+    r = await line.order("wait", run=r["run"], seconds=10)
+    check("a job done is told on the board", r["state"] == "done" and w.jobs[j]["status"] == "done", (r, w.jobs[j]))
+    check("the changes were told as events", any(e["event"] == "run" and e.get("job") == j and e["state"] == "done" for e in told), told[-3:])
+
+    r = await go("Ada", "bad")
+    check("a broken script is stuck, kind bug, with its line", r["state"] == "stuck" and r["kind"] == "bug" and "bad.py, line 2" in r["why"], r)
+    r = await go("Ada", "gather", wat=1)
+    check("wrong arguments are refused at once", not r.get("ok") and r["kind"] == "args", r)
+    r = await go("Ada", "rounds", orders=[{"order": "chat", "text": "/give me"}])
+    check("no commands from scripts", r["kind"] == "args", r)
+    r = await go("Ada", "live")
+    (here / "live.py").write_text("async def run(body):\n    return {'v': 2}\n")
+    s = await go("Ada", "live")
+    check("a script changed on disk is the one run next", r["result"]["v"] == 1 and s["result"]["v"] == 2, (r, s))
+    (here / "live.py").write_text("async def run(body:\n")
+    r = await go("Ada", "live")
+    check("one that does not load says why", r["ok"] is False and "live.py does not load" in r["error"], r)
+
+    busy = asyncio.create_task(w.order("hold", {"name": "Dov", "ticks": 4000}))
+    await asyncio.sleep(0.05)
+    r = await go("Dov", "sit")
+    check("a body at somebody else's order is left to it", r["ok"] is False and r["kind"] == "busy" and w.agents["Dov"]["task"], r)
+    busy.cancel()
+    x = await line.order("start", body="Bram", routine="sit")
+    w.die("Bram")
+    r = await line.order("wait", run=x["run"], seconds=5)
+    check("a death ends the run", r["state"] == "failed" and r["kind"] == "died", r)
+    r = await go("Bram", "rounds", orders=[{"order": "hold"}])
+    check("a dead body is not started", r["ok"] is False and r["kind"] == "busy" and "dead" in r["error"], r)
+    for _ in range(100):
+        if w.agents["Bram"]["health"] > 0:
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(0.2)
+    check("the dead are brought back, and told of", w.agents["Bram"]["health"] > 0 and any(e["event"] == "revived" and e["name"] == "Bram" for e in told), told[-3:])
+
+    w.agents["Bram"].update(food=5, carries={"minecraft:bread@0": 5})
+    r = await go("Bram", "gather", what="ore:logWood", count=1)
+    check("the hungry eat before long work", w.agents["Bram"]["food"] == 20, (r, w.agents["Bram"]))
+
+    ears = {}
+    for t in ("red", "blue"):
+        o = await Line.open(PORT + 2000)
+        ears[t] = (o, [])
+        o.hear(ears[t][1].append)
+        await o.order("hear", teams=[t])
+    j = w.order_job(goal="red's", routine="rounds", args={"orders": [{"order": "hold"}]}, team="red")
+    r = await line.order("start", body="Bram", job=j)
+    await line.order("wait", run=r["run"], seconds=10)
+    await go("Bram", "rounds", orders=[{"order": "hold"}])
+    await asyncio.sleep(0.2)
+    red, blue = (ears[t][1] for t in ("red", "blue"))
+    check("a team hears of its own runs, and of no others", {e.get("run") for e in red if e["event"] == "run"} == {r["run"]} and all(e["team"] == "red" for e in red if e["event"] == "run") and not blue, (red, blue))
+    check("  and one that asked for nothing special hears all", any(e["event"] == "run" and e["team"] is None for e in told), told[-2:])
+    for o, _ in ears.values():
+        o.close()
+
+    good = await line.order("start", body="Cleo", routine="rounds", args={"orders": [{"order": "hold", "ticks": 2000}]})
+    r = await go("Ada", "hog")
+    check("a script that hogs is thrown out", r["state"] == "stuck" and r["kind"] == "bug", r)
+    r = await line.order("wait", run=good["run"], seconds=5)
+    check("  and the others go on", r["state"] in ("done", "running"), r)
+
+    x = await line.order("start", body="Ada", routine="sit")
+    for c in list(w.callers):
+        c.close()
+    r = await line.order("wait", run=x["run"], seconds=5)
+    check("the server gone: the run has failed", r["state"] == "failed" and "went away" in r["why"], r)
+    await asyncio.sleep(2)
+    r = await go("Ada", "rounds", orders=[{"order": "hold"}])
+    check("the server back: on it goes", r["state"] == "done", r)
+    r = await line.order("routines")
+    check("the routines are told of", r["routines"]["gather"]["takes"]["what"] == "needed" and "broken" in r["routines"]["live"], r)
+
+    line.close()
+    whole.cancel()
+    mod.close()
+    shutil.rmtree(here)
+    print("FAILED: " + "; ".join(failed) if failed else "all passed")
+    return bool(failed)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(asyncio.run(asyncio.wait_for(main(), 240)))
+    except Broken as e:
+        sys.exit(f"broke: {e}")

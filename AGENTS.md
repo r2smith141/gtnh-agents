@@ -122,6 +122,7 @@ way for an agent to look at what it has not seen.
 | `control.enabled` | `true` | serve the control API |
 | `control.host` | `127.0.0.1` | the address it listens on; keep it local |
 | `control.port` | `25620` | |
+| `control.line` | `0` | port of the line scripts hold open, always on 127.0.0.1; 0: the control port + 1000, -1: none |
 | `control.token` | empty | a secret every request must carry (`Authorization: Bearer <token>`) |
 | `agents.max` | `8` | agents in the world at once |
 | `agents.rejoin` | `true` | agents in the world at a stop come back at the next start |
@@ -211,6 +212,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | | |
 |---|---|
 | `AgentsMod`, `Agents`, `Agent`, `AgentConnection`, `Packets` | the mod, the roster, one agent's body, its connection to nowhere, its acts as a client's packets |
+| `Line` | the scripts' way in: orders and events on one connection held open (`scripts/`) |
 | `Control`, `Mcp`, `Tools` | the HTTP control API, the same as an MCP server, and the orders as a planner is told of them |
 | `Terrain`, `Pathfinder`, `Navigate`, `Burrow` | the world as a body meets it, A* on foot, walking a way, a way dug or built where none goes |
 | `Task`, `Tasks`, `Routine`, `Sequence` | things done over ticks: the simple ones, tasks written as straight-line code on their own thread, queues |

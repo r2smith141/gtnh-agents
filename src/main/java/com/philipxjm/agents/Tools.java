@@ -129,7 +129,10 @@ final class Tools {
             + "was). The board only records: it starts nothing and holds nobody to it.", "id:string:the job to change (a new one unless given)", "goal:string:what it is to bring about (a new job must have it)",
             "done:string:what counts as done", "items:string:the items kept for it, in words", "area:array:[x0, y0, z0, x1, y1, z1]: the box kept for it", "at:xyz:[x, y, z]: where it is",
             "dimension:integer:the dimension of 'at' and 'area' (0 the overworld)", "who:string:whose it is (an open job given to somebody is 'taken')", "status:string:open, taken, blocked, done or dropped",
-            "note:string:how it stands, or what blocks it");
+            "note:string:how it stands, or what blocks it",
+            "routine:string:the script that does it (scripts/routines)", "args:object:what that script takes",
+            "team:string:who put it up, and hears of it when it is stuck", "data:object:whatever its maker keeps with it (2000 characters at most): stored and told back as it is",
+            "expect:string:with 'id': change it only if its status is this now, so that two who go for one open job cannot both get it");
         tool("jobs", "The jobs on the swarm's board (those over: the last 50).", "status:string:only those: open, taken, blocked, done or dropped");
         tool("players", "Who is in the world: the players and the agents, each with its place, and for a player the block they are looking at now (\"looking\": "
             + "what they mean by \"this\" and \"there\"); and the roster (the agents that belong to this world, in it or not).");

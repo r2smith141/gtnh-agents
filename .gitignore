@@ -39,3 +39,6 @@ __pycache__/
 
 # the brain: each world's notes, sessions and logs
 /brain/worlds/
+
+# the runner's logs
+/scripts/runs/

@@ -50,6 +50,8 @@ final class Agent {
     Task task;
     /** The body's own doing, before the task: its head dug out of what came down on it, a way swum to air when its breath is all but out. */
     Task reflex;
+    /** Ticks till a way out of what drags it down is looked for again, none having been found. */
+    private int mired;
     int unburied;
     /** The task before, over: its answer can be asked for again. */
     Task last;
@@ -83,6 +85,7 @@ final class Agent {
         if (wasAlive && !alive) {
             deaths++;
             AgentLog.info(name + " died at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + " in dimension " + player.dimension + (hurtBy == null ? "" : " (" + hurtBy + ")"));
+            Line.tell("died", "name", name, "by", hurtBy, "dimension", player.dimension, "pos", new double[] { r(player.posX), r(player.posY), r(player.posZ) });
             fail("died");
         }
         wasAlive = alive;
@@ -96,6 +99,14 @@ final class Agent {
                 jump = false;
             }
             AgentLog.info(name + (sunk ? " is in quicksand at " : " is buried at ") + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + (sunk ? ": digging itself free" : ": digging its head out"));
+        }
+        // In what drags a body down, crude oil: out of it at once, by the way there is. (And not over and over where there is none.)
+        if (mired > 0) mired--;
+        if (alive && reflex == null && mired == 0 && !player.capabilities.isCreativeMode && Mire.in(player)) {
+            reflex = new Mire();
+            forward = strafe = 0F;
+            jump = false;
+            AgentLog.info(name + " is in oil, or the like of it, at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + ": making its way out");
         }
         // And for its breath: under water with the air nearly out and none straight above (a bank's overhang, a
         // hole dug into a lake's bed), a way to air is found and swum, or dug.
@@ -112,11 +123,17 @@ final class Agent {
             } catch (RuntimeException e) {
                 over = no(String.valueOf(e.getMessage()));
             }
+            if (!alive) reflex.stop(this);
             if (over != null) {
                 String bad = Boolean.TRUE.equals(over.get("ok")) ? "" : ": " + over.get("error");
                 if (reflex instanceof Tasks.Unbury) {
                     AgentLog.info(name + " dug " + ((Tasks.Unbury) reflex).dug + " blocks off itself" + bad);
                     unburied += ((Tasks.Unbury) reflex).dug;
+                } else if (reflex instanceof Mire) {
+                    AgentLog.info(name + " is done with the oil at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + bad);
+                    forward = strafe = 0F;
+                    jump = false;
+                    if (!bad.isEmpty()) mired = 40;
                 } else {
                     AgentLog.info(name + " came up for air at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + bad);
                     forward = strafe = 0F;
