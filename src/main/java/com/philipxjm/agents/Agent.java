@@ -189,8 +189,11 @@ final class Agent {
             forward = strafe = 0F;
             jump = sneak = sprint = false;
         }
-        if (sneak != p.isSneaking()) Packets.entityAction(handler, sneak ? Packets.SNEAK : Packets.UNSNEAK);
-        boolean run = sprint && !sneak
+        // (By a hole it crouches, as anyone would: a crouching body does not go over an edge, pushed or walking.)
+        boolean crouch = sneak || brink(p);
+        dare = 3;
+        if (crouch != p.isSneaking()) Packets.entityAction(handler, crouch ? Packets.SNEAK : Packets.UNSNEAK);
+        boolean run = sprint && !crouch
             && forward >= 0.8F
             && p.getFoodStats()
                 .getFoodLevel() > 6
@@ -199,7 +202,7 @@ final class Agent {
         if (run != p.isSprinting()) Packets.entityAction(handler, run ? Packets.SPRINT : Packets.UNSPRINT);
         boolean held = reflex == null || reflex.drives;
         float f = held ? forward : 0F, s = held ? strafe : 0F;
-        if (sneak) {
+        if (crouch) {
             f *= 0.3F;
             s *= 0.3F;
         }
@@ -239,6 +242,36 @@ final class Agent {
             lived = p.ticksExisted;
             stale = 0;
         } else if (++stale == 100) AgentLog.info(name + " is not ticked by the world at " + r(p.posX) + " " + r(p.posY) + " " + r(p.posZ) + " in dimension " + p.dimension + " (not all is loaded about it?)");
+    }
+
+    /** How far down the next step may go, in blocks: more than three only where the way has a deeper drop in it. */
+    int dare = 3;
+
+    /** Whether the body, moving, is by an edge with no ground seen under it as near as it may drop. */
+    private boolean brink(EntityPlayerMP p) {
+        if (!alive() || !p.onGround || p.isInWater() || p.isOnLadder() || p.ridingEntity != null || p.capabilities.isFlying) return false;
+        if (forward == 0F && strafe == 0F && Math.abs(p.motionX) + Math.abs(p.motionZ) < 0.005D) return false;
+        net.minecraft.util.AxisAlignedBB b = p.boundingBox;
+        int y = Terrain.floor(b.minY + 0.01D);
+        // (Once a part of it is over the edge, or will be in this tick: soon enough, and it still takes the step down beside a hole.)
+        double mx = Math.min(p.motionX, 0D), mz = Math.min(p.motionZ, 0D), px = Math.max(p.motionX, 0D), pz = Math.max(p.motionZ, 0D);
+        for (int x = Terrain.floor(b.minX + mx - 0.02D); x <= Terrain.floor(b.maxX + px + 0.02D); x++) for (int z = Terrain.floor(b.minZ + mz - 0.02D); z <= Terrain.floor(b.maxZ + pz + 0.02D); z++) if (hole(p, x, y, z)) return true;
+        return false;
+    }
+
+    private boolean hole(EntityPlayerMP p, int x, int y, int z) {
+        World w = p.worldObj;
+        com.philipxjm.agents.sight.Sight.glance(p, x, y - 1, z);
+        for (int k = 0; k <= 12; k++) {
+            net.minecraft.block.Block b = com.philipxjm.agents.sight.Sight.block(w, x, y - k, z);
+            // (Under a plant or a layer of snow the ground is not seen, and is there.)
+            if (b == null) return k != 1 || com.philipxjm.agents.sight.Sight.block(w, x, y, z) == net.minecraft.init.Blocks.air;
+            net.minecraft.block.material.Material m = b.getMaterial();
+            if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire) return true;
+            if (m == net.minecraft.block.material.Material.water || m == net.minecraft.block.material.Material.vine || b instanceof net.minecraft.block.BlockLadder) return false;
+            if (m.blocksMovement()) return k - 1 > dare;
+        }
+        return true;
     }
 
     /** The body's count of the ticks it has lived, as the world keeps it, and for how many ticks it has stood still. */

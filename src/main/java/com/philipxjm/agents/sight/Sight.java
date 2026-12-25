@@ -319,6 +319,14 @@ public final class Sight {
         cast(w, ex, ey, ez, 0D, 1D, 0D, range, null);
     }
 
+    /** A look at the top of a block, from where the body is: whoever sets a foot there looks first. */
+    public static void glance(EntityPlayerMP p, int x, int y, int z) {
+        double ex = p.posX, ey = p.posY + p.getEyeHeight(), ez = p.posZ;
+        to(p.worldObj, ex, ey, ez, x + 0.5D, y + 0.99D, z + 0.5D);
+        // (And its far side, over the edge the body stands at.)
+        to(p.worldObj, ex, ey, ez, x + (x + 0.5D > ex ? 0.9D : 0.1D), y + 0.99D, z + (z + 0.5D > ez ? 0.9D : 0.1D));
+    }
+
     private static void feel(World w, int x, int y, int z) {
         if (y < 0 || y > 255 || !w.blockExists(x, y, z)) return;
         of(w).put(x, y, z, number(w.getBlock(x, y, z), w.getBlockMetadata(x, y, z)));

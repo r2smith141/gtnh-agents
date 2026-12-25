@@ -157,14 +157,14 @@ abstract class Skill extends Routine {
     /**
      * Whether a body is caught when a block is taken from under it: something firm, or water, within so many blocks
      * below, and nothing that burns on the way down. (An ore in the roof of a cavern has thirty blocks of air and a
-     * lake of lava under it: broken by one standing on it, it was that one's end.)
+     * lake of lava under it: broken by one standing on it, it was that one's end.) What nobody has seen is no
+     * ground to land on: under the last block of the rock there may be an old shaft, or a cave.
      */
     static boolean caught(World w, int x, int y, int z, int within) {
         for (int k = 1; k <= within; k++) {
             if (y - k < 0) return false;
-            // (What is not seen is taken for rock, as whoever digs down takes it.)
             Block b = Sight.block(w, x, y - k, z);
-            if (b == null) return true;
+            if (b == null) return false;
             net.minecraft.block.material.Material m = b.getMaterial();
             if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire || Mire.drags(w, b)) return false;
             if (m == net.minecraft.block.material.Material.water || firm(w, x, y - k, z)) return true;
@@ -178,8 +178,12 @@ abstract class Skill extends Routine {
      * sixteenth of itself), and no other block under any part of it.
      */
     protected final boolean on(int x, int y, int z) {
-        World w = w();
-        AxisAlignedBB b = p().boundingBox;
+        return on(p(), x, y, z);
+    }
+
+    private static boolean on(net.minecraft.entity.player.EntityPlayer q, int x, int y, int z) {
+        World w = q.worldObj;
+        AxisAlignedBB b = q.boundingBox;
         boolean held = false;
         for (int cx = Terrain.floor(b.minX + 1e-3D); cx <= Terrain.floor(b.maxX - 1e-3D); cx++) for (int cz = Terrain.floor(b.minZ + 1e-3D); cz <= Terrain.floor(b.maxZ - 1e-3D); cz++)
             for (int cy = Terrain.floor(b.minY - 0.5D); cy <= Terrain.floor(b.minY + 0.01D); cy++) {
@@ -189,6 +193,43 @@ abstract class Skill extends Routine {
                 else return false;
             }
         return held;
+    }
+
+    /**
+     * Whose fall it would be to break a block: the agent's own, or another's who stands on it, with no ground seen
+     * under it to land on; null if nobody's. Who stands on sand or gravel stands on what that lies on, too: it comes
+     * down when that is taken away, and what hangs over open air comes down at a touch beside it.
+     */
+    private String felled(int x, int y, int z) {
+        World w = w();
+        for (Object o : w.playerEntities) {
+            net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+            if (q.isDead || q.capabilities.isFlying || Math.abs(q.posX - x - 0.5D) > 2.5D || Math.abs(q.posZ - z - 0.5D) > 2.5D || q.boundingBox.minY < y - 1 || q.boundingBox.minY > y + 16) continue;
+            String who = q == p() ? "the agent stands" : q.getCommandSenderName() + " stands";
+            int within = q == p() ? 9 : 3;
+            if (on(q, x, y, z)) {
+                if (!caught(w, x, y, z, within)) return who;
+                continue;
+            }
+            int sx = Terrain.floor(q.posX), sy = Terrain.floor(q.boundingBox.minY - 0.05D), sz = Terrain.floor(q.posZ);
+            if (!(Sight.block(w, sx, sy, sz) instanceof BlockFalling) || !on(q, sx, sy, sz)) continue;
+            boolean beside = false;
+            int low = sy;
+            while (true) {
+                beside |= Math.abs(sx - x) + Math.abs(low - y) + Math.abs(sz - z) == 1;
+                if (!(Sight.block(w, sx, low - 1, sz) instanceof BlockFalling)) break;
+                low--;
+            }
+            Block base = Sight.block(w, sx, low - 1, sz);
+            boolean under = sx == x && sz == z && y < sy && y >= low - 1, hangs = beside && base != null && lets(base);
+            if ((under || hangs) && !caught(w, sx, under ? y : low, sz, within)) return who;
+        }
+        return null;
+    }
+
+    /** Whether nothing rests on what was last seen in a cell. */
+    private static boolean lets(Block b) {
+        return b.getMaterial() == net.minecraft.block.material.Material.air || b.getMaterial().isLiquid() || b.getMaterial() == net.minecraft.block.material.Material.fire;
     }
 
     /** Come to where a block can be touched, if it cannot be from here. */
@@ -262,8 +303,9 @@ abstract class Skill extends Routine {
             if (b.isAir(w, x, y, z) || b.getMaterial()
                 .isLiquid()) break;
             if (i > 0 && !(b instanceof BlockFalling)) break;
-            // (Nor the block stood on, with nothing under it to land on.)
-            if (on(x, y, z) && !caught(w, x, y, z, 9)) return r != null ? r : Agent.no("the agent stands on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " over a drop with no bottom near (or lava): it is not broken from on top of it");
+            // (Nor the block somebody stands on, with no ground seen under it to land on.)
+            String felled = felled(x, y, z);
+            if (felled != null) return r != null ? r : Agent.no(felled + " on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ", and no ground near has been seen under it: it is left standing (from beside it, with nobody on it, it can be broken)");
             if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
             if (!wading && Mire.by(w, x, y, z)) return r != null ? r : Agent.no("oil, or the like of it, lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let it out, and nobody swims in that)");
             Inv.Tool tool = Inv.best(p(), x, y, z);
