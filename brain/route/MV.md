@@ -20,11 +20,11 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
-| 8 | 5 h 42 | 9 h 30 | 10 h 08 |
-| 12 | 4 h 46 | 7 h 12 | 7 h 45 |
-| 16 | 4 h 26 | 6 h 30 | 7 h 02 |
-| 24 | 4 h 08 | 6 h 02 | 6 h 34 |
-| 32 or 48 | 4 h 02 | 5 h 56 | 6 h 29 |
+| 8 | 5 h 46 | 9 h 40 | 10 h 25 |
+| 12 | 4 h 48 | 7 h 20 | 7 h 54 |
+| 16 | 4 h 28 | 6 h 34 | 7 h 06 |
+| 24 | 4 h 13 | 6 h 12 | 6 h 46 |
+| 32 or 48 | 4 h 05 | 5 h 58 | 6 h 32 |
 
 steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > MV circuits > MV
 
@@ -58,24 +58,24 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 |---|---|---|---|
 | 4 | 1054 | 1054 | 1054 |
 | 8 | 612 | 612 | 612 |
-| 12 | 478 | 471 | 471 |
-| 16 | 434 | 416 | 416 |
-| 20 | 422 | 396 | 396 |
-| **24** | 422 | 394 | 389 |
-| 28 | 432 | 401 | 392 |
-| 32 | 434 | 402 | 393 |
-| 48 | 550 | 438 | 396 |
+| 12 | 480 | 472 | 472 |
+| 16 | 436 | 421 | 418 |
+| 20 | 426 | 404 | 398 |
+| **24** | 426 | 406 | 392 |
+| 28 | 436 | 406 | 395 |
+| 32 | 438 | 413 | 396 |
+| 48 | 554 | 449 | 396 |
 
 **Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
-for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
+for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 or 24 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 9: 389 | 3: 1119; 6: 509 | 12: 389 |
-| Steam compressors, extractors, alloy smelters | 6, 4, 3: 389 | 3, 1, 1: 524; 6, 3, 3: 396 | 9, 6, 5: 384 |
-| Small boilers | 16: 389 | 6: 480; 10: 398; 12: 390 | 20: 388 |
-| Furnaces | 48: 389 | 32: 389 | 64: 389 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 389 | | one more: 400; 390; 400; 390 |
+| Coke ovens | 9: 392 | 3: 1119; 6: 509 | 12: 392 |
+| Steam compressors, extractors, alloy smelters | 6, 4, 3: 392 | 3, 1, 1: 528; 6, 3, 3: 398 | 9, 6, 5: 384 |
+| Small boilers | 16: 392 | 6: 484; 10: 404; 12: 394 | 20: 392 |
+| Furnaces | 48: 392 | 32: 392 | 64: 392 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 392 | | one more: 400; 390; 400; 390 |
 
 This second table is for 32 agents. A further LV machine costs more in steel than it saves before MV. One EBF is
 enough: it works 16 minutes on this route.
@@ -84,6 +84,36 @@ enough: it works 16 minutes on this route.
 twenty-four blast furnaces make six a minute. It makes a steel in 5 seconds from cast iron dust, but with a bucket of
 oxygen, and an LV electrolyzer takes 100 seconds for that. Even if the rest of the steel came for nothing the moment the
 EBF stands, waiting for it would take longer than not waiting. After MV it is the way to go on.
+
+## Smoke
+
+GregTech's pollution is on in this pack. Each chunk (16 by 16 blocks) keeps a count: over 550,000 everybody in it gets slow,
+weak and tired at mining, over 750,000 poisoned and blind too, over 1,000,000 plants die. A second gives 200 from a
+Bricked Blast Furnace at work, 400 from the EBF, 30 from a high pressure boiler, 20 from a small boiler or a burning
+furnace, 10 from a coke oven. The chunk of the controller counts. `smog.py` plays the route with these figures and
+GregTech's own rule of spreading. **It has not been measured in the game.**
+
+| Twelve pairs of blast furnaces | At the end of the route, 32 agents |
+|---|---|
+| Four pairs to a chunk | smog 45 minutes after the first pair, poison 10 minutes later |
+| One pair to a chunk, chunks side by side | smog 80 minutes after the first pair, poison half an hour later |
+| Every second chunk each way | smog in the last hour and a half |
+| **Every third chunk each way** | none, nor three hours later |
+
+- **One pair to a chunk, 48 blocks from the next:** four by three pairs, the nearest three chunks from the first base.
+  Each wants only its own flat 5 by 4, so step round trees and water, but not nearer to another pair.
+- **Two agents do nothing but the round of the furnaces,** from the second pair on: iron and coke out, steel home. The
+  round is about 750 blocks. The times above count the longer way to build, but neither these two nor the steel that waits for them, some
+  five minutes. The two cost nothing with 32 agents, a few minutes with 24, and 20 minutes with 16.
+- **The first base must be split too.** Its first 16 furnaces, `boiler_steam` and `brickworks` stay together. The second 16
+  furnaces and the coke ovens go two chunks from them, and the steam works with the last 16 furnaces two chunks the
+  other way. All in one chunk gives smog before the second hour is over.
+- **`base_mv` does for the route, but not for long after.** Its western chunk, with twenty high pressure boilers and the EBF, has smog in
+  the last 20 minutes. If the EBF then works without a stop, there is poison an hour and a half later. Before that, let
+  it rest, or build anew: the EBF with its turbines in a chunk of its own three chunks off, and each ten boilers in a chunk of
+  their own two apart, which stays clear. One chunk alone bears about 520 a second for good.
+- *Pollution What....?* takes 64 rubber sheets for a whole hazmat suit, which keeps its wearer from all of it. By Richie's
+  decision on rewards it can dress two at most: Richie and Ada.
 
 ## Order of work
 
