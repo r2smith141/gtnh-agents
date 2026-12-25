@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Out of a cauldron by a jump, against a pretend mod: python tests/hop.py   Nothing here is shown to work in the game."""
+"""Out of a cauldron by a jump, and out of plants and leaves that hide everything, against a pretend mod: python tests/hop.py   Nothing here is shown to work in the game."""
 import asyncio, pathlib, sys
 
 sys.dont_write_bytecode = True
@@ -13,6 +13,8 @@ bad = 0
 
 class Line:
     """The floor is at 62. `blocks` are what stands on it; `unseen` cells have been seen by nobody."""
+
+    blind = ()
 
     def __init__(self, blocks=None, unseen=(), pos=(178.5, 63.3, 379.5), part=None):
         self.part = part or {}
@@ -36,6 +38,10 @@ class Line:
             assert a["jump"] and a["forward"] == 1
             if self.blocks.get((cell[0] + dx, 64, cell[2] + dz), "minecraft:air") == "minecraft:air":
                 self.pos = [self.pos[0] + dx, 63.0, self.pos[2] + dz]
+        if o == "dig":
+            self.blocks.pop(tuple(a["at"]))
+        if o == "goto" and self.blind and any(self.blocks.get(c) for c in self.blind):
+            return {"ok": False, "error": "no way to there: the nearest a body gets is 1 2 3 (the search stopped where nothing has been seen yet); and no way to there, even breaking through (3 cells looked at)"}
         if o == "goto" and self.blocks.get(cell, "").endswith("cauldron") or o == "goto" and a["to"][1] > 90:
             return {"ok": False, **self.part, "error": "no way to there: the nearest a body gets is %d %d %d (the search stopped)" % cell}
         return {"ok": True}
@@ -66,5 +72,18 @@ check("an order that goes well asks for nothing more", go(l)["ok"] and l.asked =
 l = Line(part={"got": {"minecraft:coal@0": 5}})
 a = go(l)
 check("an order done in part: he is out, but it is not done all over again", not a["ok"] and l.pos[0] == 179.5 and l.asked.count("goto") == 1, l.asked)
+H, E, W = (120, 64, 228), (121, 64, 228), (119, 64, 228)
+P = (120.5, 63.0, 228.5)
+l = Line({H: "harvestcraft:foliage", E: "minecraft:leaves", W: "minecraft:log", (120, 62, 228): "minecraft:leaves"}, pos=P)
+l.blind = [H]
+check("a plant at the height of his eyes is broken, and no more than that", go(l)["ok"] and l.asked.count("dig") == 1 and E in l.blocks, l.asked)
+l.blocks[H], l.blind = "BiomesOPlenty:plants", [H, E]
+check("  and the leaves behind it, if it is not enough", go(l)["ok"] and l.asked.count("dig") == 3 and W in l.blocks and (120, 62, 228) in l.blocks, l.asked)
+l = Line({W: "minecraft:log", E: "minecraft:grass"}, pos=P)
+l.blind = [W]
+check("wood and ground are left alone, and the error stays", not go(l)["ok"] and "dig" not in l.asked, l.asked)
+l = Line({H: "minecraft:tallgrass", E: "minecraft:lava"}, pos=P)
+l.blind = [H]
+check("nothing is broken beside lava", not go(l)["ok"] and "dig" not in l.asked, l.asked)
 print("bad:", bad)
 sys.exit(bad > 0)

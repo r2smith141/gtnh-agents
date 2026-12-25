@@ -27,6 +27,9 @@ LOOSE = {"minecraft:gravel", "minecraft:clay", "minecraft:sand"}  # (What lies i
 DEEP = 8              # (So many blocks up it is looked for water.)
 NEAREST = re.compile(r"the nearest a body gets is (-?\d+) (-?\d+) (-?\d+)")
 HOLLOW = re.compile(r"cauldron|hopper", re.I)   # (Who walks over one falls in, and no way is found over its rim: seen in the game.)
+WALLED, FEW = re.compile(r"even breaking through \((\d+) cells looked at\)"), 12  # (So few: he stands in something that hides all about him.)
+SOFT = re.compile(r"leaves|foliage|grass(?!_?block)|plant|flower|vine|sapling|shrub|bush|fern|web|reed|ivy|moss", re.I)
+SOLID = re.compile(r"^minecraft:grass$|stone|dirt|log|wood|plank", re.I)
 BAD = re.compile(r"lava|water|fire|cactus|web|cauldron|hopper", re.I)
 PART = ("got", "gained", "lost", "took", "put", "made", "times")  # (What tells that an order was done in part: all of it again would be too much.)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
@@ -75,7 +78,35 @@ class Body:
         a = await self._asked(order, args)
         if (m := NEAREST.search(str(a.get("error")))) and await self._hop([int(v) for v in m.groups()]) and not any(a.get(k) for k in PART):
             a = await self._asked(order, args)
+        for _ in range(3):      # (What the first opens to view may be more of the same.)
+            if not ((m := WALLED.search(str(a.get("error")))) and int(m.group(1)) <= FEW and await self._clear()) or any(a.get(k) for k in PART):
+                break
+            a = await self._asked(order, args)
         return a
+
+    async def _clear(self):
+        """The plants and leaves he stands in, and those before his face, broken: a tall one at the height of the eyes hides everything,
+        and no way is found through what nobody has seen. Whether anything was broken."""
+        at = (await self._asked("state", {})).get("pos")
+        if not at:
+            return False
+        x, y, z = (int(v // 1) for v in at)
+        async def soft(c):
+            id = (await self._asked("block", {"at": list(c)})).get("id") or ""
+            return bool(SOFT.search(id)) and not SOLID.search(id)
+        async def lava(c):
+            beside = [(c[0] + a, c[1] + b, c[2] + d) for a, b, d in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0))]
+            return any(["lava" in str((await self._asked("block", {"at": list(n)})).get("id")).lower() for n in beside])
+        broke = 0
+        # (His own two cells first. Never what he stands on.)
+        for cells in ([(x, y + 1, z), (x, y, z)], [(x + a, y + up, z + b) for up in (1, 0) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))]):
+            for c in cells:
+                if await soft(c) and not await lava(c):
+                    broke += (await self._asked("dig", {"at": list(c)})).get("ok") is not False
+            if broke:
+                await self.sleep(0.6, "a look about")
+                return True
+        return False
 
     async def _hop(self, cell):
         """Out of a cauldron he stands in, by a jump over its rim. Whether he is out."""
