@@ -146,7 +146,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/walk {to:[x,z], range, sprint, ticks}` | a straight line, stopped at rest on the mark, or before lava, quicksand and the like that was seen |
 | `/goto {to:[x,y,z] or [x,z], range, maxFall, sprint, ticks}` | a way found and walked: round walls, up by jumps and ladders, down by drops that do not hurt (`maxFall`, 3 unless said), through water, through wooden doors and gates, never through lava, fire or cactus, nor into a portal |
 | `/goto {block:[x,y,z]}` | to where the block can be touched |
-| `/through {at?, radius?}` | through a Nether portal: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
+| `/through {at?, radius?}` | through a Nether portal, or the Twilight Forest's: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
 | `/look {at}` or `{yaw, pitch}` | |
 | `/dig {at, ticks}` | break a block at the speed of what is in hand |
 | `/use {at, side?, toward?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak`; `told` is what the game said to it in chat |

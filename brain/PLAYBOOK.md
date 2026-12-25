@@ -152,7 +152,7 @@ What follows are things learned in this pack. Treat them as leads to check with 
   water bucket carried).
 - Clay buckets do: a clay bucket of lava is used up when poured, a clay bucket of water comes back.
 - `through` goes through a portal (the nearest, or `at`) and answers with the portal on the far side; give that
-  as `at` to come back. No other order walks into a portal. An agent that dies in the Nether comes back at the
+  as `at` to come back. No other order walks into a portal. It goes by the Twilight Forest's portal (a pool in the ground) too. An agent that dies in the Nether comes back at the
   overworld's spawn.
 - In the Nether name the ore exactly: `gather {what: "gregtech:gt.blockores2@17022"}` is small sulfur ore
   ("~sulfur" also means the sulfur clouds that float in the air there). It wants a pickaxe of

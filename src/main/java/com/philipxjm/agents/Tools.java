@@ -226,8 +226,8 @@ final class Tools {
             + "and steel. Answers with the frame's box and 'portal', a cell inside it. Takes a couple of minutes.",
             NAME, "at:xyz!:[x, y, z] of the frame's corner cell on the ground", "axis:string:\"x\" (the frame runs east from 'at'; unless given) or \"z\" (south)",
             "light:boolean:false to build the frame and not light it", WAIT);
-        tool("through", "Go through a Nether portal to the other world: the agent goes to it, walks in, stands in it till the world changes (four seconds), and "
-            + "steps out of it on the far side. Answers with the dimension it is now in (-1 the Nether, 0 the overworld), where it stands, and the portal it "
+        tool("through", "Go through a portal, the Nether's or the Twilight Forest's (a pool in the ground), to the other world: the agent goes to it, walks in, stands in it till the world changes (four seconds; the forest's takes it at once), and "
+            + "steps out of it on the far side. Answers with the dimension it is now in (-1 the Nether, 0 the overworld, 7 the Twilight Forest), where it stands, and the portal it "
             + "came out of ('portal': give that as 'at' to come back the same way). No other order walks into a portal: 'goto' and the rest keep out of them. "
             + "In the Nether a block is an eighth of the overworld's: the game joins a portal to the nearest one on the other side, and makes one there if none is near.",
             NAME, "at:xyz:[x, y, z] of a block of the portal (the nearest within 'radius' unless given)", "radius:integer:how far to look for a portal (32 unless given, 96 at most)",

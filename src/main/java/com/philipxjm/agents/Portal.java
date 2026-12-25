@@ -444,19 +444,34 @@ final class Portal {
 
     // ---------------------------------------------------------------------------------------------- going through
 
+    /** The Twilight Forest's portal: a pool let into the ground, and whoever steps into it is in the other world at once. */
+    private static final String FOREST = "TwilightForest:tile.TFPortal";
+    private static Block forest;
+    private static boolean sought;
+
+    /** Whether a block is a portal 'through' goes by: the Nether's, or the Twilight Forest's where that is. */
+    static boolean leads(Block b) {
+        if (!sought) {
+            sought = true;
+            Object o = Block.blockRegistry.getObject(FOREST);
+            forest = o == Blocks.air ? null : (Block) o;
+        }
+        return b != null && (b == Blocks.portal || b == forest);
+    }
+
     /** A portal's cell near a place: the lowest of the nearest column of them; null with none in the loaded world round it. */
     static int[] nearest(EntityPlayerMP p, int radius) {
-        Scan.Found f = Scan.find(p, new Spec("minecraft:portal"), radius, 0, 255, 16, false);
+        Scan.Found f = Scan.find(p, new Spec(leads(Blocks.portal) && forest != null ? "minecraft:portal|" + FOREST : "minecraft:portal"), radius, 0, 255, 16, false);
         if (f.hits.isEmpty()) return null;
         Scan.Hit h = f.hits.get(0);
         int y = h.y;
-        while (y > 1 && Sight.block(p.worldObj, h.x, y - 1, h.z) == Blocks.portal) y--;
+        while (y > 1 && leads(Sight.block(p.worldObj, h.x, y - 1, h.z))) y--;
         return new int[] { h.x, y, h.z };
     }
 
     /**
      * Through a portal to the other world: gone to, walked into and stood in till the world is another (four seconds
-     * for one in survival), then walked out of on the far side, so that the next to come finds it free and a way can
+     * for one in survival; the Twilight Forest's takes a body at the first touch, and sets it down beside its own), then walked out of on the far side, so that the next to come finds it free and a way can
      * be reckoned from where the agent stands.
      */
     static final class Through extends Skill {
@@ -484,7 +499,7 @@ final class Portal {
                         EntityPlayerMP q = (EntityPlayerMP) o;
                         if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p(), q)) return false;
                     }
-                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 1; dy++) { // (and below: one may be a pool in the ground)
                         Block b = Sight.block(w, n.x + dx, n.y + dy, n.z + dz); // (one that was never seen keeps nobody away)
                         if (b != null && b.getMaterial() == Material.portal) return false;
                     }
@@ -538,8 +553,8 @@ final class Portal {
             World w = w();
             mustHaveSeen(c[0], c[1], c[2]);
             Block seen = Sight.block(w, c[0], c[1], c[2]);
-            if (seen != Blocks.portal) throw new Failed("there is no portal at " + c[0] + " " + c[1] + " " + c[2] + " (" + Agent.blockName(seen) + ": a frame not lit?)");
-            while (c[1] > 1 && Sight.block(w, c[0], c[1] - 1, c[2]) == Blocks.portal) c[1]--;
+            if (!leads(seen)) throw new Failed("there is no portal at " + c[0] + " " + c[1] + " " + c[2] + " (" + Agent.blockName(seen) + ": a frame not lit?)");
+            while (c[1] > 1 && leads(Sight.block(w, c[0], c[1] - 1, c[2]))) c[1]--;
             String words = "the portal at " + c[0] + " " + c[1] + " " + c[2];
             Map<String, Object> r = null;
             for (int tries = 0; tries < 3 && p().dimension == dim && age < end; tries++) {
@@ -561,15 +576,20 @@ final class Portal {
                     }
                     if (p().dimension != dim) break;
                     // (Come to it: whether it still burns is seen from here.)
-                    if (Sight.inView(p(), c[0], c[1], c[2]) && w.getBlock(c[0], c[1], c[2]) != Blocks.portal) throw new Failed(words + " is gone");
+                    if (Sight.inView(p(), c[0], c[1], c[2]) && !leads(w.getBlock(c[0], c[1], c[2]))) throw new Failed(words + " is gone");
                     r = into(c, words, dim, Math.max(100, end - age));
                     if (p().dimension != dim) break;
-                    if (!ok(r) && !Terrain.inPortal(p())) return r;
+                    // (On the rim of a pool nothing happens, however long: the body must be down in it.)
+                    if (!Terrain.inPortal(p())) {
+                        if (!ok(r)) return r;
+                        continue;
+                    }
                 }
                 say("standing in " + words);
                 for (int i = 0; i < 140 && p().dimension == dim; i++) pause();
             }
-            if (p().dimension == dim) throw new Failed("stood in " + words + " and stayed in this world (does the server allow the Nether?)");
+            if (p().dimension == dim && !Terrain.inPortal(p())) throw new Failed("came to " + words + " and did not get into it");
+            if (p().dimension == dim) throw new Failed("stood in " + words + " and stayed in this world" + (seen == Blocks.portal ? " (does the server allow the Nether?)" : ""));
             // The far side: on its feet, and out from between the portal's posts.
             for (int i = 0; i < 60 && !(p().onGround && w().blockExists(Terrain.floor(p().posX), 64, Terrain.floor(p().posZ))); i++) pause();
             pause(5);

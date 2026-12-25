@@ -258,6 +258,7 @@ final class Tasks {
         private final int maxTicks;
         private double markX, markZ;
         private int markAge;
+        private World from;
         /** Stopped before what would hurt it or hold it, where that was seen (an order from outside; the steps of a way were looked over already). */
         boolean wary;
 
@@ -273,6 +274,11 @@ final class Tasks {
         @Override
         Map<String, Object> tick(Agent a) {
             EntityPlayerMP p = a.player;
+            if (from == null) from = p.worldObj;
+            if (p.worldObj != from) { // (a portal took it: the mark is a place in the other world)
+                stop(a);
+                return over(a, false, "in another world now (dimension " + p.dimension + ")");
+            }
             double dx = x - p.posX, dz = z - p.posZ;
             double d = Math.sqrt(dx * dx + dz * dz);
             // Arrived is there and at rest: a body let go at a walk slides on a quarter block (further on ice).

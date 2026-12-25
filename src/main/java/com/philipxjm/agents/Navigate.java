@@ -194,7 +194,7 @@ final class Navigate extends Task {
         stepAge++;
         boolean lost = d > 2.5D || (p.onGround && feet < Math.min(to.feet, at > 0 ? path.get(at - 1).feet : to.feet) - 1.2D);
         // (Come to the place and standing higher or lower than the way has it: if what was remembered there is seen to have changed, the way is reckoned anew.)
-        if (stepAge > 5 && p.onGround && to.kind == Pathfinder.STAND && d < 0.3D && Math.abs(feet - to.feet) >= 0.3D && !(Math.abs(new Terrain(p).stand(to.x, to.y, to.z) - to.feet) < 0.01D)) {
+        if (stepAge > 5 && p.onGround && to.kind == Pathfinder.STAND && d < 0.3D && Math.abs(feet - to.feet) >= 0.3D && !(Math.abs(new Terrain(p, portals).stand(to.x, to.y, to.z) - to.feet) < 0.01D)) {
             path = null;
             still(a);
             return null;
