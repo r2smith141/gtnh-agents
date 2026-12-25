@@ -664,6 +664,7 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ handing out
 
     def act(self, s, plan):
+        s.waiting = 0                       # jobs nobody was free for (counted anew below: what is stowed waits for one body, and no other can do it)
         s.given, s.awaited = [], set()      # the jobs handed out this round; the bodies a job waits for
         s.left, s.plan, s.steps, s.shared = {}, plan, list(plan.steps.values()), True
         # (For the scouts of the next rounds: how much of each block all want, and the goals to which there is no way.)
