@@ -28,7 +28,7 @@ APART = 24              # furnaces farther from each other are lit and emptied b
 WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
-TALL, GROVE, MAPS = 5, 8, 30        # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
+TALL, GROVE, MAPS = 5, 8, 8         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -166,6 +166,8 @@ class Scheduler:
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.barren = {}            # {what is gathered: [(when, a place beside a full one that had none)]}
+        self.pause = 0              # seconds between one question for a recipe and the next
+        self.aside = False          # this one only looks (`plan`, `limits`), beside another that runs: recipes are read out of its book, never asked for
         self.deep = None            # how many goals deep, one after another, the recipes are known so far; None: all of them
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
@@ -277,6 +279,7 @@ class Scheduler:
             if self.book:
                 self.book.close()
             book = Book(self.mod, "%s/recipes.json" % self.world.dir, **({"fuels": c["fuels"]} if c.get("fuels") else {}))
+            book.kept_only, book.pause = self.aside, self.pause
             for g in c["gather"]:
                 book.add_source(g)
             for path in c["routes"]:
@@ -1436,26 +1439,29 @@ class Scheduler:
     def standing(self, s, logs):
         """Of the logs seen, those of trees that stand: where a good few can be got from the ground. (Of trees felled near the
         chests the tops are left hanging. Those are the nearest, and to each a way has to be reckoned and built: 32 of them took
-        up to twenty minutes, 32 of standing trees two to five.) All of them, if there are no others."""
-        low = []
+        up to twenty minutes, 32 of standing trees two to five.) If there are none, those whose ground was not looked at yet; all of
+        them, if there are no others."""
+        low, later = [], []
         asked = 0
         for x, y, z in logs:
             square = x // SPOT, z // SPOT
             when, land = self.lands.get(square, (0, None))
             if land is None or s.now - when > 600:
-                if asked >= MAPS or not s.pos:
-                    continue        # (Farther off than all those: next time.)
-                asked += 1
-                middle = [c * SPOT + SPOT // 2 for c in square]
-                a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
-                land = {(a["west"] + i, a["north"] + k): a["low"] + FIGURES.index(c) for k, row in enumerate(a["rows"]) for i, c in enumerate(row) if c in FIGURES} if a.get("ok") and a.get("rows") else {}
-                self.lands[square] = s.now, land
+                if asked < MAPS and s.pos:
+                    asked += 1
+                    middle = [c * SPOT + SPOT // 2 for c in square]
+                    a = self.mod("ground", name=min(s.pos, key=lambda b: math.dist(s.pos[b][::2], middle)), at=middle, radius=SPOT // 2 + 3)
+                    land = {(a["west"] + i, a["north"] + k): a["low"] + FIGURES.index(c) for k, row in enumerate(a["rows"]) for i, c in enumerate(row) if c in FIGURES} if a.get("ok") and a.get("rows") else {}
+                    self.lands[square] = s.now, land
+                elif land is None:
+                    later.append((x, y, z))     # (Farther off than all those: next time.)
+                    continue
             about = sorted(land[p] for p in ((x + i, z + k) for i in (-3, 0, 3) for k in (-3, 0, 3)) if p in land)
             if about and y - about[len(about) // 2] <= TALL:
                 low.append((x, y, z))
         groves = [p for p in low if sum(math.dist(p, q) <= SPOT for q in low) >= GROVE]
         self.groves = set(groves)
-        return groves + [p for p in low if p not in self.groves] or logs
+        return groves + [p for p in low if p not in self.groves] or later or logs
 
     def near(self, s, j, bodies):
         """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of
@@ -1542,7 +1548,8 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ for good
 
     def run(self, rest=2):
-        down, self.patience = None, 3
+        # (Without a pause a long book took 5 to 30 ms of each tick, and those are the agents'.)
+        down, self.patience, self.pause = None, 3, 0.15
         while True:
             try:
                 self.world.beat()

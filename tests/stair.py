@@ -21,6 +21,7 @@ class World:
         self.high, self.cells, self.seen = high, {}, set()
         self.pos, self.left, self.cobble, self.flint, self.chest = (-20, 65, 0), 113, 16, 0, {PICK: 2, "minecraft:flint": 3, COBBLE: 64}
         self.log, self.result, self.trips, self.hang, self.gone, self.name = [], {}, 0, None, None, "Ada"
+        self.kept, self.late = {}, None  # (late: gravel that slides into a cell once the next one is out.)
         self.stuck = False  # (No way out of a cave, by a pillar neither.)
 
     def get(self, c):
@@ -66,6 +67,9 @@ class World:
 
     def say(self, *_):
         pass
+
+    def memory(self, name):
+        return self.kept.setdefault(name, {})
 
     def got(self, **k):
         self.result.update(k)
@@ -152,6 +156,12 @@ class World:
         if o in ("break", "dig"):
             c = tuple(q["at"])
             assert c in self.seen and not self.open(c), f"nothing to break at {c}"
+            if self.late and c == (5, 60, 4):
+                # (It hides the one below.)
+                (up, into), self.late = self.late, None
+                self.cells[into], self.cells[up] = "minecraft:gravel", "air"
+                self.see(into)
+                return {"ok": False, "error": f"the block at {c} is not in sight: minecraft:gravel is in the way", "kind": "other"}
             assert abs(c[0] - self.pos[0]) + abs(c[2] - self.pos[2]) <= 1, f"{c} is out of reach of {self.pos}"
             assert c != (self.pos[0], self.pos[1] - 1, self.pos[2]), "the block it stands on"
             if self.get(c) in ("hard", "Small Hard Ore") and not q.get("anyhow"):
@@ -306,6 +316,30 @@ for top in (62, 63, 64):
         w.put((5, y, 4), "minecraft:gravel")
     r = go(w)
     check(f"{top - 61} gravel that comes down is dug away, and what it leaves is no cave", r["steps"] == 21 and r["stopped"] is None, r)
+for into in ((5, 61, 4), (5, 62, 4)):
+    w = World()
+    w.put((5, 63, 4), "minecraft:gravel")
+    w.late = ((5, 63, 4), into)
+    w.cells[(5, 63, 4)] = "loose"   # (It comes down only when the lowest cell is to be dug.)
+    r = go(w)
+    check(f"gravel that slides in at {into} before the last cell is dug: it is dug away, and the stair goes on", r["steps"] == 21 and r["stopped"] is None and w.late is None and r["gaps"] == [[5, 63, 4, 5, 63, 4]], r)
+w = World()
+for y in (62, 63, 64):
+    w.put((5, y, 4), "minecraft:gravel")
+w.put((6, 64, 4), "lava")
+w.seen.add((6, 64, 4))
+s = go(w)["stopped"]
+check("lava beside the room that gravel left: stops there, and shuts the step", s and s["why"] == "lava" and s["at"] == [6, 64, 4] and s["shut"], s)
+w = World()
+for y in (62, 63, 64):
+    w.put((5, y, 4), "minecraft:gravel")
+w.put((5, 60, 4), "hard")
+r = go(w)
+check("a run that stops under the room gravel left names it", "level 2" in r["stopped"]["why"] and r["gaps"], r)
+kept, w.kept = w.kept, {}
+check("  which the next one would call a cave", go(w)["stopped"]["why"] == "a cave", w.result)
+w.kept = kept
+check("  and does not, as it is kept in mind", "level 2" in go(w)["stopped"]["why"], w.result)
 w = World()
 w.put((5, 61, 4), "hard")
 r = go(w)

@@ -350,6 +350,56 @@ class Reading(unittest.TestCase):
                 self.assertEqual(foreign, "are not this server's" in told.getvalue())
                 self.assertFalse(any("other:mud@0" in r.takes for r in ways))
 
+    def test_a_kept_book_with_machines_by_name(self):
+        """What was asked for one machine is held against the answer for that machine: the mod knows no thing called "x@1<tab>wiremill"."""
+        with tempfile.TemporaryDirectory() as d:
+            path, asked = os.path.join(d, "recipes.json"), []
+
+            def ask(order, what, limit=8, machine=None):
+                asked.append((what, machine))
+                return {"ok": False, "error": "after @ a number"} if "\t" in what else {"ok": True, "crafting": [{"makes": [what], "takes": [machine or "nothing"]}]}
+            with open(path, "w") as f:
+                json.dump({"gt:a@%d\twiremill" % i: {"crafting": [{"makes": ["gt:a@%d" % i], "takes": ["wiremill"]}]} for i in range(8)}, f)
+            told = io.StringIO()
+            with contextlib.redirect_stderr(told):
+                b = Book(ask, path)
+                for _ in range(20):
+                    b.hurry(1)
+                    time.sleep(0.01)
+                b.close()
+            self.assertNotIn("are not this server's", told.getvalue())
+            self.assertEqual({"wiremill"}, {m for _, m in asked})
+
+    def test_a_kept_book_that_was_cut_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "recipes.json")
+            with open(path, "w") as f:
+                f.write('{"gt:a@1": {"crafting": [{"ma')
+            with contextlib.redirect_stderr(io.StringIO()) as told:
+                b = Book(Fake(), path)
+            self.assertIn("read anew", told.getvalue())
+            self.assertTrue(b.ways("gt:hull@0"))
+
+    def test_a_long_book_is_read_with_pauses(self):
+        asked = []
+        b = book(self.slow(0, asked))
+        b.pause = 0.1
+        b.hurry(0.25)
+        for k in ("gt:hull@0", "gt:steel@0", "gt:ash@0", "gt:head@0", "gt:hammer@0"):
+            b.ways(k)
+        self.assertIn(len(asked), (2, 3))
+
+    def test_a_long_book_is_not_written_down_each_round(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "recipes.json")
+            b = Book(Fake(), path)
+            b.ways("gt:hull@0"), b.save()
+            first = os.path.getsize(path)
+            b.ways("gt:steel@0"), b.save()
+            self.assertEqual(first, os.path.getsize(path))
+            b.close()
+            self.assertGreater(os.path.getsize(path), first)
+
     def test_an_answer_that_was_cut(self):
         ores = [{"makes": {"id": "gt:ingot", "meta": 1, "count": 1}, "of": "Ore %d [gt:ore@%d]" % (i, i)} for i in range(90)]
         for most, there in (1000, 90), (40, 40):
@@ -1303,6 +1353,23 @@ class Playing(unittest.TestCase):
             self.assertTrue(at and None not in at)
             self.assertEqual({far}, {p[0] > 40 for p in at}, at)
 
+    def test_trees_beyond_the_ground_looked_at_go_before_tops(self):
+        """So many tops about the chests that no map of the ground was asked for of the trees yet: nobody is sent to a top."""
+        tops = [[16 * i + 8 + k, 71, 8] for i in range(5) for k in range(3)]
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": tops + [[8, 64 + y, 90 + k] for k in range(3) for y in range(5)]}
+        self.goal(fake, {"ore:logWood": 90})
+        s = self.sched(fake, self.world(levels={}))
+        dispatch = sys.modules[type(s).__module__]
+        most, dispatch.MAPS = dispatch.MAPS, 2
+        try:
+            s.tick()
+        finally:
+            dispatch.MAPS = most
+        at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["status"] == "taken"]
+        self.assertTrue(at and all(p and tuple(p) not in {tuple(t) for t in tops[:6]} for p in at), at)
+
     def test_who_is_sent_beside_a_full_place_keeps_out_of_it(self):
         """One hill of plenty, and nothing round it: who is sent beside it looks there alone, and finds none. No scouts, and not again."""
         fake = Fake(12)
@@ -1872,6 +1939,39 @@ class Playing(unittest.TestCase):
         self.assertIn("Iron Ore", fake.all[id]["note"])
         world.change(lambda c: c.update(gather=GATHER))
         self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+
+    def test_a_plan_beside_the_scheduler_asks_for_no_recipe(self):
+        fake, world = Fake(3), self.world()
+        self.goal(fake, {"gt:hull@0": 1})
+        s, asked, recipes = self.sched(fake, world), [], fake.do_recipes
+        fake.do_recipes = lambda **q: asked.append(q["what"]) or recipes(**q)
+        s.aside = True
+        path = os.path.join(world.dir, "recipes.json")
+        self.assertTrue(s.think(s.look()).reading)      # (Nothing is kept yet: it says so.)
+        s.book.save(0)
+        self.assertFalse(asked or os.path.exists(path))
+        s = self.sched(fake, world)
+        whole = s.think(s.look())
+        s.book.save(0)
+        self.assertTrue(asked)
+        asked.clear()
+        s, was = self.sched(fake, world), os.path.getmtime(path)
+        s.aside = True
+        plan = s.think(s.look())
+        s.book.save(0)
+        self.assertEqual(sorted(whole.steps), sorted(plan.steps))
+        self.assertFalse(asked or plan.reading or os.path.getmtime(path) != was)
+
+    def test_a_body_that_is_busy_after_all_when_it_is_to_put_things_away(self):
+        """The round goes on: it broke off there, once in the game."""
+        fake = Fake(3)
+        fake.carried["Body01"]["minecraft:planks@0"] = 8
+        s = self.sched(fake)
+        start = s.runner.start
+        s.runner.start = lambda body, id: {"ok": False, "kind": "busy"} if fake.all[id].get("routine") in ("stow", "rounds") else start(body, id)
+        self.goal(fake, {"minecraft:chest@0": 1})
+        s.tick()
+        self.assertTrue(any(j.get("routine") in ("stow", "rounds") for j in fake.all.values()))
 
     def test_what_a_free_body_carries_is_put_away(self):
         fake = Fake(3)

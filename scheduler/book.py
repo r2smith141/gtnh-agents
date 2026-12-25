@@ -176,7 +176,8 @@ class Kinds:
 class Reader:
     """Puts questions to the mod one after another, on a thread of its own, so that nobody has to wait for a long book."""
 
-    def __init__(self, ask):
+    def __init__(self, ask, pause=0):
+        self.pause = pause      # seconds the server is left alone after each question
         self.ask, self.asked, self.line, self.news = ask, {}, queue.SimpleQueue(), threading.Condition()
         threading.Thread(target=self._read, daemon=True).start()
 
@@ -196,8 +197,7 @@ class Reader:
                 self.news.notify_all()
             # (A mod from before the index of 2026-12-25 goes through every recipe there is for each question, and the whole server waits
             # meanwhile. Up to a tick and a bit is only the wait for the server's turn.)
-            if took > QUICK:
-                time.sleep(min(2, 3 * took))
+            time.sleep(max(self.pause, min(2, 3 * took) if took > QUICK else 0))
 
     def get(self, key, how, until):
         """The answer, or None if it is not there by then: the question stays in the line."""
@@ -229,10 +229,17 @@ class Book:
         self.answers, self.known, self.dirty, self.deaf = {}, {}, False, False
         self.unread = set()     # recipes that could not be made out, each told of once
         self.reader, self.until, self.late = None, 0, 0     # `late`: how often an answer was not there in time
+        self.pause = 0          # seconds between one question and the next, while a long book is read beside the game
+        self.kept_only = False  # what is not kept is not asked for, but left out: a scheduler asks for it already
+        self.saved = -math.inf  # when the answers were last written down
         self.stubborn = 0       # how often in a row the mod gave no more than its first recipes
         if cache and os.path.exists(cache):
             # (What was cut short is asked for anew: the mod may tell all of it by now.)
-            self.answers = {k: a for k, a in read_json(cache).items() if not self._cut(k, a)}
+            try:
+                self.answers = {k: a for k, a in read_json(cache).items() if not self._cut(k, a)}
+            except ValueError:
+                # (Half of it, as when the machine went down over it. It is only kept to save time.)
+                print("the recipes kept in %s cannot be read: read anew" % cache, file=sys.stderr, flush=True)
         for kind, answer in self.answers.items():
             if not kind.startswith("items\t"):
                 self._names(kind.split("\t")[0], answer)
@@ -240,8 +247,8 @@ class Book:
     def hurry(self, seconds):
         """From now on wait so long at most for the mod's answers, all of them together. What is not known by then is left out,
         `late` goes up, and it is asked for meanwhile. The first time, a book kept from before is held against the mod's."""
-        if self.ask and not self.reader:
-            self.reader = Reader(self.ask)
+        if self.ask and not self.reader and not self.kept_only:
+            self.reader = Reader(self.ask, self.pause)
             some = [k for k, a in self.answers.items() if not k.startswith("items\t") and "error" not in a and not any(len(v) >= FIRST for v in a.values())]
             some = random.sample(some, min(6, len(some)))
             self.sample = {k: self._sorted(self.answers[k]) for k in some}
@@ -249,7 +256,7 @@ class Book:
             for k in [k for r in self.sources for k in r.out if "want" in r.args and r.ticks > QUICKLY and k not in self.answers]:
                 self.reader.get(k, lambda ask, k=k: self._recipes(ask, k), 0)
             if some:
-                self.reader.line.put(("the sample", lambda ask: [self._sorted(self._recipes(ask, k)) for k in some]))
+                self.reader.line.put(("the sample", lambda ask: [self._sorted(self._recipes(ask, *k.split("\t"))) for k in some]))
         self.until = time.monotonic() + seconds
         if self.reader and isinstance(self.reader.asked.get("the sample"), list):
             now = self.reader.asked.pop("the sample")
@@ -270,6 +277,9 @@ class Book:
 
     def _get(self, key, how):
         """how(ask), or None if there is no time to wait for it."""
+        if self.kept_only:
+            self.late += 1
+            return None
         if not self.reader:
             return how(self.ask)
         a = self.reader.get(key, how, self.until)
@@ -278,7 +288,7 @@ class Book:
         return a
 
     def close(self):
-        self.save()
+        self.save(0)
         if self.reader:
             self.reader.close()
 
@@ -515,8 +525,10 @@ class Book:
         self.stubborn = 0
         return {**first, **{k: more[k] for k in cut if k in more}}
 
-    def save(self):
-        if self.cachef and self.dirty:
+    def save(self, every=60):
+        """(A long book is megabytes: while it is being read it is not written down after each round.)"""
+        if self.cachef and self.dirty and not self.kept_only and time.monotonic() - self.saved >= every:
+            self.saved = time.monotonic()
             tmp = "%s.%d" % (self.cachef, os.getpid())
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.answers, f)
