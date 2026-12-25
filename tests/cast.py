@@ -21,7 +21,7 @@ class Smeltery:
     def __init__(self, places=3, lava=4000, broken=False):
         self.places, self.lava, self.broken = places, lava, broken
         self.now, self.pos, self.has, self.chest, self.result, self.kept = 0, STORE, {}, {DEEP: 96, STONE: 200, BRONZE: 20}, {}, {}
-        self.belt, self.lies = False, None
+        self.belt, self.lies, self.hides = False, None, False
         self.slots, self.heat, self.fire, self.liquid, self.fluid, self.basin, self.most, self.drunk = {}, {}, 0, 0, "stone.seared", 0, 0, 0
 
     def pass_(self, seconds):
@@ -84,6 +84,8 @@ class Smeltery:
             return {"keeps": {"ValidStructure": 1, "CurrentLiquid": self.liquid, "MaxLiquid": self.places * 1440, "UseTime": self.fire}}
         if at == TANK:
             return {"inSight": False} if self.pos != TANK else {"tanks": [{"fluid": "lava", "amount": self.lava}]}
+        if at == DRAIN and self.hides and self.pos != DRAIN:
+            return {"tile": "x.SmelteryDrainLogic", "inSight": False}
         if at == DRAIN:
             return {"tile": "x.SmelteryDrainLogic", "tanks": [{"fluid": self.fluid, "amount": self.liquid}, {"fluid": None, "amount": 0}]}
         if at == BASIN:
@@ -208,6 +210,10 @@ b = Smeltery(10)
 b.belt, b.has["tool@0"] = True, 1
 a, s = run(b)
 check("no place free at the belt: what was cast does not go back into the basin, nor his tool", a == {"made": 1} and b.lies is None and b.chest.get("block@0") == 1 and b.has["tool@0"] == 1, (a, b.lies, b.has))
+b = Smeltery(10)
+b.hides = True
+a, s = run(b)
+check("the drain is not in sight from the basin: he goes to it", a == {"made": 1} and b.chest.get("block@0") == 1, a)
 b = Smeltery(1)
 b.liquid = 1300
 a, s = run(b, mb=1700)
