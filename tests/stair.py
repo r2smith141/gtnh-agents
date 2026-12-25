@@ -84,6 +84,14 @@ class World:
     async def turn(self, *_, **k):
         yield
 
+    @contextlib.contextmanager
+    def waiting(self, on):
+        self.waits = True
+        try:
+            yield
+        finally:
+            self.waits = False
+
     async def pulse(self):
         return {"pos": [self.pos[0] + .5, self.pos[1], self.pos[2] + .5]}
 
@@ -178,6 +186,12 @@ class World:
             assert c != (self.pos[0], self.pos[1] - 1, self.pos[2]), "the block it stands on"
             if self.get(c) in ("hard", "Small Hard Ore") and not q.get("anyhow"):
                 return {"ok": False, "error": "nothing carried gets the drops of hard (it wants a pickaxe of level 2)", "kind": "tool"}
+            t = {"Tough Ore": 1500, "Small Tough Ore": 1500, "granite": 4500, "tough rock": 1500}.get(self.get(c), 1)
+            if t > 1 and o == "break" and not q.get("anyhow"):
+                return {"ok": False, "error": f"nothing carried gets the drops of tough at {c} (it wants a pickaxe of level 2)", "kind": "tool"}
+            if t > (q.get("ticks") or 1200 if o == "dig" else 1200):
+                return {"ok": False, "error": f"tough would take {t} ticks with what is in hand", "kind": "other"}
+            assert t < 1201 or getattr(self, "waits", False), "the runner would take him for stuck"
             self.left -= 1
             assert self.left > 0, "the pickaxe broke"
             self.stale[c] = self.slow, self.get(c)
@@ -202,6 +216,8 @@ class World:
                 return {"ok": False, "error": "could not come to what fell of it", "kind": "unreachable"}
             if c[1] >= self.pos[1] and not self.open(up) and self.hang != c:
                 # (What it dropped lies in a hole one block high: the mod digs its way in, through the block over it.)
+                if "Tough" in self.get(up):
+                    return {"ok": False, "error": "could not come to what fell of it", "kind": "unreachable"}
                 self.cells[up] = "air"
                 self.see(up)
                 self.pos = c
@@ -293,6 +309,16 @@ for roof in "minecraft:stone", "Big Ore":
     r = go(w)
     s = r["stopped"]
     check(f"the last cell of a step ({roof}) is the roof of a deep cave: he stays on his step, shuts it, and walks up", s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 60, 4)) and "open" not in r and not [c for c in w.log if c[0] == "goto" and c[1]], s)
+for y in 62, 61, 60:
+    for kind in "Tough Ore", "Small Tough Ore":
+        w = World()
+        w.put((5, y, 4), kind)
+        r = go(w, hard=2000)
+        check(f"{kind} in a step at {y}, hard: broken for nothing, and on", r["steps"] == 21 and r["lost"] == [[5, y, 4]] and shape(w, r) == (set(), set()), r)
+        w = World()
+        w.put((5, y, 4), kind)
+        r = go(w)
+        check(f"  not asked for, it stops there", r["stopped"]["step"] == 5 and not w.open((5, y, 4)), r)
 for stuck in (False, True):
     # (In the game at 216 33 346 the digger went down into a cave after the cobblestone. The cell in the middle may still be such a roof.)
     w = World()
@@ -478,6 +504,30 @@ w.put((12, 53, -1), "Limonite Ore")
 w.put((12, 52, -1), "Limonite Ore")
 r = bore(w)
 check("ore in both cells: it ends there, and leaves them", r["stopped"]["why"] == "ore all over the way" and not w.open((12, 52, -1)) and r["ores"]["Limonite Ore"]["seen"] == 2 and r["walked_up"], r)
+for cells in ((12, 53, -1),), ((12, 52, -1),), ((12, 53, -1), (12, 52, -1)):
+    for kind, hard, why in ("Tough Ore", 0, "tough"), ("Tough Ore", 2000, None), ("Tough Ore", 1400, "would take 1500"), ("granite", 2000, "would take 4500"), ("tough rock", 2000, "would take 1500"):
+        w = dug()
+        was = opens(w, set())
+        for c in cells:
+            w.put(c, kind)
+        r = bore(w, hard=hard)
+        s = r["stopped"]
+        if why:
+            check(f"{kind} at {cells}, hard {hard}: it stops there", s and (why in s["why"] or "all over" in s["why"]) and "lost" not in r and all(not w.open(c) for c in cells) and r["walked_up"], r)
+        else:
+            check(f"{kind} at {cells}, hard {hard}: broken for nothing, told, and on; nothing else opened", s is None and r["steps"] == N + 12 and sorted(map(tuple, r["lost"])) == sorted(cells) and opens(w, was) == TWO, r)
+w = dug()
+was = opens(w, set())
+w.put((12, 53, -1), "Limonite Ore")
+w.put((12, 52, -1), "Limonite Ore")
+r = bore(w, hard=2000)
+check("ore in both cells that the pickaxe can get, hard 2000: on through it, nothing lost, nothing opened over it", r["stopped"] is None and r["steps"] == N + 12 and "lost" not in r and opens(w, was) == TWO, (r, opens(w, was) ^ TWO))
+w = dug()
+w.put((12, 53, -1), "Tough Ore")
+w.put((12, 53, 0), "lava")
+w.dark[(12, 53, 0)] = 3
+s = bore(w, hard=2000)["stopped"]
+check("  with lava behind it that shows only then: shut again", s and s["why"] == "lava" and s["shut"] and not w.open((12, 53, -1)), s)
 w = dug()
 for y in (54, 55):
     w.put((12, y, -1), "minecraft:gravel")
