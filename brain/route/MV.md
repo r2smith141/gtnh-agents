@@ -109,7 +109,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Material | To the bender | To MV |
 |---|---|---|
 | Clay | 3,960 | 23,200 |
-| Raw Brown Limonite Ore | 917 | 3,469 |
+| Raw Brown Limonite Ore | 919 | 3,473 |
 | Raw Chalcopyrite Ore | 833 | 2,700 |
 | Sand | 644 | 2,284 |
 | Cobblestone | 574 | 2,048 |
@@ -120,7 +120,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Gravel | 327 | 958 |
 | Raw Cassiterite Sand Ore | 123 | 392 |
 | Raw Sulfur Ore | 98 | 473 |
-| Logs | 269 | 609 |
+| Logs | 239 | 563 |
 | Raw Redstone Ore | 56 | 466 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
