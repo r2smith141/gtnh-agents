@@ -208,7 +208,6 @@
   {"id": "furnace", "out": {"furnace": 1}, "in": {"ore:cobblestone": 6, "flint": 3}, "at": "hand", "ticks": 0, "source": "NHCore ScriptMinecraft:551", "checked": true},
   {"id": "mortar", "out": {"mortar": 1}, "in": {"flint": 2, "ore:stone": 5}, "at": "hand", "ticks": 0, "source": "GT5 MetaGeneratedTool01:754", "checked": true},
   {"id": "flint", "out": {"flint": 1}, "in": {"gravel": 1}, "tools": ["ore:craftingToolMortar"], "at": "hand", "ticks": 0, "source": "GT5 MetaGeneratedTool01:743", "checked": true},
-  {"id": "gravel_hammered", "out": {"gravel": 1}, "in": {"cobblestone": 1}, "tools": ["ore:craftingToolHardHammer"], "at": "hand", "ticks": 0, "source": "GT5 CraftingRecipeLoader:182", "checked": true, "alt": true},
   {"id": "stone", "out": {"stone": 1}, "in": {"cobblestone": 1}, "at": "furnace", "ticks": 200, "source": "the pack's own list", "checked": true},
   {"id": "blank_pattern_paper", "out": {"blank_pattern": 1}, "in": {"ore:platePaper": 4}, "at": "hand", "ticks": 0, "source": "NHCore ScriptTinkersConstruct:517", "checked": true, "alt": true},
   {"id": "brick_form", "out": {"brick_form": 1}, "in": {"blank_pattern": 1}, "tools": ["ore:craftingToolKnife"], "at": "hand", "ticks": 0, "source": "NHCore GT_CraftingRecipeLoader:1071", "checked": true},
