@@ -39,7 +39,7 @@ so 24 to 32 agents have more to do than this shows.
 2. **Build twenty-four blast furnaces and no more.** See the table below.
 3. **Add steam machines first.** Three compressors, three extractors and two alloy smelters cost bronze, no steel, and
    save two hours. In one extractor the rubber of the first assembler alone takes an hour. The compressors do not wait
-   for the extractors, whose glass comes only after the first steel: waiting costs 26 minutes with 32 agents.
+   for the extractors, whose glass comes only after the first steel: waiting costs about 25 minutes with 32 agents.
 4. **Assembler, reactor, centrifuge, in that order.** With molten rubber a cable takes one raw rubber dust, not six.
 5. **Begin early what waits by itself:** coke, lubricant (50 minutes in a distillery), alumina, and the search for
    mica, sphalerite, asbestos, gold and lapis, which wants no machine at all.
