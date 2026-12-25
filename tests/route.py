@@ -136,7 +136,10 @@ import smog
 whole = route.Route(route.load(os.path.join(ROUTE, 'mv.json')))
 check(set(smog.PLACES) <= set(whole.milestones), f'smog.py places what is not on the route: {set(smog.PLACES) - set(whole.milestones)}')
 spots = [c for chunks in smog.PLACES.values() for c in chunks]
-check(all(max(map(abs, c)) <= 5 for c in spots), f'too far from the middle to stay loaded: {spots}')
+check(all(any(max(abs(c[0] - b[0]), abs(c[1] - b[1])) <= 5 for b in smog.BODIES) for c in spots), f'too far from every body to stay loaded: {spots}')
+for id, lots in smog.LOTS.items():
+    check([(x // 16 - smog.WORLD['middle'][0] // 16, z // 16 - smog.WORLD['middle'][1] // 16) for x, z, _ in lots] == smog.PLACES[id],
+          f'places.json: the lots of {id} are not in its chunks')
 pairs = {c for id, chunks in smog.PLACES.items() if id.startswith('blast_furnace') for c in chunks}
 check(len(pairs) == 12 and all(max(abs(c[0] - d[0]), abs(c[1] - d[1])) >= 2 for c in pairs for d in spots if c != d),
       f'a pair of blast furnaces near something else: {sorted(pairs)}')
