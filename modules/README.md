@@ -102,6 +102,13 @@ ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any
   hatches. Short of power in the middle of a recipe it loses the recipe and turns itself off.
 - **It must be whole and in repair 5 seconds after its controller is placed**, or it turns itself off and wants a soft
   mallet. So the controller goes in last, and what `finish` says comes straight after.
+- **Smoke gathers by the chunk, and hurts.** The pack has GregTech's pollution on. Over 550,000 in a chunk everybody there
+  is slow, weak and mines slowly, over 750,000 poisoned and blind too, and over a million its plants die. A Bricked Blast
+  Furnace gives 200 a second, the electric one 400, a high pressure boiler 30, a small boiler and a burning furnace 20.
+  `modules/modules.py` tells what each module and each chunk of a base gives. A lone chunk stays clear up to about 520.
+  **So put one `twin_blast_furnace` in a chunk, three chunks from the next** (48 blocks) and well away from the base: then
+  twelve of them stay clear for six hours. Four in each chunk bring smog within half an hour, and poison after it. This is
+  a simulation of the source's own rule, and was not measured in the game.
 - **A battery buffer gives an amp for each battery in it**, and without any does nothing.
 
 ## The format

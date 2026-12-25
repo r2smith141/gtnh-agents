@@ -363,6 +363,10 @@ class Module:
             out.append(one)
         return out
 
+    def smoke(self):
+        """The pollution of a second with all of it at work."""
+        return sum(self.kind(a).get("pollution", 0) for a in self.cells)
+
     def steam(self):
         """Steam made and used, in L a tick, with what runs now and then left out."""
         made = sum(self.kind(a)["steam"] for a in self.cells if self.role(a) == "boiler")
@@ -661,6 +665,13 @@ class Base:
     def wide(self):
         return 32 if any(LOTS[lot][0] >= 16 for lot in self.lots) else 16
 
+    def smoke(self):
+        """The pollution of a second in each chunk."""
+        out = Counter()
+        for lot, m in self.lots.items():
+            out[LOTS[lot][0] // 16] += m.smoke()
+        return [out[i] for i in range(self.wide() // 16)]
+
     def about(self, lot):
         return LOTS[lot][1] == "south"
 
@@ -835,6 +846,9 @@ def main(args):
         if isinstance(m, Module) and not wrong:
             made, used = m.steam()
             print("        %s, %d blocks, steam made %g and used %g L a tick" % (" by ".join(map(str, m.size)), len(m.cells), made, used) + ("; power made %g and used %g EU" % m.power() if any(m.power()) else ""))
+        smoke = m.smoke() if isinstance(m, Base) else [m.smoke()]
+        if any(smoke) and not wrong:
+            print("        smoke %s a second" % " and ".join(map(str, smoke)) + (", which makes smog in time" if max(smoke) > FACTS["smoke"]["clear"] else ""))
         if getattr(m, "left", None):
             print("        volts left at the ports: " + ", ".join("%s %d" % v for v in m.left.items()))
     if args[:1] == ["write"] and not bad:

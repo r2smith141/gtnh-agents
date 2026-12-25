@@ -64,7 +64,7 @@ kinds:
 
   # ---- items
   hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
-  furnace: {id: "minecraft:furnace", role: furnace, source: "vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
+  furnace: {id: "minecraft:furnace", role: furnace, pollution: 20, source: "PACK GregTech/Pollution.cfg (furnacesPollute); vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
   chest: {id: "minecraft:chest", role: store, source: vanilla}
   drawers_2:
     id: StorageDrawers:fullDrawers2
@@ -187,6 +187,10 @@ kinds:
       - [KKK, K.K, KKK]
       - [KKK, K.K, KKK]
       - [TTT, TMT, TTT]
+
+smoke:                  # pollution in one chunk (PACK GregTech/Pollution.cfg; GT5U Pollution.java). Not measured in the game
+  smog: 550000          # over this everybody in the chunk is slow, weak and mines slowly; over 750000 poisoned and blind too
+  clear: 520            # a second from one chunk that stands alone, all day, stay under it: by a simulation of the source's rule
 
 steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBronze.java, MTEBasicMachine.java)
   tank: 32000           # L. A lab test's getStoredSteam counts by 2 L, so a full one says 16000 (seen in the lab)
