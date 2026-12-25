@@ -1234,6 +1234,21 @@ class Playing(unittest.TestCase):
         self.assertEqual([30, 64, 0], s.dry["ore:logWood"][0][1])
         self.assertGreater(s.spot(s.look(), "ore:logWood")[0], 80)
 
+    def test_nobody_is_called_off_for_what_he_may_not_do(self):
+        """All hands but one lay in stock, and a job waits that only that one may not take, or that only the others may not."""
+        for barred, off in (("Body00", True), (None, False)):
+            fake = Fake(3)
+            s = self.sched(fake, self.world(levels={}))
+            stock = fake.do_job(goal="stock", routine="gather", args={"what": "x", "near": [9, 64, 0]}, status="taken", who="Body01", data={"idle": True})["job"]["id"]
+            fake.do_job(goal="more", routine="gather", args={"what": "x", "near": [9, 64, 0]}, status="taken", who="Body02", data={})
+            fake.do_job(goal="urgent", routine="gather", args={"what": "x", "near": [9, 64, 0]}, status="open", data={"not": [barred] if barred else ["Body00", "Body01"]})
+            s.runner, stopped = unittest.mock.Mock(), []
+            s.runner.free.return_value = {"Body00"}
+            s.runner.start.return_value = {"ok": False, "kind": "busy"}
+            s.runner.stop.side_effect = lambda who, why: stopped.append(who)
+            s.tick()
+            self.assertEqual(off, "Body01" in stopped, (barred, stopped, fake.all[stock]["status"]))
+
     def picks(self, fake, level):
         """The first body has a pickaxe of this level, the others of level 1."""
         agents = fake.do_agents
