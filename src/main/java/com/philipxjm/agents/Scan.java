@@ -131,28 +131,41 @@ final class Scan {
                 out.hits.add(new Hit(x, y, z, b, meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
             });
             // (Kept small as it goes: a search for stone would else hold a million hits.)
-            if (apart > 0) thin(w, out.hits, apart);
-            else if (out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
+            // (Not of places: which of them stand is told only by all there are.)
+            if (apart == 0 && out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
         }
-        // (A nearer one that came later stands before those it shuts out.)
-        if (apart > 0) thin(w, out.hits, apart);
+        if (apart > 0) thin(w, out.hits, apart, limit);
         trim(out.hits, limit);
         return out;
     }
 
-    private static void thin(World w, List<Hit> hits, int apart) {
+    /** The nearest 'limit' places: of all the hits, nearest first, each that is not nearer than 'apart' to one taken before it. */
+    private static void thin(World w, List<Hit> hits, int apart, int limit) {
         Collections.sort(hits);
         List<Hit> kept = new ArrayList<>();
+        // (By cells 'apart' wide: whatever is too near stands in the same cell or in one beside it.)
+        java.util.HashMap<Long, List<Hit>> cells = new java.util.HashMap<>();
         each: for (Hit h : hits) {
-            for (Hit k : kept) {
-                long dx = h.x - k.x, dy = h.y - k.y, dz = h.z - k.z;
-                if (dx * dx + dy * dy + dz * dz < (long) apart * apart) continue each;
+            if (kept.size() >= limit) break;
+            int cx = Math.floorDiv(h.x, apart), cy = Math.floorDiv(h.y, apart), cz = Math.floorDiv(h.z, apart);
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
+                List<Hit> there = cells.get(cell(cx + i, cy + j, cz + k));
+                if (there != null) for (Hit o : there) {
+                    long dx = h.x - o.x, dy = h.y - o.y, dz = h.z - o.z;
+                    if (dx * dx + dy * dy + dz * dz < (long) apart * apart) continue each;
+                }
             }
             if (Built.kept(w, h.x, h.y, h.z) && !Built.owned(w, h.x, h.y, h.z)) continue;
             kept.add(h);
+            cells.computeIfAbsent(cell(cx, cy, cz), c -> new ArrayList<>())
+                .add(h);
         }
         hits.clear();
         hits.addAll(kept);
+    }
+
+    private static long cell(int x, int y, int z) {
+        return (x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL;
     }
 
     private static void trim(List<Hit> hits, int limit) {
