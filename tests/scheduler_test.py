@@ -1290,6 +1290,28 @@ class Playing(unittest.TestCase):
         self.assertTrue(at)
         self.assertNotIn([20, 64, 0], at)
 
+    def test_the_good_pickaxe_stays_in_the_chest_when_stone_is_wanted(self):
+        """The mod does not say what level one in a chest has: it is known from when somebody carried it, over a restart too."""
+        pick, stone = "TConstruct:pickaxe", {"item": "minecraft:cobblestone@0", "what": "minecraft:stone", "seconds": 1, "batch": 64, "tools": ["TConstruct:pickaxe"]}
+        fake, world = Fake(1, {}), self.world(levels={}, gather=[*GATHER, stone])
+        agents, has = Fake.do_agents, [{"id": pick, "meta": 7, "count": 1, "slot": 9, "label": "Iron Pickaxe", "tool": {"HarvestLevel": 2}}]
+
+        def do_agents():
+            a = agents(fake)
+            a["agents"][0]["inventory"] = list(has)
+            return a
+        fake.do_agents = do_agents
+        self.assertEqual({}, self.sched(fake, world).look().good)
+        has.clear()
+        fake.chest = {pick + "@7": 1}
+        self.goal(fake, {"minecraft:cobblestone@0": 64})
+        self.sched(fake, world).tick()
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather"])
+        fake.chest[pick + "@3"] = 1
+        self.sched(fake, world).tick()
+        got = [j["args"] for j in fake.all.values() if j.get("routine") == "gather"]
+        self.assertEqual([{pick: pick + "@3"}], [a.get("fresh") for a in got])
+
     def picks(self, fake, level):
         """The first body has a pickaxe of this level, the others of level 1."""
         agents = fake.do_agents
