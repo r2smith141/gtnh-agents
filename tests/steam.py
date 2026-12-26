@@ -59,8 +59,9 @@ class Smelter:
     def say(self, *_): pass
     def got(self, **k): self.result.update(k)
     @contextlib.asynccontextmanager
-    async def turn(self, at): yield
+    async def turn(self, at): yield lambda: None
     async def come_to(self, place): pass
+    async def pulse(self): return {"carries": {k: n for k, n in self.has.items() if n > 0}}
     async def reach(self, at): pass
     async def sleep(self, seconds, on=None):
         for _ in range(int(20 * seconds)):
@@ -112,13 +113,42 @@ class Smelter:
             self.slots[s] = (p["what"], self.slots.get(s, (0, 0))[1] + p["count"])
         if a.get("put"):
             self.puts.append((a["put"][0]["count"] // 3, self.steam))
-        return {"took": out, "put": {}, "holds": [{"slot": s, "id": k.split("@")[0], "meta": int(k.split("@")[1]), "count": n} for s, (k, n) in self.slots.items()]}
+        return {"took": out, "put": {p["what"]: p["count"] for p in a.get("put") or ()}, "holds": [{"slot": s, "id": k.split("@")[0], "meta": int(k.split("@")[1]), "count": n} for s, (k, n) in self.slots.items()]}
 
     async def attempt(self, order, **a):
         try:
             return await self.order(order, **a)
         except Failed as e:
             return {"ok": False, "error": str(e), "kind": e.kind}
+
+
+def body_of(b):
+    """Bodies at the one machine, each with his own hands, and the turns of the real body.py."""
+    from gtnh.body import Body
+    turns = {}
+
+    def one(name):
+        class His(Smelter):
+            def __init__(self):
+                self.__dict__.update({k: v for k, v in b.__dict__.items()})
+                self.has, self.result, self.name = {}, {}, name
+
+            def __setattr__(self, k, v):
+                self.__dict__[k] = v
+                if k in ("steam", "max", "prog", "t", "lost", "makes"):
+                    b.__dict__[k] = v
+
+            def __getattribute__(self, k):
+                return getattr(b, k) if k in ("steam", "max", "prog", "t", "lost", "makes") else super().__getattribute__(k)
+
+            def memory(self, _): return turns
+            turn = Body.turn
+
+            async def sleep(self, seconds, on=None):
+                await super().sleep(seconds)
+                await asyncio.sleep(0)
+        return His()
+    return one
 
 
 def check(what, ok, more=""):
@@ -250,6 +280,66 @@ async def main():
     except Failed as e:
         a = str(e)
     check("dust without its mould: told, and out again", "does not work" in a and full(b) == {DUST: 5} and not b.slots, (a, full(b), b.slots))
+    # The mould comes back whatever happens, and stays where a hand put it for work that says nothing of one.
+    b = Smelter(steam=32000, listed=MELTS, chest={DUST: 5}, holds={1: (MOULD, 1)})
+    machine.time = types.SimpleNamespace(monotonic=lambda: b.t / 20)
+    a = await machine.run(b, AT, [{"what": DUST, "count": 2}], machine="alloysmelter", store=STORE)
+    check("a mould put in by hand, and a job that does not name it: it stays, and the glass is made", a == {} and full(b) == {DUST: 3, GLASS: 2} and b.slots == {1: (MOULD, 1)}, (a, full(b), b.slots))
+    b = Smelter(steam=32000, listed=MELTS, chest={DUST: 5, MOULD: 1})
+    real, seen = b.sleep, []
+    async def sleep(seconds, on=None):
+        await real(seconds)
+        if MOULD in [k for k, _ in b.slots.values()]:
+            seen.append(1)
+            raise asyncio.CancelledError
+    b.sleep = sleep
+    try:
+        await glasses(b, 3)
+    except asyncio.CancelledError:
+        a = "called away"
+    check("  called away with the mould in the machine: he takes it along", a == "called away" and seen and b.has.get(MOULD) == 1 and MOULD not in [k for k, _ in b.slots.values()], (a, b.has, b.slots))
+    b = Smelter(steam=3000, rate=0, listed=MELTS, chest={DUST: 5, MOULD: 1})
+    a = await glasses(b, 3)
+    check("  no steam: the mould and the dust go home", "failed" in a and full(b) == {DUST: 5, MOULD: 1} and not b.slots, (a, full(b), b.slots))
+    b = Smelter(steam=32000, listed=MELTS, chest={DUST: 5, MOULD: 1})
+    b.block = lambda at, machine=None, real=b.block: electric(real, at)
+    async def electric(real, at):
+        a = await real(at)
+        return {**a, "gregtech": {**a["gregtech"], "kind": "MTEAlloySmelter"}}
+    a = await glasses(b, 3)
+    check("  in a machine on current too", a == {} and full(b) == {DUST: 2, MOULD: 1, GLASS: 3} and not b.slots, (a, full(b), b.slots))
+    b.listed, b.chest = [], {DUST: 5, MOULD: 1}
+    a = await glasses(b, 60 // 20, wait=2)
+    check("  and when that is not done in time", a["kind"] == "time" and full(b)[MOULD] == 1, (a, full(b), b.slots))
+    # Full hands: only so many slots come out at a time.
+    b = Smelter(steam=32000, holds={0: (CU, 3), 1: (CD, 9), 2: (BZ, 4)})
+    async def order(order, real=b.order, **a):
+        if order == "tend" and a.get("take"):
+            a["take"] = a["take"][:max(0, 2 - sum(k in (CD, BZ) for k, n in b.has.items() if n))]
+        return await real(order, **a)
+    b.order = order
+    a = await go(b, 1)
+    check("hands too full for all that lies in it: he goes twice", a == {} and full(b) == {CU: 30, SN: 9, CD: 9, BZ: 8} and not b.slots, (a, full(b), b.slots))
+    # What another loaded stands still for want of steam, and some comes: that is his work, not what is left over.
+    b = Smelter(steam=0, rate=10, holds={0: (CU, 3), 1: (SN, 1)})
+    def tick(real=b.tick):
+        # (As in the game nothing is begun under 1000 L.)
+        if b.steam < 1000 and not b.max:
+            b.t, b.steam = b.t + 1, b.steam + 4
+        else:
+            b.rate = 70
+            real()
+    b.tick = tick
+    a = await go(b, 1)
+    check("another's load that waits for steam is not taken out", a == {} and full(b) == {CU: 27, SN: 9, BZ: 8} and not b.lost, (a, full(b), b.slots, b.lost))
+    # Two at one machine, each with a mould of his own or none: one after the other.
+    b = Smelter(steam=32000, rate=40, listed=[*LISTED, *MELTS], chest={CU: 30, SN: 10, DUST: 5, MOULD: 1})
+    turns = body_of(b)
+    two = [turns("Ada"), turns("Bo")]
+    machine.time = types.SimpleNamespace(monotonic=lambda: b.t / 20)
+    said = await asyncio.gather(machine.run(two[0], AT, [{"what": DUST, "count": 3}], machine="alloysmelter", store=STORE, tools=[MOULD]),
+                                machine.run(two[1], AT, [{"what": CU, "count": 9}, {"what": SN, "count": 3}], machine="alloysmelter", store=STORE), return_exceptions=True)
+    check("two at one machine: one after the other, and each has his own", said == [{}, {}] and full(b) == {CU: 21, SN: 7, DUST: 2, MOULD: 1, GLASS: 3, BZ: 12} and not b.slots, (said, full(b), b.slots))
     # Two on one pipe, 6 L a tick for both: the one that is asked first gets all it has room for.
     one, two = Smelter(rate=0), Smelter(rate=0)
     both = [one, two]

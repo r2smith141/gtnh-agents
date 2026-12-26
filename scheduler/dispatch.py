@@ -616,7 +616,10 @@ class Scheduler:
                 for k in d.get("tools") or ():
                     # (One borrowed is out of the chest while the job lasts; till it is, it is spoken for.)
                     # (One that wears by its number is the very one he was told of: else the next was sent for the same.)
-                    if not (mine.have(k) or s.tools[who].have(k)):
+                    if j.get("routine") == "machine" and k in (j["args"].get("tools") or ()) and not mine.have(k) and (j["id"] in self.fetched or not s.chest.have(k)):
+                        # (A mould that lies in the machine comes back: no other need be made meanwhile, and no other in the chests is his.)
+                        s.coming[k] += 1
+                    elif not (mine.have(k) or s.tools[who].have(k)):
                         s.chest.take(next((i for i in d.get("lent") or () if s.chest[i] > 0 and self.book.kinds.match(k, i)), k), 1)
                 for item in list(mine):
                     if any(self.book.kinds.match(k, item) for k in (*takes, *(d.get("makes") or {}))):
@@ -1491,7 +1494,10 @@ class Scheduler:
             free = [bank[0]] if r.at == FURNACE else [p for p in s.places.get(r.at, ()) if (r.at, p) not in s.used]
             if r.steam:     # (Only what the last tankful is enough for is left to work alone.)
                 wait = min(wait, max(1, int(TANK / r.steam)) * each)
-            d["machine"], leave = r.at, wait > 45 and r.at not in CASTING and not r.tools      # (A mould is brought back by who put it in.)
+            # (A mould goes in with it, and is brought back by who put it in: glass dust alone lay in the smelter, and nothing was made. A
+            # circuit is set in the machine itself.)
+            moulds = [k for k in r.tools if "circuit" not in k]
+            d["machine"], leave = r.at, wait > 45 and r.at not in CASTING and not moulds
             d["at"] = place = free[0] if free else base
             if leave:
                 d["phase"], d["wait"] = "load", round(wait)
@@ -1505,8 +1511,7 @@ class Scheduler:
                 routine, args = "cast", {"what": item, **r.args, "at": place, "store": base}
             else:
                 routine, args = "machine", {"machine": r.at, "at": place, "put": [{"what": k, "count": n} for k, n in takes.items()], "store": base, "leave": leave}
-                # (A mould goes in with it: glass dust alone lay in the smelter, and nothing was made. A circuit is set in the machine itself.)
-                if moulds := [k for k in r.tools if "circuit" not in k]:
+                if moulds:
                     args["tools"] = moulds
         top = max((w for w in s.wishes if w[0]["id"] in wants), key=lambda w: s.planner.urgency[w[0]["id"]], default=({},))[0]
         q = dict(goal=self.does(r, runs)[:200], routine=routine, args=args, data=d, team=top.get("team") or "production", at=d.get("at") or base,

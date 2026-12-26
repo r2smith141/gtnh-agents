@@ -1163,6 +1163,23 @@ class Playing(unittest.TestCase):
         self.goal(fake, {"minecraft:glass@0": 6})
         self.sched(fake, self.world(routes=[path])).tick()
         self.assertEqual([([mould], False)], [(j["args"].get("tools"), j["args"]["leave"]) for j in fake.all.values() if j.get("routine") == "machine"])
+        # While it lies in the machine it is in no chest and no hand. No other is made for that.
+        for lies, made in (True, 0), (False, 1):
+            fake = Fake(2, {dust: 9, "gt:steel@0": 9, **({} if lies else {"gt:none@0": 1})})
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"recipes": [{"out": {"minecraft:glass@0": 1}, "in": {dust: 1}, "tools": [mould], "at": "primitiveblastfurnace", "ticks": 400},
+                                       {"out": {mould: 1}, "in": {"gt:steel@0": 4}, "at": "hand"}]}, f)
+            self.goal(fake, {"minecraft:glass@0": 6})
+            s = self.sched(fake, self.world(routes=[path]))
+            if lies:
+                fake.chest[mould] = 1
+                s.tick()
+                del fake.chest[mould]
+                self.assertEqual(["taken"], [j["status"] for j in fake.all.values() if j.get("routine") == "machine"])
+            self.goal(fake, {"minecraft:glass@0": 12})
+            s.tick()
+            s.tick()
+            self.assertEqual(made, sum(j.get("routine") == "craft" and j["args"]["what"] == mould for j in fake.all.values()), lies)
 
     def test_a_tool_for_gathering_is_named(self):
         fake = Fake(2, {"gt:hammer@0": 1})
