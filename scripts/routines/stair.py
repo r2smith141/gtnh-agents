@@ -357,10 +357,11 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     over_step = lambda i: (steps[i][0], cells(i)[0][1] + 1, steps[i][2])
 
     async def gap_over(i):
-        """Whether the cell over a step lies open under the ground, as gravel leaves it that came down from there."""
+        """Whether the cell over a step lies open under the ground, as gravel leaves it that came down from there. (Lava is let in wherever it is,
+        and where the map has no height nobody knows that it is open sky.)"""
         x, y, z = c = over_step(i)
-        b = await body.block(list(c))
-        return y <= ground(x, z)[0] and (b.get("air") or bool(LIQUID.search(b.get("id") or "")))
+        b, (high, mark) = await body.block(list(c)), ground(x, z)
+        return bool(LIQUID.search(b.get("id") or "")) or bool(b.get("air")) and (y <= high or figure(mark) < 0)
 
     async def cap(i, stand):
         """The gap over a step shut with a block, from that cell of the feet: lava or water that finds its way in there later runs down the
