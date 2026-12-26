@@ -23,6 +23,26 @@ w = World()
 w.dark[(5, 61, 5)] = 10 ** 9
 r = go(w, stay=True)
 check("  and where a side cannot be seen", r["stopped"] and r["walked_up"] and w.pos == tuple(STORE), (r, w.pos))
+for more in "lava", "flowing_water":
+    w = World()
+    [w.put((5, 61, z), "air") for z in (5, 6, 7, 8)]
+    w.put((5, 61, 3), more)
+    r = go(w, stay=True)
+    check(f"  a cave on one side and {more} on the other: home", r["stopped"] and r["walked_up"] and w.pos == tuple(STORE), (r, w.pos))
+
+
+class Loses(World):
+    """What he puts into the hole does not stay."""
+    async def attempt(self, o, **q):
+        if o == "place":
+            return {"ok": False, "error": "it does not hold", "kind": "other"}
+        return await super().attempt(o, **q)
+
+
+w = Loses()
+[w.put((5, 61, z), "air") for z in (5, 6, 7, 8)]
+r = go(w, stay=True)
+check("  a hole that cannot be shut: nobody waits by it", r["stopped"] and not r["stopped"]["shut"] and "waits" not in r and r["walked_up"], (r, w.pos))
 w = dug()
 w.put((12, 53, 0), "air")
 r = bore(w, stay=True)
