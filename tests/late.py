@@ -86,6 +86,11 @@ waits(w0)
 w.put((5, 63, 4), "minecraft:gravel")
 r = waits(w)
 check("gravel that still rests on the roof of the step is not waited for, only what comes after it", r["steps"] == 21 and w.waited - w0.waited < 1.2, (w.waited, w0.waited, r))
+w = Counts()
+[w.put((5, y, 4), "minecraft:gravel") for y in (63, 64)]
+w.memory("stair gravel")["0 0 8 4 0 4"] = [[5, 63, 4, 5, 64, 4]]
+r = waits(w)
+check("  and gravel is waited for where an earlier run has told of its gap", r["steps"] == 21 and r["stopped"] is None and r["dug"] == 62 and "balks" not in r, (w.waited, w0.waited, r))
 w = Slow()
 w.put((5, 63, 4), "air")
 r = go(w)
@@ -127,4 +132,24 @@ for up, where in (0, "beside the gap"), (2, "beside the gravel two higher up"):
     w.lava = (6, 63 + up, 4)
     r = go(w)
     check(f"lava that shows {where} while he waits: no waiting on, the hole is shut", r["stopped"] and r["stopped"]["shut"] and w.shut - w.came < 0.35, (w.shut and w.came and w.shut - w.came, r))
+
+
+class Before(Slow):
+    """A block on its way down is in the way of the dig, so many times."""
+    times = 3
+
+    async def attempt(self, o, **q):
+        if o == "dig" and tuple(q["at"]) == (5, 61, 4) and q.get("ticks") is None and self.times:
+            self.times -= 1
+            return {"ok": False, "error": "the block at 5 61 4 is not in sight: Falling Block stands in the way", "kind": "unreachable"}
+        return await super().attempt(o, **q)
+
+
+w = Before()
+r = go(w)
+check("a falling block in the way of the dig: waited for, and on it goes", r["steps"] == 21 and r["stopped"] is None and not w.times, r)
+w = Before()
+w.times = 99
+r = go(w)
+check("  it stays there: said, after a second", r["stopped"] and "Falling Block" in r["stopped"]["why"] and w.times >= 89, (w.times, r))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
