@@ -442,7 +442,7 @@ w.put((5, 60, 4), "hard")
 r = go(w)
 check("a run that stops under the room gravel left names it", "too weak" in r["stopped"]["why"] and r["gaps"], r)
 kept, w.kept = w.kept, {}
-check("  which the next one would call a cave", go(w)["stopped"]["why"] == "a cave", w.result)
+check("  and the gap over the step is shut as well, so the next one meets no cave", not w.open((5, 63, 4)) and "too weak" in go(w)["stopped"]["why"], w.result)
 w.kept = kept
 check("  and does not, as it is kept in mind", "too weak" in go(w)["stopped"]["why"], w.result)
 w = World()
