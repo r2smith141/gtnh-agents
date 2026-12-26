@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""No way into a step just opened, for scripts/routines/stair.py in the pretend world of tests/stair.py: python tests/balk.py
+Nothing here is shown to work in the game."""
+import pathlib
+
+HERE = pathlib.Path(__file__).resolve().parent
+text = (HERE / "stair.py").read_text(encoding="utf-8")
+head, rest = text.split("\nw = World()\n", 1)
+exec(compile(head.replace("__file__", repr(str(HERE / "stair.py"))), "stair.py", "exec"))
+
+
+class Balky(World):
+    """The first walks into a step fail, though it lies open; `then` happens meanwhile."""
+    times, then, at = 1, None, (5, 60, 4)
+
+    async def attempt(self, o, **q):
+        if o == "goto" and q.get("walk") and self.times and tuple(int(v // 1) for v in q["to"]) == self.at:
+            self.times -= 1
+            self.then and self.then(self)
+            return {"ok": False, "error": f"no way to {self.at}", "kind": "unreachable"}
+        return await super().attempt(o, **q)
+
+
+def balk(times, then=None):
+    w = Balky()
+    w.times, w.then = times, then
+    try:
+        return go(w), w
+    except Failed as f:
+        return {**w.result, "failed": str(f)}, w
+
+
+r, w = balk(2)
+check("no way in, twice, though it lies open: tried again, told, and the stair goes on", r.get("steps") == 21 and len(r["balks"]) == 2 and set(r["balks"][0]["saw"].values()) == {"minecraft:air", "minecraft:stone"}, r)
+r, w = balk(9)
+check("  three times: that is said", "no way" in r.get("failed", ""), r)
+r, w = balk(1, lambda w: w.put((5, 62, 4), "minecraft:gravel"))
+check("  gravel fell in: said at once, for the next run to dig", "no way" in r.get("failed", "") and len(r["balks"]) == 1 and w.times == 0, r)
+
+
+def lava(w):
+    w.put((5, 61, 5), "lava")
+    w.seen.add((5, 61, 5))
+
+
+r, w = balk(1, lava)
+check("  lava beside it meanwhile: stops, shuts it, and goes home", (r.get("stopped") or {}).get("why") == "lava" and r["stopped"]["shut"] and w.pos == tuple(STORE), (r, w.pos))
+r = go(w := World())
+check("nothing of it otherwise", "balks" not in r and r["steps"] == 21, r)
+print(f"{len(FAILS)} failed" if FAILS else "all well")
