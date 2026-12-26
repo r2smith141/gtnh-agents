@@ -955,6 +955,25 @@ class Playing(unittest.TestCase):
         with open(os.path.join(where, "reserved.log"), encoding="utf-8") as f:
             self.assertEqual(6, len(f.readlines()))
 
+    def test_hammers_for_what_is_still_to_come_are_not_made_yet(self):
+        """Twelve iron hammers were begun within a minute, for ore of which nobody had dug any."""
+        made = lambda fake: sum(j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["args"]["what"] == "gt:hammer@0")
+        for iron, needs, there, few in ((72, {"gt:hull@0": 60}, 0, (1, 5)), (200, {"gt:plate@32": 600}, 1, (1, 4)), (60, {"gt:hammer@0": 5}, 0, (5, 5))):
+            fake = Fake(16, {"minecraft:iron_ingot@0": iron, "minecraft:stick@0": 64, **({"gt:hammer@0": there} if there else {})})
+            self.goal(fake, needs)
+            s = self.sched(fake)
+            s.tick()
+            self.assertTrue(few[0] <= made(fake) <= few[1], (needs, made(fake)))
+            for _ in range(3):
+                fake.now += 5
+                s.tick()
+            self.assertLessEqual(made(fake), few[1] , needs)
+        # (All of it is done all the same: the next is made when one is worn out.)
+        fake = Fake(6, {"minecraft:iron_ingot@0": 500, "minecraft:stick@0": 64, "gt:hammer@0": 1})
+        id = self.goal(fake, {"gt:plate@32": 200})
+        self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
+        self.assertEqual(200, fake.chest["gt:plate@32"])
+
     def test_later_goals_get_their_plates_when_it_is_their_turn(self):
         fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": 1})
         first = self.goal(fake, {"ore:logWood": 30})

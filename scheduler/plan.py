@@ -87,6 +87,7 @@ class Plan:
     missing: dict = field(default_factory=dict)     # {want: {kind: why there is no way to it}}
     eta: dict = field(default_factory=dict)         # {want: seconds till its things are there}
     ends: dict = field(default_factory=dict)        # {want: seconds till it is over, and what it comes after}
+    spares: Counter = field(default_factory=Counter)    # {kind of tool: how many are for more hands, or for when others are worn out}
     base: dict = field(default_factory=dict)        # {want: seconds to go once its things are there, urgency on top}
     prio: dict = field(default_factory=dict)        # {want: the same from the start of its longest chain}
     limits: list = field(default_factory=list)      # the longest chain of all: [(want, step's id or None, seconds)]
@@ -534,7 +535,7 @@ class Planner:
                 most += r.at == GATHER and 1 < most <= self.agents // 2
                 self.more = True
                 while self.kept_of(k) < most:
-                    self._need(k, 1, (), None)
+                    self._spare(k)
                     self.kept[k] += 1
                 self.more = False
             if r.at == HAND and k in WEARS and not self.idle and self.cost.get(k, DEAD) < DEAD:
@@ -542,12 +543,17 @@ class Planner:
                 self.worn[k] += runs / WEARS[k]
                 while self.kept_of(k) + self.spent[k] < math.ceil(self.worn[k] - 1e-9):
                     self.spent[k] += 1
-                    self._need(k, 1, (), None)
+                    self._spare(k)
         for k in narrow_first(r.takes):
             q = r.takes[k]
             if k == self.own(r):
                 continue
             self._need(k, math.ceil(runs * q - 1e-9), path, step.id)
+
+    def _spare(self, kind):
+        """One more of a tool of which there is one. Its things are got with the rest, but it need not be made yet: so it is counted."""
+        self.out.spares[kind] += 1
+        self._need(kind, 1, (), None)
 
     def kept_of(self, kind):
         return sum(n for item, n in self.kept.items() if n > 0 and self.book.kinds.match(kind, item))

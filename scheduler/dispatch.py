@@ -690,7 +690,7 @@ class Scheduler:
     def running(self, s):
         """What the jobs under way have taken and will bring; which machines they hold."""
         s.idly, helped = Counter(), set()
-        s.coming, s.held, s.using, s.used = Counter(), Pool(self.book.kinds), Counter(), []
+        s.coming, s.begun, s.held, s.using, s.used = Counter(), Counter(), Pool(self.book.kinds), Counter(), []
         paces = self.paces(s)
         for j in s.jobs:
             with self.by_itself(j):
@@ -1421,6 +1421,9 @@ class Scheduler:
             return
         if r.at == HAND and (total := min(total, self.wearing(s, step, total, wants))) <= 0:
             return      # (Nor its things: they are for whoever is nearer.)
+        for k in WEARS:
+            if s.plan.spares[k] and r.yields(self.book.kinds, k) and (total := min(total, self.tools_now(s, k))) <= 0:
+                return
         ready, over = 0, min([total] + [int(s.chest.have(k) / q + 1e-9) for k, q in solid.items()]) + 1
         while over - ready > 1:
             half = (ready + over) // 2
@@ -1514,6 +1517,7 @@ class Scheduler:
                 s.away += 1
                 s.gets[r.args["what"]] += 1
             go, most, rest = go - runs, most - 1, rest - runs
+            s.begun[step.id] += runs
         # What there is of its things but cannot be used yet is kept for its next turn. (Not from the making of the tool that it waits
         # for: the last two flint, kept to be ground, were never made into the mortar to grind them with, and all stood still.)
         lacks = [k for k in r.tools if s.chest.have(k) < 1 and not any(s.tools[b].have(k) for b in s.bodies)]
@@ -1574,6 +1578,17 @@ class Scheduler:
             return total
         left = min((s.chest.have(k) - 1) * WEARS[k] - sum(self.owing(s, t) for t in s.steps if t.recipe.at == HAND and k in t.recipe.tools) for k in tools)
         return self.owing(s, step, wants) + max(0, left)
+
+    def tools_now(self, s, kind):
+        """How many of a tool that wears out are to be made now: those that are wanted for themselves, and of the others only what the
+        crafts wear out whose things lie there, and one more. (The ore and the plates of a whole route wear out twenty hammers. Twelve were
+        begun within a minute, with 72 iron, for ore that nobody had dug.)"""
+        makes = [t for t in s.steps if t.recipe.yields(self.book.kinds, kind)]
+        near = sum(min(self.owing(s, t), *(int(s.chest.have(i) / q + 1e-9) for i, q in t.recipe.takes.items())) / WEARS[kind]
+                   for t in s.steps if t.recipe.at == HAND and kind in t.recipe.tools and t.recipe.takes)
+        few = min(math.ceil(near - 1e-9), max(1, len(s.bodies) // 4)) + 1 - max(1, sum(t.have(kind) for t in s.tools.values()))
+        # (More spare ones than are still to be made: so many of them lie there, and do for what wants one for itself.)
+        return sum(t.runs - s.begun[t.id] for t in makes) - s.plan.spares[kind] + max(0, few)
 
     @staticmethod
     def one_sort(s, solid, runs):
