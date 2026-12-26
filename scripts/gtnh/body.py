@@ -106,9 +106,10 @@ class Body:
         return args, None
 
     async def _pick_to_hand(self, at):
-        """Before a `dig` of an ore: the best pickaxe carried to hand, for the mod digs with whatever is held, and one was left with a
-        stone in his hand and dug redstone for nothing. None if the dig may go on, or the answer in its place: no pickaxe, or one too
-        weak (a dig of one tick tells it of a Tinkers' pickaxe: 1000 ticks and more for each point of hardness), or it came out at the trial."""
+        """Before a `dig` of an ore: a pickaxe that gets its drop to hand, for the mod digs with whatever is held, and one was left with a
+        stone in his hand and dug redstone for nothing. The Tinkers' one that is held, if it does, for whoever took it may be sparing another
+        that is nearly worn; or else the best carried. None if the dig may go on, or the answer in its place: no pickaxe, or one too weak (a
+        dig of one tick tells it of a Tinkers' pickaxe: 1000 ticks and more for each point of hardness), or it came out at the trial."""
         b = await self._asked("block", {"at": list(at)}) if at else {}
         if not ORE.search(b.get("id") or ""):
             return None
@@ -117,18 +118,21 @@ class Body:
                 for i in s.get("inventory") or [] if i["id"].endswith("pickaxe") and not (t := i.get("tool") or {}).get("Broken")]
         held = next((i for i in s.get("inventory") or [] if i.get("slot") == s.get("held")), {"id": ""})
         lost = f"nothing carried gets the drops of {b['id']} at {list(at)}: %s (\"anyhow\": true digs it for nothing)"
-        if have:
-            i = max(have, key=lambda h: h[:2])[2]
+        if not have and "metatool" not in held["id"]:
+            return {"ok": False, "kind": "tool", "error": lost % "no pickaxe"}
+        best = max(have, key=lambda h: h[:2])[2] if have else held
+        first = [held] if any(i is held and "HarvestLevel" in (i.get("tool") or {}) for *_, i in have) else []
+        hard = b.get("hardness") or 0
+        for i in first + [best] * (best not in first):
             if i is not held and not (a := await self._asked("equip", {"what": f"{i['id']}@{i['meta']}" if "meta" in i else i["id"]})).get("ok"):
                 return a
-        elif "metatool" not in held["id"]:
-            return {"ok": False, "kind": "tool", "error": lost % "no pickaxe"}
-        a = await self._asked("dig", {"at": list(at), "ticks": 1})
-        if a.get("ok"):
-            return a
-        n = re.search("would take ([0-9]+) ticks", a.get("error") or "")
-        hard = b.get("hardness") or 0
-        return {"ok": False, "kind": "tool", "error": lost % f"the pickaxe is too weak ({n[1]} ticks)"} if n and int(n[1]) > (100 * hard if hard else 1000) else None
+            a = await self._asked("dig", {"at": list(at), "ticks": 1})
+            if a.get("ok"):
+                return a
+            n = re.search("would take ([0-9]+) ticks", a.get("error") or "")
+            if not n or int(n[1]) <= (100 * hard if hard else 1000):
+                return None
+        return {"ok": False, "kind": "tool", "error": lost % f"the pickaxe is too weak ({n[1]} ticks)"}
 
     async def _round_the_field(self, order, args):
         """No way is broken through a field: `fields` in the same file, [{"box": [x0, z0, x1, z1], "out": [x, y, z]}]. Who is in one or goes to
