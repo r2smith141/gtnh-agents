@@ -984,6 +984,24 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual(200, fake.chest["gt:plate@32"])
 
+    def test_the_last_hammer_gets_a_spare_for_what_is_made_ahead(self):
+        """The last one is never given to work ahead of its turn, so without a second the plates for later goals waited. But a chest full of
+        iron for them brings no flood of hammers: no more at once than one for every four agents, and one."""
+        count = lambda fake, what: sum(j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["args"]["what"] == what and j["status"] != "dropped")
+        for bodies, iron, plates in (6, 600, 100), (16, 3000, 2000), (32, 9000, 6000):
+            fake = Fake(bodies, {"minecraft:iron_ingot@0": iron, "minecraft:stick@0": 64, "gt:hammer@0": 1})
+            first = self.goal(fake, {"minecraft:coal@0": 3000})
+            self.goal(fake, {"gt:plate@32": plates}, after=[first])
+            s, most = self.sched(fake), 0
+            for _ in range(40):
+                s.tick()
+                most = max(most, fake.chest.get("gt:hammer@0", 0) + sum(j["args"]["count"] for j in fake.all.values() if j.get("routine") == "craft" and j["args"]["what"] == "gt:hammer@0" and j["status"] in ("open", "taken")))
+                fake.now += 5
+                fake.work()
+            self.assertGreater(count(fake, "gt:hammer@0"), 0, bodies)
+            self.assertGreater(count(fake, "gt:plate@32"), 0, bodies)
+            self.assertLessEqual(most, bodies // 4 + 2, bodies)
+
     def test_later_goals_get_their_plates_when_it_is_their_turn(self):
         fake = Fake(6, {"minecraft:iron_ingot@0": 200, "gt:hammer@0": 1})
         first = self.goal(fake, {"ore:logWood": 30})

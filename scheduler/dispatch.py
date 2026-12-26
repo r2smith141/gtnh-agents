@@ -690,7 +690,7 @@ class Scheduler:
     def running(self, s):
         """What the jobs under way have taken and will bring; which machines they hold."""
         s.idly, helped = Counter(), set()
-        s.coming, s.begun, s.held, s.using, s.used = Counter(), Counter(), Pool(self.book.kinds), Counter(), []
+        s.coming, s.begun, s.spoken, s.held, s.using, s.used = Counter(), Counter(), Counter(), Pool(self.book.kinds), Counter(), []
         paces = self.paces(s)
         for j in s.jobs:
             with self.by_itself(j):
@@ -742,6 +742,7 @@ class Scheduler:
                         # (A mould that lies in the machine comes back: no other need be made meanwhile, and no other in the chests is his.)
                         s.coming[k] += 1
                     elif not (mine.have(k) or s.tools[who].have(k)):
+                        s.spoken[k] += s.chest.have(k) >= 1
                         s.chest.take(next((i for i in d.get("lent") or () if s.chest[i] > 0 and self.book.kinds.match(k, i)), k), 1)
                 for item in list(mine):
                     if any(self.book.kinds.match(k, item) for k in (*takes, *(d.get("makes") or {}))):
@@ -1587,8 +1588,9 @@ class Scheduler:
         near = sum(min(t.runs, *(int(s.chest.have(i) / q + 1e-9) for i, q in t.recipe.takes.items())) / WEARS[kind]
                    for t in s.steps if t.recipe.at == HAND and kind in t.recipe.tools and t.recipe.takes)
         few = min(math.ceil(near - 1e-9), max(1, len(s.bodies) // 4)) + 1 - max(1, sum(t.have(kind) for t in s.tools.values()))
+        # (One that a crafter is on his way to is in no chest and in no hand, and is there all the same: for each a new one was ordered.)
         # (More spare ones than are still to be made: so many of them lie there, and do for what wants one for itself.)
-        return sum(t.runs - s.begun[t.id] for t in makes) - s.plan.spares[kind] + max(0, few)
+        return sum(t.runs - s.begun[t.id] for t in makes) - s.plan.spares[kind] + max(0, few) - s.spoken[kind]
 
     @staticmethod
     def one_sort(s, solid, runs):
