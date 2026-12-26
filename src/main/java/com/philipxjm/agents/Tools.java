@@ -186,7 +186,7 @@ final class Tools {
             "range:number:how near to 'to' is near enough, in blocks (0.75 unless given)", "maxFall:number:the highest drop taken, in blocks (3 unless given: more hurts)",
             "sprint:boolean:run (faster, hungrier; with 'walk')", "walk:boolean:on foot only: nothing broken or built on the way",
             "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
-        tool("walk", "Walk in a straight line to a point with no way found, jumping at what is in the way: for a step or two where 'goto' is too much. Use 'goto' to travel.",
+        tool("walk", "Walk in a straight line to a point with no way found, jumping at what is in the way: for a step or two where 'goto' is too much. It stops before lava, quicksand and the like it has seen. Use 'goto' to travel.",
             NAME, "to:xz!:[x, z]", "range:number:how near is near enough (0.3 unless given)", "sprint:boolean:run", "ticks:integer:give up after this many ticks (600 unless given)", WAIT);
         tool("hold", "Hold movement keys for some ticks, then let go (all let go: a wait). The agent moves the way it faces: 'look' first.", NAME,
             "forward:number:1 forward, -1 back", "strafe:number:1 left, -1 right", "jump:boolean:", "sneak:boolean:", "sprint:boolean:", "ticks:integer:for how long (20 unless given)", WAIT);
@@ -198,10 +198,11 @@ final class Tools {
             + "of letters, as ore:ore*), \"~copper ore\" (what is called so, in part), or several with | between. A hit marked \"built\" is part of what "
             + "somebody built: theirs, not there for the taking.", NAME, "what:string!:the kind",
             "radius:integer:blocks, 96 at most (32 unless given)", "limit:integer:how many to list (16 unless given)", "exposed:boolean:only what has a side open to air or water",
+            "apart:integer:places instead of blocks: none listed that is nearer than so many blocks to one listed before it, nor any that is built",
             "y:array:[lowest, highest] height to look between");
         tool("equip", "Bring a carried item to hand (from anywhere in the inventory), by its kind as for 'find'.", NAME, "what:string!:the kind");
         tool("break", "Break one block and pick up what it drops: the agent goes to it (on foot, and where there is no way by breaking through what is in the way, or "
-            + "building up under itself with dirt or cobblestone), takes the best tool it carries, breaks it. Refused if nothing carried would get its drops, unless "
+            + "building up under itself with dirt or cobblestone), takes the weakest tool carried that does it (the good pick is spared, unless the other is nearly worn out or far slower), breaks it. Refused if nothing carried would get its drops, unless "
             + "'anyhow'. A block that is part of what somebody built is refused, unless 'built'.", NAME, "at:xyz!:[x, y, z]", "anyhow:boolean:break it though it will drop nothing",
             "ticks:integer:give up after this many ticks (2400 unless given)", BUILT, WAIT);
         tool("collect", "Pick up the items lying round the agent, those it has seen: each is walked to.", NAME, "range:number:blocks (8 unless given)", "what:string:only this kind",
@@ -211,7 +212,8 @@ final class Tools {
             + "takes that down again when the block is put.",
             NAME, "at:xyz!:[x, y, z] of the cell the block is to be in", "what:string!:the kind of block, as for 'find'",
             "side:integer:the neighbour's face to click (as for 'use'); the first in sight unless given",
-            "from:xyz:[x, y, z] of a cell to stand in for it: what turns to face the one who puts it down (a GregTech machine, a furnace) then faces that way", WAIT);
+            "from:xyz:[x, y, z] of a cell to stand in for it: what turns to face the one who puts it down (a GregTech machine, a furnace) then faces that way",
+            "stay:boolean:only from where the agent stands: no step, nothing dug, no scaffold. With 'from': refused unless it stands in that cell", WAIT);
         tool("cast", "Cast one block of obsidian in a cell (obsidian cannot be mined early in this pack; it is made where it is wanted): the agent stands in the "
             + "cell beside it at its height, pours a bucket of lava into the cell (against the block under it or beside it), pours a bucket of water at its own "
             + "feet, which turns the lava to obsidian at once, and takes the water up again. Carried: a bucket of lava (it comes back empty; a clay one is used "
@@ -233,12 +235,13 @@ final class Tools {
             NAME, "at:xyz:[x, y, z] of a block of the portal (the nearest within 'radius' unless given)", "radius:integer:how far to look for a portal (32 unless given, 96 at most)",
             "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
         tool("gather", "Get a number of something out of the world: again and again the nearest block of the kind is found, gone to (through what is in the way, if "
-            + "need be), broken with the best tool carried, and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
+            + "need be), broken with the weakest tool carried that does it (the good pick is spared, unless the other is nearly worn out or far slower), and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
             + "'want' in how many more of an item are carried than at the start (the dust an ore drops, the flint of gravel). Answers with what was gained; ok false "
             + "says what ended it short. Blocks that are part of what somebody built (the logs of a house, the crops of a field, a yard's trees) are passed "
             + "over and counted in \"leftBuilt\", unless 'built'. Long: look in on it with 'wait' and 'state' (\"doing\").", NAME, "what:string!:the kind of block, as for 'find'",
             "count:integer!:how many", "want:string:the kind of item to count", "radius:integer:how far to look, 96 at most (32 unless given)",
             "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
+            "hanging:boolean:only logs left hanging in the air, the tops of trees cut from below (a few dirt carried help to get up to them)",
             "near:pos:[x, y, z] of a place to gather about instead of where the agent stands: it goes there first (a vein known of, far off)",
             "spare:integer:the uses a wearing tool is left with: the getting ends there, with the tool whole enough to break a way home (10 unless given; 0 to wear it out)",
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", BUILT + " (a harvest of the player's own field, at their word)", WAIT);

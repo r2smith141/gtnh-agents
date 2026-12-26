@@ -45,7 +45,7 @@ final class Scan {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("at", new int[] { x, y, z });
             m.put("id", Agent.blockName(block));
-            ItemStack st = Sight.fresh(w, x, y, z) ? Spec.stack(w, x, y, z, block) : Spec.stack(block, meta);
+            ItemStack st = Looks.stack(w, x, y, z, block, meta);
             m.put("meta", st != null ? st.getItemDamage() : meta);
             // (The number the block itself has, where the thing in a hand has another: how far a crop has grown.)
             if (st != null && st.getItemDamage() != meta) m.put("blockMeta", meta);
@@ -87,8 +87,17 @@ final class Scan {
         return find(p.worldObj, p.posX, p.posY + p.getEyeHeight(), p.posZ, spec, radius, y0, y1, limit, exposedOnly);
     }
 
+    /** The same, but of places: none nearer than 'apart' to one listed before it, and nothing that somebody built. */
+    static Found find(EntityPlayerMP p, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly, int apart) {
+        return find(p.worldObj, p.posX, p.posY + p.getEyeHeight(), p.posZ, spec, radius, y0, y1, limit, exposedOnly, apart);
+    }
+
     /** The same about a point that need not be where anyone stands. */
     static Found find(World w, double cx0, double ey, double cz0, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly) {
+        return find(w, cx0, ey, cz0, spec, radius, y0, y1, limit, exposedOnly, 0);
+    }
+
+    private static Found find(World w, double cx0, double ey, double cz0, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly, int apart) {
         Found out = new Found();
         final int px = Terrain.floor(cx0), pz = Terrain.floor(cz0);
         y0 = Math.max(0, y0);
@@ -112,7 +121,7 @@ final class Scan {
                 if (v != null && v == 1) return;
                 if (v == null || v == 3) {
                     // (What is no longer as it was seen is told of as it was seen.)
-                    boolean fresh = Sight.fresh(w, x, y, z), match = fresh ? spec.matches(w, x, y, z, b, meta) : spec.matches(b, meta);
+                    boolean fresh = Sight.fresh(w, x, y, z), match = spec.seen(w, x, y, z, b, meta);
                     if (v == null && fresh) verdict.put(key, b.hasTileEntity(meta) && !byName ? (byte) 3 : match ? (byte) 2 : (byte) 1);
                     if (!match) return;
                 }
@@ -122,10 +131,41 @@ final class Scan {
                 out.hits.add(new Hit(x, y, z, b, meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
             });
             // (Kept small as it goes: a search for stone would else hold a million hits.)
-            if (out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
+            // (Not of places: which of them stand is told only by all there are.)
+            if (apart == 0 && out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
         }
+        if (apart > 0) thin(w, out.hits, apart, limit);
         trim(out.hits, limit);
         return out;
+    }
+
+    /** The nearest 'limit' places: of all the hits, nearest first, each that is not nearer than 'apart' to one taken before it. */
+    private static void thin(World w, List<Hit> hits, int apart, int limit) {
+        Collections.sort(hits);
+        List<Hit> kept = new ArrayList<>();
+        // (By cells 'apart' wide: whatever is too near stands in the same cell or in one beside it.)
+        java.util.HashMap<Long, List<Hit>> cells = new java.util.HashMap<>();
+        each: for (Hit h : hits) {
+            if (kept.size() >= limit) break;
+            int cx = Math.floorDiv(h.x, apart), cy = Math.floorDiv(h.y, apart), cz = Math.floorDiv(h.z, apart);
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) for (int k = -1; k <= 1; k++) {
+                List<Hit> there = cells.get(cell(cx + i, cy + j, cz + k));
+                if (there != null) for (Hit o : there) {
+                    long dx = h.x - o.x, dy = h.y - o.y, dz = h.z - o.z;
+                    if (dx * dx + dy * dy + dz * dz < (long) apart * apart) continue each;
+                }
+            }
+            if (Built.kept(w, h.x, h.y, h.z) && !Built.owned(w, h.x, h.y, h.z)) continue;
+            kept.add(h);
+            cells.computeIfAbsent(cell(cx, cy, cz), c -> new ArrayList<>())
+                .add(h);
+        }
+        hits.clear();
+        hits.addAll(kept);
+    }
+
+    private static long cell(int x, int y, int z) {
+        return (x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL;
     }
 
     private static void trim(List<Hit> hits, int limit) {

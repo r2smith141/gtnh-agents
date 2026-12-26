@@ -13,9 +13,6 @@ from gtnh import Failed
 AT, STORE, CU, SN, BZ = [144, 69, 325], [184, 64, 377], "gregtech:gt.metaitem.01@11035", "gregtech:gt.metaitem.01@2057", "gregtech:gt.metaitem.01@11300"
 LISTED = [{"machine": "alloysmelter", "makes": [f"4 Bronze Ingot [{BZ}]"], "takes": [f"9 Tin Nugget [gregtech:gt.metaitem.01@9057]", f"3 Copper Ingot [{CU}]"], "ticks": 200, "eut": 15},
           {"machine": "alloysmelter", "makes": [f"4 Bronze Ingot [{BZ}]"], "takes": [f"3 Copper Ingot [{CU}]", f"1 Tin Dust [{SN}]"], "ticks": 200, "eut": 15}]
-DUST, MOULD, GLASS = "gregtech:gt.metaitem.01@2890", "gregtech:gt.metaitem.01@32308", "minecraft:glass@0"
-MELTS = [{"machine": "alloysmelter", "makes": ["1 Glass Bottle [minecraft:glass_bottle@0]"], "takes": [f"1 Glass Dust [{DUST}]", "Mold (Bottle) [gregtech:gt.metaitem.01@32305] (not used up)"], "ticks": 640, "eut": 40},
-         {"machine": "alloysmelter", "makes": [f"1 Glass [{GLASS}]"], "takes": [f"1 Glass Dust [{DUST}]", f"Mold (Block) [{MOULD}] (not used up)"], "ticks": 200, "eut": 15}]
 bad = 0
 
 
@@ -25,17 +22,13 @@ class Smelter:
     def __init__(self, steam=0, rate=6, chest=None, other=0, listed=LISTED, holds=None):
         self.steam, self.rate, self.other, self.listed = steam, rate, other, listed
         self.chest, self.has, self.result = dict({CU: 30, SN: 10} if chest is None else chest), {}, {}
-        self.mould, self.full = None, {}
         self.slots, self.t, self.max, self.prog, self.lost, self.puts, self.walked = dict(holds or {}), 0, 0, 0, 0, [], 0
 
     def tick(self):
         self.t += 1
         self.steam = max(0, min(32000, self.steam + self.rate - self.other))
-        lies = {k: n for s, (k, n) in self.slots.items() if s < 2}
-        needs = ({DUST: 1}, MOULD, GLASS, 1) if DUST in lies else ({CU: 3, SN: 1}, None, BZ, 4)
-        if not self.max and all(lies.get(k, 0) >= n for k, n in needs[0].items()) and (not needs[1] or needs[1] in lies):
-            self.makes = needs[2:]
-            for s, n in [(s, needs[0][k]) for s, (k, _) in list(self.slots.items()) if s < 2 and k in needs[0]]:
+        if not self.max and self.slots.get(0, (0, 0))[1] >= 3 and self.slots.get(1, (0, 0))[1] >= 1:
+            for s, n in ((0, 3), (1, 1)):
                 k, m = self.slots.pop(s)
                 if m > n:
                     self.slots[s] = (k, m - n)
@@ -49,8 +42,7 @@ class Smelter:
             self.prog += 1
             if self.prog >= self.max:
                 self.max = self.prog = 0
-                k, n = self.makes
-                self.slots[2] = (k, self.slots.get(2, (k, 0))[1] + n)
+                self.slots[2] = (BZ, self.slots.get(2, (BZ, 0))[1] + 4)
 
     def move(self, a, b, k, n):
         a[k] = a.get(k, 0) - n
@@ -99,26 +91,17 @@ class Smelter:
         out = {}
         for t in a.get("take") or ():
             k, n = self.slots.pop(t["slot"])
-            assert n == t["count"]
             self.has[k] = self.has.get(k, 0) + n
             out[k] = out.get(k, 0) + n
         for p in a.get("put") or ():
-            # (As a click with shift: to its like, or to an empty one of the two slots.)
-            s = next((s for s in (0, 1) if self.slots.get(s, (0,))[0] == p["what"]), next((s for s in (0, 1) if s not in self.slots), None))
-            if s is None:
-                raise Failed(f"nothing of {p['what']} went in", "missing")
             self.has[p["what"]] -= p["count"]
             assert self.has[p["what"]] >= 0
+            s = {CU: 0, SN: 1}[p["what"]]
             self.slots[s] = (p["what"], self.slots.get(s, (0, 0))[1] + p["count"])
         if a.get("put"):
             self.puts.append((a["put"][0]["count"] // 3, self.steam))
         return {"took": out, "put": {}, "holds": [{"slot": s, "id": k.split("@")[0], "meta": int(k.split("@")[1]), "count": n} for s, (k, n) in self.slots.items()]}
-
-    async def attempt(self, order, **a):
-        try:
-            return await self.order(order, **a)
-        except Failed as e:
-            return {"ok": False, "error": str(e), "kind": e.kind}
+    attempt = order
 
 
 def check(what, ok, more=""):
@@ -204,52 +187,6 @@ async def main():
     glass = [{"machine": "alloysmelter", "takes": ["1 Glass Dust [x:dust@5]", f"Mold ({m}) [x:mold@{i}] (not used up)"], "ticks": t, "eut": e} for i, (m, t, e) in enumerate((("Bottle", 64, 4), ("Block", 200, 16)))]
     a = await machine.doses(Smelter(listed=glass), "alloysmelter", [{"what": "x:dust@5", "count": 3}])
     check("of two that differ by the mould, the one that takes the most", a[1:] == (3, 12800), a)
-    a = await machine.doses(Smelter(listed=glass), "alloysmelter", [{"what": "x:dust@5", "count": 3}], ["x:mold@0"])
-    check("  and with the mould known, the one it is for", a[1:] == (3, 1024), a)
-    full = lambda b: {k: n for k, n in b.chest.items() if n}
-    async def glasses(b, n, **more):
-        machine.time = types.SimpleNamespace(monotonic=lambda: b.t / 20)
-        try:
-            return await machine.run(b, AT, [{"what": DUST, "count": n}], machine="alloysmelter", store=STORE, tools=[MOULD], **more)
-        except Failed as e:
-            return {"failed": str(e), "kind": e.kind}
-    b = Smelter(steam=32000, listed=MELTS, chest={DUST: 5, MOULD: 1})
-    a = await glasses(b, 3)
-    check("glass: the mould goes in with the dust, and is back in the chests after", a == {} and full(b) == {DUST: 2, MOULD: 1, GLASS: 3} and not b.slots and b.result["made"] == {GLASS: 3}, (a, full(b), b.slots, b.result))
-    b = Smelter(steam=32000, listed=MELTS, chest={DUST: 5})
-    a = await glasses(b, 3)
-    check("  no mould there: nothing goes in", a["kind"] == "missing" and MOULD in a["failed"] and full(b) == {DUST: 5} and not b.puts, (a, full(b)))
-    # What others left in both slots: as it was found in the game, three copper ingots and nine copper dust.
-    CD = "gregtech:gt.metaitem.01@2035"
-    b = Smelter(steam=32000, holds={0: (CU, 3), 1: (CD, 9)})
-    a = await go(b, 1)
-    check("both slots taken by what others left: it goes to the chests, and the work is done", a == {} and full(b) == {CU: 30, SN: 9, CD: 9, BZ: 4} and not b.slots, (a, full(b), b.slots))
-    b = Smelter(steam=32000, listed=MELTS, chest={DUST: 5, MOULD: 1}, holds={0: (CU, 3), 1: (CD, 9), 2: (BZ, 4)})
-    a = await glasses(b, 1)
-    check("  for glass too, with bronze where the glass is to come", a == {} and full(b) == {DUST: 4, MOULD: 1, GLASS: 1, CU: 3, CD: 9, BZ: 4} and not b.slots, (a, full(b), b.slots))
-    b = Smelter(steam=32000, holds={0: (CU, 6), 1: (SN, 2)})
-    a = await go(b, 1)
-    check("  one that is at work for another is waited for first", a == {} and full(b) == {CU: 27, SN: 9, BZ: 12} and not b.slots, (a, full(b), b.slots))
-    b = Smelter(steam=32000, holds={0: (CU, 1), 1: (CD, 9)})
-    a = await go(b, 1, leave=True)
-    check("  and it is not carried off when the machine is left at work", a.get("running") and full(b) == {CU: 28, SN: 9, CD: 9}, (a, full(b), b.slots))
-    # Only half of a load goes in: none of it stays.
-    b = Smelter(steam=32000)
-    async def order(order, real=b.order, **a):
-        if order == "tend" and a.get("put"):
-            await real("tend", at=AT, put=a["put"][:1])
-            raise Failed(f"nothing of {a['put'][1]['what']} went in", "missing")
-        return await real(order, **a)
-    b.order = order
-    a = await go(b, 1)
-    check("half of a load does not go in: the other half comes out again", a["kind"] == "missing" and full(b) == {CU: 30, SN: 10} and not b.slots, (a, full(b), b.slots))
-    b = Smelter(steam=32000, listed=MELTS, chest={DUST: 5})
-    machine.time = types.SimpleNamespace(monotonic=lambda: b.t / 20)
-    try:
-        a = await machine.run(b, AT, [{"what": DUST, "count": 1}], machine="alloysmelter", store=STORE)
-    except Failed as e:
-        a = str(e)
-    check("dust without its mould: told, and out again", "does not work" in a and full(b) == {DUST: 5} and not b.slots, (a, full(b), b.slots))
     # Two on one pipe, 6 L a tick for both: the one that is asked first gets all it has room for.
     one, two = Smelter(rate=0), Smelter(rate=0)
     both = [one, two]

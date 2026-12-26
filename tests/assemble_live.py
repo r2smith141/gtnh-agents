@@ -117,7 +117,7 @@ def main():
                     last[j["id"]], still = now, time.monotonic()
                     print(f"{time.monotonic() - began:6.1f} s  {j['id']:5} {j['status']:8} {str(j.get('who') or ''):8} {j['goal'][:60]}  {(j.get('note') or '')[:300] if j['status'] == 'blocked' else ''}", flush=True)
             left = [j for j in jobs if j["status"] in ("open", "taken", "blocked")]
-            if not left or not any(j["status"] == "taken" for j in left) and any(j["status"] == "blocked" for j in left) and time.monotonic() - still > 60:
+            if not left or not any(j["status"] == "taken" for j in left) and any(j["status"] == "blocked" for j in left) and (all(j.get("routine") == "look_over" for j in left) or time.monotonic() - still > 60):
                 break
             for p in going:
                 if p.poll() is not None:
@@ -133,7 +133,7 @@ def main():
                 *[f"setblock {a} {b} {c} minecraft:chest" for a, b, c in chests], wait=3)
         console(*[f"tp {n} {x - 9} {Y} {z + i}" for i, n in enumerate(names)], *[f"clear {n}" for n in names], wait=4)
         # What the jobs ask for, and nothing over: a plan that reckons wrong is found out.
-        need = build.materials(build.cut(build.sequence(site, build.Ground(Y)), MANY, 2), 2)
+        need = build.materials(build.shared(build.sequence(site, build.Ground(Y)), MANY, 2), 2)
         for i, (kind, n) in enumerate(sorted(need.items())):
             id, _, meta = kind.partition("@")
             many = 1 if "metatool" in kind else 64
@@ -175,7 +175,8 @@ def main():
         order("post")
 
         # Two blocks with nothing over them go, behind the agents' backs.
-        top = [c for c in sorted(site.blocks, key=lambda c: (-c[1], c)) if (c[0], c[1] + 1, c[2]) not in site.blocks and site.blocks[c].role != "controller"]
+        # (None of a multiblock: without one of its walls the machine may turn itself off, and only a person's mallet turns it on.)
+        top = [c for c in sorted(site.blocks, key=lambda c: (-c[1], c)) if (c[0], c[1] + 1, c[2]) not in site.blocks and site.blocks[c].role not in ("controller", "casing", "hatch")]
         gone = top[:2]
         console(*[f"setblock {a} {b} {c} minecraft:air" for a, b, c in gone])
         print("taken away:", *[(c, site.blocks[c].id) for c in gone])

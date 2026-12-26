@@ -127,15 +127,49 @@ def quicksand():
     ask("despawn", name=name)
 
 
+def straight():
+    """The order 'walk', which looks for no way, stops before what hurts."""
+    name = "Strider"
+    ask("spawn", name=name)
+    console("gamemode 1 " + name)
+    time.sleep(1)
+    x0, _, z0 = (int(v) for v in ask("state", name=name)["pos"])
+    y = 140
+    console(*["setblock %d %d %d minecraft:%s" % (x0 + dx, y + dy, z0 + dz, "lava" if dx in (6, 7) and dy == -1 and 0 <= dz <= 2 else "stone")
+              for dx in range(-1, 13) for dz in range(-1, 4) for dy in (-2, -1)])
+    time.sleep(2)
+    for sprint in (False, True):
+        console("tp %s %.1f %d %.1f" % (name, x0 + 0.5, y, z0 + 1.5), "gamemode 0 " + name)
+        time.sleep(3)
+        r = ask("walk", name=name, to=[x0 + 11.5, z0 + 1.5], sprint=sprint, wait=15)
+        time.sleep(1)
+        s = ask("state", name=name)
+        check("walk%s: stops before the lava" % (", running" if sprint else ""), not r["ok"] and "lava" in r["error"] and s["health"] >= 20 and x0 + 3 < s["pos"][0] < x0 + 6.3, [r, s["pos"], s["health"]])
+    r = ask("walk", name=name, to=[x0 + 1.5, z0 + 1.5], wait=15)
+    check("walk: and goes where there is none", r.get("arrived") is True, r)
+    ask("despawn", name=name)
+
+
 def trips(name, ways):
     """Told, not judged: how long a trip takes and how far round it goes is the land's doing too."""
     ask("spawn", name=name)
     for (x, z), (dx, dz) in ways:
         console("gamemode 1 " + name, "spreadplayers %d %d 0 1 false %s" % (x, z, name))
         time.sleep(5)
+        # (It is set down high up, and comes down unhurt only while nothing hurts it: on a slow server that takes its time.)
+        for _ in range(120):
+            s = ask("state", name=name)
+            if s.get("onGround") or s["inWater"]:
+                break
+            time.sleep(0.5)
         console("gamemode 0 " + name)
         time.sleep(1)
         s = ask("state", name=name)
+        if s["health"] <= 0:
+            with lock:
+                print("trip  from %d %d: left out, it died of being set down there" % (x, z), flush=True)
+            ask("respawn", name=name)
+            continue
         p = q = s["pos"]
         if s["inWater"]:  # (From a lake's bed the way is made up of what is seen down there: another matter.)
             with lock:
@@ -159,7 +193,7 @@ def trips(name, ways):
 
 console("time set 1000", "gamerule doDaylightCycle false")
 # (One after the other: from the quicksand the places of the pools are in sight.)
-work = [threading.Thread(target=lambda: (pools(), quicksand()))] + [threading.Thread(target=trips, args=a) for a in (
+work = [threading.Thread(target=lambda: (pools(), quicksand(), straight()))] + [threading.Thread(target=trips, args=a) for a in (
     ("Ann", [((900, 900), (45, 0)), ((1500, -300), (-40, 25))]), ("Ben", [((-900, 700), (0, 45)), ((-400, -1200), (30, -40)), ((-300, -1700), (30, -40))]),
     ("Cat", [((-1600, -600), (-45, 0)), ((-1700, 1200), (35, 35))]), ("Dan", [((300, 1900), (0, -45)), ((2300, 1000), (-30, -40)), ((2600, 600), (-30, -40))]))]
 [t.start() for t in work]

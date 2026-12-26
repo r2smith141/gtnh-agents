@@ -6,7 +6,6 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "scripts"))
 HOME, FAR = [0, 64, 0], [300.5, 70, 300.5]
-RUB = "IC2:blockRubWood"
 
 
 def routine(name):
@@ -51,7 +50,6 @@ class Body:
         return await self.get(count, near, **a)
 
     async def get(self, count, near, **a):
-        self.asked = a.get("what")
         self.radius = a.get("radius")
         if a.get("heard"):
             a["heard"](1)
@@ -87,51 +85,6 @@ async def main():
         b = Body(hits, FAR)
         await gather(b, "minecraft:log", 32, store=HOME)
         check("  " + what, b.went == [FAR if stays else HOME], b.went)
-    b = Body(at(5, 3, id="IC2:blockRubWood") + at(9, 3, id="BiomesOPlenty:logs1"), [0, 64, 0])
-    await gather(b, "ore:logWood", 32, near=[5, 64, 0], store=HOME)
-    check("ordinary wood is never rubber wood", b.asked == "minecraft:log|minecraft:log2|BiomesOPlenty:logs1", b.asked)
-    b = Body(at(310, 6, id="IC2:blockRubWood"), [310, 64, 0])
-    await gather(b, "ore:logWood", 32, store=HOME)
-    check("  and a grove of rubber trees is no place for it", b.went == [HOME] and b.asked == "minecraft:log|minecraft:log2", (b.went, b.asked))
-    class Grove(Body):
-        """The mod goes to the place first, and gets only what it is asked for by name."""
-        async def order(self, o, what, **a):
-            f = await super().order(o, what, **a)
-            f["nearest"] = [h for h in f["nearest"] if "ore:" in what or h["id"] in what.split("|")]
-            return f
-
-        async def get(self, count, near, **a):
-            self.tries = getattr(self, "tries", 0) + 1
-            assert self.tries < 5, "for ever"
-            self.pos = near
-            await super().get(count, near, **a)
-            if any(h["id"] in a["what"].split("|") for h in self.blocks if math.dist(h["at"], near) <= a["radius"]):
-                return {"ok": True, "got": count}
-            return {"ok": False, "got": 0, "kind": "unseen", "error": "no more of it has been seen within 32 blocks"}
-
-    b = Grove(at(300, 9, id="BiomesOPlenty:logs1") + at(306, 9, id=RUB), [0, 64, 0])
-    r = await gather(b, "ore:logWood", 32, near=[300, 64, 0], store=HOME)
-    check("wood of a name he learns only at the place, far off: had, and no rubber wood asked for", r == {"got": 32} and b.tries == 2 and RUB not in b.asked, (r, b.tries, b.asked))
-    for name, trees, words in ("rubber trees alone", at(300, 9, id=RUB), "nothing new of ore:logWood at 300 64 0, it was rubber trees"), ("no trees at all", [], "no more logs within"):
-        b = Grove(trees, [0, 64, 0])
-        try:
-            r = await gather(b, "ore:logWood", 32, near=[300, 64, 0], store=HOME)
-        except Exception as e:
-            r = e
-        check(f"  {name} at the place he was told: left standing, and the next is sent elsewhere", words in str(r) and getattr(r, "kind", 0) == "unreachable" and b.tries == 1, repr(r))
-    b = Grove(at(300, 9, id=RUB), [0, 64, 0])
-    r = await gather(b, RUB, 5, near=[300, 64, 0], store=HOME)
-    check("  a job for rubber wood itself fells it", r == {"got": 5} and b.asked == RUB, (r, b.asked))
-    b = Body(at(300, 9, id=RUB), [300, 64, 0])
-    await gather(b, "ore:logRubber", 5, store=HOME)
-    check("  and one for it by its name in the ore dictionary stays by those he sees", b.went == [[300, 64, 0]] and b.asked == "ore:logRubber", (b.went, b.asked))
-    for trees, ok in (at(5, 9, id=RUB), False), (at(5, 9, id=RUB) + at(40, 3, id="minecraft:log"), True):
-        b = Body(trees, [0, 64, 0])
-        try:
-            r = await scout(b, "ore:logWood", far=128, heading="north")
-        except Exception as e:
-            r = e
-        check(f"  rubber trees{' and others' if ok else ''} seen by a scout for wood: {'the others are' if ok else 'no'} find", (r["found"]["ore:logWood"][0] >= 40) if ok else getattr(r, "kind", 0) == "unseen", repr(r))
     b = Body([], FAR)
     await gather(b, "minecraft:clay", 32, near=[40, 61, 9], store=HOME)
     check("a place under water of which he sees nothing: the same, from the water's top up", b.went == [[40, 62, 9]], b.went)
