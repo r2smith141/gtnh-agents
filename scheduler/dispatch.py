@@ -1659,7 +1659,8 @@ class Scheduler:
                     if not who and len(asked) < 6:
                         who += [b for b in s.pos if b in s.bodies and all(math.dist(s.pos[b], s.pos[c]) > SPOT for c in asked)][:1]
                 # (A house is not dug up, and dead trees are left standing.)
-                fit = lambda h: not (raw(want) and str(h.get("label")).startswith("Small ")) and (what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"])))
+                # (Nor is a rubber tree one for wood, though it counts as such: it is there to be tapped, and `gather` leaves it.)
+                fit = lambda h: (h.get("id") != RUBBER or what == RUBBER) and not (raw(want) and str(h.get("label")).startswith("Small ")) and (what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"])))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
                 sap |= {tuple(h["at"]) for h in a.get("nearest") or () if what == RUBBER and wet(h)}
             hits = sorted({tuple(p) for p in hits}, key=lambda p: math.dist(p, base))
