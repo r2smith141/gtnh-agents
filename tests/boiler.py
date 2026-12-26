@@ -153,6 +153,11 @@ async def main():
         b = Boiler(water=0, heat=heat, fuel=3)
         a, clean = await visit(b)
         check(f"dry at {heat} degrees: no water, the fuel out, and it says so", clean and b.water == 0 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))
+    for heat, chest in (99, {COAL: 9, BUCKET: 2}), (500, {COAL: 9, BUCKET: 2}), (20, {COAL: 9}):
+        b = Boiler(water=0, heat=heat, fuel=3 * (heat > 20), burning=0, chest=chest, user=(30000, False))
+        b.board = [{"status": "taken", "args": {"at": USER, "put": [{"what": "x", "count": 5}]}}]
+        a, clean = await visit(b)
+        check(f"  dry at {heat} degrees with a load about to go in: neither water nor fire", clean and b.water == 0 and b.fuel == 0 and "failed" in a, (a, b.water, b.fuel))
     b = Boiler(water=0, heat=80, fuel=3)
     a, clean = await visit(b)
     check("dry, not yet boiling but with a fire under it: no water either", clean and b.water == 0 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))
