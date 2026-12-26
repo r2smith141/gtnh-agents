@@ -209,5 +209,27 @@ check("told that the drop may be lost: by hand", send(l, "dig", at=AT, anyhow=Tr
 l = Mine(STONE, TOOL(4, 48, 3), id="minecraft:stone")
 check("no ore: with what is held, as ever", send(l, "dig", at=AT)["ok"] and l.asked == [DIG], l.asked)
 
+# Redstone lights up under the first blow.
+class Glow(Mine):
+    def __init__(self, then, **k):
+        super().__init__(TOOL(3, 48, 3), id="etfuturum:deepslate_redstone_ore", **k)
+        self.then = then
+
+    async def order(self, o, name=None, **a):
+        if o == "dig" and "ticks" not in a and self.then:
+            self.asked.append((o, a))
+            self.id = self.then.pop(0)
+            return {"ok": False, "error": "the block changed under the dig"}
+        return await super().order(o, name, **a)
+
+
+LIT = "etfuturum:deepslate_lit_redstone_ore"
+l = Glow([LIT])
+check("redstone that lights up under the dig: struck again", send(l, "dig", at=AT)["ok"] and l.asked == [TRIAL, DIG, DIG], l.asked)
+l = Glow(["minecraft:gravel"])
+check("something else has come there: said, and not dug", not send(l, "dig", at=AT)["ok"] and l.asked == [TRIAL, DIG], l.asked)
+l = Glow([LIT] * 9)
+check("  and not for ever", not send(l, "dig", at=AT)["ok"] and l.asked.count(DIG) == 4, l.asked)
+
 print("bad:", bad)
 sys.exit(bad > 0)
