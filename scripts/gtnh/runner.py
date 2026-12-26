@@ -343,6 +343,7 @@ class Runner:
         r.ended = time.time()
         if r.job and not line.closed.done():
             told = {"done": {"status": "done"}, "stopped": {"status": "open", "note": "stopped"}}.get(r.state) or {"status": "blocked", "note": f"{r.kind}: {r.why}"[:300]}
+            told = self.hole(r) or told
             try:
                 a = await asyncio.wait_for(line.order("job", id=r.job, expect="taken", **told), 30)
                 if not a["ok"]:
@@ -353,6 +354,17 @@ class Runner:
             del self.holds[r.body]
         r.over.set()
         self.changed(r)
+
+    @staticmethod
+    def hole(r):
+        """What the board is told of a run that left a hole open (`stair`, and what digs by it: 'stopped' in its result says "shut": false), however
+        it ended; else None. Told here, where it is known: whoever asked later might find the runner begun anew, and take silence for shut."""
+        stopped = r.result.get("stopped") if isinstance(r.result, dict) else None
+        if not isinstance(stopped, dict) or stopped.get("shut") is not False:
+            return None
+        place = lambda c: " ".join(map(str, c)) if isinstance(c, (list, tuple)) else "a place it does not tell"
+        return {"status": "blocked", "note": (f"hole: LEFT OPEN at {place(stopped.get('at'))}, dug from {place(stopped.get('feet'))}: {stopped.get('why')}. "
+                                              "Nobody is sent there; shut it, then `release` this" + (f". The run: {r.why}" if r.why else ""))[:300]}
 
     def end(self, r, state, kind, why):
         if r.ending or r.state in OVER:

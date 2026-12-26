@@ -358,7 +358,6 @@ def main():
             if c == "retry":
                 if j["status"] != "blocked":
                     sys.exit("%s is %s, not blocked" % (a.id, j["status"]))
-                d.pop("hole", None)     # (He may leave another.)
                 # (Tried anew from nothing; a step of the scheduler's own is made afresh in the next round.)
                 sched.post(id=a.id, status="open", data=d, note="tried again at a planner's word", **({"args": a.args} if a.args else {}))
             elif c == "urgent":

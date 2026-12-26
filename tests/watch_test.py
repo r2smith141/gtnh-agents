@@ -76,7 +76,7 @@ class Watching(unittest.TestCase):
 
     def test_a_hole_left_open_is_the_directors_too(self):
         self.start()
-        self.post("scouting", routine="stair", status="blocked", note="hole: LEFT OPEN at 1 2 3: lava", data={"hole": [1, 2, 3]})
+        self.post("scouting", routine="stair", status="blocked", note="hole: LEFT OPEN at 1 2 3: lava")
         self.look(), self.look()
         self.assertEqual([1, 1, 0], [len(self.told[t]) for t in ("director", "scouting", "building")])
 

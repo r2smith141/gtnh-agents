@@ -194,7 +194,6 @@ class Scheduler:
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
         self.tidied = 0
-        self.looked = {}            # {job of a stair that is over: when it ended}: the runner was asked whether it left a hole open
         self.shut, self.asked = {}, False   # {who cannot get away from where he stands: [how often in a row, when last]}; whether the board was asked who that was
         self.odd = set()            # {(a job that nothing could be made of, what was said of it)}
         self.crammed = -math.inf    # when it was last said that the board is full
@@ -897,7 +896,6 @@ class Scheduler:
         self.rules()
         (tick, pace), now, by = self.ticks(), self.clock(), {j["id"]: j for j in jobs}
         alive = {a["name"]: a for a in self.need("agents")["agents"] if a.get("alive", True)}
-        self.holes(jobs)
         over = {data(j)["milestone"] for j in jobs if data(j).get("milestone") and j["status"] == "done"} - set(self.world.config()["reached"])
         if over:
             self.world.change(lambda c: c.update(reached=c.get("reached", []) + sorted(over)))
@@ -945,8 +943,8 @@ class Scheduler:
                         self.post(id=j["id"], data={**d, "noted": True}, **({"status": "dropped", "note": "none there"} if j["status"] == "blocked" else {}))
                 elif j["id"] in stale:
                     self.post(id=j["id"], status="dropped", expect=j["status"], note="the same machine was loaded again since: what is in it is brought with that")
-                elif d.get("hole"):
-                    pass        # (Nobody goes there again unless a planner says so.)
+                elif j["status"] == "blocked" and why(j)[0] == "hole":
+                    pass        # (Left open, on lava perhaps: nobody goes there again unless a planner says so. The director hears of it by brain/teams/watch.py.)
                 elif j["status"] == "blocked" and (ours or j.get("routine")):
                     kind, words = why(j)
                     if (n := NOTHING.search(words)) and j.get("routine") == "gather" and (j.get("args") or {}).get("what"):
@@ -1016,23 +1014,6 @@ class Scheduler:
             if there is not None:
                 return there
         return d["wait"]
-
-    def holes(self, jobs):
-        """A stair may end well and yet have left a hole open, on lava perhaps: only its run's answer says so. Such a job is blocked, with
-        the place, till a planner has seen to it; the director hears of it (brain/teams/watch.py)."""
-        self.looked = {j["id"]: self.looked[j["id"]] for j in jobs if j["id"] in self.looked}
-        for j in jobs if self.runner else ():
-            if j.get("routine") != "stair" or j["status"] not in ("done", "blocked") or not j.get("who") or data(j).get("hole") or self.looked.get(j["id"]) == j["updated"]:
-                continue
-            with self.by_itself(j):
-                hole = self.runner.hole(j["who"], j["id"])
-                if hole:
-                    at = hole.get("at") or hole.get("feet") or ["nobody knows where"]
-                    note = "hole: LEFT OPEN at %s: %s. Nobody is sent there; shut it, then `release` this" % (" ".join(map(str, at)), hole.get("why"))
-                    self.log("%s %s" % (j["id"], note))
-                    new = self.post(id=j["id"], status="blocked", expect=j["status"], note=note[:300], data={**data(j), "hole": at})
-                    j.update(new or {})
-                self.looked[j["id"]] = j["updated"]
 
     def shut_in(self, j, words, alive, jobs):
         """He cannot get away from where he is: that is not the job's fault, and no try of it. Twice in a row, and he is given nothing
