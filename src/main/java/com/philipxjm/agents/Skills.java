@@ -341,8 +341,9 @@ final class Skills {
         /** A cell to stand in for it, if it matters. */
         int[] from;
 
-        Place(int x, int y, int z, Spec what, int side) {
+        Place(int x, int y, int z, Spec what, int side, boolean stay) {
             super("place");
+            this.stay = stay;
             this.x = x;
             this.y = y;
             this.z = z;

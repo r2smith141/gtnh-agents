@@ -467,7 +467,7 @@ final class Control {
             int[] at = ints(q, "at", 3);
             int side = num(q, "side", -1).intValue();
             if (side < -1 || side > 5) throw new IllegalArgumentException("side must be 0 to 5");
-            Skills.Place pl = new Skills.Place(at[0], at[1], at[2], new Spec(str(q, "what")), side);
+            Skills.Place pl = new Skills.Place(at[0], at[1], at[2], new Spec(str(q, "what")), side, flag(q, "stay"));
             if (q.has("from")) pl.from = ints(q, "from", 3);
             return skill(q, pl, 2400);
         });

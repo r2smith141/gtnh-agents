@@ -602,13 +602,25 @@ abstract class Skill extends Routine {
         }
     }
 
+    /** `place` only from where the agent stands: no step is taken, nothing is dug and no scaffold built for it. */
+    protected boolean stay;
+
+    /** With 'stay': still in that cell, on its feet. Else nothing is put (a current took it along, and it would come back by digging). */
+    private void mustStay(int[] c) {
+        int[] now = cell();
+        if (now[0] != c[0] || now[1] != c[1] || now[2] != c[2] || !settled())
+            throw new Failed("the agent does not stand in the cell at " + c[0] + " " + c[1] + " " + c[2] + " but at " + now[0] + " " + now[1] + " " + now[2] + (settled() ? "" : ", not on firm ground") + ": nothing was put");
+    }
+
     private Map<String, Object> put(int x, int y, int z, Spec what, int side, int[] from) {
         World w = w();
         if (Inv.slot(p(), what) < 0) throw new Failed("no " + what + " is carried");
         mustHaveSeen(x, y, z);
+        if (stay && from == null) from = cell();
+        if (stay) mustStay(from);
         // A flower, a sapling, a mushroom in the cell: what a player sweeps away with a hand before building there
         // (nothing of somebody's garden, and nothing that holds anything).
-        if (!gives(w, x, y, z) && w.getBlock(x, y, z)
+        if (!stay && !gives(w, x, y, z) && w.getBlock(x, y, z)
             .getCollisionBoundingBoxFromPool(w, x, y, z) == null
             && !w.getBlock(x, y, z)
                 .getMaterial()
@@ -665,6 +677,7 @@ abstract class Skill extends Routine {
         a.sneak = true;
         try {
             pause(2);
+            if (stay) mustStay(from);
             a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
             Packets.place(a.handler, hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, p().inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - hit.blockX), (float) (hit.hitVec.yCoord - hit.blockY),
                 (float) (hit.hitVec.zCoord - hit.blockZ));
