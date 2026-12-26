@@ -1,7 +1,8 @@
 """Tap rubber trees: the treetap on each spot of the trunks that is wet, from the side it is on, and what falls out picked up. No tree is
 felled, and a spot tapped already is left alone (IC2: one click in five on a dry one ends it for good). It fills again in its own time.
+All of it on foot, as far as the way home: `goto` without "walk", `use` with "with" and `collect` break a way where none goes, trunk or not.
 'near': where trees have been seen; without it, about himself. 'avoid': [[x0, z0, x1, z1], ...], where nobody is to go."""
-import re
+import math, re
 
 from gtnh import Failed
 from gtnh.body import near as close
@@ -9,10 +10,11 @@ from gtnh.body import near as close
 LONG = True  # (Fed first, and with food along.)
 
 WOOD, RESIN, TAP = "IC2:blockRubWood", "IC2:itemHarz@0", "IC2:itemTreetap"
-WET = re.compile("water|lava|oil|quicksand|mud", re.I)  # (No ground, and no place to stand in.)
+WET = re.compile("water|lava|(?<!s)oil|quicksand|mud(?!stone)", re.I)  # (No ground, and no place to stand in.)
 SIDES = {2: (0, -1), 3: (0, 1), 4: (-1, 0), 5: (1, 0)}  # (The meta of a wet spot is the side it is on; tapped, it is six more.)
 HIGH, LOW = 5, 4  # (A spot so many blocks over the feet is in reach; ground so many under it is looked for.)
 NARROW = 8
+DOWN = 3      # (So far below him is gone after resin; what fell deeper stays there: a hole is no place to follow it.)
 
 
 def gap(p, boxes):
@@ -45,6 +47,34 @@ async def stands(body, at, side):
     return out
 
 
+async def walk(body, to, range):
+    """There on foot, nothing broken: the answer of the last order. (One walks 2400 ticks at the most: from further off it is given
+    again, as long as it brings him nearer.)"""
+    left = math.inf
+    while (a := await body.attempt("goto", to=list(to), range=range, walk=True)).get("ok") is False and a["kind"] == "time":
+        pos = (await body.pulse())["pos"]
+        now = max(abs(pos[0] - to[0]), abs(pos[2] - to[2]))
+        if now > left - 16:
+            break
+        left = now
+    if a.get("ok") is False and a["kind"] in ("died", "hungry", "full"):
+        raise Failed(a["error"], a["kind"], answer=a)
+    return a
+
+
+async def pick_up(body, avoid):
+    """The resin that he sees lying about him."""
+    for _ in range(3):
+        y = (await body.pulse())["pos"][1]
+        seen = (await body.attempt("entities", range=6)).get("entities") or ()
+        lies = [e["pos"] for e in seen if (e.get("item") or {}).get("id") == RESIN.split("@")[0] and e["pos"][1] >= y - DOWN and gap(e["pos"], avoid) > 0]
+        if not lies:
+            return
+        for at in lies:
+            await walk(body, at, .9)
+            await body.sleep(.5, "the resin to be picked up")
+
+
 async def run(body, count, near=None, radius=48, store=None, avoid=()):
     if near and gap(near, avoid) < NARROW:
         raise Failed(f"{[round(v) for v in near]} is in ground to keep away from, or right by it", "args")
@@ -66,11 +96,14 @@ async def run(body, count, near=None, radius=48, store=None, avoid=()):
 
     async def round_the_trees():
         nonlocal tapped
-        if near:
-            await body.come_to(near)
+        if near and not close((await body.pulse())["pos"], near, 6) and (a := await walk(body, near, 6)).get("ok") is False:
+            raise Failed(a["error"], a["kind"], answer=a)
         why = None
         while await got() < count:
-            pos = (await body.pulse())["pos"]
+            him = await body.pulse()
+            pos = him["pos"]
+            if not him.get("free", 1) and RESIN not in him["carries"]:
+                raise Failed("no room for resin in what he carries", "full")
             about = near or pos
             hits = (await body.attempt("find", what=WOOD, radius=min(96, radius + 16), limit=200)).get("nearest") or ()
             wet = [h for h in hits if meta(h) in SIDES and not h.get("built") and tuple(h["at"]) not in left and close(h["at"], about, radius) and gap(h["at"], avoid) >= NARROW]
@@ -80,10 +113,8 @@ async def run(body, count, near=None, radius=48, store=None, avoid=()):
             at, side = spot["at"], meta(spot)
             left[tuple(at)] = "no place to stand before it"
             for cell in await stands(body, at, side):
-                a = await body.attempt("goto", to=[cell[0] + .5, cell[1], cell[2] + .5], range=.7)
+                a = await walk(body, [cell[0] + .5, cell[1], cell[2] + .5], .7)
                 if a.get("ok") is False:
-                    if a["kind"] in ("died", "hungry", "full"):
-                        raise Failed(a["error"], a["kind"], answer=a)
                     left[tuple(at)] = a["error"]
                     continue
                 b = await body.block(at)
@@ -93,11 +124,13 @@ async def run(body, count, near=None, radius=48, store=None, avoid=()):
                 if not await body.count(TAP):
                     raise Failed("the treetap is worn out", "missing", {TAP: 1})
                 # (Once, and not `times`: a second click is one on a dry spot.)
-                a = await body.attempt("use", at=at, side=side, **{"with": TAP})
+                a = await body.attempt("equip", what=TAP)
+                if a.get("ok") is not False:
+                    a = await body.attempt("use", at=at, side=side)
                 if (await body.block(at)).get("meta") == side + 6:
                     tapped, left[tuple(at)] = tapped + 1, "done"
                     await body.sleep(.6, "the resin to fall")
-                    await body.attempt("collect", what=RESIN, range=5, ticks=100)
+                    await pick_up(body, avoid)
                     break
                 left[tuple(at)] = a.get("error") or "the treetap did nothing"
         n = await got()
@@ -111,6 +144,8 @@ async def run(body, count, near=None, radius=48, store=None, avoid=()):
         # (Its number is its wear: it goes back with another than it came with.)
         if store and (back := [k for k in (await body.pulse())["carries"] if k == RESIN or k.rsplit("@", 1)[0] in kinds]):
             body.say("putting it in the store")
+            # (On foot out of the trees first. Only where no way goes is one broken: home he has to come.)
+            await body.attempt("goto", to=list(store), range=6, walk=True)
             await body.stow(store, back)
 
     try:

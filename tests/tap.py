@@ -17,12 +17,13 @@ class Body:
 
     def __init__(self, wood, water=(), chest=1, uses=99, carried=None, breaks=()):
         self.wood, self.water, self.uses, self.breaks = dict(wood), set(water), uses, list(breaks)
-        self.has, self.chest, self.pos, self.lies, self.clicks, self.result, self.orders = dict(carried or {}), chest, [0.5, 64, 0.5], 0, [], {}, []
+        self.has, self.chest, self.pos, self.lies, self.clicks, self.result, self.orders = dict(carried or {}), chest, [0.5, 64, 0.5], [], [], {}, []
+        self.asked, self.hand, self.deep, self.free, self.slow = [], None, False, 9, 0
 
     def say(self, *_): pass
     def got(self, **k): self.result.update(k)
     async def sleep(self, *_): pass
-    async def pulse(self): return {"pos": self.pos, "carries": dict(self.has)}
+    async def pulse(self): return {"pos": self.pos, "carries": dict(self.has), "free": self.free}
     async def count(self, kind): return sum(n for k, n in self.has.items() if k == kind or k.split("@")[0] == kind)
     async def come_to(self, p): self.pos = [p[0] + .5, 64, p[2] + .5]
 
@@ -46,18 +47,30 @@ class Body:
 
     async def attempt(self, o, **a):
         self.orders.append(o)
+        self.asked.append((o, a))
         if o == "find":
             hits = [{"at": list(c), "id": tap.WOOD, "meta": 0, "blockMeta": m} for c, m in self.wood.items() if math.dist(c, self.pos) <= a["radius"]]
             return {"ok": True, "nearest": sorted(hits, key=lambda h: math.dist(h["at"], self.pos))[:a["limit"]]}
         if o == "goto":
             if self.breaks and tuple(a["to"][::2]) in self.breaks:
                 return {"ok": False, "error": "no way to it", "kind": "unreachable"}
+            if self.slow and math.dist(self.pos, a["to"]) > 50:
+                self.slow -= 1
+                self.pos = [(p + q) / 2 for p, q in zip(self.pos, a["to"])]
+                return {"ok": False, "error": "out of time on the way", "kind": "time"}
             self.pos = list(a["to"])
+            for e in [e for e in self.lies if math.dist(e[0], self.pos) < 1.4]:
+                self.lies.remove(e)
+                self.has[tap.RESIN] = self.has.get(tap.RESIN, 0) + e[1]
+        if o == "equip":
+            self.hand = a["what"]
+        if o == "entities":
+            return {"ok": True, "entities": [{"pos": p, "item": {"id": "IC2:itemHarz", "count": n}} for p, n in self.lies] + [{"pos": self.pos, "item": {"id": "minecraft:egg"}}, {"pos": self.pos, "type": "Cow"}]}
         if o == "use":
             c, side = tuple(a["at"]), a["side"]
             dx, dz = FAR[side]
             off = (self.pos[0] - c[0] - .5) * dx + (self.pos[2] - c[2] - .5) * dz
-            if off < .5 or math.dist((self.pos[0], self.pos[1] + 1.62, self.pos[2]), (c[0] + .5, c[1] + .5, c[2] + .5)) > 5 or not self.uses:
+            if off < .5 or math.dist((self.pos[0], self.pos[1] + 1.62, self.pos[2]), (c[0] + .5, c[1] + .5, c[2] + .5)) > 5 or not self.uses or self.hand != tap.TAP:
                 return {"ok": False, "error": "side %d is not in sight" % side, "kind": "unreachable"}
             self.clicks.append((c, self.wood[c]))
             self.uses -= 1
@@ -65,10 +78,7 @@ class Body:
                 self.has = {k: n for k, n in self.has.items() if "Treetap" not in k}
             if self.wood[c] == side:
                 self.wood[c] += 6
-                self.lies += random.randint(1, 3)
-        if o == "collect":
-            self.has[tap.RESIN] = self.has.get(tap.RESIN, 0) + self.lies
-            self.lies = 0
+                self.lies.append([[c[0] + .5 + 1.5 * dx, 59 if self.deep else 64, c[2] + .5 + 1.5 * dz], random.randint(1, 3)])
         return {"ok": True}
 
 
@@ -100,6 +110,8 @@ check("enough is brought", r and r["got"] >= 16 and b.stowed[tap.RESIN] == r["go
 check("no more than one spot over", r and r["got"] < 16 + 3, r)
 check("only wet spots are clicked, each once", all(m in FAR for _, m in b.clicks) and len(b.clicks) == len(set(b.clicks)), b.clicks)
 check("nothing is broken", set(b.wood) == wood and not {"gather", "dig", "break", "place"} & set(b.orders), set(b.orders))
+on_foot = lambda b: all(a.get("walk") for o, a in b.asked if o == "goto") and not any({"with", "go", "times"} & set(a) for o, a in b.asked if o == "use") and "collect" not in b.orders
+check("nothing is asked for that breaks a way where none goes", on_foot(b), b.asked)
 check("the treetap goes back", "IC2:itemTreetap@1" in b.stowed, b.stowed)
 
 b = Body(grove(3))
@@ -133,5 +145,18 @@ check("kept away from", (e := go(b, 4, near=[100, 64, 100], store=STORE, avoid=[
 b = Body({**grove(1), **grove(1, at=(130, 100))})
 r, e = go(b, 40, near=[100, 64, 100], store=STORE, avoid=[[120, 90, 140, 110]])
 check("trees in ground to keep away from are left", e and all(c[0] == 100 for c, _ in b.clicks) and b.clicks, b.clicks)
+b = Body(grove(2)); b.deep = True
+r, e = go(b, 4, near=[100, 64, 100], store=STORE)
+check("nobody goes down a hole after resin", e and e.kind == "unseen" and all(a["to"][1] >= 61 for o, a in b.asked if o == "goto") and len(b.clicks) == 4, e, b.asked)
+b = Body(grove(2)); b.free = 0
+r, e = go(b, 4, near=[100, 64, 100], store=STORE)
+check("no room: no spot is tapped for nothing", e and e.kind == "full" and not b.clicks, e, b.clicks)
+b = Body(grove(2, at=(300, 300))); b.slow = 2
+r, e = go(b, 2, near=[300, 64, 300], store=STORE)
+check("a long way is walked in several goes", r and on_foot(b), r, e)
+b = Body(grove(2), breaks=[(100, 100)])
+r, e = go(b, 2, near=[100, 64, 100], store=STORE)
+check("no way on foot to the grove: it says so, and the treetap goes home", e and e.kind == "unreachable" and not b.clicks and "IC2:itemTreetap@1" in b.stowed, e)
+check("soil and mudstone are ground, oil and mud are none", [bool(tap.WET.search(i)) for i in ("a:soil", "a:mudstone", "a:oil", "BiomesOPlenty:mud", "minecraft:water")] == [False, False, True, True, True])
 print("all well" if not failed else "%d BAD" % failed)
 sys.exit(bool(failed))
