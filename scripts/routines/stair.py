@@ -11,7 +11,10 @@ cells of the feet from the ground on, one after another, instead of a box: level
 already (`tunnel` gives them). 'take': ore out of the walls, once all is dug (`vein` gives it). 'look': after so many steps it looks for 'ore', 'far' blocks round. 'hard': an ore in the way that
 the pickaxe is too weak for is broken for nothing too, if it takes no more than so many ticks (2000 is 100 seconds; 0: it stops there, as
 ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with. 'pocket': a hollow of so many
-cells at the most, every side of it seen and solid, is no cave: he goes on past it ('pockets'; 0: any is one). 'stay': stopped, but
+cells at the most, every side of it seen and solid, is no cave: he goes on past it ('pockets'; 0: any is one). Any other
+hollow beside the way, in its walls, roof or floor, is shut at its mouth with a block, and he goes on ('walled': where, how many cells and
+what else than rock was seen of it); not where lava, water or something made (a chest, a spawner, planks) was seen in it: there he stops,
+and tells what ('in_it'). 'stay': stopped, but
 not by lava, water or what cannot be seen, he waits three steps back and does not go home."""
 import asyncio
 import re
@@ -25,6 +28,8 @@ FILL = "minecraft:cobblestone|minecraft:dirt"
 LIQUID = re.compile(r"lava|water|oil|fluid|quicksand|poison|sludge|acid|honey|blood", re.I)
 PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|double_plant|snow_layer", re.I)
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
+MADE = re.compile(r"chest|spawner|web|torch|plank|fence|rail(?!s?tone)|brick|mossy|door|barrel|crate|coffin|urn|table|loot", re.I)  # seen in a hollow: no plain cave
+WALLS, SPARE = 40, 8    # so many hollows beside one stair or tunnel are shut; with fewer blocks than so many left none is
 LAVA = 6     # nearer than so many blocks to lava no ore is taken out of a wall
 CLAIM, FULL = 180, 32  # seconds an ore, and what is about it, is one miner's; stacks carried with which he goes home first
 GASP, SHORT = 3, 200    # so often it is looked at how much breath he has; with fewer than so many ticks of his 300 he goes up
@@ -128,6 +133,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     level_at = lambda i: 0 < i and steps[i - 1][1] == steps[i][1]
     cells = lambda i: opened(steps[i])[level_at(i):]    # (Two high where it is level, three where it goes down.)
     mine = set(cells(0))
+    ahead = {c for i in range(len(steps)) for c in cells(i)}
+    walled, seen_in = [], {}    # (Hollows shut at their mouths, and what was in sight in one that was not.)
     body.got(top=top, box=box, start=[x0, z0], steps=0, of=len(steps) - 1)
 
     async def blocks(cells):
@@ -173,6 +180,19 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                     closed.difference_update(hollow)
                     return False
             if not dark:
+                # (A hollow that opens bit by bit, a few cells at each step, is one hollow: what was gone past beside it counts, and so
+                # does what gravel left open there.)
+                joined, todo = set(hollow), list(hollow)
+                while todo and len(joined) <= pocket:
+                    q = todo.pop()
+                    near = {tuple(p + d for p, d in zip(q, s)) for s in SIDES} - joined
+                    near = {n for n in near if n in closed or n not in ahead and told(n)}
+                    for n in [n for n, b in (await blocks(near)).items() if b.get("air")]:
+                        joined.add(n)
+                        todo.append(n)
+                if len(joined) > pocket:
+                    closed.difference_update(hollow)
+                    return False
                 if not hollow <= closed:
                     closed.update(hollow)
                     pockets.extend(list(q) for q in sorted(hollow) if list(q) not in pockets)
@@ -181,6 +201,53 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             if left:
                 await asyncio.sleep(0.1)
         return False
+
+    async def inside(c, cells):
+        """What has been seen of a hollow from its mouth on: how many cells (64 at the most), and the kinds of blocks about them, plain rock
+        left out."""
+        hollow, todo, kinds = {c}, [c], set()
+        while todo and len(hollow) < 64:
+            near, todo = {tuple(p + d for p, d in zip(q, s)) for q in todo for s in SIDES} - mine - set(cells) - hollow, []
+            for n, b in (await blocks(near)).items():
+                if b.get("air"):
+                    hollow.add(n)
+                    todo.append(n)
+                elif "id" in b and ("cobble" in b["id"] or not RUBBLE.search(b["id"])):   # (Cobblestone is no rock of itself.)
+                    kinds.add(b["id"])
+        return len(hollow), sorted(kinds)
+
+    async def wall_up(c, cells, there):
+        """The mouth of a hollow beside the way shut with a block, whatever lies in there: the rock is whole again, as if it had not been
+        opened. Not where the way goes. Whether it is shut, or will be once he has come to it."""
+        if not pocket or c in ahead or len(walled) >= WALLS or await body.count(FILL) < SPARE:
+            return False
+        if not any(there[q].get("air") for q in {tuple(p + d for p, d in zip(c, s)) for s in SIDES} & set(cells)):
+            return True     # (Seen from elsewhere, with rock between yet: looked at again when that is out.)
+        for left in range(5, -1, -1):
+            # (The eyes get half a second for what is in it. No more: lava that nobody sees yet may be on its way.)
+            size, sight = await inside(c, cells)
+            if any(MADE.search(k) or LIQUID.search(k) for k in sight):
+                seen_in[c] = {"cells": size, "sight": sight}
+                return False    # (Somebody built there, or it is a dungeon: for others to look into, not to be shut away.)
+            if left:
+                await asyncio.sleep(0.1)
+        body.say(f"shutting a hollow at {list(c)}")
+        # (Told where to stand, `place` clicks from there or not at all. Else it digs its way to where it can, into rock nobody has looked at.)
+        i = next(i for i in range(1, len(steps)) if steps[i] == cells[-1])
+        a = await body.attempt("place", at=list(c), what=FILL, **{"from": list(steps[i - 1])})
+        if not firm(await settled(c)):
+            if not all(there[q].get("air") for q in cells):
+                return True     # (Out of sight from the step before. The rest of the step first: danger is looked for all the while.)
+            x, y, z = steps[i]
+            if a.get("kind") == "busy" or not firm(await settled((x, y - 1, z))):
+                return False
+            # (All of the step is open, and no lava or water in sight of it: from in there, right by the mouth.)
+            await body.attempt("place", at=list(c), what=FILL, **{"from": [x, y, z]})
+            if not firm(await settled(c)):
+                return False
+        walled[:] = [w for w in walled if w["at"] != list(c)] + [{"at": list(c), "cells": size, "sight": sight}]
+        body.got(walled=walled)
+        return True
 
     async def danger(cells, now=()):
         """What is known to lie in or against these cells that is not to be let in: (what, where), the worst of it; or None."""
@@ -195,9 +262,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             open_ = sorted(c for c, b in there.items() if b.get("air") and c not in mine and c not in now and c not in safe and (c in closed or not outside(c)))
             if not open_:
                 return None
-            if not await harmless(open_[0], {*mine, *now, *cells}):
-                return "a cave", open_[0]
-            safe.add(open_[0])  # (And all is looked at once more: something may have come in meanwhile.)
+            c = min(open_, key=lambda c: c not in ahead)    # (Nothing is shut for nothing where the way itself is open.)
+            if not await harmless(c, {*mine, *now, *cells}) and not await wall_up(c, cells, there):
+                return "a cave", c
+            safe.add(c)  # (And all is looked at once more: something may have come in meanwhile.)
 
     async def hidden(cells, seconds):
         """Which cell beside these nobody has seen yet, after so long at the most; or None. The eyes take half a second to a hole that has
@@ -410,7 +478,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         # (Gravel that slid down inside the step has filled the cell he dug and left the one over it open, which he never dug: that is shut too,
         # and first. Else the hole passes for shut, and lava comes over the gravel into the stair.)
         left = [c for c in cells(i) if c not in open_now and not known[c].get("air") and ((b := await body.block(list(c))).get("air") or LIQUID.search(b.get("id") or ""))] if open_now else []
-        return {"why": found[0], "at": list(found[1]), "step": i, "feet": list(steps[i - 1]), "shut": await shut([*open_now, *left], i - 1)}
+        return {"why": found[0], "at": list(found[1]), "step": i, "feet": list(steps[i - 1]), **({"in_it": seen_in[found[1]]} if found[0] == "a cave" and found[1] in seen_in else {}), "shut": await shut([*open_now, *left], i - 1)}
 
     async def under(i):
         """What is known to lie under the floor of a level step: a floor one block thick over a hollow is not walked on."""
