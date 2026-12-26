@@ -24,6 +24,7 @@ CRAFTS = {"minecraft:planks@0": (4, {"minecraft:log@0": 1}, False), "minecraft:p
 TABLE = "minecraft:crafting_table@0"
 WALK = 2.3                  # blocks a second as the crow flies, pauses and all
 CHOP, DIG = 4, 6            # seconds a log by hand, a stone with a wooden pickaxe, picked up and all
+STONE = (0.5, 0.5, 0.7, 1, 1.5, 2, 3)   # how many times as long, by where one happens to dig: 14 to 147 s for a job in the game
 CHESTS = 3                  # seconds at the chests, each time
 
 
@@ -37,7 +38,7 @@ class Land(Fake):
         self.wood = {t: "minecraft:log@%d" % self.luck.choice((0, 2)) for t in self.trees}
         self.rock = [far(12, 30) for _ in range(4)]
         self.pos = {n: far(0, 4) for n in self.names}
-        self.furnaces, self.blast, self.table, self.tooled = [], [], False, {}
+        self.furnaces, self.blast, self.table, self.tooled, self.chests = [], [], False, {}, 1
         for i in (*CRAFTS, "minecraft:log@0", "minecraft:log@2", COBBLE):
             self.kinds.labels.setdefault(i, i)
 
@@ -47,7 +48,7 @@ class Land(Fake):
                                        for n in self.names]}
 
     def do_store(self, name, near, radius):
-        return {**super().do_store(name, near, radius), "freeSlots": 27 - sum(math.ceil(n / (1 if "pickaxe" in i else 64)) for i, n in self.chest.items() if n > 0)}
+        return {**super().do_store(name, near, radius), "freeSlots": 27 * self.chests - sum(math.ceil(n / (1 if "pickaxe" in i else 64)) for i, n in self.chest.items() if n > 0)}
 
     def do_base(self, name, near, radius):
         return {"ok": True, "built": []}
@@ -106,6 +107,8 @@ class Land(Fake):
             if self.fetch(body, t, 1):
                 yield "missing: no tool for it: %s" % t
         got, wood = 0, "log" in (a.get("want") or a["what"])
+        if not wood:
+            slow = self.luck.choice(STONE)
         if not wood and not tools:
             yield "unseen: none of it"
         while got < a["count"]:
@@ -123,6 +126,11 @@ class Land(Fake):
             got += 1
         self.taken = {t: b for t, b in self.taken.items() if b != body}
         yield self.go(body, BASE) + CHESTS
+
+    def on_more_chests(self, body, a):
+        """Two chests: the wood for them is found on the way."""
+        yield self.go(body, BASE) + 60
+        self.chests += 2
 
     def on_craft(self, body, a):
         n, takes, table = CRAFTS[a["what"]]

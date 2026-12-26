@@ -10,7 +10,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
 from scheduler.__main__ import milestones
-from scheduler.book import Book, tidy, whole
+from scheduler.book import BACK, Book, tidy, whole
 from scheduler.dispatch import Scheduler, data
 from scheduler.plan import Planner, Want
 from scheduler.world import Down, Mod, Runner, World
@@ -144,6 +144,67 @@ class Planning(unittest.TestCase):
         self.assertEqual(1, told.count("some of this and that"))
         self.assertIn("a recipe for gt:plate@1 was left out", told)
 
+    def pack(self):
+        """A book with a few pages as the pack has them: {kind: [(how many, [cells])]}."""
+        pages = {
+            "minecraft:planks@0": [(64, ["Giant Log [tf:giant_log@0]"]), (2, ["Oak Wood [minecraft:log@0]"])],
+            "minecraft:stick@0": [(2, ["Oak Twig [carts:parts@73]"]), (2, ["Oak Wood Planks [minecraft:planks@0]"] * 2)],
+            "minecraft:flint@0": [(1, ["Flaming Arrow [bg:arrow@4]"]), (1, ["Gravel [minecraft:gravel@0]"] * 3)],
+            # (Fifty metals nobody has, and the one in reach last.)
+            "ore:craftingToolHardHammer": [(1, ["ore:toolHeadHammerOdd%d (Odd Hammer Head [gt:head@%d])" % (i, i), "Stick [minecraft:stick@0]"]) for i in range(50)] + [(1, ["ore:ingotIron (Iron Ingot [minecraft:iron_ingot@0])"] * 6 + ["Stick [minecraft:stick@0]"])],
+            "ore:ingotIron": [(1, ["Iron Thing %d [gt:thing@%d]" % (i, i)]) for i in range(9)],
+            "gt:pick@0": [(1, ["Stick [minecraft:stick@0]", "ore:craftingToolHardHammer (Hammer [gt:hammer@0] or 4 more)"])]}
+        made = {"ore:ingotIron": "minecraft:iron_ingot@0", "ore:craftingToolHardHammer": "gt:hammer@0"}
+
+        def ask(order, **q):
+            if order == "items":
+                return {"ok": True, "items": [{"kind": made[q["what"]], "label": "it"}] if q["what"] in made else []}
+            id, _, meta = made.get(q["what"], q["what"]).partition("@")
+            return {"ok": True, "crafting": [{"makes": {"id": id, "meta": meta or 0, "count": n, "label": id}, "takes": cells} for n, cells in pages.get(q["what"], ())][:q["limit"]]}
+
+        b = Book(ask)
+        for item, seconds, what in ("minecraft:log@0", 6, None), ("minecraft:gravel@0", 3, None), ("minecraft:flint@0", 15, "minecraft:gravel"):
+            b.add_source({"item": item, "seconds": seconds, "what": what})
+        return b
+
+    def test_what_can_be_had_goes_before_the_first_in_the_list(self):
+        """64 planks of a giant's log, sticks of twigs, and flint dug for: each stands before the way that can be gone."""
+        plan = Planner(self.pack()).plan([Want("w", {"minecraft:stick@0": 4, "minecraft:flint@0": 2})], {})
+        self.assertFalse(plan.missing)
+        self.assertEqual({"minecraft:log@0": 2, "minecraft:gravel@0": 6}, plan.gathered())
+
+    def test_what_is_missing_is_the_plain_thing(self):
+        """No way to a hammer: for want of iron, not of a head of the first metal in the list, nor of one of the things that melt to iron."""
+        plan = Planner(self.pack()).plan([Want("w", {"gt:pick@0": 1})], {})
+        self.assertEqual(["ore:ingotIron"], list(plan.missing["w"]))
+        b = self.pack()
+        b.add_source({"item": "minecraft:iron_ingot@0", "seconds": 5})
+        plan = Planner(b).plan([Want("w", {"gt:pick@0": 1})], {})
+        self.assertFalse(plan.missing)
+        self.assertEqual(6, plan.gathered()["minecraft:iron_ingot@0"])
+
+    def test_nobody_digs_for_what_may_be_crafted(self):
+        """Till the book has told how flint is made, only the logs are gathered."""
+        b = self.pack()
+
+        def late(key, how):
+            b.late += 1
+
+        b._get = late
+        plan = Planner(b).plan([Want("w", {"minecraft:flint@0": 2}), Want("logs", {"minecraft:log@0": 2})], {})
+        self.assertTrue(plan.reading)
+        self.assertEqual({"minecraft:log@0": 2}, plan.gathered())
+        self.assertIn("still being read", plan.missing["w"]["minecraft:flint@0"])
+
+    def test_the_buckets_of_the_route_go_round(self):
+        """What a craft of the route takes out of a full bucket leaves the empty one, by the name the route has for it."""
+        for name in "start.json", "lv.json":
+            with open(os.path.join(ROOT, "brain", "route", name), encoding="utf-8") as f:
+                items = json.load(f)["items"]
+            for k in ("water_bucket", "concrete_bucket", "clay_bucket_water"):
+                if k in items:
+                    self.assertIn(items[k]["id"], BACK, name)
+
     def test_a_worn_tool_is_that_tool(self):
         self.assertEqual("gregtech:gt.metatool.01@12", whole("gregtech:gt.metatool.01@13"))
         self.assertEqual("gregtech:gt.metaitem.01@13", whole("gregtech:gt.metaitem.01@13"))
@@ -203,9 +264,9 @@ class Reading(unittest.TestCase):
             b.hurry(0)
             for i in range(4):
                 b._answer("gt:thing@%d" % i)
-            time.sleep(4 * (slow + rest) + 0.3)
+            time.sleep(6 * (slow + rest) + 0.3)
             b.close()
-            self.assertEqual(4, len(at))
+            self.assertEqual(6, len(at))        # (And first how the two are made that are not gathered as themselves.)
             for one, two in zip(at, at[1:]):
                 (self.assertGreater if rest else self.assertLess)(two - one, slow + rest if rest else 0.09)
 
@@ -399,12 +460,12 @@ class Playing(unittest.TestCase):
             for g in json.load(f):
                 b.add_source(g)
         kind = b.load_route(d)
-        machines = {r["at"]: 1 for r in d["recipes"]} | {"nether": 1, "pick level 2": 3, "pick level 3": 3}
+        machines = {r["at"]: 1 for r in d["recipes"]} | {"nether": 1, "pick level 1": 8, "pick level 2": 3, "pick level 3": 3}
         for m in d["milestones"]:
-            plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1})
+            plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1, "TConstruct:pickaxe@0": 1})
             self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
             if m["id"] == "better_pick":
-                self.assertEqual([3], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
+                self.assertEqual([5], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
 
     def test_milestones(self):
         fake = Fake(4)
@@ -414,6 +475,36 @@ class Playing(unittest.TestCase):
         self.assertEqual([], milestones(s, d, tidy))
         self.play(fake, s, lambda: "release" in (fake.all[b].get("note") or ""))
         self.assertEqual("done", fake.all[a]["status"])
+
+    def test_milestones_that_are_routines(self):
+        d = {"milestones": [{"id": "look", "routine": "wild_fibre", "times": 2, "each": {"heading": ["east", "west"]}, "args": {"string": 2}, "unless": "part builder"},
+                            {"id": "make", "routine": "flint_tools", "after": ["look"], "needs": {"minecraft:flint": 4}, "once": {"part builder": {"minecraft:string": 2, "minecraft:flint": 1}}},
+                            {"id": "take", "routine": "ensure", "times": 2, "after": ["make"], "without": "TConstruct:pickaxe"}]}
+        jobs = milestones(self.sched(Fake(2)), d, tidy)
+        self.assertEqual(["look 1", "look 2", "make", "take 1", "take 2"], [data(j)["milestone"] for j in jobs])
+        self.assertEqual([{"string": 2, "heading": h, "store": BASE} for h in ("east", "west")], [j["args"] for j in jobs[:2]])
+        self.assertEqual((["look 1", "look 2"], {"minecraft:flint": 5, "minecraft:string": 2}, [{"name": "part builder"}]), tuple(data(jobs[2])[k] for k in ("after", "needs", "machine_new")))
+        # Where the table stands nothing is asked for it, and nobody goes looking.
+        jobs = milestones(self.sched(Fake(2), self.world(machines={"part builder": {"at": [[1, 64, 1]]}})), d, tidy)
+        self.assertEqual(["make", "take 1", "take 2"], [data(j)["milestone"] for j in jobs])
+        self.assertEqual(([], {"minecraft:flint": 4}), tuple(data(jobs[0])[k] for k in ("after", "needs")))
+
+    def test_who_has_a_pickaxe_is_not_given_one(self):
+        fake = Fake(2)      # (All of the pretended have one.)
+        fake.do_job(goal="Each takes one", routine="hold", args={}, data={"without": "TConstruct:pickaxe"})
+        s = self.sched(fake)
+        s.tick()
+        self.assertEqual({}, fake.runs)
+
+    def test_the_start_of_the_route(self):
+        """From nothing and from the first session's full chest, to a flint pickaxe each and four that break copper."""
+        from pretend_first import FIRST, STANDS, play
+        for chest, stands, most in ((FIRST, STANDS, 60), (None, (), 100)):
+            when, fake = play(16, chest, stands)
+            self.assertEqual(27, len(when), [(j["goal"], j["status"], j.get("note")) for j in fake.all.values() if j["status"] != "done"][:20])
+            self.assertLess(when["flint_picks"], most / 2)
+            self.assertLess(max(when.values()), most)
+            self.assertFalse([l for l in fake.log if l[2] == "FAILED" and not l[3].startswith("full")])
 
     def test_a_tool_for_gathering_is_named(self):
         fake = Fake(2, {"gt:hammer@0": 1})
@@ -661,6 +752,7 @@ class Playing(unittest.TestCase):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
         store, slots = fake.do_store, lambda: sum(-(-n // 64) for n in fake.chest.values())
         fake.do_store = lambda **q: {**store(**q), "freeSlots": max(0, 54 - slots())}
+        fake.at_more_chests = lambda body, run, a: fake.end(body, "unreachable: no place for it")
         s = self.sched(fake, world)
         for _ in range(400):
             fake.now += 5
@@ -693,6 +785,24 @@ class Playing(unittest.TestCase):
             fake.work()
         self.assertEqual("done", fake.all[id]["status"])
         self.assertEqual(2, sum(l[2] == "gather" for l in fake.log))
+
+    def test_help_goes_soon_and_only_once(self):
+        """All who dig are slow: another goes for one of them soon after his time, and not one for each."""
+        fake = Fake(12)
+        self.goal(fake, {"ore:logWood": 8})
+        s = self.sched(fake, self.world(levels={}))
+        s.tick()
+        first = len(fake.runs)
+        self.assertGreater(first, 1)
+        longest = max(j["data"]["secs"] for j in fake.all.values() if j.get("routine") == "gather")
+        for run in fake.runs.values():
+            run["until"] = fake.now + 5000
+        for went, after in ((0, longest + 10), (1, longest + 20)):
+            start = fake.now if not went else start
+            while fake.now < start + after:
+                fake.now += 2
+                s.tick()
+            self.assertEqual(first + went, sum(l[2] == "gather" for l in fake.log))
 
     def test_a_slow_machine_is_waited_for(self):
         """Short of steam it takes longer than told: nobody gives it up after three looks, and nobody makes it all again."""
@@ -940,6 +1050,26 @@ class Playing(unittest.TestCase):
         id = self.goal(fake, {"minecraft:chest@0": 1})
         self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
         self.assertEqual({"rounds", "craft"}, {l[2] for l in fake.log})
+
+    def test_the_pickaxes_made_for_all_go_in_the_chests(self):
+        """Who made them and found no room has them in hand: he keeps one, and one that has learnt something is not touched."""
+        fake, agents, store = Fake(2), Fake.do_agents, Fake.do_store
+        level, room = {"Body00": 0, "Body01": 1}, {"freeSlots": 0}
+
+        def do_agents():
+            a = agents(fake)
+            for b in a["agents"]:
+                b["inventory"][-1].update(count=3, tool={"HarvestLevel": level[b["name"]]})
+            return a
+        fake.do_agents, fake.do_store = do_agents, lambda **q: {**store(fake, **q), **room}
+        s = self.sched(fake, self.world(levels={}))
+        s.tick()
+        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "rounds"])
+        room["freeSlots"] = 40
+        fake.now += 5
+        s.tick()
+        job, = [j for j in fake.all.values() if j.get("routine") == "rounds"]
+        self.assertEqual(("Body00", ["stow", "fetch"], 1), (job["who"], [o["order"] for o in job["args"]["orders"]], job["args"]["orders"][1]["count"]))
 
     def test_a_body_that_is_gone(self):
         fake = Fake(2)

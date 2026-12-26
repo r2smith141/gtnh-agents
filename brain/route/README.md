@@ -5,34 +5,76 @@ same route as data, `route.py` counts it, and `tests/route.py` checks that this 
 goes on from here to the first MV machines.
 
 **The route has not been played.** Its main recipes and pick levels were checked in the running game and are listed at
-the end. The rest were read from the 2.9.0 sources, and those not found there say `"checked": false` in `lv.json`.
+the end. The rest were read from the 2.9.0 sources, and those that are still open say `"checked": false` in `lv.json`.
 Minutes are estimates.
 
-It starts with a flint pickaxe in hand. Making that is not counted: it takes three blank patterns (head, binding, rod).
+It starts with a flint pickaxe in hand for each agent. How they come by one is `start.json`, posted before `lv.json`
+and not counted in the times below:
+
+1. One agent puts up two more chests, before anything is stowed: the first session's chest was full. Meanwhile eight
+   look eight ways for wild cotton or flax, the string for the Part Builder's barricades. All turn back when there are 6
+   cotton (or 18 flax), counted with what the store holds.
+2. One agent makes the Tinkers tables that do not stand yet, two patterns and four flint pickaxes (`flint_tools`),
+   then twelve more. Each agent then takes one.
+3. Four agents dig till their pickaxe has harvest level 1, which copper, iron and tin veins want. A new flint one
+   has level 0 and holds for 113 blocks, and one flint gives 96 back: 4 are laid by for each. Any block counts, so when no
+   more stone is in sight they put one cobblestone down and break it, again and again. The playbook's 300
+   blocks are **not measured**.
+
+In a pretend world (`tests/pretend_first.py`), with guessed times and 16 agents, the first four pickaxes are there after
+about 7 minutes from the first session's chest and tables, and after about 30 from nothing. It has not been played.
+
+### Putting it up in the play world
+
+From the clone, once the server and the script runner are up. Look first where the things stand: MCP `find {name: "Ada",
+what: "TConstruct:ToolStationBlock"}` lists Tinkers' tables by their damage value (`meta`): 0 is the Tool Station, 1 to 4 a Part
+Builder, 10 to 13 a Stencil Table. Then in this order, leaving out what does not stand:
+
+    python -m scheduler --port 25660 base 184 64 377
+    python -m scheduler --port 25660 machine "tool station" --at ___ ___ ___
+    python -m scheduler --port 25660 machine "stencil table" --at ___ ___ ___
+    python -m scheduler --port 25660 machine "part builder" --at ___ ___ ___     # only if one stands
+    python -m scheduler --port 25660 route brain/route/start.json --post
+    python -m scheduler --port 25660 route brain/route/lv.json --post
+    python -m scheduler --port 25660 run                                         # in a window of its own; it stays open
+
+- `base` is the chest: here that of the first session. Furnaces near it are found without being told.
+- Name the tables **before** `start.json` is posted. A milestone on the board keeps what it asked for.
+- Posting twice does no harm. `start.json` goes first only so that its jobs stand first on the board.
+- Good when eight agents set out, each its own way. That "flint_tools makes them, for all at once" stands as missing beside
+  the jobs that take a pickaxe is right until they are made.
+- "The first two furnaces" is held for building: they put them down, then `release ID --machine furnace X Y Z`.
 
 ## The goal
 
-1. A Basic Steam Turbine, the first LV machine: 24 steel.
+1. A Basic Steam Turbine, the first LV machine: 32 steel.
 2. A Basic Wiremill, then a Basic Bending Machine, which the quest book advises first: 69 steel more.
 
 ## What decides the time
 
-The longest chain is about 2 h 50 min to the turbine and 4 h 10 min to the bender. The first 100 minutes rest on
+The longest chain is about 3 h 30 min to the turbine and 4 h 50 min to the bender. The first 100 minutes rest on
 guesses at how long finding things takes; the steel waits after that are counted from the recipes.
 
-smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces > steel > turbine
+smeltery > bronze pick > alloy smelter > compressors > firebricks > blast furnaces > steel > turbine
 
-1. **Diamonds are the hidden gate.** A firebrick casing wants concrete, concrete wants stone dust, and no practical way
+Beside it, only minutes shorter: bronze pick > 4 diamonds > macerators > stone dust > blast furnaces.
+
+1. **The alloy smelter comes before every other steam machine.** Compressor, macerator, extractor and forge hammer all
+   hold a piston, and this pack's piston wants a red alloy plate, which only an alloy smelter gives. It has no piston
+   itself. The forge hammer comes last: its anvil wants five blocks of iron, and those want a compressor. The twelve
+   pistons take 24 red alloy (some 20 raw redstone ore), so mine redstone as soon as the first bronze pick is there.
+2. **Diamonds are the hidden gate.** A firebrick casing wants concrete, concrete wants stone dust, and no practical way
    to stone dust was found without a macerator. A steam macerator takes two diamonds. A flint or new iron pick (level
    2) does not break diamond ore; a new bronze one (level 3) breaks the small ore. So build the one-block smeltery
    early and cast bronze heads in clay casts, which need no zinc.
-2. **Make stone dust from cobblestone, not gravel.** One takes 10 seconds in a steam macerator, against 40 from
+3. **Make stone dust from cobblestone, not gravel.** One takes 10 seconds in a steam macerator, against 40 from
    gravel. The first furnace wants 36: 6 minutes in one macerator. So the first two diamonds are enough to start, and
    stone dust goes before any ore.
-3. **Coke makes steel in 4 minutes, coal in 6**, and takes 2 a steel in place of 4. Light the first coke oven within
+4. **Coke makes steel in 4 minutes, coal in 6**, and takes 2 a steel in place of 4. Light the first coke oven within
    the first half hour. Three ovens keep four blast furnaces.
-4. **Light each blast furnace the moment it stands.** Use the first ingot for flint and steel, so that sulfur is
-   fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
+5. **Light each blast furnace the moment it stands.** The first five steel are for flint and steel, which here takes a
+   small steel gear and a small steel spring: 20 minutes in one furnace, 10 in two. Meanwhile two agents
+   build the portal's frame, which needs no flint and steel. Then sulfur is fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
 
 ## Order of work
 
@@ -44,12 +86,15 @@ smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces >
 | | Iron hand tools, then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
 | | Sixteen more furnaces, two banks: bricks, copper and tin all wait for furnaces in the first hour and a half | 2 | |
-| Iron tools ready | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), three bronze pickaxe heads, then 4 diamonds | 3 | rubber trees |
-| Bronze picks ready | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
-| Next | `boiler_steam`: 3 boilers, forge hammer, alloy smelter, extractor | 5 | raw rubber, which needs no sulfur |
-| Diamonds in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
+| Iron tools ready | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), five bronze pickaxe heads, then 4 diamonds | 5 | rubber trees |
+| Bronze picks ready | `boiler_steam` without its forge hammer and extractor: 3 boilers, alloy smelter; red alloy for the pistons | 5 | |
+| Next | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
+| Next | The forge hammer of `boiler_steam` | 2 | |
+| Diamonds and red alloy in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
 | 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | |
-| First ingot | Flint and steel, portal, sulfur | 3 | the furnace makes 4 steel for the ball mould |
+| Blast furnace 1 lit | The frame of the Nether portal, not lit yet: `portal` with `light` false | 2 | |
+| Five steel | Flint and steel, light the portal, sulfur | 3 | the furnaces make 4 steel for the block mould, then 4 for the ball mould |
+| Block mould cast | Glass in the alloy smelter, the extractor of `boiler_steam` | 2 | raw rubber, which needs no sulfur |
 | Sulfur back | Cables, circuit, hull, turbine | 4 | stock for blast furnaces 3 and 4 |
 | Last | Wiremill, bender | 4 | |
 
@@ -61,25 +106,25 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
-| Clay | 2,272 | 3,952 |
-| Raw Chalcopyrite Ore | 543 | 819 |
-| Raw Brown Limonite Ore | 610 | 815 |
-| Sand | 573 | 641 |
-| Cobblestone | 394 | 598 |
-| Gravel | 244 | 324 |
-| Raw Cassiterite Sand Ore | 191 | 245 |
+| Clay | 2,288 | 3,968 |
+| Raw Chalcopyrite Ore | 565 | 833 |
+| Raw Brown Limonite Ore | 712 | 917 |
+| Sand | 576 | 644 |
+| Cobblestone | 370 | 574 |
+| Gravel | 247 | 327 |
+| Raw Cassiterite Sand Ore | 96 | 123 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
-| Raw Coal Ore | 50 | 196 |
-| Logs | 161 | 173 |
+| Raw Coal Ore | 66 | 212 |
+| Logs | 257 | 269 |
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
-| Raw Redstone Ore | 10 | 39 |
+| Raw Redstone Ore | 27 | 56 |
 | Raw Diamond Ore | 4 | 4 |
 | Zinc Gravel Ore | 1 | 1 |
-| Steel Ingot | 24 | 93 |
+| Steel Ingot | 32 | 101 |
 
-Also two blank patterns for the brick forms (five from nothing, with the three for the flint pickaxe) and about 101 buckets of water (161 for all), not counting the 16 that fill
+Also two blank patterns for the brick forms (five from nothing, with the three for the flint pickaxe) and about 113 buckets of water (173 for all), not counting the 16 that fill
 each boiler. Water in the open is finite, so work by a large lake.
 
 The second column includes a second pair of blast furnaces.
@@ -88,7 +133,7 @@ The second column includes a second pair of blast furnaces.
 
 | Steel wait | 1 furnace | 2 | 4 |
 |---|---|---|---|
-| Turbine (24) | 96 min | 48 | 24 |
+| Turbine (32) | 128 min | 64 | 32 |
 | Wiremill and bender (69) | 276 min | 138 | 69 |
 
 Build two for the turbine. The second is cheap, as it shares a wall: 20 casings and its controller. The second pair
@@ -141,9 +186,12 @@ not replace the bronze heads.
 
 ## Still to check
 
-Recipes not read or not found in source: sticks, iron block, cauldron, coke oven bricks (block) and
-controller, steel nuggets, seared bricks and channel, glass, and the power of the compressor for cast iron and wood
-plates.
+The recipes were compared with the running pack's own list (2.9.0, 2026-12-25); what the list does not hold, such as
+wood frames, small springs and saw blades, was read in the sources.
+
+**Glass** for the extractor comes from glass dust in the alloy smelter with a block mould, four steel. A plain furnace
+makes none (tried in the game). By the quest text the smeltery and a chisel do it without steel. No agent has used a
+chisel yet, and in the simulation it saves at most 15 minutes.
 
 By source a Tinkers shovel of any level gets zinc gravel too.
 

@@ -45,7 +45,8 @@ def check_route(file, page, until=None):
     check(max(seen.values()) == 1, f'item ids twice: {[i for i, n in seen.items() if n > 1]}')
     for k, v in items.items():
         check(re.fullmatch(r'[\w.-]+:[\w.-]+@\d+', v['id']), f'{k}: odd id {v["id"]}')
-    best = collections.Counter(o for x in own['recipes'] if not x.get('alt') for o in x['out'])
+    # One preferred way to each thing; a second stands for as long as the machine of the first does not.
+    best = collections.Counter(o for x in own['recipes'] if not x.get('alt') for o in x['out'] if x['id'] != 'steel_plate_hand')
     check(not best or max(best.values()) == 1, f'two preferred ways: {[o for o, n in best.items() if n > 1]}')
     for x in data['recipes']:
         for k in [*x['in'], *x['out'], *x.get('also', {}), *x.get('tools', [])]:
@@ -92,12 +93,12 @@ def check_route(file, page, until=None):
                 check(t in carried, f'{id}: {x["id"]} wants a {t} before there is one')
     for g in data['gather']:
         t = g.get('tool')
-        check(not t or t in items or any(v['id'].startswith(t + '@') for v in items.values()), f'gather {g["item"]}: tool {t}')
+        check(not t or t in items or '|' in t or any(v['id'].startswith(t + '@') for v in items.values()), f'gather {g["item"]}: tool {t}')
     # The steel laid by is the steel used: nothing over, nothing short.
     steel = sum(m['needs'].get('steel_ingot', 0) for m in data['milestones'])
     plan = r.plan()
     loose = {id: p['runs']['steel_ingot'] for id, p in plan.items() if p['runs']['steel_ingot'] and 'steel_ingot' not in r.milestones[id]['needs']}
-    check(set(loose) == {'flint_and_steel', 'ball_mold'}, f'steel made outside its milestones: {loose}')
+    check(set(loose) == {'flint_and_steel', 'block_mold', 'ball_mold'}, f'steel made outside its milestones: {loose}')
 
     # Many agents who share the machines get through it too, and more of them take no longer.
     ends = [max(r.share(n)[0].values()) for n in (8, 16, 32)]

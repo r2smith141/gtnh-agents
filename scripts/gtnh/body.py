@@ -16,6 +16,9 @@ def near(a, b, far):
 
 
 FOOD = "any:food"
+# What wears with use, and has another number each time: not a thing gained, though the count says so.
+WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
+POCKET = "minecraft:dirt|minecraft:cobblestone"
 
 
 class Body:
@@ -56,6 +59,8 @@ class Body:
                                "ok": a.get("ok"), **({"kind": a["kind"], "error": a.get("error")} if "kind" in a else {})})
         if a.get("kind") == "died":
             raise Failed("died", "died", answer=a)
+        if order == "gather" and "gained" in a:
+            a["gained"] = {k: n for k, n in a["gained"].items() if not WEARS.search(k)}
         return a
 
     async def order(self, order, /, **args):
@@ -174,10 +179,18 @@ class Body:
         if a.get("ok") is False and not a.get("opened") and a["kind"] not in ("died", "busy", "args"):
             # (No chest was come to, out of a hole it dug, say. From where it got to there may be a way.)
             await self.come_to(store)
-            return (await self.order("stow", what=what, near=list(store), radius=radius, **more))["put"]
+            a = await self.order("stow", what=what, near=list(store), radius=radius, **more)
         if a.get("ok") is False:
             raise Failed(a["error"], a["kind"], a.get("lacks"), answer=a)
+        await self.pocket(store, radius)
         return a["put"]
+
+    async def pocket(self, store, radius=16):
+        """A few blocks to have on it, once the store has plenty: one of them gets a body out of oil, up a wall, or shuts off lava.
+        Never a reason to fail."""
+        a = await self.attempt("count", what=[POCKET], store=list(store), radius=radius)
+        if a.get("ok") is not False and a["carried"][POCKET] < 4 and a["stored"][POCKET] >= 128:
+            await self.attempt("fetch", take=[{"what": POCKET, "count": 4 - a["carried"][POCKET]}], near=list(store), radius=radius)
 
     async def provide(self, store=None):
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""
@@ -199,8 +212,9 @@ class Body:
         ways = (await self.order("recipes", what=what, limit=8)).get("crafting", [])
         return bool(ways) and all(r.get("table") for r in ways)
 
-    async def ingredients(self, what, limit=8):
-        """The ways to craft a thing by hand, as {kind: how many for one round}, each with how many a round makes."""
+    async def ingredients(self, what, limit=200):
+        """The ways to craft a thing by hand, as {kind: how many for one round}, each with how many a round makes. (The pack has ten
+        ways to oak planks before the one of an oak log, and twenty to sticks before the one of planks.)"""
         out = []
         for r in (await self.order("recipes", what=what, limit=limit)).get("crafting", []):
             need = {}

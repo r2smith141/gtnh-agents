@@ -30,7 +30,7 @@ AS_GOOD_AS = {'lv_alloy_smelter': ('steam_alloy_smelter', 2)}
 # The hand tools by the item of the route that is one.
 TOOLS = {'HardHammer': 'hammer', 'File': 'file', 'Saw': 'saw', 'Wrench': 'wrench', 'Screwdriver': 'screwdriver',
          'WireCutter': 'wire_cutter', 'Knife': 'knife', 'Mortar': 'mortar', 'SoftMallet': 'soft_mallet'}
-BUCKET_BACK = {'concrete_bucket', 'brick_block', 'grout', 'firebrick_casing', 'paper'}   # crafts that give their buckets back
+BUCKET_BACK = {'concrete_bucket', 'brick_block', 'grout', 'firebrick_casing', 'paper', 'seared_bricks'}   # crafts that give their buckets back
 
 
 def load(path=None):

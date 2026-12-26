@@ -6,7 +6,8 @@ from gtnh import Failed
 TABLE = "minecraft:crafting_table"
 
 
-async def run(body, what, count=1, store=None, table=None, using=None, keep=False):
+async def run(body, what, count=1, store=None, table=None, using=None, keep=False, parts=None):
+    # parts: {kind: how many} that it is to be made of, all of it together, tools too; without them, the first way that the store has the things for
     fetched, before = {}, (await body.pulse())["carries"]
 
     async def fetch(need):
@@ -31,7 +32,7 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
         if store:
             await body.come_to(store)
             # A way whose parts are at hand already, before the mod works one out from the raw stuff.
-            for need, makes in await body.ingredients(what):
+            for need, makes in [*([(parts, count)] if parts else ()), *await body.ingredients(what)]:
                 rounds = -(-count // makes)
                 carried, stored, _ = await body.stock(store, *need)
                 want = {k: (1 if "metatool" in k or "craftingTool" in k else n * rounds) for k, n in need.items()}
