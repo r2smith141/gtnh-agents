@@ -2336,6 +2336,18 @@ class Playing(unittest.TestCase):
         for n in "anywhere", "look":
             self.assertEqual(("taken", zone), (got[n]["status"], got[n]["args"].get("avoid")), n)
 
+    def test_barred_ground_by_the_chests_does_not_end_the_search(self):
+        """Where nobody knew a place, the job named the chests, was refused for the barred ground four blocks from them, and stayed so."""
+        fake = Fake(4)
+        what = "ore:logWood"
+        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([200, 64, 200], 40)}
+        world, (x, _, z) = self.world(), BASE
+        world.change(lambda c: c.update(avoid=[[x + 4, z - 11, x + 16, z + 3]]))
+        id = self.goal(fake, {"ore:logWood": 8})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[id]["status"] == "done", hours=2)
+        self.assertTrue(any(j.get("routine") == "scout" for j in fake.all.values()))
+        self.assertFalse([j["goal"] for j in fake.all.values() if (j.get("note") or "").startswith("args")])
+
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
         agents = fake.do_agents

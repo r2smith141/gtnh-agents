@@ -1800,6 +1800,11 @@ class Scheduler:
             if j.get("routine") in ("gather", "harvest"):
                 places = [args.get("near"), *(args.get("at") or ())] if j["routine"] == "harvest" else [args.get("near")]
                 if bad := next((p for p in places if isinstance(p, (list, tuple)) and len(p) == 3 and gap(p, zones) < (NARROW if j["routine"] == "gather" else 1)), None):
+                    if j["routine"] == "gather" and "step" in data(j) and list(bad) == list(s.config["base"]) and gap(bad, zones):
+                        # (The chests stand in for a place that nobody knows. Barred ground four blocks from them: no resin was
+                        # ever sent for, nor did anybody look for it.)
+                        self.post(id=j["id"], status="blocked", expect="open", note="unseen: nobody knows a place for %s, and near the chests is ground that is kept away from" % args.get("what"))
+                        return False
                     self.log("%s is not given out: %s is in ground that is kept away from" % (j["id"], bad))
                     self.post(id=j["id"], status="blocked", expect="open", note="args: %s is in ground that is kept away from, or right by it" % (bad,))
                     return False
