@@ -162,18 +162,6 @@ final class Board {
         return out;
     }
 
-    /** The goal each one named is at, by the name in small letters: of several jobs taken, the one last told of. */
-    static Map<String, String> goals() {
-        Map<String, JsonObject> at = new java.util.HashMap<>();
-        for (JsonObject j : JOBS.values()) {
-            if (!"taken".equals(j.get("status").getAsString()) || !j.has("who")) continue;
-            at.merge(j.get("who").getAsString().toLowerCase(java.util.Locale.ROOT), j, (a, b) -> b.get("updated").getAsLong() >= a.get("updated").getAsLong() ? b : a);
-        }
-        Map<String, String> out = new java.util.HashMap<>();
-        at.forEach((who, j) -> out.put(who, j.get("goal").getAsString()));
-        return out;
-    }
-
     private static JsonObject copy(JsonObject job, boolean args) {
         JsonObject o = new JsonObject();
         for (Map.Entry<String, JsonElement> e : job.entrySet()) if (args || !"args".equals(e.getKey()) && !"data".equals(e.getKey())) o.add(e.getKey(), e.getValue());

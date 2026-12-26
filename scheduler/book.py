@@ -28,7 +28,6 @@ TOOL = re.compile(r"^ore:craftingTool\w+$")
 EARLY = re.compile(r"ore:[a-z]+(?:[A-Z][a-z]+)*?(?:Iron|Copper|Tin|Bronze|Gold|Lead|Silver|Flint|Stone|Wood)\b")
 # The mod lists the first so many recipes of a sort, more if asked (one from before 2026-12-25 never does).
 FIRST, ALL = 40, 1000
-QUICK = 0.07            # seconds: a question that took longer is followed by a pause, so that the agents get their ticks
 # What is gathered so quickly (ticks each) is not made of anything else. To ask how, the answers led from cobblestone by way of dyes
 # and flowers through half the pack's book: a thousand questions before the first job.
 QUICKLY = 200
@@ -50,8 +49,8 @@ class Recipe:
     spill: float = 0                            # a casting: mB melted for it and not poured
     table: bool = False                         # wants a crafting table
     sorts: tuple = ()                           # one for any sort of a thing: ((the sort, its recipe), ...)
-    steam: float = 0                            # litres a run draws out of the boilers
     gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
+    steam: float = 0                            # litres one run takes in a machine that runs on it
     lying: bool = False                         # for what lies there anyway: nothing is made for it, nor asked how it could be
 
     @functools.cached_property
@@ -83,15 +82,26 @@ def pick(level):
     return "pick level %d" % level if level > 0 else ""
 
 
+# Tools whose number is how often they were used, and how often they can be: whatever its number, each is one.
+USES = {"IC2:itemTreetap": 16, "dreamcraft:WoodenBrickForm": 300}
+
+
+def uses(item):
+    """How often it may still be used; None if it is no tool of that sort."""
+    id, _, n = item.partition("@")
+    return USES[id] - int(n or 0) if id in USES and (n or "0").isdigit() else None
+
+
 def tidy(kind):
-    """One way to write a kind: with its mod, and without "@*"."""
+    """One way to write a kind: with its mod, and without "@*". A tool that wears by its number goes without the number: a used one is
+    one too. (Taken for new ones only, there were 39 brick forms in the chests, and the next bricks had one more made.)"""
     def one(k):
         k = k.strip()
         if k.startswith("~") or k.startswith(("ore:", "any:", "fluid:")):
             return k
         if ":" not in k:
             k = "minecraft:" + k
-        return k[:-2] if k.endswith("@*") else k
+        return k[:-2] if k.endswith("@*") else k.split("@")[0] if uses(k) is not None else k
     return "|".join(one(k) for k in kind.split("|"))
 
 
@@ -189,18 +199,14 @@ class Reader:
             key, how = self.line.get()
             if how is None:
                 return
-            begun = time.monotonic()
             try:
                 a = how(self.ask)
             except Exception as e:      # (Told to whoever wants the answer.)
                 a = e
-            took = time.monotonic() - begun
             with self.news:
                 self.asked[key] = a
                 self.news.notify_all()
-            # (A mod from before the index of 2026-12-25 goes through every recipe there is for each question, and the whole server waits
-            # meanwhile. Up to a tick and a bit is only the wait for the server's turn.)
-            time.sleep(max(self.pause, min(2, 3 * took) if took > QUICK else 0))
+            time.sleep(self.pause)
 
     def get(self, key, how, until):
         """The answer, or None if it is not there by then: the question stays in the line."""
@@ -316,9 +322,9 @@ class Book:
         """One of a route file: {out, in, tools, at, ticks, alt, lying}."""
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
-        made = self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
-                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")), steam=r.get("steam") or 0, lying=bool(r.get("lying")),
-                                    table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
+        made = self._fuelled(Recipe(r.get("at") or HAND, {o + "@0" if (o := tidy(k)) in USES else o: n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
+                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
+                                    table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4, steam=r.get("steam") or 0, lying=bool(r.get("lying"))))
         self.route += made
         if r.get("each"):
             self.each.update(m.key for m in made)

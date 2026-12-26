@@ -1,16 +1,13 @@
 package com.philipxjm.agents.client;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetHandlerPlayClient;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.util.ChatComponentText;
-import net.minecraftforge.common.MinecraftForge;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -32,7 +29,7 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 
 /**
  * The mod in a player's own game: it tells the server that it is there, keeps the board the server sends, puts the
- * agents' pins on JourneyMap, opens the board on a key and shows what the agent looked at is doing ({@link TaskBubble}).
+ * agents' pins on JourneyMap and opens the board on a key.
  */
 public final class PlayerGame extends GameSide {
 
@@ -41,10 +38,8 @@ public final class PlayerGame extends GameSide {
 
     /** What the server last sent; null until it has, and on a server without the mod. */
     static List<JsonObject> pins, jobs;
-    /** What each agent is at, by its name, in a line or two; null until the server has said (one with an older jar never does). */
-    static Map<String, List<String>> tasks;
 
-    private final AtomicReference<String> post = new AtomicReference<>(), taskPost = new AtomicReference<>();
+    private final AtomicReference<String> post = new AtomicReference<>();
     private NetHandlerPlayClient greeted;
     private MapPins map;
     private int ticks;
@@ -55,15 +50,14 @@ public final class PlayerGame extends GameSide {
         FMLCommonHandler.instance()
             .bus()
             .register(this);
-        MinecraftForge.EVENT_BUS.register(new TaskBubble());
         // (JourneyMap's classes are named in MapPins alone, which is not loaded without it.)
         if (Loader.isModLoaded("journeymap")) map = new MapPins();
     }
 
     @Override
     public void heard(String json) {
-        // (Each is the whole board, or the tasks of all agents: only the latest of either matters.)
-        (json.startsWith("{\"tasks\"") ? taskPost : post).set(json);
+        // (Each is the whole board: only the latest matters.)
+        post.set(json);
     }
 
     @SubscribeEvent
@@ -80,13 +74,10 @@ public final class PlayerGame extends GameSide {
             greeted = line;
             JsonObject hello = new JsonObject();
             hello.addProperty("hello", Wire.PROTOCOL);
-            hello.addProperty("tasks", true);
             Wire.toServer(hello);
         }
         String json = post.getAndSet(null);
         if (json != null) read(json);
-        String told = taskPost.getAndSet(null);
-        if (told != null) readTasks(told);
         if (map != null && pins != null) try {
             map.watch(mc.currentScreen);
             if (json != null || ++ticks % 20 == 0) map.show(pins);
@@ -100,9 +91,7 @@ public final class PlayerGame extends GameSide {
     private void forget() {
         greeted = null;
         post.set(null);
-        taskPost.set(null);
         pins = jobs = null;
-        tasks = null;
         if (map != null) try {
             map.clear();
         } catch (Throwable t) {
@@ -123,24 +112,6 @@ public final class PlayerGame extends GameSide {
             if (first) say("press " + key() + " for the agents' job board and pins");
         } catch (RuntimeException e) {
             LOG.error("the board as the server sent it", e);
-        }
-    }
-
-    private static void readTasks(String json) {
-        try {
-            Map<String, List<String>> all = new HashMap<>();
-            for (Map.Entry<String, JsonElement> e : new JsonParser().parse(json)
-                .getAsJsonObject()
-                .getAsJsonObject("tasks")
-                .entrySet()) {
-                List<String> lines = new ArrayList<>();
-                for (JsonElement line : e.getValue()
-                    .getAsJsonArray()) lines.add(line.getAsString());
-                all.put(e.getKey(), lines);
-            }
-            tasks = all;
-        } catch (RuntimeException e) {
-            LOG.error("the agents' tasks as the server sent them", e);
         }
     }
 

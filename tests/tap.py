@@ -39,6 +39,8 @@ class Body:
 
     async def block(self, at):
         at = tuple(at)
+        if at in getattr(self, "leaves", ()):
+            return {"id": tap.LEAF, "hardness": .2}
         if at in self.wood:
             return {"id": tap.WOOD, "meta": self.wood[at], "hardness": 1}
         if at in self.water:
@@ -58,20 +60,27 @@ class Body:
                 self.slow -= 1
                 self.pos = [(p + q) / 2 for p, q in zip(self.pos, a["to"])]
                 return {"ok": False, "error": "out of time on the way", "kind": "time"}
-            self.pos = list(a["to"]) if len(a["to"]) == 3 else [a["to"][0], 64, a["to"][1]]
+            self.pos = list(a["to"])
             for e in [e for e in self.lies if math.dist(e[0], self.pos) < 1.4]:
                 self.lies.remove(e)
-                self.has[tap.RESIN] = self.has.get(tap.RESIN, 0) + e[1]
+                k = tap.RESIN if e[1] else tap.SAPLING + "@0"
+                self.has[k] = self.has.get(k, 0) + (e[1] or 1)
+        if o == "dig":
+            self.leaves.remove(tuple(a["at"]))
+            self.lies.append([[a["at"][0] + .5, 64, a["at"][2] + .5], 0])
         if o == "equip":
             self.hand = a["what"]
         if o == "entities":
-            return {"ok": True, "entities": [{"pos": p, "item": {"id": "IC2:itemHarz", "count": n}} for p, n in self.lies] + [{"pos": self.pos, "item": {"id": "minecraft:egg"}}, {"pos": self.pos, "type": "Cow"}]}
+            return {"ok": True, "entities": [{"pos": p, "item": {"id": "IC2:itemHarz" if n else tap.SAPLING, "count": n or 1}} for p, n in self.lies] + [{"pos": self.pos, "item": {"id": "minecraft:egg"}}, {"pos": self.pos, "type": "Cow"}]}
         if o == "use":
             c, side = tuple(a["at"]), a["side"]
             dx, dz = FAR[side]
             off = (self.pos[0] - c[0] - .5) * dx + (self.pos[2] - c[2] - .5) * dz
             if off < .5 or math.dist((self.pos[0], self.pos[1] + 1.62, self.pos[2]), (c[0] + .5, c[1] + .5, c[2] + .5)) > 5 or not self.uses or self.hand != tap.TAP:
                 return {"ok": False, "error": "side %d is not in sight" % side, "kind": "unreachable"}
+            for l in getattr(self, "leaves", ()):
+                if l[1] == c[1] and any(l[0] == c[0] + k * dx and l[2] == c[2] + k * dz for k in (1, 2)):
+                    return {"ok": False, "error": "the block at %d %d %d is not in sight: IC2:blockRubLeaves at %d %d %d is in the way" % (*c, *l), "kind": "unreachable"}
             self.clicks.append((c, self.wood[c]))
             self.uses -= 1
             if not self.uses:
@@ -113,6 +122,19 @@ check("nothing is broken", set(b.wood) == wood and not {"gather", "dig", "break"
 on_foot = lambda b: all(a.get("walk") for o, a in b.asked if o == "goto") and not any({"with", "go", "times"} & set(a) for o, a in b.asked if o == "use") and "collect" not in b.orders
 check("nothing is asked for that breaks a way where none goes", on_foot(b), b.asked)
 check("the treetap goes back", "IC2:itemTreetap@1" in b.stowed, b.stowed)
+
+b = Body(grove(1, spots=(3, 0, 0, 0))); b.leaves = {(100, 65, 101), (100, 65, 102), (100, 66, 101)}; wood = set(b.wood)
+r, e = go(b, 1, near=[100, 64, 100], store=STORE)
+dug = [a["at"] for o, a in b.asked if o == "dig"]
+check("leaves before a spot are broken, no other, and the sapling is brought", r and r["tapped"] == 1 and b.leaves == {(100, 66, 101)} and len(dug) == 2 and set(b.wood) == wood and b.stowed.get(tap.SAPLING + "@0"), r, e, dug)
+b = Body(grove(1, spots=(3, 0, 0, 0))); b.leaves = {(100, 65, 101), (100, 65, 102)}
+tap.LEAVES = 1
+r, e = go(b, 1, near=[100, 64, 100], store=STORE)
+check("  but not many", e and not b.clicks and b.leaves, r, e, b.leaves)
+tap.LEAVES = 3
+b = Body(grove(1, spots=(3, 0, 0, 0))); b.leaves = {(100, 63, 101 + k) for k in range(3)}
+r, e = go(b, 1, near=[100, 64, 100], store=STORE)
+check("nobody stands on leaves", e and "no place to stand" in str(e) and len(b.leaves) == 3, e)
 
 b = Body(grove(3))
 r, e = go(b, 40, near=[100, 64, 100], store=STORE)
@@ -184,6 +206,12 @@ check("  less than was asked for is good too", r and 0 < r["got"] < 40, r, e)
 r, e = gather(b)
 check("  tapped out, the next is sent elsewhere, and nobody goes to look", e and e.kind == "unreachable" and str(e).startswith("nothing new of resin at 100 64 100, it was"), e)
 check("  and the treetap goes back", not any("Treetap" in k for k in b.has), b.has)
+b = Body(grove(3), chest=9, uses=2)
+r, e = gather(b, 40)
+check("  a treetap that breaks on the way: what came till then is home, and good", r and 2 <= r["got"] <= 6 and tap.RESIN not in b.has and b.stowed[tap.RESIN] == r["got"] and len(b.clicks) == 2, r, e)
+b = Body(grove(3), chest=0)
+r, e = gather(b, 40)
+check("  none to be had: said, and nothing is good about it", e and e.kind == "missing", r, e)
 r, e = gather(Body({}))
 check("  no tree there at all: it is looked for", e and e.kind == "unseen", e)
 r, e = gather(Body(grove(1, at=(8, 8), spots=(9, 0, 0, 0))), near=STORE)
@@ -211,6 +239,6 @@ for want, what in (None, tap.WOOD), ("IC2:blockRubWood@0", tap.WOOD), (None, "or
         r, asked, clicks = logs(want, what)
     except Exception as e:
         r, asked, clicks = None, repr(e), None
-    check(f"a job for logs ({what}, {want}) gathers as ever", r and asked == [(what, want)] and not clicks, r, asked)
+    check(f"a job for logs ({what}, {want}) is felled, and nothing tapped", r and asked == [("minecraft:log|minecraft:log2" if what == "ore:logWood" else what, want)] and not clicks, r, asked)
 print("all well" if not failed else "%d BAD" % failed)
 sys.exit(bool(failed))
