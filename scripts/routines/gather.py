@@ -85,13 +85,13 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         return n > 0
 
     async def woods():
-        """What he fells: any wood he has seen but rubber wood, which counts as "ore:logWood" too and is there to be tapped."""
+        """What he fells: any wood seen about where he stands but rubber wood, which counts as "ore:logWood" too and is there to be tapped."""
         if ANY not in what.split("|"):
             return what
         seen = (await body.attempt("find", what=what, radius=96, limit=200)).get("nearest") or ()
         return "|".join(dict.fromkeys([k for k in what.split("|") if k != ANY] + PLAIN + [i for h in seen if (i := h.get("id")) and i != RUBBER]))
 
-    told = near
+    told, asked = near, what
     if logs and told and not scout:
         radius = min(radius, ABOUT)
     if store and not near:
@@ -155,8 +155,10 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 if gap(near, avoid) < NARROW:
                     raise Failed(f"{[round(v) for v in near]} is in ground to keep away from, or right by it", "args")
                 reach = min(radius, int(gap(near, avoid)))
+            if logs:
+                asked = await woods()
             a = await body.dry(what, min(count - got, 48), want=want, near=near, radius=reach, y=y, heard=heard,
-                               keep=lambda c: gap(c, avoid) >= NARROW) if loose else await body.get(what=await woods() if logs else what, count=min(count - got, 48), want=want, near=near, radius=reach, y=low, quiet=quiet,
+                               keep=lambda c: gap(c, avoid) >= NARROW) if loose else await body.get(what=asked, count=min(count - got, 48), want=want, near=near, radius=reach, y=low, quiet=quiet,
                                bare=BARE if logs else None, heard=heard)
             got += a.get("got", 0)
             if not want and not a.get("broken") and "changed under the dig" in a.get("error", ""):
@@ -168,6 +170,9 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             if a.get("ok") or got >= count:
                 if store and got < count and await body.free_slots() < 6:
                     await body.stow(store, gained)
+                continue
+            if a["kind"] == "unseen" and logs and set((await woods()).split("|")) - set(asked.split("|")):
+                # (The place was far off, and what wood stands there he has seen only now that he is there.)
                 continue
             if a["kind"] == "unseen" and scout and looked < 6:
                 looked += 1
@@ -201,6 +206,9 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 # (Others stand elsewhere: nobody need look for the first tree.)
                 if store and gained:
                     await body.stow(store, gained)
+                if not got and ANY in what.split("|") and (await body.attempt("find", what=RUBBER, radius=radius, limit=1)).get("nearest"):
+                    # (In these words the scheduler sends the next ones to other trees for a while, and not here again.)
+                    raise Failed(f"nothing new of {what} at {' '.join(str(round(v)) for v in told)}, it was rubber trees, which are left to be tapped", "unreachable", answer=a)
                 raise Failed(f"no more logs within {radius} blocks of the place", "unreachable", answer=a)
             raise Failed(a["error"], a["kind"], answer=a)
     except Failed as f:
