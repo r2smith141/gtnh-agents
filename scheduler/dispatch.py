@@ -132,6 +132,7 @@ def left(item, tool=None):
 
 
 WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
+AFLOAT = "in the water of a field"      # what a body says (gtnh/body.py) that finds no way to the bank
 FILLERS, TRIP = 2, 12       # so many go for water at once, with so many buckets at most (a full one takes a slot of its own)
 SHORT = 60                  # seconds that a craft for the stock, or the loading of an oven, is let end before a goal calls him off
 HOLDS = 300             # seconds that what was last seen in a chest still counts, once it is not known any more
@@ -928,7 +929,7 @@ class Scheduler:
                         here, old = (j["updated"] / 1000, j["args"].get("near") or [int(v) for v in n.groups()]), self.dry.get(j["args"]["what"], [])
                         if here not in old:
                             self.dry[j["args"]["what"]] = [h for h in old if now - h[0] < DRY] + [here]
-                    if (m := WALLED.search(words)) and int(m.group(1)) <= FEW and j.get("who") and not d.get("claim"):
+                    if ((m := WALLED.search(words)) and int(m.group(1)) <= FEW or AFLOAT in words) and j.get("who") and not d.get("claim"):
                         self.shut_in(j, words, alive, jobs)
                     elif d.get("beside") and kind in ("unseen", "unreachable"):
                         # (It was a guess that there is some there. Nothing is wrong with the way, and nobody need look for it.)
@@ -1427,7 +1428,9 @@ class Scheduler:
                 size = min(size, max(1, best - KEPT)) if best else size
         elif r.at == FILL:
             # (Eight went at once, with a bucket or two each, to the same few blocks of water: up to a minute each, and it ran out.)
-            size, most = TRIP, max(0, FILLERS - s.using[FILL])
+            # One more for a few buckets of another sort: behind sixty that are wanted sooner, a goal's one bucket waited for the last of them.
+            few = s.using[FILL] == FILLERS and total <= 4 and not any(j["status"] in ("open", "taken") and data(j).get("step") == step.id for j in s.jobs)
+            size, most = TRIP, max(int(few), FILLERS - s.using[FILL])
         elif r.at == HAND:
             size, most = max(1, min([120, int(1200 / max(1, sum(solid.values())))] + [WEARS[k] for k in r.tools if k in WEARS])), total
         elif r.at == FURNACE:

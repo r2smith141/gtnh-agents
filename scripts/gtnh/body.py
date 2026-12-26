@@ -17,6 +17,7 @@ def near(a, b, far):
     return max(abs(a[0] - b[0]), abs(a[2] - b[2])) <= far
 
 
+_wells = {}     # {port: what its water.json said last}
 WORLDS = pathlib.Path(__file__).resolve().parents[2] / "brain" / "worlds"
 # What sets out for somewhere, and may break a way there.
 WALKS = {"goto", "fetch", "stow", "gather", "craft", "smelt", "mend", "break", "place"}
@@ -83,7 +84,12 @@ class Body:
         except (AttributeError, TypeError, IndexError):
             return None
         file = WORLDS / f"127.0.0.1-{port}" / "water.json"
-        return json.loads(file.read_text(encoding="utf-8")) if file.exists() else None
+        try:
+            _wells[port] = json.loads(file.read_text(encoding="utf-8")) if file.exists() else None
+        except ValueError:      # (Just being written, or a comma too many: what it said before. Else every order of every script would fail.)
+            if port not in _wells:
+                raise Failed(f"{file} cannot be read: mend it, or take it away", "other")
+        return _wells[port]
 
     async def _to_the_well(self, args):
         """What is to be asked for instead of any water that is near, and why nothing is: (args, answer)."""
@@ -91,8 +97,7 @@ class Body:
         if not well:
             return args, None
         if "water" in str(args.get("on")):
-            go, no = await self._round_the_field("goto", {"to": well["at"], "range": well.get("range", 4)})
-            a = no or await self._asked("goto", go)
+            a = await self.attempt("goto", to=well["at"], range=well.get("range", 4))    # (With all that helps who stands in a plant or a cauldron.)
             return {**args, "radius": well.get("radius", 14)}, None if a.get("ok") else {**a, "error": f"no way to where water is taken, and none is taken elsewhere: {a.get('error')}"}
         at, no, what = args.get("at"), well.get("not"), str(args.get("with"))
         if at and no and "ucket" in what and not re.search(r"water|lava|concrete", what, re.I) and no[0] <= at[0] <= no[2] and no[1] <= at[2] <= no[3]:
@@ -112,7 +117,7 @@ class Body:
         if here:
             cell = [int(v // 1) for v in at]
             if "water" in str((await self._asked("block", {"at": cell})).get("id")):
-                a = await self._asked("goto", {"to": here["out"], "range": 1, "walk": True})
+                a = await self.attempt("goto", to=here["out"], range=1, walk=True)
                 if not a.get("ok"):
                     return args, {**a, "error": f"he is in the water of a field, and nothing is broken there: no way to its bank at {here['out']}: {a.get('error')}"}
         to = args.get("to")

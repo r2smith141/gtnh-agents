@@ -127,6 +127,10 @@ check("a bucket on the field's water by its place: refused", not dip(l, at=[180,
 for a in ({"at": [150, 62, 372], "with_": CLAY}, {"at": [180, 63, 390], "with_": "hand"}, {"at": [180, 62, 390], "with_": "minecraft:water_bucket"}, {"on": "minecraft:farmland", "with_": "x:seed"}):
     l = Lake()
     check(f"as ever: {a}", dip(l, **a)["ok"] and [o for o, _ in l.asked] == ["use"], l.asked)
+file = gtnh.body.WORLDS / "127.0.0.1-25999" / "water.json"
+file.write_text('{"at": [150, 63')
+l = Lake()
+check("the file half written: what it said before holds", dip(l, on="minecraft:water", with_=CLAY)["ok"] and [o for o, _ in l.asked] == ["goto", "use"], l.asked)
 
 # Nobody breaks a way through a field.
 (gtnh.body.WORLDS / "127.0.0.1-25999" / "water.json").write_text(json.dumps({**WELL, "fields": [{"box": [170, 385, 193, 398], "out": [175, 63, 385]}]}))
