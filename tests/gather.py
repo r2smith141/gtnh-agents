@@ -111,7 +111,7 @@ async def main():
 
     b = Grove(at(300, 9, id="BiomesOPlenty:logs1") + at(306, 9, id=RUB), [0, 64, 0])
     r = await gather(b, "ore:logWood", 32, near=[300, 64, 0], store=HOME)
-    check("wood of a name he learns only at the place, far off: had, and no rubber wood asked for", r == {"got": 32} and b.tries == 2 and RUB not in b.asked, (r, b.tries, b.asked))
+    check("wood of a name he learns only at the place, far off: had, and no rubber wood asked for", r == {"got": 32} and b.tries == 1 and RUB not in b.asked, (r, b.tries, b.asked))
     for name, trees, words in ("rubber trees alone", at(300, 9, id=RUB), "nothing new of ore:logWood at 300 64 0, it was rubber trees"), ("no trees at all", [], "no more logs within"):
         b = Grove(trees, [0, 64, 0])
         try:
