@@ -16,6 +16,7 @@ INF = float("inf")
 # What a unit costs more that is made where nothing stands yet: only what no standing machine can make waits for one.
 COMING = 1e5
 IDLE = "+stock"     # goes after the id of a step that is for the stock
+ALSO = 8            # so many things that turn out too little are looked up one by one, before all that is wanted is
 DEAD = 1e9          # what a thing costs that there is no way to: a plan goes through one only if every way does
 BIT = 900           # seconds between the bits of what is gathered for a machine that is long at it
 LACK = 1e5          # and on top of that, by what such a way fails for: what is told of is the least out of reach
@@ -271,8 +272,14 @@ class Planner:
         """`stock` {item: how many}: all that is had or being made. `tools`: of it (or besides), what is not to be used up.
         `idly`: what is being laid in for the stock. A goal does not wait for that."""
         # (What is had needs no recipe looked up, and the first look at the pack's book takes minutes.)
-        out = self._plan(wants, stock, tools, idly, False)
-        return self._plan(wants, stock, tools, idly, True) if out is None else out
+        # (A thing or two more is mostly all that turns out too little, like the hammers that the plates wear out. With all of a whole route
+        # looked up for them each round took four seconds; one thing at a time gave the same plan in a tenth of one.)
+        self.also = []
+        for _ in range(ALSO):
+            if (out := self._plan(wants, stock, tools, idly, False)) is not None:
+                return out
+            self.also.append(self.lacked)
+        return self._plan(wants, stock, tools, idly, True)
 
     def _plan(self, wants, stock, tools, idly, whole):
         """With ways looked up for the `whole` of what is wanted, or only for what there is too little of: None if that was not
@@ -301,6 +308,7 @@ class Planner:
             for k in narrow_first(w.needs):
                 if self._take(k, w.needs[k]) > 0 or whole:
                     look.append(k)
+        look += self.also
         self.pool = pool
         self._of.clear()        # (Which items go by a kind may be known only once its ways are.)
         graph = self._explore(look)
@@ -416,7 +424,7 @@ class Planner:
                 self.out.missing.setdefault(self.want, {})[kind] = "the recipe book is still being read"
                 return
             if kind not in self.cost and not self.whole:
-                self.short = True
+                self.short, self.lacked = True, kind
                 return
             # (There is no whole way to it. What can be done of it is done all the same, but the pack has endless such chains.)
             many = self._common(kind) if kind not in self.pins else []
