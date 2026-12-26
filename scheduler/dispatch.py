@@ -550,6 +550,14 @@ class Scheduler:
                     out[id] = secs / n
         return out
 
+    def manned(self, s, j):
+        """(the machine, its place) that somebody was sent to by hand. (Iron sands were in the macerator by such a job, and gypsum
+        was brought to it: "nothing went in".)"""
+        a = j.get("args") or {}
+        at = a.get("furnaces" if j["routine"] == "smelt" else "at")
+        if j["routine"] in ("machine", "cast", "smelt") and isinstance(at, (list, tuple)):
+            return next(((name, p) for name, all_ in s.places.items() for p in all_ if list(p) == list(at)), None)
+
     def running(self, s):
         """What the jobs under way have taken and will bring; which machines they hold."""
         s.idly = Counter()
@@ -560,6 +568,9 @@ class Scheduler:
                 d = data(j)
                 cooking = d.get("phase") == "load" and j["status"] == "done" and not d.get("next")
                 own = j["status"] == "taken" and j.get("routine") and d.get("needs")
+                if j["status"] == "taken" and j.get("routine") and "step" not in d and not d.get("machine") and (at := self.manned(s, j)):
+                    s.using[at[0]] += 1
+                    s.used.append(at)
                 if s.room is not None and j["status"] == "taken" and j.get("routine") == "more_chests" and s.now - j["updated"] / 1000 < 180 and d.get("tries", 0) < TRIES:
                     # (They stand before anybody is back who sets out now. But not on the word of one who has failed again and again.)
                     s.room += 27 * (j["args"].get("count") or 1)
