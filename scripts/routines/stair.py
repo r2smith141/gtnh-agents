@@ -374,6 +374,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         over = (new[0][0], new[0][1] + 1, new[0][2])
         column = [(over[0], over[1] + k, over[2]) for k in range(4)]
         beside = {tuple(p + d for p, d in zip(q, s)) for q in (*new, *column) for s in SIDES} | {*new, *column}
+        slid = lambda c: any(g[0] == c[0] and g[2] == c[2] and g[1] <= c[1] <= g[4] for g in gaps)  # (Where an earlier run had gravel come down.)
         for _ in range(LANDS):
             there = await blocks(beside)
             if any(LIQUID.search(q.get("id") or "") for q in there.values()):
@@ -381,11 +382,11 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             if any(not there[o].get("air") for o in opened):
                 return  # (It is down.)
             tops = {(o[0], o[1] + 1, o[2]) for o in opened} - set(opened)
-            if not any(LOOSE.search(there[t].get("id") or "") or there[t].get("air") and t not in was and not outside(t) and (t != over or LOOSE.search(b.get("id") or "") or t not in mine) for t in tops):
+            if not any(LOOSE.search(there[t].get("id") or "") or there[t].get("air") and t not in was and (t == over and (LOOSE.search(b.get("id") or "") or slid(t) and t not in mine) or not outside(t) and (t != over or t not in mine)) for t in tops):
                 return
             await asyncio.sleep(0.1)
 
-    async def step(i):
+    async def step(i, again=None):
         """The cells of a step opened and gone down to. What stopped it, or None.
 
         The middle one first, which is level with the feet. Whoever breaks a block goes after what it drops, and where that lies in
@@ -394,11 +395,15 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
         A level step has two cells, and nothing over them that has to go: both are dug from the step before, and what they drop lies
         on the floor, where he goes next. Only an ore is broken as the mod does it, which knows whether the pickaxe is good enough,
-        and it comes last, with the other cell open for whoever goes after the drop."""
+        and it comes last, with the other cell open for whoever goes after the drop.
+
+        'again': gravel has landed in it after all was dug, and it goes on from there: (what was dug how often, what was filled, how many
+        times so far)."""
         nonlocal dug
         s, new, flat = steps[i], cells(i), level_at(i)
         floor = (s[0], s[1] - 1, s[2])
-        open_now.clear()
+        if not again:
+            open_now.clear()
         # (What is open of the first of them may be from last time.)
         mine_now = {c for c in new if i == began + 1 and known[c].get("air")}
         if found := await danger(new, mine_now) or await under(i):
@@ -406,7 +411,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         veins = {tuple(h["at"]) for h in await body.find(ore, radius=6, limit=200)} & set(new) if flat else set()
         if len(veins) == len(new) and not hard:
             return await stop_at(("ore all over the way", new[0]), i)
-        dug_here, refilled = {}, set()  # {cell: how often it was dug}; (those filled at once, unseen what lay behind)
+        dug_here, refilled, landed = again or ({}, set(), 0)  # {cell: how often it was dug}; (those filled at once, unseen what lay behind); gravel come down later
+        hung = 0
         while True:
             # (All three looked at each time: gravel slides into those that were open, a while after, and hides the one below.)
             there = await blocks(new)
@@ -482,6 +488,12 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                     continue
                 if any(not now[o].get("air") for o in order[:order.index(c)]):
                     continue  # (Something slid in before it: that first.)
+                if "Falling Block" in br["error"] and hung < LANDS:
+                    hung += 1   # (Gravel on its way down, right before him: over in a moment. What is beside it counts first.)
+                    if found := await danger(new, {*mine_now, *open_now}):
+                        return await stop_at(found, i)
+                    await asyncio.sleep(0.1)
+                    continue
                 return await stop_at(("lava" if "lava lies" in br["error"] else br["error"], c), i)
             dug += 1
             dug_here[c] = dug_here.get(c, 0) + 1
@@ -548,18 +560,22 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 # known beside it meanwhile counts first.)
                 if f.kind != "unreachable" or "no way" not in str(f) or not left:
                     raise
-                # (Told of no way, the mod may yet walk to the nearest place it knows of. From anywhere but the step before, the hole can be neither
-                # judged nor shut. And first the wait, then the look: what comes in meanwhile is seen before he goes.)
+                # (Told of no way, the mod may yet walk to the nearest place it knows of. From anywhere but the step before, or the top of the gravel that
+                # has landed in this one, the hole can be neither judged nor shut. And first the wait, then the look: what comes in meanwhile is seen before he goes.)
                 await asyncio.sleep(0.5)
                 here, last = (await body.pulse())["pos"], steps[i - 1]
-                if max(abs(here[0] - last[0] - 0.5), abs(here[2] - last[2] - 0.5)) > 1 or abs(here[1] - last[1]) > 0.6:
+                on_it = [int(v // 1) for v in here] == [s[0], s[1] + 1, s[2]]
+                if not on_it and (max(abs(here[0] - last[0] - 0.5), abs(here[2] - last[2] - 0.5)) > 1 or abs(here[1] - last[1]) > 0.6):
                     raise
                 there = await blocks((*new, floor))
                 balks.append({"step": i, "saw": {" ".join(map(str, c)): b.get("id") or "unseen" for c, b in there.items()}})
                 body.got(balks=balks)
                 if found := await danger(new, set(new)):
                     return await stop_at(found, i)
-                if any(not there[c].get("air") for c in new):
+                if inside := [there[c] for c in new if not there[c].get("air")]:
+                    if landed < 3 and all(LOOSE.search(b.get("id") or "") for b in inside):
+                        await back(i - 1)
+                        return await step(i, (dug_here, refilled, landed + 1))
                     raise
         open_now.clear()
         return None
