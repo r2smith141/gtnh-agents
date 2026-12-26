@@ -21,6 +21,7 @@ PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|dou
 LOOSE = re.compile(r"gravel|sand(?!stone)", re.I)
 RUBBLE = re.compile(r"cobble|:dirt|:stone\b|pickaxe", re.I)
 LAVA = 6            # nearer than so many blocks to lava no ore is taken
+HOPS = 60           # so often two seconds of the way home, at the most
 DEEP = 6            # the drop comes down so far at the most
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
 ROUND = SIDES[:4]
@@ -179,14 +180,18 @@ async def afterwards(body, at, there, land, c, had, home):
     """The ore is out, or going: what it held back is looked at, the hole shut if need be, and the drop fetched if the floor is still good.
     If something flows in, he does not stand there and wait for it: he goes back to where he came from."""
     async def away(why):
-        a = await body.attempt("goto", to=list(home), range=1, walk=True)
+        # (Two seconds at a time, and the way reckoned anew: on the way the mod does not look whether lava has come across it since.)
+        for _ in range(HOPS):
+            a = await body.attempt("goto", to=list(home), range=1, walk=True, ticks=40)
+            if a.get("ok") or a.get("kind") != "time":
+                break
         return why + ("" if a.get("ok") else f"; and no way back on foot: {a.get('error')}")
 
     async def fill():
         """The hole shut from where he stands: whether that was tried. ('from' is his cell. Without it `place` goes and looks for a better place,
         or builds one; and with it, once a current has pushed him off, it walks and digs its way back there. So then it is not asked at all.)"""
         pos = (await body.pulse())["pos"]
-        if [int(v // 1) for v in (pos[0], pos[1] + 0.01, pos[2])] != list(c):
+        if [int(v // 1) for v in (pos[0], pos[1] + 0.2, pos[2])] != list(c):     # (As the mod reckons it: afloat, or on soul sand, he is a little lower.)
             return False
         await body.attempt("place", at=list(at), what=FILL, from_=list(c))
         return True
@@ -307,6 +312,8 @@ async def run(body, at, stand=None, store=None, spare=12):
                 # (What lies open beside it already may be the gallery he comes from. Where it goes down further, it is an edge: not there.)
                 own = {s, add(s, (0, 1, 0)), *new}
                 known = shallow(c[1])
+                if new[-1] not in air and add(new[-1], (0, 1, 0)) in air:
+                    continue    # (It would be dug out of the floor of what lies over it, a cave or a gallery that others walk in.)
                 if all(q in air for q in new) or any(add(q, e) in air and add(q, e) not in known or LIQUID.search(there.get(add(q, e), {}).get("id") or "") for q in new for e in SIDES if add(q, e) not in own):
                     continue
                 ways.append((up, near(s), s, c, sorted(known)))

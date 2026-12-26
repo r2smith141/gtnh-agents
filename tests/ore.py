@@ -105,6 +105,15 @@ for high in 3, 4:
     [w.see((x, 51 + k, -1)) for x in range(5, 16) for k in range(1, high + 1)]
     r, f, changed = take(w, c, pos=(9, 52, -1))
     check(f"two under the floor of a corridor {high} high: had", f is None and sum(r["got"].values()) == 1 and w.get(c) != "Limonite Ore", (r, f, changed))
+for seen in True, False:
+    c = (12, 50, 0)
+    w = place(c)
+    hollow = {(x, y, z) for x in (11, 12) for y in (54, 55) for z in (-1, 0, 1)}
+    w.cells.update({q: "air" for q in hollow})
+    if seen:
+        [w.see(q) for q in hollow]
+    r, f, changed = take(w, c, pos=(9, 52, -1))
+    check(f"a cave right over the step, {'known' if seen else 'not known'}: nothing is opened into it", not changed & {(11, 53, 0), (12, 53, 0)}, (r, f, changed))
 w = place(STEP)
 for y in range(45, 54):
     w.put((12, y, 0), "air")
@@ -225,13 +234,51 @@ r, f, changed = take(w, ROOF, pos=(7, 52, 0))
 check("  pushed from his cell: nothing is put, he goes, and it says the hole is open", f and "stands open" in f.why and not hasattr(w, "placed") and w.pos == (7, 52, 0) and r["shut"] is False, (r, f, w.pos))
 
 
+class Long(Pushed):
+    """The way home takes four turns. Told of no end to a turn, he would walk on by the way first reckoned."""
+    turns = 0
+
+    async def attempt(self, o, **q):
+        if o == "goto" and q["range"] == 1:
+            assert q.get("walk") and q.get("ticks", 9999) <= 40
+            self.turns += 1
+            if self.turns < 4:
+                return {"ok": False, "error": "out of time on the way", "kind": "time"}
+            if self.barred:
+                return {"ok": False, "error": "no way there", "kind": "unreachable"}
+        return await super().attempt(o, **q)
+
+
+for barred in False, True:
+    w = Long()
+    w.barred = barred
+    w.put(ROOF, "Limonite Ore")
+    w.after = {(10, 57, 0): "flowing_water"}
+    r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+    check(f"  the way home is reckoned anew every two seconds{', and said when there is none any more' if barred else ''}", f and w.turns == 4 and ("no way back on foot" in f.why) == barred, (r, f, w.turns))
+
+
+class Afloat(Cave):
+    """He bobs a little under the floor of his cell, as in water or on soul sand: to the mod he is in it."""
+    async def pulse(self):
+        a = await super().pulse()
+        return {**a, "pos": [a["pos"][0], a["pos"][1] - 0.12, a["pos"][2]]}
+
+
+w = Afloat()
+w.put(ROOF, "Limonite Ore")
+w.after = {(10, 57, 0): "flowing_water"}
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  a little low in his own cell: he is in it, and shuts the hole", f and "is shut" in f.why and w.get(ROOF) == COBBLE, (r, f))
+
+
 class Creeps(Cave):
     """Water comes in by the way while he goes for the drop."""
     steps = 0
 
     async def attempt(self, o, **q):
         a = await super().attempt(o, **q)
-        if o == "goto" and "ticks" in q:
+        if o == "goto" and "ticks" in q and q["range"] < 1:     # (not the way home)
             self.steps += 1
             if self.steps == 1:
                 self.put((10, 52, 0), "flowing_water")
