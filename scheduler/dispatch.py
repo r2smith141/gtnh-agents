@@ -7,7 +7,7 @@ import contextlib, json, math, re, time, traceback
 from collections import Counter, defaultdict
 from dataclasses import replace
 
-from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, pick, tidy, whole
+from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, USES, narrow_first, pick, tidy, uses, whole
 from .plan import IDLE, Planner, WEARS, Want, more_machines
 from .world import Down
 
@@ -128,6 +128,9 @@ def left(item, tool=None):
     m = re.match(r"minecraft:(\w+)_(?:pickaxe|shovel|axe)@(\d+)$", item)
     if m and m.group(1) in LASTS:
         return LASTS[m.group(1)] - int(m.group(2))
+    if (n := uses(item)) is not None:
+        # (Not blocks, but clicks or crafts. With an eighth left or less it is as good as worn out.)
+        return n if n > USES[item.split("@")[0]] // 8 else 0
     if tool and "TotalDurability" in tool:
         return 0 if tool.get("Broken") else tool["TotalDurability"] - tool.get("Damage", 0)
     return math.inf
@@ -366,7 +369,7 @@ class Scheduler:
                     continue
                 del s.good[whole(item)]
             # (A tool all but worn out is none: whoever took it came back with half of what he was sent for.)
-            if left(item) > WORN:
+            if left(item) > (WORN if uses(item) is None else 0):
                 s.chest[whole(item)] += n
                 s.lasts[None][whole(item)] = left(item)
             else:
@@ -391,7 +394,7 @@ class Scheduler:
                         s.worn.setdefault(a["name"], []).append(st.get("label") or "")
                     if tool and st["id"] in MINES and not tool.get("Broken"):
                         s.picks[a["name"]] = max(s.picks.get(a["name"], 0), int(tool.get("HarvestLevel") or 0))
-                    if left(item, tool) <= WORN:
+                    if left(item, tool) <= (WORN if uses(item) is None else 0):
                         s.spent.add(item)
                         continue
                     s.lasts[a["name"]][item] = left(item, tool)
@@ -1463,7 +1466,8 @@ class Scheduler:
             few = s.using[FILL] == FILLERS and total <= 4 and not any(j["status"] in ("open", "taken") and data(j).get("step") == step.id for j in s.jobs)
             size, most = TRIP, max(int(few), FILLERS - s.using[FILL])
         elif r.at == HAND:
-            size, most = max(1, min([120, int(1200 / max(1, sum(solid.values())))] + [WEARS[k] for k in r.tools if k in WEARS])), total
+            size, most = max(1, min([120, int(1200 / max(1, sum(solid.values())))] + [WEARS[k] for k in r.tools if k in WEARS]
+                            + [int(s.lasts[None][i]) for k in r.tools if uses(k) is not None and (i := self.freshest(s, k))])), total
         elif r.at == FURNACE:
             # Those standing together are lit and emptied together (the mod shares a lot out among those near). A lot is no
             # more than three minutes' work, or something pressing would wait long for its turn.
@@ -1659,10 +1663,10 @@ class Scheduler:
             d["secs"] = round(runs * each)
             if r.tools:
                 args["tools"] = list(r.tools)
-                if s.spent or s.good:
+                if s.spent or s.good or any(uses(k) is not None for k in r.tools):
                     # (By its number: told the kind alone, he would go with the worn one that he has, or take one from the chests.)
                     args["worn"] = {k: sorted(i for i in s.spent if self.book.kinds.match(k, i)) for k in r.tools}
-                    args["fresh"] = {k: i for k in r.tools if (i := self.freshest(s, k))}
+                    args["fresh"] = {k: i for k in r.tools if (i := self.fit_tool(s, r, k, runs))}
             if any(k.split("@")[0] in ("minecraft:stone", "minecraft:cobblestone") for k in args["what"].split("|")):
                 # (The nearest stone is under the chests: two went down a shaft there to seventeen under them.)
                 args.setdefault("y", [int(base[1]) - UNDER, 255])
@@ -1686,7 +1690,7 @@ class Scheduler:
                                                   {"order": "stow", "what": [item], "near": base}]}
         elif r.at == HAND:
             # (Told what it is made of, or he would try the first way in the pack's list: planks of a giant's log, sticks of twigs.)
-            routine, args = "craft", {"what": item, "count": int(makes[item]), "store": base, "parts": {**takes, **{k: 1 for k in r.tools}}}
+            routine, args = "craft", {"what": item, "count": int(makes[item]), "store": base, "parts": {**takes, **{(uses(k) is not None and self.fit_tool(s, r, k, runs)) or k: 1 for k in r.tools}}}
             if r.table and s.places.get(BENCH):
                 args["table"] = s.places[BENCH][0]
         else:
@@ -1729,7 +1733,7 @@ class Scheduler:
             s.chest.take(k, takes[k])
         for k in tools:
             if s.chest.have(k) >= 1:
-                s.chest.take(self.freshest(s, k) or k, 1)
+                s.chest.take(self.fit_tool(s, r, k, runs) or k, 1)
         if s.room is not None:
             s.room -= fills
         if d.get("machine"):
@@ -1745,7 +1749,7 @@ class Scheduler:
 
     def digs_with(self, s, r):
         """The kinds of tool that wear by a gathering."""
-        return [*s.planner.tools(r), *([PICK] if r.gate.startswith("pick level") else [])]
+        return [*(k for k in s.planner.tools(r) if uses(k) is None), *([PICK] if r.gate.startswith("pick level") else [])]
 
     def lasting(self, s, body, kind):
         """How many blocks a body's own tool of a kind still breaks, or else the best in the chests. 0: there is none."""
@@ -1755,6 +1759,15 @@ class Scheduler:
     def freshest(self, s, kind):
         """The tool of a kind in the chests that breaks the most blocks yet."""
         return max((item for item in s.lasts[None] if s.chest[item] > 0 and self.book.kinds.match(kind, item)), key=s.lasts[None].get, default=None)
+
+    def fit_tool(self, s, r, kind, runs):
+        """The one of the chests to be taken for so many runs. Of those that wear by their number the most used that lasts for all of it, or
+        the freshest: so one is used up before the next is begun."""
+        if uses(kind) is None:
+            return self.freshest(s, kind)
+        clicks = math.ceil(runs / 2) if r.at == GATHER else runs     # (A tap gives one to three.)
+        enough = [i for i, n in s.lasts[None].items() if s.chest[i] > 0 and self.book.kinds.match(kind, i) and n >= clicks]
+        return min(enough, key=s.lasts[None].get) if enough else self.freshest(s, kind)
 
     def by_the_base(self, s, j):
         """Whether a job is done near the base, as far as it says: one that names no place to dig may lead anywhere."""
