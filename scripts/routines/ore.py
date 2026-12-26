@@ -182,7 +182,15 @@ async def afterwards(body, at, there, land, c, had, home):
         a = await body.attempt("goto", to=list(home), range=1, walk=True)
         return why + ("" if a.get("ok") else f"; and no way back on foot: {a.get('error')}")
 
-    # ('from' is where he stands. Without it `place` goes and looks for a better place, or builds one, and a current took one along so.)
+    async def fill():
+        """The hole shut from where he stands: whether that was tried. ('from' is his cell. Without it `place` goes and looks for a better place,
+        or builds one; and with it, once a current has pushed him off, it walks and digs its way back there. So then it is not asked at all.)"""
+        pos = (await body.pulse())["pos"]
+        if [int(v // 1) for v in (pos[0], pos[1] + 0.01, pos[2])] != list(c):
+            return False
+        await body.attempt("place", at=list(at), what=FILL, from_=list(c))
+        return True
+
     beside = [add(at, d) for d in SIDES]
     open_before = {q for q in beside if there[q].get("air")}
     bad, dark = None, None
@@ -196,17 +204,17 @@ async def afterwards(body, at, there, land, c, had, home):
             await asyncio.sleep(0.1)
     except asyncio.CancelledError:
         await body.attempt("stop")
-        await body.attempt("place", at=list(at), what=FILL, from_=list(c))
+        await fill()
         raise
     if bad or dark:
-        await body.attempt("place", at=list(at), what=FILL, from_=list(c))
+        tried = await fill()
         for _ in range(6):
-            if shut := firm(await body.block(list(at))):
+            if (shut := firm(await body.block(list(at)))) or not tried:
                 break
             await asyncio.sleep(0.1)
         body.got(shut=shut)
         if not shut:
-            return await away(f"{bad or f'what is behind it at {list(dark)} cannot be seen'}, and the hole could not be shut")
+            return await away(f"{bad or f'what is behind it at {list(dark)} cannot be seen'}, and the hole {'could not be shut' if tried else 'stands open: he was pushed from where he stood'}")
         if bad:
             return f"{bad} behind it: the hole is shut, and its drop is left"
     # (What falls takes its time, and so does what flows.)
@@ -238,7 +246,8 @@ async def run(body, at, stand=None, store=None, spare=12):
     x, y, z = at = tuple(at)
     if not stand and max(abs(p - q) for p, q in zip((await body.pulse())["pos"], at)) > 24:
         raise Failed(f"too far from {list(at)}: go there first", "args")
-    box = [(x + a, y + b, z + c) for a in range(-2, 3) for b in range(-3, 4) for c in range(-2, 3)]
+    # (Upward as far as over the head of who stands two higher, on the floor over it: the roof cell of a corridor three high was a cave.)
+    box = [(x + a, y + b, z + c) for a in range(-2, 3) for b in range(-3, 7) for c in range(-2, 3)]
     there = await look(body, box)
     if not there[at].get("id"):
         raise Failed(f"nobody has seen what is at {list(at)}", "unseen")
