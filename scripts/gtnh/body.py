@@ -66,13 +66,14 @@ class Body:
     @contextlib.asynccontextmanager
     async def turn(self, at, most=60):
         """Alone at a table whose window is one for all: what one lays in it another would take out. async with body.turn("tool station"):
-        Hold it for one piece of work, not for a whole job. Who has it for more than 'most' seconds has left it, or is dead."""
+        Hold it for one piece of work, not for a whole job. Who has it for more than 'most' seconds has left it, or is dead. For work that
+        takes longer: as beat, and beat() now and then says that he is at it still."""
         turns = self.memory("turns")  # {at: {"who", "since"}}
         while (t := turns.get(at)) and t["who"] != self.name and time.time() - t["since"] < most:
             await self.sleep(0.5, f"the {at} to be free")
         mine = turns[at] = {"who": self.name, "since": time.time()}
         try:
-            yield
+            yield lambda: mine.update(since=time.time())
         finally:
             if turns.get(at) is mine:
                 del turns[at]
