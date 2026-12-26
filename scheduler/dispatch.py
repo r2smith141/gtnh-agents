@@ -39,6 +39,7 @@ NARROW = 8              # nobody is sent nearer than that to a stretch that is k
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
 RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
 RUBBER = "IC2:blockRubWood"
+WOOD = "ore:logWood"      # any wood at all, and rubber wood by its name in the ore dictionary
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 UNDERGROUND = ("stair", "tunnel", "vein")
 KEEN = 64                   # with fewer uses left in his pickaxe none of the idle is sent below ground of the scheduler's own accord
@@ -176,6 +177,7 @@ class Scheduler:
         self.groves = set()         # the logs lately seen that stand low, a good few together
         self.lands = {}             # {a square of the map: (when, {(x, z): the ground's top block there})}
         self.sap = set()            # (rubber wood with resin in it, when last looked up)
+        self.gum = {}               # {what is gathered: [where rubber wood stands that is none for it, when last looked up]}
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.dry = {}               # {what is gathered: [(when, a place where somebody got no more of it)]}
@@ -1647,7 +1649,7 @@ class Scheduler:
         if hits is None or s.now - when > 30:
             # (Each tells of the nearest two hundred about him: those who dig for it already, and one at the chests.)
             who = [j["who"] for j, _ in at if j["args"].get("what") == what and j.get("who") in s.pos][-3:] + sorted((b for b in s.free if b in s.pos), key=lambda b: math.dist(s.pos[b], base))[:1]
-            hits, known, asked, more, sap = [], False, [], False, set()
+            hits, known, asked, more, sap, gum = [], False, [], False, set(), []
             while who:
                 name = who.pop(0)
                 asked.append(name)
@@ -1660,15 +1662,20 @@ class Scheduler:
                         who += [b for b in s.pos if b in s.bodies and all(math.dist(s.pos[b], s.pos[c]) > SPOT for c in asked)][:1]
                 # (A house is not dug up, and dead trees are left standing.)
                 # (Nor is a rubber tree one for wood, though it counts as such: it is there to be tapped, and `gather` leaves it.)
-                fit = lambda h: (h.get("id") != RUBBER or what == RUBBER) and not (raw(want) and str(h.get("label")).startswith("Small ")) and (what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"])))
+                fit = lambda h: not (h.get("id") == RUBBER and WOOD in what.split("|")) and not (raw(want) and str(h.get("label")).startswith("Small ")) and (what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"])))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
+                gum += [h["at"] for h in a.get("nearest") or () if h.get("id") == RUBBER and not fit(h)]
                 sap |= {tuple(h["at"]) for h in a.get("nearest") or () if what == RUBBER and wet(h)}
             hits = sorted({tuple(p) for p in hits}, key=lambda p: math.dist(p, base))
             if tree(what):
                 hits = self.standing(s, hits)
             hits = thin([list(p) for p in hits]) if known else None
             self.spots[what] = s.now, hits, more
+            self.gum[what] = gum
             self.sap = sap if what == RUBBER else self.sap
+        if told and WOOD in what.split("|") and any(math.dist(told[::2], p[::2]) <= SPOT for p in self.gum.get(what, ())) and not any(math.dist(told, p) <= SPOT for p in hits or ()):
+            # (A scout once took rubber trees for a find.)
+            told = None
         if hits is None:
             return told
         # (Where each is sent, and where he has got to: but at the chests all come and go.)
