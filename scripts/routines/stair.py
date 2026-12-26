@@ -381,7 +381,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             if any(not there[o].get("air") for o in opened):
                 return  # (It is down.)
             tops = {(o[0], o[1] + 1, o[2]) for o in opened} - set(opened)
-            if not any(LOOSE.search(there[t].get("id") or "") or there[t].get("air") and t not in was and (t != over or LOOSE.search(b.get("id") or "") or t not in mine and not outside(t)) for t in tops):
+            if not any(LOOSE.search(there[t].get("id") or "") or there[t].get("air") and t not in was and not outside(t) and (t != over or LOOSE.search(b.get("id") or "") or t not in mine) for t in tops):
                 return
             await asyncio.sleep(0.1)
 
@@ -506,7 +506,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 dug_here[c] -= 1
                 continue
             if not dark:    # (With a side that nobody sees the hole has been open for a second already, and stays so no longer for this.)
-                await fallen(new, [o for o in new if o == c or o in open_now and o not in refilled], mine_now, b)
+                await fallen(new, [o for o in new if o == c or o in open_now and o not in refilled], {o for o in new if known[o].get("air")}, b)
                 now = await blocks(new)
             # (Opened on the way to the drop: to be shut again with the others.)
             for o in new:
