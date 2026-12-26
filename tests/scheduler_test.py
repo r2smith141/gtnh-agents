@@ -1675,6 +1675,35 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertEqual(2, len(lots(fake)))
 
+    def test_one_bucket_is_filled_beside_many(self):
+        """Two at the water all the while for sixty buckets of the first goal: the one bucket of the last does not wait for them all."""
+        clay, iron = ("IguanaTweaksTConstruct:clayBucketWater@0", "IguanaTweaksTConstruct:clayBucketFired@0"), ("minecraft:water_bucket@0", "minecraft:bucket@0")
+        fake = Fake(8, {clay[1]: 60, iron[1]: 1})
+        def at_rounds(body, run, a):
+            """Fetched, filled and brought: a quarter of a minute for the way, and a second a bucket."""
+            take, stow = a["orders"][0]["take"][0], a["orders"][2]["what"][0]
+            run["left"] = run.get("left", 15 + take["count"]) - 2
+            if run["left"] <= 0:
+                fake.chest[take["what"]] -= take["count"]
+                fake.chest[stow] += take["count"]
+                fake.end(body)
+        fake.at_rounds = at_rounds
+        a = fake.do_job(goal="many", status="open", team="building", data={"needs": {clay[0]: 60}, "urgency": 5})["job"]["id"]
+        b = fake.do_job(goal="one", status="open", team="building", data={"needs": {iron[0]: 1}})["job"]["id"]
+        s, over = self.sched(fake, self.world(levels={})), {}
+        begun = fake.now
+        while len(over) < 2 and fake.now < begun + 3600:
+            fake.now += 2
+            fake.work()
+            s.tick()
+            for id in (a, b):
+                if fake.all[id]["status"] == "done":
+                    over.setdefault(id, fake.now - begun)
+            self.assertLessEqual(sum((data(j).get("step") or "").startswith("fill:") and j["status"] == "taken" for j in fake.all.values()), 3)
+        self.assertEqual(2, len(over))
+        self.assertLess(over[b], 40)
+        self.assertLess(over[a], 240)
+
     def test_nobody_is_sent_to_or_looks_in_what_is_kept_away_from(self):
         near, far = ([[x + 4 * i, 64 + y, 0] for i in range(2) for y in range(8)] for x in (30, -20))
         fake, world = Fake(3), self.world(levels={})
@@ -2195,38 +2224,40 @@ class Playing(unittest.TestCase):
 
     def test_who_is_shut_in_gets_no_more_jobs(self):
         """On a block over a cave every order fails at once: that is no try of the job, and he is left out, tried now and then."""
-        fake = Fake(3)
-        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
-        out, gather = [False], fake.at_gather
+        for words in "no way to the block at 9 9 9, even breaking through (3 cells looked at)", "he is in the water of a field, and nothing is broken there: no way to its bank at [1, 63, 2]: no way":
+            with self.subTest(words):
+                fake = Fake(3)
+                fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+                out, gather = [False], fake.at_gather
 
-        def at_gather(body, run, a):
-            if body == "Body00" and not out[0]:
-                return fake.end(body, "unreachable: no way to the block at 9 9 9, even breaking through (3 cells looked at)")
-            gather(body, run, a)
-        fake.at_gather = at_gather
-        self.goal(fake, {"ore:logWood": 900})
-        s = self.sched(fake, self.world(levels={}))
-        told = lambda: [j for j in fake.all.values() if data(j).get("shut in")]
-        begun = fake.now
-        while fake.now < begun + 1200:
-            fake.now += 2
-            fake.work()
-            s.tick()
-        self.assertIn(sum(l[1:3] == ("Body00", "FAILED") for l in fake.log), range(3, 7))
-        self.assertEqual([("director", "blocked")], [(j["team"], j["status"]) for j in told()])
-        self.assertIn("0 64 0", told()[0]["goal"])
-        self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather" and (j["status"] == "blocked" or data(j)["tries"])])
-        # (A scheduler begun anew knows it from the board, and closes that job too.)
-        s = self.sched(fake, s.world)
-        s.tick()
-        self.assertEqual(["Body00"], list(s.shut))
-        out[0] = True
-        while fake.now < begun + 2400:
-            fake.now += 2
-            fake.work()
-            s.tick()
-        self.assertEqual(["done"], [j["status"] for j in told()])
-        self.assertFalse(s.shut)
+                def at_gather(body, run, a):
+                    if body == "Body00" and not out[0]:
+                        return fake.end(body, "unreachable: " + words)
+                    gather(body, run, a)
+                fake.at_gather = at_gather
+                self.goal(fake, {"ore:logWood": 900})
+                s = self.sched(fake, self.world(levels={}))
+                told = lambda: [j for j in fake.all.values() if data(j).get("shut in")]
+                begun = fake.now
+                while fake.now < begun + 1200:
+                    fake.now += 2
+                    fake.work()
+                    s.tick()
+                self.assertIn(sum(l[1:3] == ("Body00", "FAILED") for l in fake.log), range(3, 7))
+                self.assertEqual([("director", "blocked")], [(j["team"], j["status"]) for j in told()])
+                self.assertIn("0 64 0", told()[0]["goal"])
+                self.assertFalse([j for j in fake.all.values() if j.get("routine") == "gather" and (j["status"] == "blocked" or data(j)["tries"])])
+                # (A scheduler begun anew knows it from the board, and closes that job too.)
+                s = self.sched(fake, s.world)
+                s.tick()
+                self.assertEqual(["Body00"], list(s.shut))
+                out[0] = True
+                while fake.now < begun + 2400:
+                    fake.now += 2
+                    fake.work()
+                    s.tick()
+                self.assertEqual(["done"], [j["status"] for j in told()])
+                self.assertFalse(s.shut)
 
     def test_full_chests_stop_the_digging(self):
         fake, world = Fake(16), self.world(levels={"ore:logWood": 5000})
