@@ -181,4 +181,51 @@ for liquid in "lava", "water":
         w.__class__, w.liquid, w.n = Finds, liquid, n
         r = go(w)
         check(f"{liquid} finds the gap as he shuts it, {n} times in vain: he does not go in under it", not w.under and r["stopped"]["why"] == liquid and r["stopped"]["shut"] is (n < 99) and r["walked_up"], (w.under, r))
+
+
+class Swept(Told):
+    """Water behind the hole takes him a step along, and so many tries to walk back fail."""
+    fails, gone = 0, False
+
+    async def attempt(self, o, **q):
+        if o == "goto" and q.get("ticks") == 40 and self.gone:
+            self.tries = self.__dict__.get("tries", 0) + 1
+            if self.tries <= self.fails:
+                return {"ok": False, "error": "stuck on the way", "kind": "unreachable"}
+        a = await super().attempt(o, **q)
+        if o in ("dig", "break") and tuple(q["at"]) == (5, 61, 4) and not self.gone:
+            self.gone, self.pos = True, (3, 62, 4)
+        return a
+
+
+for fails in 0, 1, 99:
+    w = Swept()
+    w.fails = fails
+    w.put((5, 61, 5), "flowing_water")
+    r = go(w, stay=True)
+    check(f"a current takes him out of his cell, {fails} walks back fail: he shuts it from that cell or not at all, and goes home", r["stopped"]["why"] == "water" and r["stopped"]["shut"] == (fails < 5) and all(f == p == (4, 61, 4) for _, f, p in w.__dict__.get("put_", [])) and r["walked_up"], (r, w.__dict__.get("put_")))
+
+
+class Lagging(Told):
+    """The first blocks take long: he is on his way back to his cell, by whatever way."""
+    lag, stops = 1, 0
+
+    async def attempt(self, o, **q):
+        if o == "place" and self.lag:
+            assert q.get("wait"), "waits for it as long as it takes"
+            self.lag -= 1
+            return {"ok": True, "running": "placing"}
+        self.stops += o == "stop"
+        return await super().attempt(o, **q)
+
+
+w = Lagging()
+w.put((5, 61, 5), "flowing_water")
+r = go(w)
+check("a block that takes long is given up at once, and tried again from his cell", r["stopped"]["shut"] and w.stops == 1, (r, w.stops))
+w = Lagging()
+w.lag = 99
+w.put((5, 61, 5), "flowing_water")
+r = go(w)
+check("  and if none ever goes in, it is told as not shut", r["stopped"]["shut"] is False and w.stops == 5 and r["walked_up"], (r, w.stops))
 print(f"{len(FAILS)} failed" if FAILS else "all well")

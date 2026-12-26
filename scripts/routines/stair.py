@@ -330,10 +330,27 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await patch(i)
             await stand(i)
 
+    async def put(c, i):
+        """A block put there from that cell of the way, if he stands in it. Not in it any more (a current took him along), he may walk back,
+        one short try; else there is no order: `place` told of a cell he is not in walks and digs its way to it."""
+        s = steps[i]
+        on_it = lambda pos: [int(v // 1) for v in pos] == list(s)
+        if not on_it((await body.pulse())["pos"]):
+            await body.attempt("goto", to=[s[0] + 0.5, s[1], s[2] + 0.5], range=0.4, walk=True, maxFall=1, ticks=40)
+            if not on_it((await body.pulse())["pos"]):
+                return
+        # (A block takes half a second. Longer, and he is on his way back to the cell, however far round and through whatever rock that is.)
+        a = await body.attempt("place", at=list(c), what=FILL, from_=list(s), wait=1.2)
+        if a.get("running"):
+            await body.attempt("stop")
+
     async def shut(cells, i):
         """Shut what was opened on something, from the step before it. Whether it is shut."""
+        near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} | set(cells)
         try:
-            await back(i)
+            # (With something flowing in, no way is dug back to it.)
+            if not any(LIQUID.search(b.get("id") or "") for b in (await blocks(near)).values()):
+                await back(i)
         except Failed as f:
             if f.kind in ("died", "busy"):
                 raise
@@ -348,7 +365,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 todo.insert(0, over)
             for c in todo:
                 # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
-                await body.attempt("place", at=list(c), what=FILL, from_=list(steps[i]))
+                await put(c, i)
             # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well. But where there is gravel
             # more may be on its way, and the gap over it opens only then: so that is looked at once more, a moment later.)
             there = {**{c: await settled(c) for c in cells}, **(await blocks([over]) if over else {})}
@@ -371,7 +388,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         """The gap over a step shut with a block, from that cell of the feet: lava or water that finds its way in there later runs down the
         stair after him. Whether there is none any more."""
         if await gap_over(i):
-            await body.attempt("place", at=list(over_step(i)), what=FILL, from_=list(steps[stand]))
+            await put(over_step(i), stand)
             return firm(await settled(over_step(i)))
         return True
 
