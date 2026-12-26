@@ -29,6 +29,7 @@ WALK = 2.3              # blocks a second, pauses for doors and trees and all (1
 SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
 TALL, GROVE, MAPS, MOST = 5, 8, 8, 24         # a log so high over the ground is got from it; so many of them at a spot are worth the way; so many maps of the ground are asked for in a round, and so many while no such spot is known
+LEFT = re.compile(r"^no more .* has been seen within \d+ blocks that could be got")     # (The mod's: what is left there hangs in the air, or no way goes to it.)
 NOTHING = re.compile(r"^nothing new of .* at (-?\d+) (-?\d+) (-?\d+), it was")     # (gtnh/body.py says so of who looked busy and got none)
 DRY = 1200              # for so many seconds nobody is sent where that was, if there is any elsewhere
 GOOD = 2                # a pickaxe of that level is too good for stone
@@ -776,7 +777,7 @@ class Scheduler:
                     pass        # (Left open, on lava perhaps: nobody goes there again unless a planner says so. The director hears of it by brain/teams/watch.py.)
                 elif j["status"] == "blocked" and (ours or j.get("routine")):
                     kind, words = why(j)
-                    if (n := NOTHING.search(words)) and j.get("routine") == "gather" and (j.get("args") or {}).get("what"):
+                    if ((n := NOTHING.search(words)) or LEFT.search(words) and (j.get("args") or {}).get("near")) and j.get("routine") == "gather" and (j.get("args") or {}).get("what"):
                         # (He looked busy and got none. The next ones go elsewhere, as long as there is anywhere else.)
                         # (Once for each time it came to that, though it stands blocked for many rounds.)
                         here, old = (j["updated"] / 1000, j["args"].get("near") or [int(v) for v in n.groups()]), self.dry.get(j["args"]["what"], [])
