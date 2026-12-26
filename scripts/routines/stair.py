@@ -233,6 +233,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     async def small(c):
         return any(tuple(h["at"]) == c and str(h.get("label")).startswith("Small ") for h in await body.find(ore, radius=6, limit=200))
 
+    balks = []  # (Steps that lay open, and he was told there was no way in.)
     lost, gaps = [], body.memory("stair gravel").setdefault(" ".join(map(str, (*box, x0, z0))), [])
     old = [*old, *gaps]
     fit = set()  # (Kinds of blocks the pickaxe was found good enough for.)
@@ -453,7 +454,24 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             else:
                 return await stop_at(("no firm ground to stand on", floor), i)
         mine.update(new)
-        await stand(i)
+        for left in (2, 1, 0):
+            try:
+                await stand(i)
+                break
+            except Failed as f:
+                # (Seen in the game at one fresh step in ten: "no way" into a step that is open, and a minute later the next run walks in.
+                # Why is not known: so what lies there is told, and it is tried again, unless something fell in. Whatever has come to be
+                # known beside it meanwhile counts first.)
+                if f.kind != "unreachable" or "no way" not in str(f) or not left:
+                    raise
+                there = await blocks((*new, floor))
+                balks.append({"step": i, "saw": {" ".join(map(str, c)): b.get("id") or "unseen" for c, b in there.items()}})
+                body.got(balks=balks)
+                if found := await danger(new, set(new)):
+                    return await stop_at(found, i)
+                if any(not there[c].get("air") for c in new):
+                    raise
+                await asyncio.sleep(0.5)
         open_now.clear()
         return None
 
