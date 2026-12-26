@@ -75,4 +75,118 @@ check("lava known near by: not begun", f and "lava too near" in f.why and w.get(
 w = place((11, 40, 0))
 r, f, changed = take(w, (11, 40, 0))
 check("no place to stand beside it: said, and nothing dug", f and f.kind == "unreachable" and not DIGS(w), (r, f))
+
+# ---- behind one block, two of a bunch, and out of a cave's roof
+
+STEP = (11, 52, 1)
+for where, c in {"at the feet": STEP, "at the head": (11, 53, 1), "one lower": (11, 51, 1)}.items():
+    w = place(c)
+    r, f, changed = take(w, c)
+    check(f"behind one block, {where}: one step in, had, and only that step stays open", f is None and sum(r["got"].values()) == 1 and changed == {(11, 52, 0), (11, 53, 0)} and r["step"] == [11, 52, 0], (r, f, changed))
+for what in "lava", "flowing_water", "air":
+    w = place(STEP)
+    w.put((12, 52, 0), what)
+    r, f, changed = take(w, STEP)
+    check(f"  {what} beside that step, unseen before: shut, nobody goes in, the ore stands", f and not changed & {(11, 52, 0), (11, 53, 0)} and w.get(STEP) == "Limonite Ore", (r, f, changed))
+w = place(STEP, "Iron Ore")
+r, f, changed = take(w, STEP)
+check("  too weak a pickaxe: said, and the ore stands", f and f.kind == "tool" and w.get(STEP) == "Iron Ore", (r, f, changed))
+w = place((11, 51, 0))
+w.put((11, 52, 0), "Limonite Ore"); w.seen.add((11, 52, 0))
+r, f, changed = take(w, (11, 51, 0), stand=list(S))
+check("another ore over it: that one first, both had, all filled", f is None and sum(r["got"].values()) == 2 and not changed, (r, f, changed))
+
+
+class Cave(Mine):
+    """A room, feet at 52, with its roof from `roof` on. He digs what he sees within reach, and what drops comes down to the floor."""
+    def __init__(self, roof=56, skew=(0, 0)):
+        super().__init__()
+        self.after, self.skew, self.went = {}, skew, []
+        for x in range(5, 16):
+            for z in range(-5, 6):
+                for y in range(52, roof):
+                    self.cells[x, y, z] = "air"
+        self.pos = (7, 52, 0)
+        self.sights()
+
+    def sights(self):
+        for c in [c for c, k in self.cells.items() if k == "air"]:
+            self.seen |= {c, *(tuple(p + d for p, d in zip(c, s)) for s in SIDES)}
+
+    async def attempt(self, o, **q):
+        if o == "goto" and q.get("walk"):
+            self.went.append(tuple(int(v // 1) for v in q["to"]))
+        if o != "dig":
+            return await super().attempt(o, **q)
+        c = tuple(q["at"])
+        self.log.append((o, c))
+        k = self.get(c)
+        if LEVEL.get(k, 0) > self.level:
+            return {"ok": False, "error": "nothing carried gets the drops of it: too weak", "kind": "tool"}
+        if not self.looks(c) or math.dist((self.pos[0] + .5, self.pos[1] + 1.62, self.pos[2] + .5), [v + .5 for v in c]) > 4.6:
+            return {"ok": False, "error": "not in sight", "kind": "other"}
+        assert (self.pos[0], self.pos[2]) != (c[0], c[2]), "under it"
+        self.cells[c] = "air"
+        self.cells.update(self.after)
+        x, y, z = c[0] + self.skew[0], c[1] - 1, c[2] + self.skew[1]
+        while self.open((x, y - 1, z)):
+            y -= 1
+        self.drops[x, y, z] = "gregtech:raw " + k
+        self.sights()
+        return {"ok": True}
+
+
+import math
+ROOF = (10, 56, 0)
+
+
+def cave(ore=ROOF, what="Limonite Ore", **k):
+    w = Cave(**k)
+    w.put(ore, what)
+    return w
+
+
+for skew in (0, 0), (1, 0), (-1, 1):
+    w = cave(skew=skew)
+    r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+    check(f"in a cave's roof, 4 over the floor, the drop {skew} off: dug from aside, had", f is None and sum(r["got"].values()) == 1 and changed == {ROOF} and r["from"][0::2] != [10, 0], (r, f, changed))
+for name, c in ("a source", "lava"), ("flowing", "minecraft:flowing_lava"), ("water", "flowing_water"):
+    w = cave()
+    w.after = {(10, 57, 0): c}
+    r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+    check(f"  {name} behind it: shut at once, and nobody goes for the drop", f and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f, w.went))
+w = cave()
+w.after = {(11, 57, 0): "lava"}
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  a cave behind it: shut", f is None or "is left" in f.why, (r, f))
+for name, cells in {"water on the floor": {(11, 52, 1): "flowing_water"}, "water two off": {(12, 52, 0): "flowing_water"}, "a hole in the floor": {(11, 51, 0): "air"}}.items():
+    w = cave()
+    w.cells.update(cells); w.sights()
+    r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+    check(f"  {name} where the drop comes down: not begun", f and "is left" in f.why and not DIGS(w), (r, f))
+w = cave()
+w.seen.discard((9, 51, 1))
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  floor that nobody has seen: not begun", f and "nobody has seen" in f.why and not DIGS(w), (r, f))
+w = cave()
+w.after = {(9, 52, 0): "flowing_water"}
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  water runs in there after the dig: the drop is left", f and "its drop is left" in f.why and (10, 52, 0) not in w.went, (r, f, w.went))
+w = cave()
+w.put((14, 53, 0), "lava"); w.seen.add((14, 53, 0))
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  lava near where it comes down: nobody sets out", f and "lava too near" in f.why and not w.went, (r, f, w.went))
+w = cave(what="Iron Ore")
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  too weak a pickaxe: the ore stands", f and f.kind == "tool" and not changed, (r, f))
+w = cave(roof=62, ore=(10, 62, 0))
+r, f, changed = take(w, (10, 62, 0), pos=(7, 52, 0))
+check("  too high: left", f and not DIGS(w), (r, f))
+for w in (cave(), cave((10, 56, 0))):
+    for x in range(5, 16):
+        w.put((x, 52, 3), "flowing_water")
+    w.sights()
+    r, f, changed = take(w, ROOF, pos=(7, 52, 5))
+    check("  a current between him and it: he does not cross it for the drop", all(c[2] != 3 for c in w.went), (r, f, w.went))
+    break
 print(f"{len(FAILS)} failed" if FAILS else "all well")
