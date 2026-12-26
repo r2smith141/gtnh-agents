@@ -85,8 +85,8 @@ already made. So there are three ways, by the pack's files:
 | When | What | Agents | Can go on beside it |
 |---|---|---|---|
 | The twelve coke ovens of MV stand | Six more (`coke_ovens`, twice) | 8 | everything of the MV route |
-| Sixteen blast furnaces stand | Rubies, cassiterite sand, clay, gold, resin, coal, saplings and a little grain; salt, manganese, sphalerite, mica, asbestos and lapis | up to 24 | everything of the MV route |
-| The same | An ender pearl, diamonds, certus quartz and saltpeter from the Nether | 14 | |
+| Sixteen blast furnaces stand | Rubies, cassiterite sand, clay, gold, resin, coal, saplings and a little grain; salt, manganese, mica, asbestos and lapis | up to 24 | everything of the MV route |
+| The same | An ender pearl, diamonds; certus quartz, saltpeter and sphalerite from the Nether | 14 | |
 | Twilight Forest open | Small emerald, ruby and green sapphire ore; nickel, silver, cryolite, one cobaltite | 24 | |
 | MV steel done | A second wiremill, bender and centrifuge; gallium arsenide | 5 | more steel; then the bronze parts of the large boilers |
 | MV extruder stands | A shape for rods, two MV circuits by hand, the circuit assembler, then 20 circuits in it | 6 | the first half of the aluminium, silicon |

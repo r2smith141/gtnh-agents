@@ -50,7 +50,7 @@ once the whole of `mv.json` is up they dig coal for the coke of its last goals b
    pipe. With four more in place of ten the route takes ten minutes longer; past ten more nothing is saved.
 4. **Assembler, reactor, centrifuge, in that order.** With molten rubber a cable takes one raw rubber dust, not six.
 5. **Begin early what waits by itself:** coke, lubricant (50 minutes in a distillery), alumina, and the search for
-   mica, sphalerite, asbestos, gold and lapis, which wants no machine at all.
+   mica, asbestos, gold and lapis, which wants no machine at all. Sphalerite comes with the sulfur.
 6. **No steel for MV before the EBF has its share.** Its last ten boilers and the MV machines come after.
 
 Past 32 agents nothing gets quicker. What is left is the first 100 minutes, the wait for steel while the furnaces go up,
@@ -169,9 +169,9 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 |---|---|---|---|
 | Iron pick has gypsum | Stock for the fourth to sixth pair of blast furnaces, beside that for the third, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Nine more coke ovens (`coke_ovens`, three times) | 8 | the rest of the LV route |
-| First iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
+| First iron tools made | Mica, asbestos and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
 | Bronze picks levelled | Gold | 2 | |
-| Sulfur trip | 140 more sulfur dust, two realgar and two certus quartz on the same trip | 3 | |
+| Sulfur trip | 140 more sulfur dust, 60 raw sphalerite from the same vein, two realgar and two certus quartz on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
 | First extractor stands | Three more extractors | 3 | |
 | Then, five times | Fire the bricks of two pairs, the first time of one, and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
@@ -298,6 +298,7 @@ and 35 over the MV machines, posts not counted. **The muffler hatch of the EBF m
 - **Aluminium comes from cryolite.** Alumina with carbon wants 2,054 K, more than cupronickel coils reach. Ten alumina
   with five cryolite dust want 963 K and give four. The alumina is electrolyzed from brick dust, 34 a run.
 - **Coils take mica foil, not wool.** The wool of sixteen coils takes over an hour and a half in an alloy smelter.
+  It is the way out if no mica turns up: 12 wool and two tin a coil in place of 8 foil and one.
 - **A distillery makes the lubricant.** A brewery wants a blaze rod, and there is none on Peaceful.
 - **The Twilight portal takes a Twilight Crystal,** a diamond and four LV circuits in the assembler. A bare diamond
   does nothing in this pack. A throw can miss, so look whether the portal opened. Take a second crystal for the way home.
@@ -321,6 +322,29 @@ and 35 over the MV machines, posts not counted. **The muffler hatch of the EBF m
   leave 272 L over, which goes when the assembler is taken up with a wrench.
 - **The gallium for the diodes comes from electrolyzed sphalerite,** in an LV electrolyzer. It came 9 times in 64 runs, so
   22 sphalerite dust is the average to count on, and 60 give one about 19 times in 20.
+- **Sphalerite lies in the Nether's sulfur veins and nowhere else within reach,** by GregTech 5.09.54.265, the pack's own version; its config changes
+  no vein. The fluorspar and galena veins that hold it are for other planets.
+- **Zinc gravel gives gallium too, without the Nether.** Macerate it (two crushed zinc a block), wash the crushed ore in a cauldron, macerate it
+  again and put the purified dust into the LV centrifuge: one gallium in nine tries, so 13 blocks give one about 19 times in 20. The quests *Gardener*
+  and *The Right Tool for the Job* give 2 and 4 blocks to each who claims. Read in the recipe list and the quest files, not tried; the
+  scheduler does not know of it.
+
+## Gypsum and calcite, the tight ones
+
+The whole way takes 1,440 raw of each with a hammer, or half with a macerator, and 1,320 of that is for blast furnaces 3 to 24, 120 a pair.
+The blocks in a vein are reckoned from GregTech's rules in solid rock, not counted in the game.
+
+| Ore | Where | One vein spot in | Blocks in one |
+|---|---|---|---|
+| Gypsum | mineral sand vein, overworld y 50-60 | 19 | 230 |
+| Calcite | lapis vein, overworld y 20-50 | 38 | 220 |
+| Calcite block, two dust each in a forge hammer | shell of an amethyst geode, y 5-46 | up to one chunk in 53 | 300 to 700 |
+| Mica | kyanite vein, overworld y 20-40 | 76 | 580 |
+
+A vein spot is 48 by 48 blocks. So hammered ore would take six or seven veins of each, and lapis veins are the rarer.
+**One geode is worth more calcite than all of the route wants,** so scouts who see tuff, calcite or amethyst should report it at once. **Put up no more blast
+furnaces than the gypsum and calcite found will build,** 120 dust of each a pair, and grind both in a macerator once one is free:
+with 32 agents twelve furnaces take about a quarter longer than twenty-four, eight two thirds longer (table above).
 - **The EBF has four energy hatches,** nine heat proof casings and no input hatch, so it cannot make steel with oxygen
   until one hatch gives way.
 
