@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""The gap that fallen gravel leaves over a step, and how a hole is shut, for scripts/routines/stair.py in the pretend world of
+tests/stair.py: python tests/gap.py. Nothing here is shown to work in the game."""
+import pathlib
+
+HERE = pathlib.Path(__file__).resolve().parent
+text = (HERE / "stair.py").read_text(encoding="utf-8")
+head, rest = text.split("\nw = World()\n", 1)
+exec(compile(head.replace("__file__", repr(str(HERE / "stair.py"))), "stair.py", "exec"))
+exec(compile("A, B" + rest.split("\nA, B", 1)[1].split("\nCELLS = ", 1)[0], "stair.py", "exec"))
+OVER = (5, 63, 4)
+
+
+class Told(World):
+    """Notes from where each block was put; refuses as often as it is told to."""
+    refuse, why = 0, "Falling Block stands in the way"
+
+    async def attempt(self, o, **q):
+        if o == "place":
+            self.__dict__.setdefault("put_", []).append((tuple(q["at"]), tuple(q["from_"]) if q.get("from_") else None, self.pos))
+            if self.refuse:
+                self.refuse -= 1
+                return {"ok": False, "error": self.why, "kind": "other"}
+        return await super().attempt(o, **q)
+
+
+def gravel(high, **q):
+    w = Told()
+    [w.put((5, y, 4), "minecraft:gravel") for y in range(62, 62 + high)]
+    return w
+
+
+w = gravel(3)
+r = go(w)
+check("gravel came down over a step: he goes on, and the gap over it is shut behind him", r["stopped"] is None and r["steps"] == 21 and r["walked_up"] and not w.open(OVER) and "open" not in r, (r, w.put_))
+check("  from the step before", (OVER, (4, 61, 4), (4, 61, 4)) in w.put_, w.put_)
+w = gravel(3)
+w.refuse = 1
+r = go(w)
+check("out of sight from there: from the step itself", r["stopped"] is None and not w.open(OVER) and (OVER, (5, 60, 4), (5, 60, 4)) in w.put_, w.put_)
+w = gravel(3)
+w.refuse = 2
+r = go(w)
+check("nor from there: told as open", r["steps"] == 21 and w.open(OVER) and r["open"] == [list(OVER)], r)
+w = gravel(3)
+w.put((6, 64, 4), "lava")
+w.seen.add((6, 64, 4))
+r = go(w)
+check("lava by the gap: the gap is shut first of all, then the step", r["stopped"]["why"] == "lava" and r["stopped"]["shut"] and not any(w.open(c) for c in (OVER, (5, 62, 4), (5, 61, 4))) and w.put_[0][0] == OVER, (r, w.put_))
+for n in 1, 2:
+    w = Told()
+    w.put((5, 61, 5), "lava")
+    w.refuse = n
+    r = go(w)
+    check(f"a block refused {n} times: tried again, and shut", r["stopped"]["shut"] and not w.open((5, 61, 4)) and all(f == p for _, f, p in w.put_), (r, w.put_))
+w = Told()
+w.put((5, 61, 5), "lava")
+w.refuse = 99
+r = go(w, stay=True)
+check("refused for good: not shut, and with 'stay' too he goes home", r["stopped"]["shut"] is False and r["walked_up"] and "waits" not in r, r)
+
+
+class Slid(Told):
+    """Gravel fills the hole before the block does, and `place` says it is there already."""
+    async def attempt(self, o, **q):
+        if o == "place" and not self.__dict__.get("once"):
+            self.once = True
+            self.cells[tuple(q["at"])] = "minecraft:gravel"
+            return {"ok": False, "error": "there is gravel already", "kind": "other"}
+        return await super().attempt(o, **q)
+
+
+w = Slid()
+w.put((5, 61, 5), "lava")
+r = go(w)
+check("gravel in the hole already: that is shut", r["stopped"]["shut"], r)
+print(f"{len(FAILS)} failed" if FAILS else "all well")

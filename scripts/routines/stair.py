@@ -335,11 +335,38 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 raise
             if (await body.pulse())["pos"][1] < steps[i][1] - 0.5:
                 return False  # (Shut from below, the hole would be shut over his own head.)
-        good = True
-        for c in reversed(cells):
-            if not firm(await body.block(list(c))):
-                good = (await body.attempt("place", at=list(c), what=FILL)).get("ok") is not False and good
-        return good
+        todo = list(reversed(cells))
+        if i + 1 < len(steps) and not level_at(i + 1) and await gap_over(i + 1):
+            # (It lies beside the room over his head: what comes down there runs into the stair, over the blocks put below it. So it is
+            # the first, as lava fills what is open under it before it comes across.)
+            todo.insert(0, over_step(i + 1))
+        for again in range(3):
+            for c in todo:
+                if not firm(await body.block(list(c))):
+                    # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
+                    await body.attempt("place", at=list(c), what=FILL, from_=list(steps[i]))
+            # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well.)
+            todo = [c for c in todo if not firm(await settled(c))]
+            if not todo:
+                return True
+            await asyncio.sleep(0.2)    # (What is falling stands in the way of a block for a moment.)
+        return False
+
+    over_step = lambda i: (steps[i][0], cells(i)[0][1] + 1, steps[i][2])
+
+    async def gap_over(i):
+        """Whether the cell over a step lies open under the ground, as gravel leaves it that came down from there."""
+        x, y, z = c = over_step(i)
+        b = await body.block(list(c))
+        return y <= ground(x, z)[0] and (b.get("air") or bool(LIQUID.search(b.get("id") or "")))
+
+    async def cap(i, stand):
+        """The gap over a step shut with a block, from that cell of the feet: lava or water that finds its way in there later runs down the
+        stair after him. Whether there is none any more."""
+        if await gap_over(i):
+            await body.attempt("place", at=list(over_step(i)), what=FILL, from_=list(steps[stand]))
+            return firm(await settled(over_step(i)))
+        return True
 
     async def stop_at(found, i):
         body.say(f"{found[0]} at {found[1]}")
@@ -412,7 +439,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         if len(veins) == len(new) and not hard:
             return await stop_at(("ore all over the way", new[0]), i)
         dug_here, refilled, landed = again or ({}, set(), 0)  # {cell: how often it was dug}; (those filled at once, unseen what lay behind); gravel come down later
-        hung = 0
+        hung, slid_in = 0, bool(landed)
         while True:
             # (All three looked at each time: gravel slides into those that were open, a while after, and hides the one below.)
             there = await blocks(new)
@@ -533,6 +560,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 gap = [c[0], new[0][1] + 1, c[2], c[0], new[0][1] + fell, c[2]]
                 gaps[:] = [g for g in gaps if g[:3] != gap[:3]] + [gap]
                 body.got(gaps=gaps)
+                slid_in = True
                 # (And what the gravel held back up there comes down to the stair now.)
                 room = {(c[0], new[0][1] + k, c[2]) for k in range(1, fell + 1)}
                 wet = [w for w in {tuple(p + d for p, d in zip(r, s)) for r in room for s in SIDES} | room if w not in new]
@@ -549,6 +577,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 await body.order("place", at=list(floor), what=FILL)  # (Out of a slope: a step of its own.)
             else:
                 return await stop_at(("no firm ground to stand on", floor), i)
+        capped = not slid_in or await cap(i, i - 1)     # (Where it is out of sight from here, once more from in there.)
         mine.update(new)
         for left in (2, 1, 0):
             try:
@@ -577,6 +606,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                         await back(i - 1)
                         return await step(i, (dug_here, refilled, landed + 1))
                     raise
+        if slid_in and not capped and not await cap(i, i):
+            if found := next(((b["id"], w) for w, b in (await blocks([over_step(i)])).items() if LIQUID.search(b.get("id") or "")), None):
+                return await stop_at(("lava" if "lava" in found[0].lower() else "water" if "water" in found[0].lower() else found[0], found[1]), i)
+            body.got(open=[*(body.result.get("open") or []), list(over_step(i))])
         open_now.clear()
         return None
 
