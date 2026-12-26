@@ -78,7 +78,7 @@ class Smelter:
 
     async def order(self, order, **a):
         if order == "recipes":
-            return {"ok": True, "machines": self.listed}
+            return {"ok": True, "machines": [r for r in self.listed if not r.get("only") or r["only"] == a["of"]]}
         if order == "stow":
             return await self.stow(None, a["what"])
         assert order == "tend"
@@ -127,7 +127,7 @@ async def main():
     check("  and all it made lies in it", b.slots == {2: (BZ, 8)}, b.slots)
     b = Smelter(rate=0)
     a = await go(b, 2)
-    check("no steam: it says so in three minutes, and all is back in the chests", a["kind"] == "time" and "boiler" in a["failed"] and b.t / 20 < 260 and b.chest == {CU: 30, SN: 10} and not b.puts, (a, b.chest, b.t / 20))
+    check("no steam: it says so in seven minutes, and all is back in the chests", a["kind"] == "time" and "boiler" in a["failed"] and b.t / 20 < 480 and b.chest == {CU: 30, SN: 10} and not b.puts, (a, b.chest, b.t / 20))
     b = Smelter(steam=20000, rate=0)
     a = await go(b, 2)
     check("the boiler goes out after a round: what was made is brought too", a["kind"] == "time" and b.chest == {CU: 27, SN: 9, BZ: 4}, (a, b.chest))
@@ -136,7 +136,42 @@ async def main():
     check("what lay in it before is not taken for its work, but it comes along with what fell on it", a == {} and b.chest.get(BZ, 0) in (4, 6), (a, b.chest))
     b = Smelter(listed=[])
     a = await go(b, 2)
-    check("a recipe that is not listed: with a full tank", a == {} and b.chest[BZ] == 8 and b.puts == [(2, b.puts[0][1])] and b.puts[0][1] >= 31000, (a, b.puts))
+    check("a recipe that is not listed: one round at a time, each with a full tank", a == {} and b.chest[BZ] == 8 and [n for n, _ in b.puts] == [1, 1] and min(s for _, s in b.puts) >= 31000, (a, b.puts))
+    stone = [{"machine": "macerator", "only": "minecraft:cobblestone", "takes": ["1 Cobblestone [minecraft:cobblestone]"], "ticks": 98, "eut": 4}]
+    a = await machine.doses(Smelter(listed=stone), "macerator", [{"what": "minecraft:cobblestone@0", "count": 45}])
+    check("what is listed without a number, and found only if asked for so: 45 rounds of 1,568 L", a == ([{"what": "minecraft:cobblestone@0", "count": 1}], 45, 1568), a)
+    glass = [{"machine": "alloysmelter", "takes": ["1 Glass Dust [x:dust@5]", f"Mold ({m}) [x:mold@{i}] (not used up)"], "ticks": t, "eut": e} for i, (m, t, e) in enumerate((("Bottle", 64, 4), ("Block", 200, 16)))]
+    a = await machine.doses(Smelter(listed=glass), "alloysmelter", [{"what": "x:dust@5", "count": 3}])
+    check("of two that differ by the mould, the one that takes the most", a[1:] == (3, 12800), a)
+    # Two on one pipe, 6 L a tick for both: the one that is asked first gets all it has room for.
+    one, two = Smelter(rate=0), Smelter(rate=0)
+    both = [one, two]
+    def tick(self, real=Smelter.tick):
+        real(self)
+        if self is one:
+            to = one if one.steam < 31990 else two
+            to.steam += 6
+    one.tick, two.tick = types.MethodType(tick, one), types.MethodType(tick, two)
+    async def turns(b, seconds, on=None):
+        for _ in range(int(2 * seconds)):       # (In step with each other, half a second at a time.)
+            while b.t > min(x.t for x in both if not x.over):
+                await asyncio.sleep(0)
+            for _ in range(10):
+                b.tick()
+            await asyncio.sleep(0)
+    async def feed(b):
+        try:
+            return await machine.run(b, AT, [{"what": CU, "count": 9}, {"what": SN, "count": 3}], machine="alloysmelter", store=STORE)
+        except Failed as e:
+            return str(e)
+        finally:
+            b.over = True
+    for b in both:
+        b.over, b.sleep = False, types.MethodType(turns, b)
+    machine.time = types.SimpleNamespace(monotonic=lambda: max(b.t for b in both) / 20)
+    a = await asyncio.wait_for(asyncio.gather(feed(one), feed(two)), 60)
+    check("two on one pipe: neither loses a round, whoever gets the steam first", one.lost == two.lost == 0 and one.chest.get(BZ) == 12 and a[0] == {}, (a, one.chest, two.chest, one.lost, two.lost))
+    print("   the second:", a[1], two.chest.get(BZ, 0), "bronze")
 
 
 asyncio.run(main())

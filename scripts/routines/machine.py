@@ -2,6 +2,7 @@
 Things put in and still there are not taken for its work. The machine's power is somebody else's care; but one that runs on steam is
 given no more at a time than its tank has steam for: a round that runs short begins again, and again, and eats all the steam there is.
 A cauldron has no window: what is to be washed is clicked on it, and it is filled from a bucket when it is empty."""
+import math
 import re
 import time
 
@@ -80,7 +81,7 @@ async def one_sort(body, store, put):
 
 MARGIN = 1.05       # others may draw on the same boiler
 LEAST = 1050        # litres without which it begins nothing, however little a round takes
-PATIENCE = 180      # seconds without any more steam, till it is said that there is none
+PATIENCE = 400      # seconds without any more steam, till it is said that there is none (a neighbour on the pipe fills its tank first: 270)
 ROUND = 900         # seconds that what was put in may take
 
 
@@ -93,21 +94,29 @@ def boiled(a):
 
 async def doses(body, machine, put):
     """([what one round takes], how many rounds `put` is, the steam of one). By the listed recipe: a bronze machine takes twice as long as it
-    says, and 2 L for each EU (3 copper and a tin: 4 x 200 ticks x 15 = 12,000 L, as was seen). None for the steam if none fits."""
+    says, and 2 L for each EU (3 copper and a tin: 4 x 200 ticks x 15 = 12,000 L, as was seen). None for the steam if none fits: then a
+    round is the least that keeps the shares, and waits for a full tank."""
     whole = lambda k: k if "@" in k else k + "@0"
     want = {}
     for p in put:
         want[whole(p["what"])] = want.get(whole(p["what"]), 0) + p.get("count", 1)
-    a = await body.attempt("recipes", of=put[0]["what"], limit=2000, **({"machine": machine} if machine else {}))
-    for r in a.get("machines") or ():
+    fits = []
+    # (What goes in whatever its number is listed without one, and found only if asked for so: cobblestone in the macerator.)
+    first = put[0]["what"]
+    asked = [first] + [first.split("@")[0]] * ("@" in first and not first.startswith(("ore:", "any:", "~", "gregtech:gt.metaitem")))
+    for r in [r for of in asked for r in (await body.attempt("recipes", of=of, limit=2000, **({"machine": machine} if machine else {}))).get("machines") or ()]:
         takes = {}
         for w in r.get("takes") or ():
             m = re.match(r"(\d+) .*\[([^\[\]]+)\]$", w)     # (A mould is "not used up", and has no number.)
             if m:
-                takes[whole(m.group(2))] = takes.get(whole(m.group(2)), 0) + int(m.group(1))
+                k = m.group(2) if "@" in m.group(2) else next((w for w in want if w.split("@")[0] == m.group(2)), whole(m.group(2)))
+                takes[k] = takes.get(k, 0) + int(m.group(1))
         if takes.keys() == want.keys() and len({want[k] / n for k, n in takes.items()}) == 1 and all(want[k] % n == 0 for k, n in takes.items()):
-            return [{"what": k, "count": n} for k, n in takes.items()], next(want[k] // n for k, n in takes.items()), 4 * r["ticks"] * r["eut"]
-    return moves(put), 1, None
+            fits.append(([{"what": k, "count": n} for k, n in takes.items()], next(want[k] // n for k, n in takes.items()), 4 * r["ticks"] * r["eut"]))
+    if fits:        # (Of several, which differ by the mould, the one that takes the most.)
+        return max(fits, key=lambda f: f[1] * f[2])
+    rounds = math.gcd(*want.values())
+    return [{"what": k, "count": n // rounds} for k, n in want.items()], rounds, None
 
 
 async def steamed(body, at, put, machine, store, leave):
