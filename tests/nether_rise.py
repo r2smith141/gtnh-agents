@@ -18,6 +18,7 @@ def check(what, good, more=""):
 
 
 class World:
+    about = ()                                                 # the kinds of things near him
     def __init__(w, blocks=(), a=(0, 10, 0), b=(-3, 10, 0), call=1):
         w.c, w.lava, w.t, w.call, w.log, w.seen = dict(blocks), {}, 0, call, [], {}
         w.lava = {k: 0 for k, v in w.c.items() if v == LAVA}
@@ -181,7 +182,7 @@ class World:
                         if v not in kinds: kinds.append(v)
                         cells.append(kinds.index(v))
             return dict(ok=True, kinds=kinds, cells=cells)
-        if order == "entities": return dict(entities=[])
+        if order == "entities": return dict(entities=[dict(type=t, distance=2) for t in w.about])
         if order == "equip": return dict(ok=True)
         if order == "stop":
             if name in w.task: del w.task[name]; w.done[name] = dict(ok=False, error="stopped")
@@ -257,6 +258,10 @@ w, r = run(STAIR, {(5, y, 0): GRAVEL for y in (18, 19)})
 check("gravel over the uppermost cell of the stair falls past it: taken out of the way", home(w, r) and r["steps"] > 5, (r, w.log[-6:]))
 w, r = run(STAIR, {(12, 18, 1): LAVA}, push=lambda at: at[0] >= 11 and "torch" not in str(at) and at[1] != 18 or at == (12, 18, 0))
 check("pushed out of his cell as he shuts it: ended at once, the plug holds, unhurt", w.hp == {"A": 20, "B": 20} and dry(w) and r["home"], (r, w.hp, w.log[-8:]))
+w, r = run(FLAT, about=("EntityPlayerMP", "Item", "XPOrb"))
+check("dropped things on the ground, as the game names them: on", home(w, r) and r["why"] == "all of it is dug", (r, w.log[-6:]))
+w, r = run(FLAT, about=("Item", "Ghast"))
+check("a ghast near: home before the first step", home(w, r) and "Ghast" in r["why"] and not r["steps"], (r, w.log[-6:]))
 class Breaks(World):
     """The order for the first cobblestone goes wrong, once: it was sent, or it was not."""
     sent = broke = False

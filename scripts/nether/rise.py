@@ -43,7 +43,7 @@ class Dig:
             if st['health']<s.h[a]: return '%s lost health: %s of %s'%(a,st['health'],s.h[a])
             if not st.get('alive',True): return a+' is dead'
         if time.time()-s.t0>s.secs: return 'time'
-        near=[(e.get('type'),e.get('distance')) for e in N.q('entities',name=s.n,range=5).get('entities',[]) if e.get('type') not in('EntityPlayerMP','EntityItem','EntityXPOrb')]
+        near=[(e.get('type'),e.get('distance')) for e in N.q('entities',name=s.n,range=5).get('entities',[]) if e.get('type') not in('EntityPlayerMP','EntityItem','EntityXPOrb','Item','XPOrb')]
         if near: return 'something near: %s'%near[:3]
     def hurt(s):
         """Why it ends in the midst of a step."""
