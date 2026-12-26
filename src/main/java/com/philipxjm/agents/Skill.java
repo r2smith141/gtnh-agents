@@ -598,6 +598,8 @@ abstract class Skill extends Routine {
         try {
             return put(x, y, z, what, side, from);
         } finally {
+            // (No more water trodden, however it ended: refused, or called off in the middle.)
+            if (stay) a.jump = false;
             if (raised.size() > mark) takeDown(mark);
         }
     }
@@ -619,7 +621,7 @@ abstract class Skill extends Routine {
     /** So many ticks. With 'stay' a swimmer treads water meanwhile, or it would sink out of its cell, or rise out of it. */
     private void hold(int ticks, int[] c) {
         for (int i = 0; i < ticks; i++) {
-            if (stay && afloat()) a.jump = p().posY < c[1] + 0.3D;
+            if (stay) a.jump = afloat() && p().posY < c[1] + 0.3D;
             pause();
         }
     }
@@ -693,7 +695,6 @@ abstract class Skill extends Routine {
         if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight");
         if (inCell(x, y, z)) throw new Failed("the agent stands where the block would go");
         if (!Inv.hold(a, what)) throw new Failed("no " + what + " is carried");
-        boolean jump = a.jump;
         a.sneak = true;
         try {
             hold(2, from);
@@ -710,7 +711,6 @@ abstract class Skill extends Routine {
             pause();
         } finally {
             a.sneak = false;
-            if (stay) a.jump = jump;
         }
         if (gives(w, x, y, z)) throw new Failed("the block did not go down at " + x + " " + y + " " + z + " (something in the way, or the place is protected)");
         Map<String, Object> m = Agent.yes();
