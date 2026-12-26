@@ -13,6 +13,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.monster.IMob;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
@@ -931,6 +932,7 @@ final class Agent {
             if (e instanceof EntityLivingBase) m.put("health", r(((EntityLivingBase) e).getHealth()));
             // (No more than is told already: what is not seen is heard, or it would not be here.)
             m.put("seen", seen);
+            if (e instanceof IMob) m.put("monster", true);
             if (e instanceof EntityItem) m.put("item", stack(((EntityItem) e).getEntityItem()));
             out.add(m);
         }
