@@ -1,5 +1,6 @@
 """Tap rubber trees: the treetap on each spot of the trunks that is wet, from the side it is on, and what falls out picked up. No tree is
 felled, and a spot tapped already is left alone (IC2: one click in five on a dry one ends it for good). It fills again in its own time.
+A leaf or two that hang before a spot are broken from where he stands, and a sapling that falls of it is brought home.
 All of it on foot, as far as the way home: `goto` without "walk", `use` with "with" and `collect` break a way where none goes, trunk or not.
 'near': where trees have been seen; without it, about himself. 'avoid': [[x0, z0, x1, z1], ...], where nobody is to go."""
 import math, re
@@ -10,7 +11,10 @@ from gtnh.body import near as close
 LONG = True  # (Fed first, and with food along.)
 
 WOOD, RESIN, TAP = "IC2:blockRubWood", "IC2:itemHarz@0", "IC2:itemTreetap"
+LEAF, SAPLING = "IC2:blockRubLeaves", "IC2:blockRubSapling"
+LEAVES = 3    # (No more of them for one spot, and none further from it than that.)
 WET = re.compile("water|lava|(?<!s)oil|quicksand|mud(?!stone)", re.I)  # (No ground, and no place to stand in.)
+TOP = re.compile("leaves|leaf|:log|rubwood", re.I)  # (No ground either: nobody climbs into the treetops.)
 SIDES = {2: (0, -1), 3: (0, 1), 4: (-1, 0), 5: (1, 0)}  # (The meta of a wet spot is the side it is on; tapped, it is six more.)
 HIGH, LOW = 5, 4  # (A spot so many blocks over the feet is in reach; ground so many under it is looked for.)
 NARROW = 8
@@ -38,7 +42,7 @@ async def stands(body, at, side):
         async def soft(y):
             if y not in seen:
                 b = await body.block([x, y, z])
-                seen[y] = None if b.get("seen") is False or WET.search(b.get("id") or "") else bool(b.get("air")) or b.get("hardness") == 0
+                seen[y] = None if b.get("seen") is False or WET.search(b.get("id") or "") or TOP.search(b.get("id") or "") else bool(b.get("air")) or b.get("hardness") == 0
             return seen[y]
         for y in range(at[1] + 1, at[1] - HIGH - 1, -1):
             if await soft(y) and await soft(y + 1) and await soft(y - 1) is False:
@@ -62,17 +66,36 @@ async def walk(body, to, range):
     return a
 
 
+async def click(body, at, side):
+    """The treetap on that spot: the answer. What leaves are in the way go first, each where the answer says it is."""
+    for n in range(LEAVES + 1):
+        # (Once, and not `times`: a second click is one on a dry spot.)
+        a = await body.attempt("equip", what=TAP)
+        if a.get("ok") is not False:
+            a = await body.attempt("use", at=at, side=side)
+        m = re.search(re.escape(LEAF) + r" at (-?\d+) (-?\d+) (-?\d+) is in the way", a.get("error") or "")
+        if a.get("ok") is not False or not m or n == LEAVES:
+            return a
+        leaf = [int(v) for v in m.groups()]
+        b = await body.block(leaf)
+        if b.get("id") != LEAF or max(abs(p - q) for p, q in zip(leaf, at)) > LEAVES:
+            return a
+        # (`dig` breaks the one block and takes no step.)
+        if (await body.attempt("dig", at=leaf)).get("ok") is False:
+            return a
+
+
 async def pick_up(body, avoid):
-    """The resin that he sees lying about him."""
+    """The resin that he sees lying about him, and saplings."""
     for _ in range(3):
         y = (await body.pulse())["pos"][1]
         seen = (await body.attempt("entities", range=6)).get("entities") or ()
-        lies = [e["pos"] for e in seen if (e.get("item") or {}).get("id") == RESIN.split("@")[0] and e["pos"][1] >= y - DOWN and gap(e["pos"], avoid) > 0]
+        lies = [e["pos"] for e in seen if (e.get("item") or {}).get("id") in (RESIN.split("@")[0], SAPLING) and e["pos"][1] >= y - DOWN and gap(e["pos"], avoid) > 0]
         if not lies:
             return
         for at in lies:
             await walk(body, at, .9)
-            await body.sleep(.5, "the resin to be picked up")
+            await body.sleep(.5, "it to be picked up")
 
 
 async def run(body, count, near=None, radius=48, store=None, avoid=()):
@@ -123,10 +146,7 @@ async def run(body, count, near=None, radius=48, store=None, avoid=()):
                     break
                 if not await body.count(TAP):
                     raise Failed("the treetap is worn out", "missing", {TAP: 1})
-                # (Once, and not `times`: a second click is one on a dry spot.)
-                a = await body.attempt("equip", what=TAP)
-                if a.get("ok") is not False:
-                    a = await body.attempt("use", at=at, side=side)
+                a = await click(body, at, side)
                 if (await body.block(at)).get("meta") == side + 6:
                     tapped, left[tuple(at)] = tapped + 1, "done"
                     await body.sleep(.6, "the resin to fall")
@@ -142,7 +162,7 @@ async def run(body, count, near=None, radius=48, store=None, avoid=()):
     async def bring():
         kinds = {k.rsplit("@", 1)[0] for k in lent}
         # (Its number is its wear: it goes back with another than it came with.)
-        if store and (back := [k for k in (await body.pulse())["carries"] if k == RESIN or k.rsplit("@", 1)[0] in kinds]):
+        if store and (back := [k for k in (await body.pulse())["carries"] if k == RESIN or k.split("@")[0] == SAPLING or k.rsplit("@", 1)[0] in kinds]):
             body.say("putting it in the store")
             # (On foot out of the trees first. Only where no way goes is one broken: home he has to come.)
             await body.attempt("goto", to=list(store), range=6, walk=True)
