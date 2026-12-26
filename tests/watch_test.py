@@ -74,6 +74,12 @@ class Watching(unittest.TestCase):
         self.assertFalse(any("bug: the script broke" in l for l in self.told["production"]))
         self.assertTrue(any("missing" in l for l in self.told["production"]), "the goal it holds up is told to its team")
 
+    def test_a_hole_left_open_is_the_directors_too(self):
+        self.start()
+        self.post("scouting", routine="stair", status="blocked", note="hole: LEFT OPEN at 1 2 3: lava", data={"hole": [1, 2, 3]})
+        self.look(), self.look()
+        self.assertEqual([1, 1, 0], [len(self.told[t]) for t in ("director", "scouting", "building")])
+
     def test_scouts_that_are_out_are_no_news(self):
         self.start(4)
         self.fake.unseen, self.fake.where = {"minecraft:iron_ore"}, {"minecraft:iron_ore": "southeast"}
