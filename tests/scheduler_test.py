@@ -86,6 +86,50 @@ class Planning(unittest.TestCase):
         plan = p.plan([Want("a", {"gt:steel@0": 8}), Want("b", {"minecraft:chest@0": 1}, urgency=1)], {})
         self.assertIn("b", plan.order()[0].wants)
 
+    def test_what_comes_later_waits_for_what_comes_first(self):
+        """The logs of a goal that waits for another had more to come after them, and took the hands of the first."""
+        p = Planner(book(Fake()), {"primitiveblastfurnace": 1, "furnace": 1})
+        late = Want("late", {"gt:steel@0": 8}, after=("first",))
+        plan = p.plan([Want("first", {"minecraft:chest@0": 4}, then=3600), late, Want("last", {"minecraft:stick@0": 2}, after=("late",))], {"minecraft:iron_ingot@0": 60})
+        ranks = {w: max(s.ranks[w] for s in plan.steps.values() if w in s.ranks) for w in ("first", "late")}
+        self.assertGreater(ranks["first"], ranks["late"])
+        # (Urgent is urgent all the same.)
+        late.urgency = 1
+        plan = p.plan([Want("first", {"minecraft:chest@0": 4}, then=3600), late], {"minecraft:iron_ingot@0": 60})
+        self.assertGreater(min(r for s in plan.steps.values() for r in s.ranks.values()), Planner.URGENT / 2)
+
+    def test_fuel_for_hours_is_fetched_bit_by_bit(self):
+        """What a machine is hours at is not all wanted at once: the last of its coal does when it comes to it."""
+        p = Planner(book(Fake()), {"primitiveblastfurnace": 1})
+        plan = p.plan([Want("w", {"gt:steel@0": 40})], {"minecraft:iron_ingot@0": 40})
+        coal = next(s for s in plan.steps.values() if "minecraft:coal@0" in s.recipe.out)
+        bits = coal.slices()
+        self.assertGreater(len(bits), 3)
+        self.assertEqual(coal.runs, sum(n for _, n, _ in bits))
+        self.assertEqual(sorted((r for r, _, _ in bits), reverse=True), [r for r, _, _ in bits])
+        self.assertGreater(bits[0][0] - bits[-1][0], 3 * 3600)
+        # (For what is done in one go it is.)
+        few = p.plan([Want("w", {"minecraft:coal@0": 200})], {})
+        self.assertEqual(1, len(next(iter(few.steps.values())).slices()))
+
+    def test_worn_out_tools_are_reckoned_with(self):
+        """Two hundred plates wear out four hammers and part of a fifth. Their iron is dug with the rest."""
+        self.plan({"gt:plate@32": 200}, {"gt:hammer@0": 1})
+        self.assertEqual(4, self.made["gt:hammer@0"])
+        self.assertEqual(200 * 2 + 4 * 6, self.made["minecraft:iron_ingot@0"])
+        self.plan({"gt:plate@32": 40}, {"gt:hammer@0": 1})
+        self.assertNotIn("gt:hammer@0", self.made)
+
+    def test_what_is_laid_by_for_nobody_is_for_those_beside_it(self):
+        """Coal for the stock of a route, and steel beside it that burns coal: it is not dug twice."""
+        p, coal = Planner(book(Fake()), {"primitiveblastfurnace": 1}), {"minecraft:coal@0": 100}
+        dug = lambda *wants: sum(s.runs for s in p.plan(list(wants), {"minecraft:iron_ingot@0": 40}).steps.values() if "minecraft:coal@0" in s.recipe.out)
+        steel = lambda n: Want("steel", {"gt:steel@0": n})
+        self.assertEqual(100, dug(Want("stock", coal, lay=True), steel(10)))
+        self.assertEqual(160, dug(Want("stock", coal, lay=True), steel(40)))
+        # (One that something comes after goes first, and what is laid by then is there for the others.)
+        self.assertEqual(100, dug(Want("stock", coal, lay=True), steel(10), Want("next", {"minecraft:stick@0": 1}, after=("stock",))))
+
     def test_a_pin_and_a_ban(self):
         ways = {next(iter(r.out)): r for r in book(Fake()).ways("ore:plankWood")}
         self.assertEqual({"ore:plankWood", "minecraft:planks@0", "minecraft:planks@2"}, set(ways))

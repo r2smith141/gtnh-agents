@@ -22,6 +22,10 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **The longest chain goes first**: a step's rank is the time from its start to the end of everything that waits for it,
   through all goals that come `--after` its own. `--urgency` goes before length, and what an urgent goal waits for is as
   urgent. What a goal waiting for others needs is made meanwhile; it is only handed over when they are over.
+- **How far off a goal is counts too**: from the rank of a goal that waits for others goes the time till those are over, so the last goals of
+  a route, with the most to make, do not take the hands of the first. Fuel for hours of a machine's work is fetched bit by bit.
+- **Hand tools wear out** (`WEARS` in plan.py): what the next hammers and mortars take is planned with the rest.
+- What a goal lays by that nothing comes after (coke for the stock) is for the goals beside it too, and is not made twice.
 - **At one machine** it is another matter: there the share of a step goes first that most has to come after, however short
   it is itself. One steel ingot that opens the Nether goes before thirty that end the route.
 - **Any log will do** where any plank does. A thing of a certain sort is asked for only where the recipe names the sort.
@@ -146,6 +150,6 @@ nobody has work, one clears logs left hanging in the trees, every ten minutes, i
 - All of a very common thing's recipes, with a mod from before 2026-12-25: that never tells more than 40, and a warning says so.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses.
-- Tools other than for digging that wear out. A hammer in the chests counts as good.
+- How worn a hammer or mortar is. One in the chests counts as new.
 - An older mod's `items` does not take `what`. Then ore names are known only as far as recipes show them, and stock
   levels for such names are left alone.

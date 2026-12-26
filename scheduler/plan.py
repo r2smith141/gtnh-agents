@@ -17,7 +17,13 @@ INF = float("inf")
 COMING = 1e5
 IDLE = "+stock"     # goes after the id of a step that is for the stock
 DEAD = 1e9          # what a thing costs that there is no way to: a plan goes through one only if every way does
+BIT = 900           # seconds between the bits of what is gathered for a machine that is long at it
 LACK = 1e5          # and on top of that, by what such a way fails for: what is told of is the least out of reach
+# How many things a hand tool makes before it breaks, for one that may be of flint: 12800 of wear in it (the pack's recipe list), 400 a
+# craft (GT5-Unofficial's ToolMortar); and for a hammer that may be of bronze: 19200, one of iron does 64. What the mod says of the chests
+# does not tell how worn it is, nor of what it is made.
+WEARS = {"ore:craftingToolMortar": 32, "ore:craftingToolHardHammer": 48, "ore:craftingToolFile": 64, "ore:craftingToolSaw": 128,
+         "ore:craftingToolWrench": 32, "ore:craftingToolScrewdriver": 64, "ore:craftingToolWireCutter": 64}
 # What only goes round: {an empty bucket: itself and all it may be full of}.
 LENT = {empty: (empty, *(full for full, e in BACK.items() if e == empty)) for empty in BACK.values()}
 
@@ -47,6 +53,7 @@ class Step:
     idle: bool = False
     ranks: dict = field(default_factory=dict)   # {want: the same for its share alone}
     queue: dict = field(default_factory=dict)   # {want: whose share goes first at the machine: its rank without the share itself}
+    lag: dict = field(default_factory=dict)     # {want: how many seconds later than the first of its share the last of it does}
 
     @property
     def id(self):
@@ -55,12 +62,15 @@ class Step:
     def slices(self, near=600, least=0):
         """[(rank, runs, wants)]: the shares one by one, for what one goal wants now must not be used up, nor held up, for one
         that wants it much later. Those whose ranks lie less than `near` seconds apart go together, and what comes
-        next fills one up that has fewer than `least` runs."""
-        out, had = [], 0
+        next fills one up that has fewer than `least` runs. A share that is used up bit by bit is cut: each bit as late as it will do."""
+        out, had, bits = [], 0, []
         for want, upto in sorted(self.part.items(), key=lambda p: p[1]):
-            rank, more, had = self.queue[want], upto - had, max(had, upto)
+            rank, more, had, lag = self.queue[want], upto - had, max(had, upto), self.lag.get(want, 0)
+            many = max(1, min(int(lag / BIT), math.ceil(more / self.recipe.batch)))
+            bits += [(want, rank - lag * i / many, more * (i + 1) // many - more * i // many) for i in range(many)]
+        for want, rank, more in bits:
             if out and (abs(out[-1][0] - rank) <= near or out[-1][1] < least):
-                out[-1] = (max(out[-1][0], rank), out[-1][1] + more, out[-1][2] + [want])
+                out[-1] = (max(out[-1][0], rank), out[-1][1] + more, out[-1][2] + [want] * (want not in out[-1][2]))
             else:
                 out.append((rank, more, [want]))
         return out
@@ -268,6 +278,8 @@ class Planner:
         enough, because one goal used up what another was thought to have."""
         self.pool, self.kept, self.digging, self.more = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {}), Counter(), False
         self.had, self.promised = set(self.kept), {}
+        self.used = Counter()       # {kind: how many the goals want that only are for something}
+        self.worn, self.spent = Counter(), Counter()    # {kind of hand tool: how many the crafts wear out; how many are made for that}
         self._ways.clear()
         self._second = {}       # {kind: the ways to it that are left out while there is a better one}
         self._lying = {}
@@ -281,7 +293,7 @@ class Planner:
             for name, n in w.gives.items():
                 self.coming[name] = self.coming.get(name, 0) + n
                 self.givers.setdefault(name, []).append(w.id)
-        self.gives = {w.id: w.gives for w in wants}
+        self.gives, self.lays = {w.id: w.gives for w in wants}, {w.id for w in wants if w.lay or w.idle}
         wants = self._order(wants)
         late, pool, look = self.book.late, Counter(self.pool), []
         for w in wants:
@@ -321,7 +333,8 @@ class Planner:
                 hopes[shut] = hope(shut)
             self.cost, self.hope = costs[shut], hopes[shut]
             for kind in narrow_first(w.needs):
-                self._need(kind, w.needs[kind], (), None)
+                # (What is laid by for no goal in particular is for those that use it now: their coke is not made twice.)
+                self._need(kind, w.needs[kind] - (self.used_of(kind) if self.loose(w) else 0), (), None)
                 if self.short:
                     return None
                 if w.lay and kind not in out.missing.get(w.id, ()):
@@ -350,7 +363,16 @@ class Planner:
                 if a in by:
                     self.urgency[a] = max(self.urgency[a], self.urgency[w.id])
                     prio[a] = max(prio[a], prio[w.id])
-        return sorted(wants, key=lambda w: (-self.urgency[w.id], -prio[w.id], len(self.over[w.id])))
+        return sorted(wants, key=lambda w: (-self.urgency[w.id], self.loose(w), -prio[w.id], len(self.over[w.id])))
+
+    def loose(self, w):
+        """Whether it is laid by, and nothing comes after it."""
+        return w.lay and not w.idle and not self.next[w.id]
+
+    def used_of(self, kind):
+        """How many of a kind the goals use, by whatever name."""
+        match = self.book.kinds.match
+        return sum(n for k, n in self.used.items() if k == kind or match(kind, k) or match(k, kind))
 
     def _items(self, kind):
         """The items of the pool that go by a kind. (What comes into the pool new is looked at once for each kind.)"""
@@ -381,6 +403,8 @@ class Planner:
         return n
 
     def _need(self, kind, n, path, user):
+        if self.want not in self.lays and n > 0:
+            self.used[kind] += n
         n = self._take(kind, n)
         kinds = self.book.kinds
         if n > 1e-9:
@@ -505,6 +529,12 @@ class Planner:
                     self._need(k, 1, (), None)
                     self.kept[k] += 1
                 self.more = False
+            if r.at == HAND and k in WEARS and not self.idle and self.cost.get(k, DEAD) < DEAD:
+                # So many crafts wear out so many of them: the iron for the next hammers is dug with the rest, not when the last is gone.
+                self.worn[k] += runs / WEARS[k]
+                while self.kept_of(k) + self.spent[k] < math.ceil(self.worn[k] - 1e-9):
+                    self.spent[k] += 1
+                    self._need(k, 1, (), None)
         for k in narrow_first(r.takes):
             q = r.takes[k]
             if k == self.own(r):
@@ -541,7 +571,7 @@ class Planner:
         wait for the seventy of the next one."""
         steps, out, by = self.out.steps, self.out, {w.id: w for w in wants}
         sys.setrecursionlimit(max(20000, sys.getrecursionlimit()))
-        feeds, at, tails, bases, starts, overs = {}, {}, {}, {}, {}, {}
+        feeds, at, tails, bases, starts, overs, lags = {}, {}, {}, {}, {}, {}, {}
         for s in steps.values():
             s.seconds = self.seconds(s.recipe, s.runs)
             if s.recipe.at not in (HAND, FILL, GATHER):
@@ -585,6 +615,21 @@ class Planner:
                 return by[w].then + most([base(d) for d in self.next[w]] + turns)
             return once(bases, w, how)
 
+        def turn(sid, w):
+            """How long the machines are at the shares that come before that of `w`."""
+            before = max((n for n in steps[sid].part.values() if n < steps[sid].part[w]), default=0)
+            return self.seconds(steps[sid].recipe, before) - 40 if before else 0
+
+        def lag(sid, w):
+            """How much later than all that is wanted at once the first of a share does, and the last of it."""
+            # (Coal for a thousand coke is not wanted at once: the ovens are hours at it, and the last of it does when they come to
+            # it. As long as whoever takes it soonest: for one long job, or to build with, all of it is wanted at the start.)
+            def how():
+                own = lambda u: (0, 0) if steps[u].recipe.at in (HAND, FILL, GATHER) else (turn(u, w), max(0, span(u, w) - 40 - steps[u].recipe.ticks / 20))
+                each = [tuple(map(max, own(u), lag(u, w) or (0, 0))) for u in steps[sid].users.get(w, ()) if u != sid]
+                return tuple(map(min, zip(*each))) if each else (0, 0)
+            return once(lags, (sid, w), how)
+
         def start(sid, w):
             def how():
                 waits = [min([e for e in (over(g) for g in self.givers.get(p, ())) if e is not None], default=0) for p in self.places(steps[sid].recipe) if not self.machines.get(p)]
@@ -602,17 +647,27 @@ class Planner:
         def ready(w):
             return most([(start(sid, w) or 0) + span(sid, w) for sid in mine.get(w, ())])
 
+        def far(w):
+            """How long till the goals before this one are over: so much longer its own things can wait. (By the chains alone the last
+            goals of a route, with the most to make, had every hand, and the first machine waited for them.)"""
+            return max((over(a) or 0 for a in by[w].after if a in by), default=0)
+
         for w in wants:
             top = self.urgency[w.id] * self.URGENT
             out.base[w.id] = base(w.id) + top
             out.prio[w.id] = most([base(w.id)] + [tail(sid, w.id) for sid in mine.get(w.id, ())]) + top
         for s in steps.values():
-            s.ranks = {w: tail(s.id, w) + self.urgency[w] * self.URGENT for w in s.part}
+            s.ranks = {w: tail(s.id, w) - far(w) + self.urgency[w] * self.URGENT for w in s.part}
             s.rank = max(s.ranks.values())
             # (Where shares wait for one machine the longest work is not the first: one ingot that much else waits for goes
             # before thirty that end the matter. Of hands there are many: there the whole chain counts.)
             alone = s.recipe.at in (HAND, FILL, GATHER)
             s.queue = {w: s.ranks[w] - (0 if alone else span(s.id, w)) for w in s.part}
+            for w in s.part:
+                first, last = lag(s.id, w) or (0, 0)
+                s.queue[w] -= first
+                if s.recipe.at == GATHER:
+                    s.lag[w] = max(0, last - first)
         for w in wants:
             out.ends[w.id] = over(w.id)
             # (Never sooner than all hands together get through the work.)

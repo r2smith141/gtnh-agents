@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from dataclasses import replace
 
 from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, pick, tidy, whole
-from .plan import IDLE, Planner, Want, more_machines
+from .plan import IDLE, Planner, WEARS, Want, more_machines
 from .world import Down
 
 GOING = ("open", "taken", "blocked")
@@ -102,11 +102,6 @@ PARTS = {"pickaxe": (("TConstruct:pickaxeHead@3", "minecraft:flint"), ("TConstru
          "hatchet": (("TConstruct:hatchetHead@3", "minecraft:flint"),)}
 CUTS = {"pickaxe": (2, 9), "shovel": (3,), "hatchet": (4,)}
 TABLES = {"Tool Station": "tool station", "Part Builder": "part builder", "Stencil Table": "stencil table"}    # as the game calls them, and as a route's `once` does
-# How many things a hand tool makes before it breaks, for one that may be of flint: 12800 of wear in it (the pack's recipe list), 400 a
-# craft (GT5-Unofficial's ToolMortar); and for a hammer that may be of bronze: 19200, one of iron does 64. What the mod says of the chests
-# does not tell how worn it is, nor of what it is made.
-WEARS = {"ore:craftingToolMortar": 32, "ore:craftingToolHardHammer": 48, "ore:craftingToolFile": 64, "ore:craftingToolSaw": 128,
-         "ore:craftingToolWrench": 32, "ore:craftingToolScrewdriver": 64, "ore:craftingToolWireCutter": 64}
 PIECES = {"Flint": "minecraft:flint", "Bronze": "ore:ingotBronze", "Iron": "ore:ingotIron"}      # what mends a tool, by the first word of its name
 
 
@@ -1124,6 +1119,8 @@ class Scheduler:
                     and not (j.get("routine") in ("craft", "smelt", "machine") and s.now - j["updated"] / 1000 < SHORT)]
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
+        # (A goal for a liquid is over when somebody says so, for no chest holds any. Till then nothing is put in a machine to wait for it.)
+        s.dry = {tidy(k) for j, *_ in s.wishes for k in data(j).get("needs") or {} if k.startswith("fluid:")}
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
         s.urgent = [(k, self.owing(s, t) * q) for t in s.steps if not t.idle for k, q in t.recipe.takes.items()]     # what the goals whose turn it is take of each thing
         s.calls = []                        # for each job that only some may take, who might be called off for it
@@ -1184,7 +1181,7 @@ class Scheduler:
     def drawn(self, s, wants, takes):
         """What a step uses up of what is still being laid by for it need not be laid by again."""
         for id, (j, needs) in s.lays.items():
-            if not any(id in s.planner.over.get(w, ()) and id != w for w in wants):
+            if not any((id in s.planner.over.get(w, ()) or not s.planner.next.get(id)) and id != w for w in wants):
                 continue
             less = {k: max(0, n - sum(m for t, m in takes.items() if t == k or self.book.kinds.match(k, t))) for k, n in needs.items()}
             if less != needs:
@@ -1371,7 +1368,7 @@ class Scheduler:
         if r.sorts:
             return self.sorted_out(s, step, rank, total, wants)
         solid = {k: q for k, q in r.takes.items() if not k.startswith("fluid:")}
-        if r.at == GATHER and all(k.startswith("fluid:") for k in r.out):
+        if r.at == GATHER and all(k.startswith("fluid:") for k in r.out) or not s.dry.isdisjoint(r.takes):
             return
         if r.at == HAND and (total := min(total, self.wearing(s, step, total, wants))) <= 0:
             return      # (Nor its things: they are for whoever is nearer.)
