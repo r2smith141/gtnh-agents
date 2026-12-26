@@ -158,9 +158,52 @@ for name, c in ("a source", "lava"), ("flowing", "minecraft:flowing_lava"), ("wa
     r, f, changed = take(w, ROOF, pos=(7, 52, 0))
     check(f"  {name} behind it: shut at once, and nobody goes for the drop", f and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f, w.went))
 w = cave()
-w.after = {(11, 57, 0): "lava"}
+w.after = {(10, 57, 0): "air"}
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
-check("  a cave behind it: shut", f is None or "is left" in f.why, (r, f))
+check("  a cave behind it: shut, and nobody goes for the drop", f and "a cave" in f.why and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f))
+
+
+class Open(Cave):
+    """The hole cannot be shut."""
+    async def attempt(self, o, **q):
+        if o == "place":
+            return {"ok": False, "error": "it does not hold", "kind": "other"}
+        return await super().attempt(o, **q)
+
+
+w = Open()
+w.put(ROOF, "Limonite Ore")
+w.after = {(10, 57, 0): "lava"}
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  lava behind it, and the hole cannot be shut: said, and he goes back where he came from", f and "could not be shut" in f.why and w.pos == (7, 52, 0) and r["shut"] is False, (r, f, w.pos))
+
+
+class Creeps(Cave):
+    """Water comes in by the way while he goes for the drop."""
+    steps = 0
+
+    async def attempt(self, o, **q):
+        a = await super().attempt(o, **q)
+        if o == "goto" and "ticks" in q:
+            self.steps += 1
+            if self.steps == 1:
+                self.put((10, 52, 0), "flowing_water")
+                self.sights()
+        return a
+
+
+w = Creeps()
+w.put(ROOF, "Limonite Ore")
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  water comes in while he is on the way to the drop: he turns back", f and "something has come in" in f.why and w.steps == 1 and w.pos == (7, 52, 0), (r, f, w.pos, w.went))
+w = cave()
+w.seen.discard((9, 53, 3)); w.seen.discard((12, 52, 3))
+for x in range(5, 16):
+    for y in range(52, 56):
+        w.put((x, y, 1), "stone"); w.put((x, y, -1), "stone")
+        w.seen.discard((x, y, 1)) if x == 9 else None
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  a side of the way that nobody has seen: not begun", f and not DIGS(w) and w.get(ROOF) == "Limonite Ore", (r, f))
 for name, cells in {"water on the floor": {(11, 52, 1): "flowing_water"}, "water two off": {(12, 52, 0): "flowing_water"}, "a hole in the floor": {(11, 51, 0): "air"}}.items():
     w = cave()
     w.cells.update(cells); w.sights()

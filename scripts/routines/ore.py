@@ -48,7 +48,11 @@ async def by_stair(body, way, at, old, store, spare):
     """The ore taken from the last cell of the way by the rules of the stair, and what covers it before it: None, or why it was left. True
     as the second: something was dug or shut there, and nothing else is to be tried."""
     take, had, r = [list(at)], {}, {}
-    for _ in range(3):
+    for turn in range(3):
+        if turn:    # (He may have been at the store meanwhile. On foot: the stair itself would come back by any way, and break through.)
+            a = await body.attempt("goto", to=[way[0][0] + 0.5, way[0][1], way[0][2] + 0.5], range=0.4, walk=True)
+            if a.get("ok") is False:
+                return f"what covered it is out, and there is no way back on foot: {a['error']}", True
         body.got(taken=None, left=None, stopped=None, raw=None, lost=None, dug=0)
         await body.run.routines.bind("stair", {"way": [list(c) for c in way], "take": [{"ore": c, "stand": list(way[-1])} for c in take], "store": store, "old": old, "spare": spare, "pocket": 0})(body)
         r = body.result
@@ -91,12 +95,15 @@ def floor_for(there, at):
     return (x, low, z), None
 
 
-def path(there, a, b):
-    """The cells from one to the other, each beside the last and at most one up or down, all of it seen and nothing wet beside it; or None."""
-    def dry(c):
-        return (there.get(c, {}).get("air") and there.get(add(c, (0, 1, 0)), {}).get("air") and firm(there.get(add(c, (0, -1, 0)), {}))
-                and not any(LIQUID.search(there.get(add(add(c, d), (0, k, 0)), {}).get("id") or "") for d in (*ROUND, (0, 0, 0)) for k in (-1, 0, 1)))
+def dry(there, c, sure=False):
+    """Whether a cell is known to be good to walk in, with nothing wet beside it; `sure`: and nothing beside it that nobody has seen."""
+    return (there.get(c, {}).get("air") and there.get(add(c, (0, 1, 0)), {}).get("air") and firm(there.get(add(c, (0, -1, 0)), {}))
+            and not any(LIQUID.search(there.get(add(add(c, d), (0, k, 0)), {}).get("id") or "") for d in (*ROUND, (0, 0, 0)) for k in (-1, 0, 1))
+            and not (sure and any("id" not in there.get(add(add(c, d), (0, k, 0)), {}) for d in ROUND for k in (0, 1))))
 
+
+def path(there, a, b, sure=False):
+    """The cells from one to the other, each beside the last and at most one up or down, all of it `dry`; or None."""
     came, todo = {a: None}, [a]
     while todo:
         c = todo.pop(0)
@@ -109,7 +116,7 @@ def path(there, a, b):
         for d in ROUND:
             for h in (0, 1, -1):
                 n = add(add(c, d), (0, h, 0))
-                if n not in came and dry(n) and there.get(add(max(c, n, key=lambda q: q[1]), (0, 1, 0)), {}).get("air") and (h == 0 or there.get(add(min((c, n), key=lambda q: q[1]), (0, 2, 0)), {}).get("air")):
+                if n not in came and dry(there, n, sure) and there.get(add(max(c, n, key=lambda q: q[1]), (0, 1, 0)), {}).get("air") and (h == 0 or there.get(add(min((c, n), key=lambda q: q[1]), (0, 2, 0)), {}).get("air")):
                     came[n] = c
                     todo.append(n)
     return None
@@ -118,7 +125,7 @@ def path(there, a, b):
 async def from_afar(body, at, there, home, spare):
     """The ore dug from a few blocks off, and its drop fetched where it came down. None, or why it was left."""
     x, y, z = at
-    there.update(await look(body, [(x + a, h, z + b) for a in range(-3, 4) for b in range(-3, 4) for h in range(y - DEEP - 2, y + 2)]))
+    there.update(await look(body, [(x + a, h, z + b) for a in range(-4, 5) for b in range(-4, 5) for h in range(y - DEEP - 2, y + 2)]))
     land, why = floor_for(there, at)
     if not land:
         return why
@@ -147,7 +154,7 @@ async def from_afar(body, at, there, home, spare):
         if lava := await lava_by(body, at) or await lava_by(body, land):
             return f"lava too near, at {lava}"
         there.update(await look(body, there))
-        if not path(there, c, land):
+        if not path(there, c, land, True):
             why = "no dry way to where its drop comes down"
             continue
         again, why = floor_for(there, at)
@@ -164,12 +171,17 @@ async def from_afar(body, at, there, home, spare):
             if not (await body.block(list(at))).get("air"):
                 continue    # (Not in sight from there: from the next one.)
         body.got(**{"from": list(c)})
-        return await afterwards(body, at, there, land, c, had)
+        return await afterwards(body, at, there, land, c, had, home)
     return why
 
 
-async def afterwards(body, at, there, land, c, had):
-    """The ore is out, or going: what it held back is looked at, the hole shut if need be, and the drop fetched if the floor is still good."""
+async def afterwards(body, at, there, land, c, had, home):
+    """The ore is out, or going: what it held back is looked at, the hole shut if need be, and the drop fetched if the floor is still good.
+    If something flows in, he does not stand there and wait for it: he goes back to where he came from."""
+    async def away(why):
+        a = await body.attempt("goto", to=list(home), range=1, walk=True)
+        return why + ("" if a.get("ok") else f"; and no way back on foot: {a.get('error')}")
+
     # ('from' is where he stands. Without it `place` goes and looks for a better place, or builds one, and a current took one along so.)
     beside = [add(at, d) for d in SIDES]
     open_before = {q for q in beside if there[q].get("air")}
@@ -194,17 +206,20 @@ async def afterwards(body, at, there, land, c, had):
             await asyncio.sleep(0.1)
         body.got(shut=shut)
         if not shut:
-            return f"{bad or f'what is behind it at {list(dark)} cannot be seen'}, and the hole could not be shut"
+            return await away(f"{bad or f'what is behind it at {list(dark)} cannot be seen'}, and the hole could not be shut")
         if bad:
             return f"{bad} behind it: the hole is shut, and its drop is left"
     # (What falls takes its time, and so does what flows.)
     await asyncio.sleep(1)
     there = {**there, **await look(body, there)}
     again, why = floor_for(there, at)
-    way = path(there, c, land)
+    way = path(there, c, land, True)
     if again != land or not way:
-        return f"it is out, and its drop is left: {why or 'the ground there is not what it was'}"
-    for q in way[1:]:   # (Cell by cell: told only of the end, the mod would choose the way itself.)
+        return await away(f"it is out, and its drop is left: {why or 'the ground there is not what it was'}")
+    for q in way[1:]:   # (Cell by cell: told only of the end, the mod would choose the way itself. And looked at again before each: what flows does not wait.)
+        near = await look(body, [add(add(q, d), (0, k, 0)) for d in (*ROUND, (0, 0, 0)) for k in (-1, 0, 1)])
+        if not dry(near, q, True):
+            return await away(f"it is out, and its drop is left: something has come in at {list(q)}")
         a = await body.attempt("goto", to=[q[0] + 0.5, q[1], q[2] + 0.5], range=0.4, walk=True, maxFall=1, ticks=100)
         if a.get("ok") is False:
             return f"it is out, and its drop is left: {a['error']}"
@@ -239,7 +254,7 @@ async def run(body, at, stand=None, store=None, spare=12):
 
     def stands(c):
         below = there.get(add(c, (0, -1, 0)), {})
-        return c in air and add(c, (0, 1, 0)) in air and not below.get("air") and bool(below.get("id")) and "lava" not in below["id"].lower()
+        return c in air and add(c, (0, 1, 0)) in air and firm(below)
 
     async def walk_to(c):
         a = await body.attempt("goto", to=[c[0] + 0.5, c[1], c[2] + 0.5], range=0.4, walk=True)
