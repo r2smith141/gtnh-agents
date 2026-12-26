@@ -12,7 +12,7 @@ IN, FIRE = 0, 3     # the slots of its window, as `tend` numbers them: where a f
 # units of heat and is lost in 46 ticks; a piece of charcoal is 160 units. At 500 it burns nothing it does not need: a piece lasts 6 minutes
 # then, and 95 s while it heats up (both seen on the real one).
 BOILS, UNIT, PIECE = 100, 46 / 20, 160
-DRY = 50            # mB: with less it may run dry before the water is in
+DRY = 100           # mB: with less it may run dry before the water is in (it boils off 3 in 4 s; he may wait twice for a clear view, and for who is at its window)
 COOL = 60           # degrees: dry and with a fire in it, it gets water only up to here, as it gains a degree in 12 ticks and is not to boil before the water is in
 LOW, FULL = 6000, 15000
 ENOUGH = 0.9        # of a machine's tank: it wants no more steam
