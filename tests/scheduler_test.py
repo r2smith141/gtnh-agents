@@ -1153,6 +1153,17 @@ class Playing(unittest.TestCase):
         # Nor does a goal of so many of them want new ones, and used ones are not told as another thing.
         self.assertEqual([], jobs({form % 3: 1, form % 7: 1}, {form % 0: 2}))
 
+    def test_a_mould_goes_into_the_machine(self):
+        """Glass dust was put into the alloy smelter without its mould, and lay there."""
+        mould, dust = "gregtech:gt.metaitem.01@32308", "gregtech:gt.metaitem.01@2890"
+        fake = Fake(2, {mould: 1, dust: 9})
+        path = os.path.join(self.tmp.name, "route.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"recipes": [{"out": {"minecraft:glass@0": 1}, "in": {dust: 1}, "tools": [mould], "at": "primitiveblastfurnace", "ticks": 400}]}, f)
+        self.goal(fake, {"minecraft:glass@0": 6})
+        self.sched(fake, self.world(routes=[path])).tick()
+        self.assertEqual([([mould], False)], [(j["args"].get("tools"), j["args"]["leave"]) for j in fake.all.values() if j.get("routine") == "machine"])
+
     def test_a_tool_for_gathering_is_named(self):
         fake = Fake(2, {"gt:hammer@0": 1})
         world = self.world(gather=[{**GATHER[0], "tools": ["ore:craftingToolHardHammer"]}])

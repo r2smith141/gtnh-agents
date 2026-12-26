@@ -1491,7 +1491,7 @@ class Scheduler:
             free = [bank[0]] if r.at == FURNACE else [p for p in s.places.get(r.at, ()) if (r.at, p) not in s.used]
             if r.steam:     # (Only what the last tankful is enough for is left to work alone.)
                 wait = min(wait, max(1, int(TANK / r.steam)) * each)
-            d["machine"], leave = r.at, wait > 45 and r.at not in CASTING
+            d["machine"], leave = r.at, wait > 45 and r.at not in CASTING and not r.tools      # (A mould is brought back by who put it in.)
             d["at"] = place = free[0] if free else base
             if leave:
                 d["phase"], d["wait"] = "load", round(wait)
@@ -1505,6 +1505,9 @@ class Scheduler:
                 routine, args = "cast", {"what": item, **r.args, "at": place, "store": base}
             else:
                 routine, args = "machine", {"machine": r.at, "at": place, "put": [{"what": k, "count": n} for k, n in takes.items()], "store": base, "leave": leave}
+                # (A mould goes in with it: glass dust alone lay in the smelter, and nothing was made. A circuit is set in the machine itself.)
+                if moulds := [k for k in r.tools if "circuit" not in k]:
+                    args["tools"] = moulds
         top = max((w for w in s.wishes if w[0]["id"] in wants), key=lambda w: s.planner.urgency[w[0]["id"]], default=({},))[0]
         q = dict(goal=self.does(r, runs)[:200], routine=routine, args=args, data=d, team=top.get("team") or "production", at=d.get("at") or base,
                  done=("%s in the chests at %s" % (self.some(makes), " ".join(map(str, base))))[:300])
