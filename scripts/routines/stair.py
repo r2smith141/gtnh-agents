@@ -375,6 +375,12 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             return firm(await settled(over_step(i)))
         return True
 
+    async def runs_in(i):
+        """The lava or water that has found its way into the gap over a step: (what, where), or None."""
+        c = over_step(i)
+        id = (await body.block(list(c))).get("id") or ""
+        return ("lava" if "lava" in id.lower() else "water" if "water" in id.lower() else id, c) if LIQUID.search(id) else None
+
     async def stop_at(found, i):
         body.say(f"{found[0]} at {found[1]}")
         return {"why": found[0], "at": list(found[1]), "step": i, "feet": list(steps[i - 1]), "shut": await shut(open_now, i - 1)}
@@ -585,6 +591,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             else:
                 return await stop_at(("no firm ground to stand on", floor), i)
         capped = not slid_in or await cap(i, i - 1)     # (Where it is out of sight from here, once more from in there.)
+        if not capped and (found := await runs_in(i)):
+            return await stop_at(found, i)  # (Not in under it.)
         mine.update(new)
         for left in (2, 1, 0):
             try:
@@ -614,8 +622,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                         return await step(i, (dug_here, refilled, landed + 1))
                     raise
         if slid_in and not capped and not await cap(i, i):
-            if found := next(((b["id"], w) for w, b in (await blocks([over_step(i)])).items() if LIQUID.search(b.get("id") or "")), None):
-                return await stop_at(("lava" if "lava" in found[0].lower() else "water" if "water" in found[0].lower() else found[0], found[1]), i)
+            if found := await runs_in(i):
+                return await stop_at(found, i)
             body.got(open=[*(body.result.get("open") or []), list(over_step(i))])
         open_now.clear()
         return None
