@@ -32,6 +32,7 @@ STRIDE = 8   # so many steps are walked at a time
 LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
 STAYS = ("a cave", "a cave under the floor", "ore all over the way", "loose ground that keeps coming down")  # with 'stay' he waits at these
+LANDS = 8    # tenths of a second that loose ground is given to come down
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -365,6 +366,27 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await asyncio.sleep(0.1)
         return b
 
+    async def fallen(new, b):
+        """Gravel over a hole hangs for a moment, and is nothing at all while it falls: the gap it left was taken for a cave, and he was
+        sent into a step that it lay in. So it is given time to land, if there is any or the cell over the step lies open; but not
+        a look longer once lava or water is known beside it."""
+        over = (new[0][0], new[0][1] + 1, new[0][2])
+        beside = {tuple(p + d for p, d in zip(c, s)) for c in (*new, over) for s in SIDES} | {*new, over}
+        first = None
+        for _ in range(LANDS):
+            there = await blocks(beside)
+            if any(LIQUID.search(q.get("id") or "") for q in there.values()):
+                return
+            up = there[over]
+            if not (LOOSE.search(b.get("id") or "") or LOOSE.search(up.get("id") or "") or up.get("air") and over not in mine and not outside(over)):
+                return
+            open_ = {c for c in new if there[c].get("air")}
+            if first is None:
+                first = open_
+            elif first - open_:
+                return  # (It is down.)
+            await asyncio.sleep(0.1)
+
     async def step(i):
         """The cells of a step opened and gone down to. What stopped it, or None.
 
@@ -485,6 +507,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 refilled.add(c)
                 dug_here[c] -= 1
                 continue
+            await fallen(new, b)
+            now = await blocks(new)
             # (Opened on the way to the drop: to be shut again with the others.)
             for o in new:
                 if now[o].get("air") and o not in open_now and o not in mine_now:
