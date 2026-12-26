@@ -2,7 +2,7 @@
 """scripts/routines/stair.py and tunnel.py in a pretend world of cells, with no server: python tests/stair.py
 
 The body sees what lies open to a cell it has been in or has opened. Nothing here is shown to work in the game."""
-import asyncio, contextlib, importlib.util, math, pathlib, sys, types
+import asyncio, contextlib, importlib.util, math, pathlib, sys, time, types
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -28,6 +28,7 @@ class World:
         self.slow, self.stale = 0, {}    # (slow: so many looks at a block just dug still tell what it was, as in the game)
         self.run = types.SimpleNamespace(routines=types.SimpleNamespace(get=lambda n: stair, bind=lambda n, a: lambda body: stair.run(body, **a)))
         self.drowns, self.under, self.breath = None, False, 300     # (drowns: at so many blocks dug water stands over him, and the dig hangs)
+        self.took, self.second, self.wore, self.runs, self.ran, self.shut_after = [], 0, 0, None, None, None
         self.dark = {}      # {cell: so many looks at it, once it lies open, tell nothing yet}
         self.eyes = False   # (Whether he sees only what a line from his eyes comes to, as in the game, and not round corners.)
         self.stuck = False  # (No way out of a cave, by a pillar neither.)
@@ -122,11 +123,16 @@ class World:
         return {"pos": [self.pos[0] + .5, self.pos[1], self.pos[2] + .5]}
 
     async def state(self):
-        return {"inventory": [{"id": PICK, "tool": {"TotalDurability": 113, "Damage": 113 - self.left, "HarvestLevel": 0}}] if self.left > 0 else []}
+        worn = [{"id": PICK, "meta": 99, "tool": {"TotalDurability": 113, "Damage": 113 - self.second, "HarvestLevel": 0}}] * bool(self.second)
+        return {"inventory": worn + [{"id": PICK, "meta": 1, "tool": {"TotalDurability": 113, "Damage": 113 - self.left, "HarvestLevel": 0}}] * (self.left > 0)}
 
     async def block(self, at):
         await asyncio.sleep(0)
         c = tuple(at)
+        if self.runs and c == self.runs[0] and self.get(c) == "air":
+            self.runs = (c, self.runs[1] - 1)
+            if self.runs[1] < 0:
+                self.cells[c], self.ran, self.runs = "lava", time.monotonic(), None
         if self.dark.get(c) and any(self.open(tuple(a + b for a, b in zip(c, s))) for s in SIDES):
             self.dark[c] -= 1
             return {"ok": True, "seen": False}
@@ -200,6 +206,7 @@ class World:
             self.see((to[0], to[1] + 1, to[2]))
             return {"ok": True}
         if o == "equip":
+            self.hand = q["what"]
             return {"ok": True}
         if o in ("break", "dig"):
             c = tuple(q["at"])
@@ -214,11 +221,15 @@ class World:
             assert c != (self.pos[0], self.pos[1] - 1, self.pos[2]), "the block it stands on"
             if o == "break" and self.get(c) in ("hard", "Small Hard Ore") and not q.get("anyhow"):
                 return {"ok": False, "error": "nothing carried gets the drops of hard (it wants a pickaxe of level 2)", "kind": "tool"}
-            t = {"Tough Ore": 1500, "Small Tough Ore": 1500, "granite": 4500, "tough rock": 1500, "hard": 1000, "Small Hard Ore": 1000}.get(self.get(c), 30)
+            t = {"Tough Ore": 1500, "Small Tough Ore": 1500, "granite": 4500, "tough rock": 1500, "hard": 1500, "Small Hard Ore": 1500}.get(self.get(c), 30)
+            if "ard" in self.get(c) and (o == "break" or not getattr(self, "hand", PICK).startswith(PICK)):
+                t = 150  # (By hand: a pickaxe too weak for a block is ten times slower than that.)
             if t > 30 and o == "break" and not q.get("anyhow"):
                 return {"ok": False, "error": f"nothing carried gets the drops of tough at {c} (it wants a pickaxe of level 2)", "kind": "tool"}
             if t > (q.get("ticks") or 1200 if o == "dig" else 1200):
                 return {"ok": False, "error": f"tough would take {t} ticks with what is in hand", "kind": "other"}
+            self.took.append(t)
+            self.wore += getattr(self, "hand", PICK) in (PICK, PICK + "@99") and bool(self.second)
             assert t < 1201 or getattr(self, "waits", False), "the runner would take him for stuck"
             self.left -= 1
             assert self.left > 0, "the pickaxe broke"
@@ -258,6 +269,8 @@ class World:
                 return {"ok": False, "error": "no cobblestone is carried", "kind": "missing"}
             assert c not in (self.pos, (self.pos[0], self.pos[1] + 1, self.pos[2])), "it stands there"
             self.cobble -= 1
+            if self.ran and self.shut_after is None:
+                self.shut_after = time.monotonic() - self.ran
             self.cells[c] = COBBLE
             return {"ok": True}
         if o == "mend":
@@ -440,6 +453,20 @@ w = World()
 w.put((5, 61, 4), "Small Hard Ore")
 r = go(w)
 check("  a small ore too hard for it is broken for nothing", r["steps"] == 21 and r["lost"] == [[5, 61, 4]], r)
+check("    by hand, which is quicker than a pickaxe too weak for it", 1500 not in w.took and 150 in w.took, w.took)
+w = World()
+w.second = 14  # (The worn one is the first of the two.)
+r = go(w)
+check("of two pickaxes carried the one that is not worn is taken to hand, each time", r["steps"] == 21 and w.wore == 0, (r, w.wore))
+for c, side in ((5, 61, 4), (5, 61, 3)), ((5, 60, 4), (5, 60, 3)):
+    # (The lava is behind a side that is never seen: it is known only once it has run into the hole.)
+    w = World()
+    w.put(side, "lava")
+    w.dark[side], w.runs = 10 ** 9, (c, 3)
+    began = time.monotonic()
+    r = go(w, top=65)
+    s = r["stopped"]
+    check(f"lava out of a side nobody sees, into the hole at {c}: it is shut as soon as it is in it", s and s["why"] == "lava" and s["shut"] and not w.open(c) and w.ran and w.shut_after < 0.6, (r, w.shut_after))
 w = World()
 w.put((5, 61, 5), "Limonite Ore")
 w.put((5, 60, 5), "Limonite Ore")

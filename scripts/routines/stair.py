@@ -131,10 +131,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         just been opened, and are told of its sides one after another: till then no lava there is not to say that there is none."""
         near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} - set(cells) - mine
         for left in range(int(seconds * 10), -1, -1):
-            there = await blocks(near)
+            there = await blocks(near | set(cells))  # (And the hole itself: what comes from a side nobody sees is seen in it.)
             if any(LIQUID.search(b.get("id") or "") for b in there.values()):
                 return None  # (Known already, and it comes nearer: no more waiting, `danger` tells of it and the hole is shut.)
-            dark = sorted(c for c, b in there.items() if "id" not in b)
+            dark = sorted(c for c, b in there.items() if c in near and "id" not in b)
             if not dark or not left:
                 return dark[0] if dark else None
             await asyncio.sleep(0.1)
@@ -339,20 +339,22 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 open_now.append(c)
             # (All of them by `dig`, which is over the moment the block is out. `break` goes after the drop, for seconds, and lava that the
             # block held back comes to him meanwhile: one died so. What drops lies on the step, where he goes next.)
-            # (`dig` does not say when a block would be lost: each kind is tried once, before the first of it.)
+            # (`dig` does not say when a block would be lost: each kind is tried once, before the first of it. Where the trial tells
+            # nothing, as with a block that is hidden just now, the dig itself says why.)
             kind = (b.get("id"), b.get("meta"))
             new_kind = firm(b) and kind not in fit
             weak = await best_pick(c) if new_kind else None
-            if weak:
+            if weak and "too weak" in weak:
                 br = {"ok": False, "kind": "tool", "error": f"nothing carried gets the drops of it: {weak}"}
             elif new_kind and (await body.block(list(c))).get("air"):
                 br, blind = {}, c == new[0] and over  # (So soft that it came out at the trial.)
             elif firm(b):
                 # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.
                 # An ore too: what it drops lies on the step, where he goes next. One too hard for the pickaxe is lost.)
-                if not new_kind:
+                if weak or not new_kind and await to_hand():
                     await body.attempt("equip", what=PICK)
-                fit.add(kind)
+                if not weak:
+                    fit.add(kind)
                 br = await body.attempt("dig", at=list(c))
                 blind = c == new[0] and over and br.get("ok") is not False
             else:
@@ -376,8 +378,11 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                     blind = True
             elif br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
                 # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
+                # By hand, which a block in it is as good as: a pickaxe too weak for it takes ten times as long, and `dig` refuses.
                 gone(c)
-                br = await body.attempt("dig", at=list(c))
+                await body.attempt("equip", what=FILL)
+                with body.waiting("a small ore to break, by hand"):
+                    br = await body.attempt("dig", at=list(c))
             if br.get("ok") is False:
                 if br["kind"] == "busy":
                     raise Failed(br["error"], "busy", answer=br)
@@ -445,26 +450,32 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         open_now.clear()
         return None
 
-    async def best_pick(c):
-        """The best pickaxe carried that is not worn is taken to hand, and whether it gets the drop of the block at c: None, or why not.
-        (The mod says so only of its own `break`, which would break it. So it is asked for a dig of one tick: a Tinkers' pickaxe
-        too weak for a block digs at a tenth of a hand's pace, 1000 ticks and more for each point of hardness, any other in 30 at the most.)"""
+    async def to_hand():
+        """The best pickaxe carried that is not worn is taken to hand: None, or why not. (By name alone the first carried would come,
+        and that is the worn one once another was fetched.)"""
         have = [(int(t.get("HarvestLevel") or 0), t.get("TotalDurability", 1 << 20) - t.get("Damage", 0), i) for i in (await body.state())["inventory"] if i["id"] == PICK and not (t := i.get("tool") or {}).get("Broken")]
         have = [h for h in have if h[1] > spare]
         if not have:
             return "no pickaxe with uses left"
         i = max(have, key=lambda h: h[:2])[2]
         a = await body.attempt("equip", what=f"{PICK}@{i['meta']}" if "meta" in i else PICK)
-        if a.get("ok") is False:
-            return a["error"]
-        hardness = (await body.block(list(c))).get("hardness") or 0
+        return a["error"] if a.get("ok") is False else None
+
+    async def best_pick(c):
+        """The best pickaxe carried that is not worn is taken to hand, and whether it gets the drop of the block at c: None, or why not.
+        (The mod says so only of its own `break`, which would break it. So it is asked for a dig of one tick: a Tinkers' pickaxe
+        too weak for a block digs at a tenth of a hand's pace, 1000 ticks and more for each point of hardness, any other in 30 at the most.)"""
+        if why := await to_hand():
+            return why
+        # (Of one that changed since it was looked at no hardness is told: then a weak pickaxe is known by the thousand.)
+        hardness = (await body.block(list(c))).get("hardness")
         a = await body.attempt("dig", at=list(c), ticks=1)
         if a.get("ok") is not False:
             return None
         n = re.search("would take ([0-9]+) ticks", a["error"])
         if not n:
             return a["error"]
-        return None if int(n.group(1)) <= 100 * hardness else f"the pickaxe is too weak for it ({n.group(1)} ticks)"
+        return None if int(n.group(1)) < (100 * hardness if hardness else 1000) + 1 else f"the pickaxe is too weak for it ({n.group(1)} ticks)"
 
     async def take_out(c, i):
         """One ore out of the wall, the floor or the roof beside a step, from that step, and the hole filled again: (why it was
@@ -584,6 +595,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             if left <= spare + 3:
                 await up(done)
                 await renew()
+                fit.clear()     # (Another pickaxe may be a weaker one.)
                 await body.goto([x0 + 0.5, top, z0 + 0.5], range=0.8)
                 await walk(0, done)
             body.say(f"step {done + 1} of {len(steps) - 1}, down to {steps[done + 1][1]}")
