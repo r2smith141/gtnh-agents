@@ -18,6 +18,8 @@ def near(a, b, far):
 
 
 WORLDS = pathlib.Path(__file__).resolve().parents[2] / "brain" / "worlds"
+# What sets out for somewhere, and may break a way there.
+WALKS = {"goto", "fetch", "stow", "gather", "craft", "smelt", "mend", "break", "place"}
 FOOD = "any:food"
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
 WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
@@ -88,11 +90,33 @@ class Body:
         if not well:
             return args, None
         if "water" in str(args.get("on")):
-            a = await self._asked("goto", {"to": well["at"], "range": well.get("range", 4)})
+            go, no = await self._round_the_field("goto", {"to": well["at"], "range": well.get("range", 4)})
+            a = no or await self._asked("goto", go)
             return {**args, "radius": well.get("radius", 14)}, None if a.get("ok") else {**a, "error": f"no way to where water is taken, and none is taken elsewhere: {a.get('error')}"}
         at, no, what = args.get("at"), well.get("not"), str(args.get("with"))
         if at and no and "ucket" in what and not re.search(r"water|lava|concrete", what, re.I) and no[0] <= at[0] <= no[2] and no[1] <= at[2] <= no[3]:
             return args, {"ok": False, "kind": "args", "error": f"no bucket is filled at {at}: that is the field's water. It is taken at {well['at']}"}
+        return args, None
+
+    async def _round_the_field(self, order, args):
+        """No way is broken through a field: `fields` in the same file, [{"box": [x0, z0, x1, z1], "out": [x, y, z]}]. Who is in one or goes to
+        one goes on foot only; and who is in the water of one swims to its `out` first. (The mod does not spare crops there: from the water
+        `goto` found no way for them, and began to break one.) (args, answer) as above."""
+        fields = (self.well() or {}).get("fields")
+        if not fields:
+            return args, None
+        inside = lambda p, f: f["box"][0] <= p[0] < f["box"][2] + 1 and f["box"][1] <= p[-1] < f["box"][3] + 1
+        at = (await self._asked("state", {})).get("pos")
+        here = next((f for f in fields if at and inside(at, f)), None)
+        if here:
+            cell = [int(v // 1) for v in at]
+            if "water" in str((await self._asked("block", {"at": cell})).get("id")):
+                a = await self._asked("goto", {"to": here["out"], "range": 1, "walk": True})
+                if not a.get("ok"):
+                    return args, {**a, "error": f"he is in the water of a field, and nothing is broken there: no way to its bank at {here['out']}: {a.get('error')}"}
+        to = args.get("to")
+        if order == "goto" and to and (here or any(inside(to, f) for f in fields)):
+            args = {**args, "walk": True}
         return args, None
 
     async def attempt(self, order, /, **args):
@@ -104,6 +128,10 @@ class Body:
         args = {k.rstrip("_"): v for k, v in args.items() if v is not None}
         if order == "use":
             args, no = await self._to_the_well(args)
+            if no:
+                return no
+        if order in WALKS and not args.get("walk"):
+            args, no = await self._round_the_field(order, args)
             if no:
                 return no
         a = await self._asked(order, args)
