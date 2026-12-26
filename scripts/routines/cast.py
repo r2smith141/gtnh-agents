@@ -29,11 +29,15 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
     async def shown(place):
         """What the block there shows. From where the table can be touched it may be hidden: then he goes to it."""
         a = await body.block(place, machine=True)
-        if a.get("inSight") is False:
+        for left in (3, 2, 1, 0):
+            if a.get("inSight") is not False:
+                break
             await body.reach(place)
             a = await body.block(place, machine=True)
             if a.get("inSight") is False:
-                raise Failed(f"the block at {place} is not in sight, not even from beside it", "unreachable")
+                if not left:
+                    raise Failed(f"the block at {place} is not in sight, not even from beside it", "unreachable")
+                await body.sleep(1, "a clear view")     # (Somebody walks between.)
         return a
 
     async def tanks(place):
@@ -70,10 +74,7 @@ async def run(body, what, metal, count, mb, at, into="casting table", cast=None,
 
     async def fire():
         """What the smeltery's controller tells: how much is molten, how much it holds, whether it burns."""
-        a = await body.block(smeltery, machine=True)
-        if a.get("inSight") is False:
-            await body.reach(smeltery)
-            a = await body.block(smeltery, machine=True)
+        a = await shown(smeltery)
         k = a.get("keeps") or {}
         if not k.get("ValidStructure"):
             raise Failed(f"the smeltery at {smeltery} does not stand whole, or is not in sight", "other")

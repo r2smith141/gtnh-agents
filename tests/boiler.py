@@ -26,6 +26,7 @@ class Boiler:
         a[k] = a.get(k, 0) - n
         b[k] = b.get(k, 0) + n
 
+    passing = 0     # (How many looks at the boiler are hidden by somebody.)
     board = ()      # (The jobs on it.)
 
     @property
@@ -44,6 +45,9 @@ class Boiler:
     async def stock(self, store, *ks): return await self.counts(ks), {k: self.chest.get(k, 0) for k in ks}, {}
 
     async def block(self, at, machine=None):
+        if self.passing and list(at) == AT:
+            self.passing -= 1
+            return {"id": "gregtech:gt.blockmachines", "inSight": False, "note": "not in sight"}
         if self.blind:
             return {"id": "gregtech:gt.blockmachines", "inSight": False, "note": "not in sight"}
         if list(at) == USER:
@@ -153,6 +157,11 @@ async def main():
         b = Boiler(water=0, heat=heat, fuel=3)
         a, clean = await visit(b)
         check(f"dry at {heat} degrees: no water, the fuel out, and it says so", clean and b.water == 0 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))
+    for heat, chest in (99, {COAL: 9, BUCKET: 2}), (500, {COAL: 9, BUCKET: 2}), (20, {COAL: 9}):
+        b = Boiler(water=0, heat=heat, fuel=3 * (heat > 20), burning=0, chest=chest, user=(30000, False))
+        b.board = [{"status": "taken", "args": {"at": USER, "put": [{"what": "x", "count": 5}]}}]
+        a, clean = await visit(b)
+        check(f"  dry at {heat} degrees with a load about to go in: neither water nor fire", clean and b.water == 0 and b.fuel == 0 and "failed" in a, (a, b.water, b.fuel))
     b = Boiler(water=0, heat=80, fuel=3)
     a, clean = await visit(b)
     check("dry, not yet boiling but with a fire under it: no water either", clean and b.water == 0 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))
@@ -166,6 +175,10 @@ async def main():
     b = Boiler(water=0, heat=60, burning=0)
     a, clean = await visit(b)
     check("dry and cool: water first, then the fire", clean and b.water == 4000 and a["put"] == 4 and [o for o, q in b.log if q.get("put")] and b.log.index(next(x for x in b.log if x[1].get("put") and x[1]["put"][0]["slot"] == 3)) > max(i for i, x in enumerate(b.log) if x[1].get("put") and x[1]["put"][0]["slot"] == 0), (a, b.log))
+    b = Boiler(water=5500, heat=500)
+    b.passing = 3
+    a, clean = await visit(b)
+    check("somebody walks before it for three seconds: he waits, and pours in the four buckets there are", clean and b.water == 9500, a)
     b = Boiler(water=0, heat=60, blind=True)
     a, clean = await visit(b)
     check("one that cannot be read is left alone", clean and a["kind"] == "unreachable" and not b.log, a)
