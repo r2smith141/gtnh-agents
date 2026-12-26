@@ -48,7 +48,7 @@ def down(stairs, foot, edge):
     return out + [tuple(foot)]
 
 
-async def run(body, way, stairs, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, hard=0, stay=False):
+async def run(body, way, stairs, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, hard=0, pocket=3, stay=False):
     if len(way) < 2 or any(len(c) != 3 for c in way) or not stairs:
         raise Failed("way: two corners [x, y, z] or more; stairs: one or more", "args")
     routines = body.run.routines
@@ -57,4 +57,4 @@ async def run(body, way, stairs, store=None, old=(), look=4, ore="~ ore", far=24
     if len(set(cells)) < len(cells):
         raise Failed("way: it crosses itself or the stairs", "args")
     # (With this very body, not as a part: what it has found is told while it digs, and if it fails.)
-    return await routines.bind("stair", {"way": [list(c) for c in cells], "given": len(above) - 1, "store": store, "old": old, "look": look, "ore": ore, "far": far, "spare": spare, "hard": hard, "stay": stay})(body)
+    return await routines.bind("stair", {"way": [list(c) for c in cells], "given": len(above) - 1, "store": store, "old": old, "look": look, "ore": ore, "far": far, "spare": spare, "hard": hard, "pocket": pocket, "stay": stay})(body)

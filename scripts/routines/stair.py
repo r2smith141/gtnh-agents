@@ -10,7 +10,8 @@ no caves; those that gravel left by sliding into the stair ('gaps' in the answer
 cells of the feet from the ground on, one after another, instead of a box: level or one down each; the first 'given' of them are there
 already (`tunnel` gives them). 'take': ore out of the walls, once all is dug (`vein` gives it). 'look': after so many steps it looks for 'ore', 'far' blocks round. 'hard': an ore in the way that
 the pickaxe is too weak for is broken for nothing too, if it takes no more than so many ticks (2000 is 100 seconds; 0: it stops there, as
-ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with. 'stay': stopped, but
+ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with. 'pocket': a hollow of so many
+cells at the most, every side of it seen and solid, is no cave: he goes on past it ('pockets'; 0: any is one). 'stay': stopped, but
 not by lava, water or what cannot be seen, he waits three steps back and does not go home."""
 import asyncio
 import re
@@ -50,7 +51,7 @@ def opened(cell):
     return [(x, y + 2, z), (x, y + 1, z), (x, y, z)]
 
 
-async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0, hard=0, take=(), stay=False):
+async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0, hard=0, take=(), pocket=3, stay=False):
     if not 0 <= hard <= 3000:
         raise Failed("hard: 3000 ticks at the most", "args")
     if way:
@@ -84,11 +85,30 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     a = await body.order("ground", at=[(box[0] + box[2]) // 2, (box[1] + box[3]) // 2], radius=min(40, max(box[2] - box[0], box[3] - box[1]) // 2 + 3))
     figure = lambda c: "0123456789abcdefghijklmnopqrstuvwxyz".find(c)
 
+    def shown(a, x, z):
+        i, j = z - a["north"], x - a["west"]
+        return a["rows"][i][j] if 0 <= i < len(a["rows"]) and 0 <= j < len(a["rows"][i]) else "?"
+
+    # ('+' is any height from 36 over the lowest on. By a cliff or a deep shaft that is all of the ground, and taken for 36 every cave
+    # between there and the true height would pass for open air over the ground: so those are asked for again, in maps of 3 by 3.)
+    high_up = {}
+    steep = {(x + k, z + m) for x, z in ring for k in (-1, 0, 1) for m in (-1, 0, 1) if shown(a, x + k, z + m) == "+"}
+    tiles = sorted({(x // 3 * 3 + 1, z // 3 * 3 + 1) for x, z in steep})
+    for i in range(0, len(tiles), 16):
+        for b in await asyncio.gather(*(body.order("ground", at=list(t), radius=1) for t in tiles[i:i + 16])):
+            for x, z in steep:
+                if figure(c := shown(b, x, z)) >= 0:
+                    high_up[x, z] = b["low"] + figure(c), c
+
     def ground(x, z):
         """(The height of the ground's top block, what the map has there.) Where it shows none, the lowest there is."""
-        i, j = z - a["north"], x - a["west"]
-        c = a["rows"][i][j] if 0 <= i < len(a["rows"]) and 0 <= j < len(a["rows"][i]) else "?"
-        return a["low"] + (36 if c == "+" else max(0, figure(c))), c
+        if (x, z) in high_up:
+            return high_up[x, z]
+        c = shown(a, x, z)
+        high = a["low"] + (36 if c == "+" else max(0, figure(c)))
+        # (Beside the drop itself, and by a drop where something built or a tree's foot is marked, no height is to be had: it is taken to
+        # be no lower than the ground he begins on, so that a cave is one.)
+        return max(high, top - 1) if top and (c == "+" or figure(c) < 0 and a["low"] < top - 8) else high, c
 
     if top is None:
         high, mark = ground(x0, z0)
@@ -111,26 +131,67 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             out.update(zip(some, await asyncio.gather(*(body.block(list(c)) for c in some))))
         return out
 
+    pockets, closed = [], set()     # (The same cells: as they are told, and those that still are pockets.)
     told = lambda c: any(b[0] <= c[0] <= b[3] and b[1] <= c[1] <= b[4] and b[2] <= c[2] <= b[5] for b in old)
 
     def outside(c):
         """Whether open air there is only that over the ground, or a hollow told of."""
         high, mark = ground(c[0], c[2])
         # (Far from the ground above, a tunnel is told of no height where the map has none: what is open there is a cave.)
-        return c[1] > high and not (way and figure(mark) < 0) or told(c)
+        return c[1] > high and not (way and figure(mark) < 0) or told(c) or c in closed
 
     firm = lambda b: b.get("seen", True) and "id" in b and not b.get("air") and not LIQUID.search(b["id"]) and not PLANT.search(b["id"])
+
+    async def harmless(c, own):
+        """Whether the open cell c is a pocket, as gravel leaves it: `pocket` cells at the most, and every side of them seen and solid, or
+        a cell of the stair's own. The eyes get half a second; lava, water, a plant, one cell more, or a side still dark then, and it is a
+        cave. So it is with gravel or sand over it: that comes down, and what it held back up there with it. It is looked at anew
+        whenever he looks beside it, for what is solid now may have slid away the next time."""
+        if not pocket:
+            return False
+        for left in range(5, -1, -1):
+            hollow, todo, dark = {c}, [c], False
+            while todo:
+                q = todo.pop()
+                near = {tuple(p + d for p, d in zip(q, s)) for s in SIDES} - own - hollow
+                for n, b in (await blocks(near)).items():
+                    if b.get("air"):
+                        hollow.add(n)
+                        todo.append(n)
+                    elif "id" not in b:
+                        dark = True
+                    elif not firm(b) or n[1] > q[1] and LOOSE.search(b["id"]):
+                        closed.difference_update(hollow)
+                        return False
+                if len(hollow) > pocket:
+                    closed.difference_update(hollow)
+                    return False
+            if not dark:
+                if not hollow <= closed:
+                    closed.update(hollow)
+                    pockets.extend(list(q) for q in sorted(hollow) if list(q) not in pockets)
+                    body.got(pockets=pockets)
+                return True
+            if left:
+                await asyncio.sleep(0.1)
+        return False
 
     async def danger(cells, now=()):
         """What is known to lie in or against these cells that is not to be let in: (what, where), the worst of it; or None."""
         near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} | set(cells)
-        found = []
-        for c, b in (await blocks(near)).items():
-            if LIQUID.search(b.get("id") or ""):
-                found.append((0 if "lava" in b["id"].lower() else 1, "lava" if "lava" in b["id"].lower() else "water" if "water" in b["id"].lower() else b["id"], c))
-            elif b.get("air") and c not in mine and c not in now and not outside(c):
-                found.append((2, "a cave", c))
-        return min(found)[1:] if found else None
+        safe = set()
+        while True:
+            there = await blocks(near)
+            found = [(0 if "lava" in b["id"].lower() else 1, "lava" if "lava" in b["id"].lower() else "water" if "water" in b["id"].lower() else b["id"], c)
+                     for c, b in there.items() if LIQUID.search(b.get("id") or "")]
+            if found:
+                return min(found)[1:]   # (At once: a look about a pocket takes half a second, and lava does not wait.)
+            open_ = sorted(c for c, b in there.items() if b.get("air") and c not in mine and c not in now and c not in safe and (c in closed or not outside(c)))
+            if not open_:
+                return None
+            if not await harmless(open_[0], {*mine, *now, *cells}):
+                return "a cave", open_[0]
+            safe.add(open_[0])  # (And all is looked at once more: something may have come in meanwhile.)
 
     async def hidden(cells, seconds):
         """Which cell beside these nobody has seen yet, after so long at the most; or None. The eyes take half a second to a hole that has
@@ -147,9 +208,9 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     # ---- on foot in the stair
 
-    async def stand(i):
+    async def stand(i, **more):
         x, y, z = steps[i]
-        await body.goto([x + 0.5, y, z + 0.5], range=0.4, walk=True, maxFall=1)
+        await body.goto([x + 0.5, y, z + 0.5], range=0.4, walk=True, maxFall=1, **more)
 
     async def walk(i, to):
         """From one step to another, on foot and by the stair only."""
@@ -456,13 +517,19 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         mine.update(new)
         for left in (2, 1, 0):
             try:
-                await stand(i)
+                await stand(i, **({} if left == 2 else {"ticks": 200}))  # (One step: no long way round to it while the hole is open.)
                 break
             except Failed as f:
                 # (Seen in the game at one fresh step in ten: "no way" into a step that is open, and a minute later the next run walks in.
                 # Why is not known: so what lies there is told, and it is tried again, unless something fell in. Whatever has come to be
                 # known beside it meanwhile counts first.)
                 if f.kind != "unreachable" or "no way" not in str(f) or not left:
+                    raise
+                # (Told of no way, the mod may yet walk to the nearest place it knows of. From anywhere but the step before, the hole can be neither
+                # judged nor shut. And first the wait, then the look: what comes in meanwhile is seen before he goes.)
+                await asyncio.sleep(0.5)
+                here, last = (await body.pulse())["pos"], steps[i - 1]
+                if max(abs(here[0] - last[0] - 0.5), abs(here[2] - last[2] - 0.5)) > 1 or abs(here[1] - last[1]) > 0.6:
                     raise
                 there = await blocks((*new, floor))
                 balks.append({"step": i, "saw": {" ".join(map(str, c)): b.get("id") or "unseen" for c, b in there.items()}})
@@ -471,7 +538,6 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                     return await stop_at(found, i)
                 if any(not there[c].get("air") for c in new):
                     raise
-                await asyncio.sleep(0.5)
         open_now.clear()
         return None
 
