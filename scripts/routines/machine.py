@@ -201,7 +201,13 @@ async def steamed(body, at, put, machine, store, leave):
                 await body.sleep(1, f"the {machine or 'machine'}")
                 gt = (await body.block(at, machine=True)).get("gregtech", {})
                 each, inside = gt.get("mMaxProgresstime", 0), {}
-                for h in (await body.order("tend", at=at)).get("holds") or ():
+                try:
+                    holds = (await window(body, at)).get("holds") or ()
+                except Failed as e:         # (All of it is in, and that is not undone for want of a look: he does not say how long, then.)
+                    if e.kind in ("died", "busy"):
+                        raise
+                    return {"ready_in": round((each - gt.get("mProgresstime", 0)) / 20 + 1), "running": bool(gt.get("isActive"))}
+                for h in holds:
                     if (k := f"{h['id']}@{h['meta']}") in inputs:
                         inside[k] = inside.get(k, 0) + h["count"]
                 if each or not inside:      # (Between two rounds it stands still for a moment.)
