@@ -50,6 +50,7 @@ class Body:
         return await self.get(count, near, **a)
 
     async def get(self, count, near, **a):
+        self.asked = a.get("what")
         self.radius = a.get("radius")
         if a.get("heard"):
             a["heard"](1)
@@ -85,6 +86,12 @@ async def main():
         b = Body(hits, FAR)
         await gather(b, "minecraft:log", 32, store=HOME)
         check("  " + what, b.went == [FAR if stays else HOME], b.went)
+    b = Body(at(5, 3, id="IC2:blockRubWood") + at(9, 3, id="BiomesOPlenty:logs1"), [0, 64, 0])
+    await gather(b, "ore:logWood", 32, near=[5, 64, 0], store=HOME)
+    check("ordinary wood is never rubber wood", b.asked == "minecraft:log|minecraft:log2|BiomesOPlenty:logs1", b.asked)
+    b = Body(at(310, 6, id="IC2:blockRubWood"), [310, 64, 0])
+    await gather(b, "ore:logWood", 32, store=HOME)
+    check("  and a grove of rubber trees is no place for it", b.went == [HOME] and b.asked == "minecraft:log|minecraft:log2", (b.went, b.asked))
     b = Body([], FAR)
     await gather(b, "minecraft:clay", 32, near=[40, 61, 9], store=HOME)
     check("a place under water of which he sees nothing: the same, from the water's top up", b.went == [[40, 62, 9]], b.went)
