@@ -633,6 +633,30 @@ class Playing(unittest.TestCase):
         self.assertEqual([cast[0]] * first, cast[:first])
         self.assertNotEqual(cast[0], cast[first])
 
+    def test_a_liquid_still_to_come_is_waited_for(self):
+        """Nothing goes into a machine for a liquid whose goal is open; but the oil for the next ones, which comes after these, is not waited for."""
+        route = {"items": {k: {"id": "gt:%s@0" % k} for k in "ax"}, "recipes": [{"out": {"x": 1}, "in": {"a": 1, "fluid:oil": 200}, "at": "primitiveblastfurnace"}]}
+        path = os.path.join(self.tmp.name, "route.json")
+        with open(path, "w") as f:
+            json.dump(route, f)
+        for next_too in False, True:
+            fake, world = Fake(3, {"gt:a@0": 4}), self.world()
+            fake.at_machine = lambda *a: None
+            world.change(lambda c: c.update(routes=[path]))
+            oil = self.goal(fake, {"fluid:oil": 800})
+            x = self.goal(fake, {"gt:x@0": 4}, after=[oil] if next_too else [])
+            if next_too:
+                self.goal(fake, {"fluid:oil": 400}, after=[oil, x])
+            sched = self.sched(fake, world)
+            for _ in range(30):
+                fake.now += 5
+                fake.work()
+                sched.tick()
+            loaded = lambda: any(j.get("routine") == "machine" for j in fake.all.values())
+            self.assertFalse(loaded())
+            fake.all[oil]["status"] = "done"
+            self.play(fake, sched, loaded, hours=1)
+
     def test_a_machine_gets_one_sort_of_each_thing(self):
         """Coal and charcoal do not lie in one slot: a load takes one of them, and no more than there is of it."""
         fake = Fake(6, {"minecraft:iron_ingot@0": 6, "minecraft:coal@0": 9, "minecraft:coal@1": 17})
