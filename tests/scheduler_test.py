@@ -302,6 +302,19 @@ class Planning(unittest.TestCase):
             self.assertEqual({"minecraft:iron_ingot@0"}, {k for s in plan.steps.values() if s.recipe.takes for k in s.recipe.out})
             self.assertFalse([k for k in asked if "gt:dust" in k])
 
+    def test_raw_sand_that_lies_there_is_ground_before_it_is_smelted(self):
+        """38 raw mineral sands lay in the chests, two iron in each, while seven goals waited for iron."""
+        b = Book(lambda order, **q: {"ok": True, "items": []})
+        b.load_route({"items": {"iron": {"id": "minecraft:iron_ingot@0"}, "raw": {"id": "gt:raw@1"}}, "gather": [{"item": "raw", "what": "~iron ore", "by": "mine", "seconds": 5}], "recipes": [
+            {"out": {"iron": 1}, "in": {"raw": 1}, "at": "furnace", "ticks": 200},
+            {"out": {"gt:ground@5": 2}, "in": {"gt:sand@5": 1}, "at": "macerator", "ticks": 800, "lying": True},
+            {"out": {"iron": 1}, "in": {"gt:dust@1|gt:ground@5": 1}, "at": "furnace", "ticks": 200, "lying": True},
+            {"out": {"iron": 1}, "in": {"gt:sand@5": 1}, "at": "furnace", "ticks": 200, "lying": True}]})
+        for mills, there, ground, dug in ((1, {"gt:sand@5": 38}, 4, 0), (1, {"gt:sand@5": 3}, 3, 2), (1, {"gt:sand@5": 3, "gt:dust@1": 5}, 2, 0), (1, {}, 0, 8), (0, {"gt:sand@5": 5}, 0, 3)):
+            plan = Planner(b, {"furnace": 1, "macerator": mills}).plan([Want("w", {"minecraft:iron_ingot@0": 8})], {"minecraft:coal@0": 8, **there})
+            self.assertFalse(plan.missing)
+            self.assertEqual((ground, dug), (sum(s.runs for s in plan.steps.values() if s.recipe.at == "macerator"), plan.gathered().get("gt:raw@1", 0)), there)
+
     def test_one_thing_not_read_yet_holds_back_only_what_it_may_be_better_for(self):
         """One dust that the book had not told of yet, and all that is made with charcoal for want of coal stood still."""
         b = Book(lambda order, **q: {"ok": True})
