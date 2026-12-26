@@ -223,6 +223,46 @@ check("told that the drop may be lost: by hand", send(l, "dig", at=AT, anyhow=Tr
 l = Mine(STONE, TOOL(4, 48, 3), id="minecraft:stone")
 check("no ore: with what is held, as ever", send(l, "dig", at=AT)["ok"] and l.asked == [DIG], l.asked)
 
+
+class Bag(Mine):
+    """As the mod has it: `equip` takes the first of a number."""
+    def __init__(self, *bag, **k):
+        super().__init__(*(dict(i) for i in bag), **k)
+        self.held = 3
+
+    async def order(self, o, name=None, **a):
+        if o == "state":
+            return {"ok": True, "held": self.held, "inventory": list(self.bag)}
+        slot = None
+        if o == "equip":
+            slot = next(i["slot"] for i in self.bag if f"{i['id']}@{i['meta']}" == a["what"])
+        if o == "select":
+            self.held = a["slot"]
+        if o == "click":
+            assert a["mode"] == 2 and 9 <= a["slot"] < 36 and a["button"] < 9
+            for i in self.bag:
+                i["slot"] = {a["slot"]: a["button"], a["button"]: a["slot"]}.get(i["slot"], i["slot"])
+        if slot is not None:
+            self.held = slot
+        now = next((i for i in self.bag if i["slot"] == self.held), {})
+        self.ticks = 7 if (now.get("tool") or {}).get("HarvestLevel", 0) >= 1 else 1500
+        return await super().order(o, name, **a)
+
+
+for where, slot in ("at the belt", 5), ("in the bag", 20):
+    l = Bag(TOOL(4, 0, 0), TOOL(slot, 0, 1), TOOL(6, 0, 0))
+    send(l, "equip", what="TConstruct:pickaxe@0")
+    now = next(i for i in l.bag if i["slot"] == l.held)
+    check(f"two pickaxes worn alike, the better one {where}: that one comes to hand", now["tool"]["HarvestLevel"] == 1 and len(l.asked) == 2, l.asked)
+    l = Bag(TOOL(4, 0, 0), TOOL(slot, 0, 1))
+    check("  and so for the dig of an ore", send(l, "dig", at=AT)["ok"] and DIG in l.asked, l.asked)
+l = Bag(TOOL(4, 0, 1), TOOL(5, 0, 1))
+send(l, "equip", what="TConstruct:pickaxe@0")
+check("  both as good: no more is done", len(l.asked) == 1, l.asked)
+l = Bag(TOOL(4, 0, 0), TOOL(5, 0, 2, broken=1))
+send(l, "equip", what="TConstruct:pickaxe@0")
+check("  the better one is broken: left alone", len(l.asked) == 1 and l.held == 4, l.asked)
+
 # Redstone lights up under the first blow.
 class Glow(Mine):
     def __init__(self, then, **k):

@@ -23,6 +23,7 @@ WORLDS = pathlib.Path(__file__).resolve().parents[2] / "brain" / "worlds"
 WALKS = {"goto", "fetch", "stow", "gather", "craft", "smelt", "mend", "break", "place"}
 ORE = re.compile(r"(?:[:._]|block|[a-z](?=O))[oO]res?\d*$")   # (An ore block, by its id.)
 LEVELS = {"wooden": 0, "golden": 0, "stone": 1, "iron": 2, "diamond": 3}   # (Of the plain pickaxes, which tell of none.)
+NUMBERED = re.compile(r"(TConstruct:\w+)@(\d+)")     # (A tool by its wear.)
 HIDDEN = re.compile(r"is not in sight$")    # (Not one with an advice after it: "go to where it is first".)
 FOOD = "any:food"
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
@@ -106,6 +107,19 @@ class Body:
             return args, {"ok": False, "kind": "args", "error": f"no bucket is filled at {at}: that is the field's water. It is taken at {well['at']}"}
         return args, None
 
+    async def _best_twin(self, id, meta):
+        """A Tinkers' tool's number is its wear, so two just mended have the same, and `equip` takes the first of them: one too weak for the
+        ore, where another could do it. Then the one that breaks the most is taken by its slot."""
+        s = await self._asked("state", {})
+        twins = [i for i in s.get("inventory") or [] if i.get("id") == id and i.get("meta") == meta and "HarvestLevel" in (t := i.get("tool") or {}) and not t.get("Broken") and 0 <= i.get("slot", -1) < 36]
+        level = lambda i: int(i["tool"]["HarvestLevel"])
+        held = next((i for i in twins if i["slot"] == s.get("held")), None)
+        if held and (best := max(twins, key=level)) and level(best) > level(held):
+            if best["slot"] < 9:
+                await self._asked("select", {"slot": best["slot"]})
+            else:   # (As by the number key over it: the two change places.)
+                await self._asked("click", {"slot": best["slot"], "button": held["slot"], "mode": 2})
+
     async def _pick_to_hand(self, at):
         """Before a `dig` of an ore: a pickaxe that gets its drop to hand, for the mod digs with whatever is held, and one was left with a
         stone in his hand and dug redstone for nothing. The Tinkers' one that is held, if it does, for whoever took it may be sparing another
@@ -125,7 +139,7 @@ class Body:
         first = [held] if any(i is held and "HarvestLevel" in (i.get("tool") or {}) for *_, i in have) else []
         hard = b.get("hardness") or 0
         for i in first + [best] * (best not in first):
-            if i is not held and not (a := await self._asked("equip", {"what": f"{i['id']}@{i['meta']}" if "meta" in i else i["id"]})).get("ok"):
+            if i is not held and not (a := await self.attempt("equip", what=f"{i['id']}@{i['meta']}" if "meta" in i else i["id"])).get("ok"):
                 return a
             a = await self._asked("dig", {"at": list(at), "ticks": 1})
             if a.get("ok"):
@@ -175,6 +189,8 @@ class Body:
             if no:
                 return no
         a = await self._asked(order, args)
+        if order == "equip" and a.get("ok") and (m := NUMBERED.fullmatch(str(args.get("what")))):
+            await self._best_twin(m[1], int(m[2]))
         for _ in range(3):
             # (Redstone ore lights up when it is struck, which is another block to the mod: the same one is struck again.)
             if order != "dig" or a.get("ok") or "changed under the dig" not in str(a.get("error")) or "redstone_ore" not in str((await self._asked("block", {"at": args["at"]})).get("id")):
