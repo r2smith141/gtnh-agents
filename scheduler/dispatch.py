@@ -38,6 +38,7 @@ WIDE = 64               # as far as `gather` looks about its place, unless told
 NARROW = 8              # nobody is sent nearer than that to a stretch that is kept away from: about a place so near there is no room to look
 NEARBY, DEEP = 48, 16   # who is kept by the base goes so far from it at most, and so far under it
 RISKY = ("scout", "stair", "tunnel", "level_pick", "tidy")     # what he does not do at all: far off, below ground or up in the trees
+RUBBER = "IC2:blockRubWood"
 CROWD, SPOT = 3, 16         # so many at most gather within so many blocks of each other: more dig the ground from under each other
 UNDERGROUND = ("stair", "tunnel", "vein")
 KEEN = 64                   # with fewer uses left in his pickaxe none of the idle is sent below ground of the scheduler's own accord
@@ -67,6 +68,11 @@ def names(job):
     """The things a job's `what` names: scouts may be told of several."""
     what = (job.get("args") or {}).get("what")
     return [what] if isinstance(what, str) else [k for k in what if isinstance(k, str)] if isinstance(what, (list, tuple)) else []
+
+
+def wet(hit):
+    """Whether a block of rubber wood has a spot with resin in it: by its number, the side it is on. Tapped, that is six more."""
+    return hit.get("blockMeta", hit.get("meta")) in (2, 3, 4, 5)
 
 
 def tree(block):
@@ -169,6 +175,7 @@ class Scheduler:
         self.lone = set()           # those that stand low, but one or two by themselves
         self.groves = set()         # the logs lately seen that stand low, a good few together
         self.lands = {}             # {a square of the map: (when, {(x, z): the ground's top block there})}
+        self.sap = set()            # (rubber wood with resin in it, when last looked up)
         self.spots = {}             # {what is gathered: (when it was looked up, places where it was seen, whether there is more than was told)}
         self.short, self.lost = {}, set()    # {what is gathered: how many all want}, and the goals without a way, by the last plan
         self.dry = {}               # {what is gathered: [(when, a place where somebody got no more of it)]}
@@ -1640,7 +1647,7 @@ class Scheduler:
         if hits is None or s.now - when > 30:
             # (Each tells of the nearest two hundred about him: those who dig for it already, and one at the chests.)
             who = [j["who"] for j, _ in at if j["args"].get("what") == what and j.get("who") in s.pos][-3:] + sorted((b for b in s.free if b in s.pos), key=lambda b: math.dist(s.pos[b], base))[:1]
-            hits, known, asked, more = [], False, [], False
+            hits, known, asked, more, sap = [], False, [], False, set()
             while who:
                 name = who.pop(0)
                 asked.append(name)
@@ -1654,11 +1661,13 @@ class Scheduler:
                 # (A house is not dug up, and dead trees are left standing.)
                 fit = lambda h: not (raw(want) and str(h.get("label")).startswith("Small ")) and (what not in self.book.kinds.fit or self.book.kinds.match(what, "%s@%s" % (h["id"], h["meta"])))
                 hits += [h["at"] for h in a.get("nearest") or () if not h.get("built") and fit(h)]
+                sap |= {tuple(h["at"]) for h in a.get("nearest") or () if what == RUBBER and wet(h)}
             hits = sorted({tuple(p) for p in hits}, key=lambda p: math.dist(p, base))
             if tree(what):
                 hits = self.standing(s, hits)
             hits = thin([list(p) for p in hits]) if known else None
             self.spots[what] = s.now, hits, more
+            self.sap = sap if what == RUBBER else self.sap
         if hits is None:
             return told
         # (Where each is sent, and where he has got to: but at the chests all come and go.)
@@ -1683,7 +1692,9 @@ class Scheduler:
         dry = [p for t, p in self.dry.get(what, ()) if s.now - t < DRY]
         free = [p for p in free if not any(math.dist(p[::2], q[::2]) <= SPOT for q in dry)] or free
         poor = lambda p: tree(what) and bool(self.groves) and tuple(p) not in self.groves
-        free.sort(key=lambda p: 1000 * poor(p) + math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
+        # (To rubber trees that were tapped last time only when no others are known: it takes them long to fill again.)
+        tapped = lambda p: what == RUBBER and bool(self.sap) and all(math.dist(p[::2], q[::2]) > SPOT for q in self.sap)
+        free.sort(key=lambda p: 1000 * (poor(p) + tapped(p)) + math.dist(p, base) + min((math.dist(p, s.pos[b]) for b in s.free if b in s.pos), default=0))
         return free[min(tries, len(free) - 1)]
 
     def standing(self, s, logs):
