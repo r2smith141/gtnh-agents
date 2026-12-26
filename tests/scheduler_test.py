@@ -2669,6 +2669,31 @@ class Playing(unittest.TestCase):
             c = next(k for k in fake.all.values() if data(k).get("phase") == "collect")
             self.assertAlmostEqual(20 * (says or 360), data(c)["ready"] - tick, delta=40)
 
+    def test_a_machine_that_somebody_was_sent_to_by_hand_is_left_to_him(self):
+        """Gypsum was brought to the macerator in which another ground iron sands, by a job that the director had posted."""
+        one, two = [9, 64, 9], [19, 64, 9]
+        for where, at, status, gets in (("the only one", [one], "taken", None), ("another stands", [one, two], "taken", two), ("he is done", [one], "done", one),
+                                        ("nobody is at it yet", [one], "open", one), ("some other place", [two], "taken", two)):
+            with self.subTest(where):
+                fake = Fake(3, {"gt:copper@0": 3, "gt:tin@0": 1})
+                hand = fake("job", goal="machine", routine="machine", args={"machine": "alloysmelter", "at": one, "put": [{"what": "gt:sand@0", "count": 12}], "store": BASE}, data={"after": ["j999"]})["job"]["id"]
+                if status != "open":
+                    fake("job", id=hand, status="taken", who="Zoe")
+                    fake("job", id=hand, status=status)
+                self.goal(fake, {"gt:bronze@0": 4})
+                s = self.sched(fake, self.world(levels={}, machines={"alloysmelter": {"at": at}}))
+                s.rules()
+                s.book.add_recipe({"out": {"gt:bronze@0": 4}, "in": {"gt:copper@0": 3, "gt:tin@0": 1}, "at": "alloysmelter", "ticks": 400})
+                s.tick()
+                mine = [j["args"]["at"] for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"]
+                self.assertEqual([gets] if gets else [], mine)
+                if not gets:
+                    # (Once he is done, it is loaded.)
+                    fake("job", id=hand, status="done")
+                    fake.now += 60
+                    s.tick()
+                    self.assertEqual([one], [j["args"]["at"] for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"])
+
     def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
         """A job to bring what a machine has made, as the scheduler posts it."""
         return fake("job", goal="Collect", routine="collect", args={"what": makes, "count": n, "from": at, "store": BASE}, status=more.pop("status", "open"), note=more.pop("note", None),

@@ -56,6 +56,9 @@ it does not start, or it might be the test server's that answers. The way it tal
   24 blocks apart: each then does a lot of its own.
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
   Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
+- **A machine that somebody was sent to by hand** is his for as long as he is at it: a job that is taken, with the routine `machine`,
+  `cast` or `smelt` and the machine's place as `at` (`furnaces` for `smelt`). It counts as in use, and what is to go in waits
+  or goes to another. Not one that he loads and leaves (`leave`): once his job is done, others come.
 - **The first chests** (`more_chests`, while the store is one or two) come before all that is crafted: their flint and logs are
   kept for them, and nobody crafts at the store till they stand, for five minutes a try at most, begun or not, and three tries.
   Whoever finds the chests full tries again after a minute and is given other work meanwhile. The crafting table that is put
