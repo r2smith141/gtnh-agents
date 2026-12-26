@@ -2,6 +2,8 @@
 have seen; a call that fails raises Failed (attempt() gives the answer instead). Reloaded when changed, as routines are."""
 import asyncio
 import contextlib
+import json
+import pathlib
 import re
 import time
 
@@ -15,6 +17,7 @@ def near(a, b, far):
     return max(abs(a[0] - b[0]), abs(a[2] - b[2])) <= far
 
 
+WORLDS = pathlib.Path(__file__).resolve().parents[2] / "brain" / "worlds"
 FOOD = "any:food"
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
 WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
@@ -69,6 +72,30 @@ class Body:
 
     # ---- orders
 
+    def well(self):
+        """Where this world's water is taken, if somebody has said: brain/worlds/<server>/water.json, {"at": [x, y, z], "range": 4, "radius": 14,
+        "not": [x0, z0, x1, z1]}. Read anew each time, so a change counts at once. (No water flows back here where a bucket took some, and
+        the nearest was beside the field.)"""
+        try:
+            port = self.line._out.get_extra_info("peername")[1] - 1000
+        except (AttributeError, TypeError, IndexError):
+            return None
+        file = WORLDS / f"127.0.0.1-{port}" / "water.json"
+        return json.loads(file.read_text(encoding="utf-8")) if file.exists() else None
+
+    async def _to_the_well(self, args):
+        """What is to be asked for instead of any water that is near, and why nothing is: (args, answer)."""
+        well = self.well()
+        if not well:
+            return args, None
+        if "water" in str(args.get("on")):
+            a = await self._asked("goto", {"to": well["at"], "range": well.get("range", 4)})
+            return {**args, "radius": well.get("radius", 14)}, None if a.get("ok") else {**a, "error": f"no way to where water is taken, and none is taken elsewhere: {a.get('error')}"}
+        at, no, what = args.get("at"), well.get("not"), str(args.get("with"))
+        if at and no and "ucket" in what and not re.search(r"water|lava|concrete", what, re.I) and no[0] <= at[0] <= no[2] and no[1] <= at[2] <= no[3]:
+            return args, {"ok": False, "kind": "args", "error": f"no bucket is filled at {at}: that is the field's water. It is taken at {well['at']}"}
+        return args, None
+
     async def attempt(self, order, /, **args):
         """An order, and its answer whatever it is: "ok", and "error" with "kind" when it is false."""
         if order in _KEPT:
@@ -76,6 +103,10 @@ class Body:
         if order == "chat" and str(args.get("text", "")).lstrip().startswith("/"):
             raise Failed("scripts give no commands", "args")
         args = {k.rstrip("_"): v for k, v in args.items() if v is not None}
+        if order == "use":
+            args, no = await self._to_the_well(args)
+            if no:
+                return no
         a = await self._asked(order, args)
         if (m := NEAREST.search(str(a.get("error")))) and await self._hop([int(v) for v in m.groups()]) and not any(a.get(k) for k in PART):
             a = await self._asked(order, args)
