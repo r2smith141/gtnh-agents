@@ -2107,6 +2107,25 @@ class Playing(unittest.TestCase):
         near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertTrue(near and all(p and p[0] >= 70 for p in near), near)
 
+    def test_rubber_trees_with_resin_go_before_those_tapped_out(self):
+        """However much nearer those are; and with none but those known he goes round them again."""
+        near, far = [[20, 64 + y, 0] for y in range(6)], [[70, 64 + y, 0] for y in range(6)]
+        resin = {"item": "IC2:itemHarz@0", "what": "IC2:blockRubWood", "seconds": 20}
+        for spots, x in ({(20, 65, 0): 9, (70, 66, 0): 3}, 70), ({(20, 65, 0): 9, (70, 66, 0): 10}, 20), ({(20, 65, 0): 4, (70, 66, 0): 3}, 20):
+            fake, find = Fake(1), Fake.do_find
+
+            def numbered(**q):
+                a = find(fake, **q)
+                for h in a.get("nearest", ()):
+                    h.update(id="IC2:blockRubWood", meta=0, blockMeta=spots.get(tuple(h["at"]), 1))
+                return a
+            fake.do_find, fake.pos = numbered, {n: [0, 64, 0] for n in fake.names}
+            fake.sights = {"IC2:blockRubWood": near + far}
+            self.goal(fake, {"IC2:itemHarz@0": 4})
+            self.sched(fake, self.world(gather=[*GATHER, resin])).tick()
+            at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
+            self.assertTrue(at and all(p and p[0] == x for p in at), (spots, at))
+
     def test_stone_is_not_dug_far_under_the_chests(self):
         """The nearest that has been seen is down a shaft under the camp: none is sent there, nor may he dig so low where he is sent."""
         fake, find = Fake(2), Fake.do_find
