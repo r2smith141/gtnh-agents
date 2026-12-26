@@ -105,20 +105,20 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To MV | To HV |
 |---|---|---|
-| Clay | 23,548 | 29,444 |
-| Raw Coal Ore | 2,062 | 12,778 |
-| Raw Chalcopyrite Ore | 3,599 | 7,076 |
-| Raw Brown Limonite Ore | 3,562 | 4,405 |
-| Sand | 2,720 | 3,856 |
-| Cobblestone | 2,310 | 2,346 |
-| Sticky Resin | 984 | 1,905 |
-| Logs | 773 | 1,449 |
+| Clay | 23,572 | 29,468 |
+| Raw Coal Ore | 2,070 | 12,894 |
+| Raw Chalcopyrite Ore | 3,717 | 7,191 |
+| Raw Brown Limonite Ore | 3,662 | 4,505 |
+| Sand | 2,728 | 3,864 |
+| Cobblestone | 2,360 | 2,396 |
+| Sticky Resin | 1,086 | 2,007 |
+| Logs | 791 | 1,467 |
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
-| Gravel | 1,034 | 1,350 |
-| Raw Cassiterite Sand Ore | 546 | 987 |
-| Raw Redstone Ore | 468 | 981 |
-| Raw Sulfur Ore | 478 | 592 |
+| Gravel | 1,052 | 1,368 |
+| Raw Cassiterite Sand Ore | 563 | 1,004 |
+| Raw Redstone Ore | 496 | 1,009 |
+| Raw Sulfur Ore | 558 | 672 |
 | Raw Ruby Ore | 0 | 282 |
 | Raw Gold Ore | 26 | 201 |
 | Raw Garnierite Ore | 134 | 192 |
@@ -138,14 +138,14 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Green Sapphire | 0 | 9 |
 | Raw Salt Ore | 0 | 4 |
 | Wheat | 0 | 4 |
-| Certus Quartz | 0 | 2 |
+| Certus Quartz | 2 | 3 |
 | Raw Saltpeter Ore | 0 | 1 |
-| Zinc Gravel Ore | 1 | 1 |
+| Zinc Gravel Ore | 2 | 2 |
 | Flawless Diamond | 0 | 1 |
 | Ender Pearl | 0 | 1 |
 | Raw Cobaltite Ore | 0 | 1 |
 | Dirt | 0 | 1 |
-| Steel Ingot | 907 | 1,501 |
+| Steel Ingot | 961 | 1,555 |
 
 Four fifths of the added coal is for the boilers. The electricity from the first MV turbine on comes to 128 million EU, two
 fifths of it for kanthal in the furnace, and that burns some 7,000 coal. The goals ask for a third more. Charcoal does as well.

@@ -373,7 +373,6 @@
   {"id": "steel_rod_extruded", "out": {"steel_rod": 2}, "in": {"steel_ingot": 1}, "tools": ["rod_shape"], "at": "extruder", "ticks": 112, "eu": 10080, "source": "the pack's recipe list", "checked": true},
   {"id": "aluminium_rod_extruded", "out": {"aluminium_rod": 2}, "in": {"aluminium_ingot": 1}, "tools": ["rod_shape"], "at": "extruder", "ticks": 200, "eu": 6000, "source": "the pack's recipe list", "checked": true},
   {"id": "alumina_clay", "out": {"alumina_dust": 5}, "in": {"clay_dust": 16}, "at": "mv electrolyzer", "ticks": 160, "eu": 19200, "source": "NHCore ElectrolyzerRecipes", "checked": true},
-  {"id": "brass_rod", "out": {"brass_rod": 1}, "in": {"brass_ingot": 1}, "tools": ["ore:craftingToolFile"], "at": "hand", "ticks": 0, "source": "the pack's recipe list", "checked": true},
   {"id": "electrum_rod", "out": {"electrum_rod": 1}, "in": {"electrum_ingot": 1}, "tools": ["ore:craftingToolFile"], "at": "hand", "ticks": 0, "source": "the pack's recipe list", "checked": true},
   {"id": "cobalt_brass_rod", "out": {"cobalt_brass_rod": 1}, "in": {"cobalt_brass_ingot": 1}, "tools": ["ore:craftingToolFile"], "at": "hand", "ticks": 0, "source": "GT5 oreprocessing/ProcessingStick", "checked": true},
   {"id": "silver_rod", "out": {"silver_rod": 1}, "in": {"silver_ingot": 1}, "tools": ["ore:craftingToolFile"], "at": "hand", "ticks": 0, "source": "GT5 oreprocessing/ProcessingStick", "checked": true},
@@ -510,7 +509,6 @@
   {"item": "raw_salt", "what": "~salt", "by": "mine", "tool_level": 1, "seconds": 20, "hint": "Salt veins, with rock salt, in the overworld at y 50-70 and in the Twilight Forest at y 25-45.", "checked": false},
   {"item": "raw_saltpeter", "in": "nether", "what": "~saltpeter", "by": "mine", "tool_level": 1, "seconds": 120, "hint": "Nether: saltpeter veins at y 5-45. One will do; small saltpeter ore gives its crushed ore as well.", "checked": false},
   {"item": "raw_cobaltite", "in": "twilight", "what": "~cobaltite", "by": "mine", "tool_level": 1, "seconds": 60, "hint": "Twilight Forest: in the nickel veins at y 10-40 that the garnierite comes from. One will do.", "checked": false},
-  {"item": "certus_gem", "in": "nether", "what": "~small certus quartz", "by": "mine", "tool_level": 1, "seconds": 60, "hint": "Nether: small certus quartz ore at y 5-115, the commonest small ore there.", "checked": false},
   {"item": "ender_pearl", "what": "minecraft:ender_pearl", "by": "quest", "tool_level": 0, "seconds": 7200, "hint": "No mob gives one on Peaceful, and the vending machine sells them only after the first HV circuits. Look in the chests of roguelike dungeons: by the loot files about one chest in five on the third level holds some, and two in five on the fourth. The entrance is a small building at the surface. Stronghold chests can hold them too.", "checked": false}
  ],
  "milestones": [

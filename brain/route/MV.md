@@ -37,7 +37,7 @@ so 24 to 32 agents have more to do than this shows.
 24, 17 with 16, several sets of guessed times each. It counts trips. Also, hands stand idle in the hour before the turbine, and
 once the whole of `mv.json` is up they dig coal for the coke of its last goals before the clay of the next blast furnaces.
 
-1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 907 steel at
+1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 961 steel at
    four minutes each, and the first 100 minutes are a narrow chain (smeltery, bronze pick, diamonds, stone dust) that
    three or four agents walk. The others dig the clay, sand, gypsum and calcite of eleven more pairs meanwhile, which
    takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
@@ -171,12 +171,12 @@ GregTech's own rule of spreading. **It has not been measured in the game.**
 | Brick stock in | Nine more coke ovens (`coke_ovens`, three times) | 8 | the rest of the LV route |
 | First iron tools made | Mica, asbestos, sphalerite and lapis, each its own search, with a pick of level 1 | 8 | everything of the LV route |
 | Bronze picks levelled | Gold | 2 | |
-| Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
+| Sulfur trip | 140 more sulfur dust, two realgar and two certus quartz on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two alloy smelters, ten boilers, sixteen furnaces | 6 | |
 | First extractor stands | Three more extractors | 3 | |
 | Then, five times | Fire the bricks of two pairs, the first time of one, and build them (`blast_furnace_outpost`) | 8 | resin; clay for alumina |
 | Bender stands, too | 930 bronze as pipe for the long steam lines, laid by: begun late it costs half an hour | 4 | everything that waits for steel |
-| Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
+| Bender stands | 219 steel, then the Basic Miner on an ore vein (see The miner); the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
 | 246 steel more | Distillery, fluid extractor, then the second assembler, alloy smelter, two electrolyzers, mixer, forming press | 12 | lubricant, alumina and gallium the moment their machine stands |
@@ -193,20 +193,20 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 5,648 | 23,548 |
-| Raw Brown Limonite Ore | 1,011 | 3,562 |
-| Raw Chalcopyrite Ore | 845 | 3,599 |
-| Sand | 704 | 2,720 |
-| Cobblestone | 727 | 2,310 |
-| Raw Coal Ore | 212 | 2,062 |
+| Clay | 5,648 | 23,572 |
+| Raw Brown Limonite Ore | 1,011 | 3,662 |
+| Raw Chalcopyrite Ore | 845 | 3,717 |
+| Sand | 704 | 2,728 |
+| Cobblestone | 727 | 2,360 |
+| Raw Coal Ore | 212 | 2,070 |
 | Raw Gypsum Ore | 360 | 1,440 |
 | Raw Calcite Ore | 360 | 1,440 |
-| Sticky Resin | 130 | 984 |
-| Gravel | 357 | 1,034 |
-| Raw Cassiterite Sand Ore | 125 | 546 |
-| Raw Sulfur Ore | 98 | 478 |
-| Logs | 273 | 773 |
-| Raw Redstone Ore | 56 | 468 |
+| Sticky Resin | 130 | 1,086 |
+| Gravel | 357 | 1,052 |
+| Raw Cassiterite Sand Ore | 125 | 563 |
+| Raw Sulfur Ore | 98 | 558 |
+| Logs | 273 | 791 |
+| Raw Redstone Ore | 56 | 496 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
 | Raw Gold Ore | 0 | 26 |
@@ -218,8 +218,9 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Lapis Lazuli | 0 | 4 |
 | Raw Realgar Ore | 0 | 2 |
 | Raw Silver Ore | 0 | 2 |
-| Zinc Gravel Ore | 1 | 1 |
-| Steel Ingot | 101 | 907 |
+| Certus Quartz | 0 | 2 |
+| Zinc Gravel Ore | 1 | 2 |
+| Steel Ingot | 101 | 961 |
 
 More than four fifths of the added clay is for blast furnaces, with all the added gypsum and calcite. Alumina takes 1,584
 clay.
@@ -254,6 +255,31 @@ high pressure one 22 by the measure below. That is two hours of digging for one 
   It wants six batteries, for which this route fetches no lead, antimony or filling, and works at half the speed.
   Three `lv_power` through up to twelve blocks of cable would do too.
 - A Railcraft boiler was left out: a big one takes about 100 minutes and nearly 1,000 coal to heat.
+
+## The miner
+
+**A Basic Miner brings what some ten agents dig.** It takes every ore in 17 by 17 below it, one in 8 seconds, for 8 EU a tick: vein ore and
+small ore, whatever pickaxe they want. That is up to 450 ore an hour, some 600 raw, where a digger of the play world brought about 45 an hour of
+iron and 10 to 15 of copper. Over the middle of the copper vein that was looked into, the generator's rule puts some 880 ore, 1,170 raw in two hours; twelve blocks beside the
+middle it is a third less. So it pays only where a vein's middle is known, and has to move every few hours. In the simulation with 16 agents, 80 seconds an ore and fuel from charcoal, one miner after the workshop brought the first MV power 1 to 3 hours sooner in all three runs, two hours of about 30 on average; a second one gained nothing more in the one run made. With ore at 20 seconds it gained nothing, so it is worth its steel only while digging is slow.
+All of this is by GregTech's source: **none of it has been seen in the game.**
+
+- **What it takes beyond the machine:** 54 steel in all, with a turbine of its own, for a tin cable loses a volt a block and the base is too far.
+  Its sensor wants a certus quartz gem, which lies only in the Nether: small ore, any pickaxe. The mining pipes come out of the wiremill, two
+  from a small steel pipe, so it cannot stand before that.
+- **Dig a room for it** four blocks or so above the middle of the vein, with stone over it: there it is out of the rain, needs ten to twenty pipes and
+  not sixty, and digs from the first minute. Every machine that holds EU needs a solid block above it.
+- **The turbine's front goes against the miner,** without a cable. Three small boilers give 18 L of steam a tick where 8 EU take 19. A load of 64 charcoal or coal
+  lasts some six hours, and so does a full tank of water. Bring both along with the first visit.
+- **The ore must leave at once,** because the miner stops while anything lies in its two output slots. It puts nothing out by itself until a button on its screen
+  is clicked, which agents have no order for, and a hopper under it would stand where the pipe goes down. So put the LV conveyor as a cover on a free side, with a
+  sneaking click, and a chest against that side. The cover gives out from the start and takes none of the miner's power.
+- **Mining pipes go in by hand,** up to 64 in the one slot. At bedrock it stops and draws them back; a soft mallet makes it do so sooner. Take the pipes
+  out before the machine is moved.
+- **One visit an hour or two** brings the ore home and looks after water and fuel. Somebody has to be within five chunks, or it stands still.
+- **An MV miner is not worth waiting for.** It digs 33 by 33 at twice the pace, but wants aluminium, an MV sensor with an emerald and MV power, all
+  of which come with the end of this route.
+- *Auto Mining* pays sixteen mining pipes to who holds the miner, once *You're Gonna Hate This #6* is done, which the sensor does.
 
 ## Roofs
 
