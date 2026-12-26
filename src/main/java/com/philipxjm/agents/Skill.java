@@ -200,16 +200,16 @@ abstract class Skill extends Routine {
      * under it to land on; null if nobody's. Who stands on sand or gravel stands on what that lies on, too: it comes
      * down when that is taken away, and what hangs over open air comes down at a touch beside it.
      */
-    static String felled(EntityPlayerMP me, int x, int y, int z, int bear) {
+    static String felled(EntityPlayerMP me, int x, int y, int z, boolean others) {
         World w = me.worldObj;
         for (Object o : w.playerEntities) {
             net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
-            if (q.isDead || q.capabilities.isFlying || Math.abs(q.posX - x - 0.5D) > 2.5D || Math.abs(q.posZ - z - 0.5D) > 2.5D || q.boundingBox.minY < y - 1 || q.boundingBox.minY > y + 16) continue;
+            if (q.isDead || q.capabilities.isFlying || others && q == me || Math.abs(q.posX - x - 0.5D) > 2.5D || Math.abs(q.posZ - z - 0.5D) > 2.5D || q.boundingBox.minY < y - 1 || q.boundingBox.minY > y + 16) continue;
             String who = q == me ? "the agent stands" : q.getCommandSenderName() + " stands";
-            // (Its own fall as deep as the way that is dug has it; another's no deeper than does not hurt.)
-            int within = q == me ? bear : 3;
+            // (Its own fall as deep as it can bear, as in a way that is dug; another's no deeper than does not hurt.)
+            int within = q == me ? Math.max(3, Math.min(9, 3 + (int) (me.getHealth() - 8F))) : 3;
             if (on(q, x, y, z) || q != me && over(q, x, y, z)) {
-                if (!lands(q, x, y, z, within)) return who;
+                if (!caught(w, x, y, z, within)) return who;
                 continue;
             }
             int sx = Terrain.floor(q.posX), sy = Terrain.floor(q.boundingBox.minY - 0.05D), sz = Terrain.floor(q.posZ);
@@ -223,27 +223,15 @@ abstract class Skill extends Routine {
             }
             Block base = Sight.block(w, sx, low - 1, sz);
             boolean under = sx == x && sz == z && y < sy && y >= low - 1, hangs = beside && base != null && lets(base);
-            if ((under || hangs) && !(caught(w, sx, under ? y : low, sz, within) && lands(q, sx, under ? y : low, sz, within))) return who;
+            if ((under || hangs) && !caught(w, sx, under ? y : low, sz, within)) return who;
         }
         return null;
     }
 
-    /**
-     * Whether a body is caught wherever it may come down when a block at a height is taken from under it: a body that
-     * leans out from the edge of the block comes down beside it, in the shaft it leans over.
-     */
-    private static boolean lands(net.minecraft.entity.player.EntityPlayer q, int x, int y, int z, int within) {
-        if (!caught(q.worldObj, x, y, z, within)) return false;
-        AxisAlignedBB b = q.boundingBox;
-        for (int cx = Terrain.floor(b.minX + 1e-3D); cx <= Terrain.floor(b.maxX - 1e-3D); cx++) for (int cz = Terrain.floor(b.minZ + 1e-3D); cz <= Terrain.floor(b.maxZ - 1e-3D); cz++)
-            if (!firm(q.worldObj, cx, y, cz) && !caught(q.worldObj, cx, y, cz, within)) return false;
-        return true;
-    }
-
-    /** Whether a body in the middle of a jump or a drop comes down on a block. */
+    /** Whether a body in the middle of a jump comes down on a block. */
     private static boolean over(net.minecraft.entity.player.EntityPlayer q, int x, int y, int z) {
         AxisAlignedBB b = q.boundingBox;
-        if (q.onGround || q.isInWater() || b.minY < y + 0.5D || b.minY > y + 6D || b.maxX <= x || b.minX >= x + 1 || b.maxZ <= z || b.minZ >= z + 1) return false;
+        if (q.onGround || q.isInWater() || b.minY < y + 0.5D || b.minY > y + 3.5D || b.maxX <= x || b.minX >= x + 1 || b.maxZ <= z || b.minZ >= z + 1) return false;
         for (int k = y + 1; k <= Terrain.floor(b.minY - 0.01D); k++) if (firm(q.worldObj, x, k, z)) return false;
         return true;
     }
@@ -332,12 +320,11 @@ abstract class Skill extends Routine {
                 .isLiquid()) break;
             if (i > 0 && !(b instanceof BlockFalling)) break;
             // (Nor the block somebody stands on, with no ground seen under it to land on.)
-            String felled = felled(p(), x, y, z, a.bear);
+            String felled = felled(p(), x, y, z, false);
             if (felled != null) return r != null ? r : Agent.no(felled + " on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ", and no ground near has been seen under it: it is left standing (from beside it, with nobody on it, it can be broken)");
             if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
             if (!wading && Mire.by(w, x, y, z)) return r != null ? r : Agent.no("oil, or the like of it, lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let it out, and nobody swims in that)");
-            // (Held under water, or sinking, it is the fastest; else the good pick is spared.)
-            Inv.Tool tool = adrift() || p().isInsideOfMaterial(net.minecraft.block.material.Material.water) ? Inv.best(p(), x, y, z) : Inv.fit(p(), x, y, z, worn);
+            Inv.Tool tool = Inv.best(p(), x, y, z);
             if (drops && !tool.harvests) throw new Failed(
                 "nothing carried gets the drops of " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " (it wants a " + b.getHarvestTool(w.getBlockMetadata(x, y, z)) + " of level "
                     + b.getHarvestLevel(w.getBlockMetadata(x, y, z)) + ")");
@@ -355,9 +342,6 @@ abstract class Skill extends Routine {
         if (r != null && molten(x, y, z)) dam(x, y, z);
         return r != null ? r : Agent.yes();
     }
-
-    /** A tool with no more uses left than this is spared where a better one is carried. */
-    protected int worn = Inv.WORN;
 
     /** Whether there is lava in an opened cell, or against it, as far as is seen. */
     private boolean molten(int x, int y, int z) {
@@ -383,54 +367,21 @@ abstract class Skill extends Routine {
 
     // ---------------------------------------------------------------------------------------------- picking up
 
-    /** A dropped thing as it was when it was last seen. What becomes of it out of sight nobody knows till its place is looked at. */
-    private static final class Dropped {
+    /** The dropped things seen in this order's course (by their entity ids), and where each was seen last: one that rolls out of sight is looked for there. */
+    private final java.util.Map<Integer, double[]> spotted = new java.util.HashMap<>();
 
-        final EntityItem item;
-        ItemStack stack;
-        double x, y, z;
-        /** It lay still. */
-        boolean still;
-
-        Dropped(EntityItem item) {
-            this.item = item;
-        }
-    }
-
-    /** The dropped things seen in this order's course, by their entity ids: one that rolls out of sight is looked for where it was seen last. */
-    private final java.util.Map<Integer, Dropped> spotted = new java.util.HashMap<>();
-
-    private boolean visible(EntityItem e) {
-        return !e.isDead && e.getEntityItem() != null && (within(e) || p().canEntityBeSeen(e));
-    }
-
-    /** Look for dropped things about a point: only those in sight now, or at the body, are found out; and those whose place was come to and is empty are given up. */
+    /** Look for dropped things about a point: only those in sight now, or at the body, are found out. */
     private void spot(double x, double y, double z, double range) {
         for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
             EntityItem e = (EntityItem) o;
-            if (!visible(e) || Drops.anothers(e, p())) continue;
-            Dropped d = spotted.computeIfAbsent(e.getEntityId(), k -> new Dropped(e));
-            d.stack = e.getEntityItem().copy();
-            d.x = e.posX;
-            d.y = e.posY;
-            d.z = e.posZ;
-            d.still = e.onGround;
+            if (!e.isDead && (within(e) || p().canEntityBeSeen(e))) spotted.put(e.getEntityId(), new double[] { e.posX, e.posY, e.posZ, e.onGround ? 1D : 0D });
         }
-        spotted.values().removeIf(d -> !visible(d.item) && !a.took.contains(d.item.getEntityId()) && bare(lies(d)));
-    }
-
-    /** Whether the body has come to the place where a thing should lie, and sees it (and so sees that it is empty, if the thing itself is not in sight). */
-    private boolean bare(double[] at) {
-        double far = p().getDistanceSq(at[0], at[1], at[2]);
-        if (far < 1D || far > 6.25D) return far < 1D;
-        Vec3 eye = a.eye();
-        return w().rayTraceBlocks(eye, Vec3.createVectorHelper(at[0], at[1] + 0.2D, at[2])) == null;
     }
 
     /** Where a dropped thing should lie, going by where it was seen last and by what is known to be under that. */
-    private double[] lies(Dropped d) {
-        double[] at = { d.x, d.y, d.z };
-        if (d.still) return at;
+    private double[] lies(EntityItem e) {
+        double[] at = spotted.get(e.getEntityId()).clone();
+        if (at[3] > 0D) return at; // (it lay still)
         int x = Terrain.floor(at[0]), y = Terrain.floor(at[1]), z = Terrain.floor(at[2]);
         at[1] = y;
         for (int n = 0; n < 40; n++) {
@@ -448,73 +399,55 @@ abstract class Skill extends Routine {
     protected final int collect(double x, double y, double z, double range, Spec only, int ticks) {
         int got = 0, end = age + ticks;
         List<Integer> skip = new ArrayList<>();
-        a.took.clear();
         // (Thrown out of a broken block, an item is a few ticks landing.)
         pause(4);
         while (age < end) {
             EntityPlayerMP p = p();
-            List<Dropped> items = new ArrayList<>();
-            // (Those it took up, on its way past them too.)
-            for (int id : a.took) {
-                Dropped d = spotted.remove(id);
-                if (d != null && (only == null || only.matches(d.stack))) got++;
-            }
-            a.took.clear();
+            List<EntityItem> items = new ArrayList<>();
             spot(x, y, z, range);
-            for (Dropped d : spotted.values()) {
-                if (skip.contains(d.item.getEntityId()) || Math.abs(d.x - x) > range || Math.abs(d.z - z) > range || d.y > y + range || d.y < y - range - 12D) continue;
-                if (only != null && !only.matches(d.stack)) continue;
-                if (Inv.room(p, d.stack) <= 0) continue;
-                items.add(d);
+            for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
+                EntityItem e = (EntityItem) o;
+                ItemStack st = e.getEntityItem();
+                if (e.isDead || st == null || !spotted.containsKey(e.getEntityId()) || skip.contains(e.getEntityId())) continue;
+                if (only != null && !only.matches(st)) continue;
+                if (Inv.room(p, st) <= 0) continue;
+                items.add(e);
             }
             if (items.isEmpty()) break;
-            items.sort(Comparator.comparingDouble(d -> p.getDistanceSq(d.x, d.y, d.z)));
-            Dropped d = items.get(0);
-            EntityItem e = d.item;
-            int id = e.getEntityId(), before = d.stack.stackSize;
-            say("picking up " + Spec.label(d.stack));
+            items.sort(Comparator.comparingDouble(e -> {
+                double[] at = spotted.get(e.getEntityId());
+                return p.getDistanceSq(at[0], at[1], at[2]);
+            }));
+            EntityItem e = items.get(0);
+            int before = e.getEntityItem().stackSize;
+            say("picking up " + Spec.label(e.getEntityItem()));
             // (Still falling: where it comes to rest is where it is gone for, not the air it is passing through.)
-            for (int i = 0; i < 80 && visible(e) && !e.onGround && (i < 12 || Math.abs(e.motionY) > 0.01D); i++) { // (at the top of its hop, too, it hangs still)
+            for (int i = 0; i < 80 && !e.isDead && !e.onGround && (i < 12 || Math.abs(e.motionY) > 0.01D); i++) { // (at the top of its hop, too, it hangs still)
                 pause();
                 spot(x, y, z, range);
             }
             if (!within(e)) {
-                double[] at = lies(d);
-                double sx = d.x, sy = d.y, sz = d.z;
+                double[] at = lies(e), seen = spotted.get(e.getEntityId());
                 Map<String, Object> r = go(Pathfinder.near(at[0], at[1], at[2], 0.9D), "the item at " + Agent.r(at[0]) + " " + Agent.r(at[1]) + " " + Agent.r(at[2]), 400, 4000, false);
-                spot(x, y, z, range);
-                // (No way on foot: from the top of a pillar, down through it. What fell down a shaft or into a cave is left
-                // there: a way is dug for it no further than an arm or two, but from a pillar of one's own.)
-                at = lies(d);
-                int[] c = cell();
-                int far = Math.abs(Terrain.floor(at[0]) - c[0]) + Math.abs(Terrain.floor(at[1] + 0.2D) - c[1]) + Math.abs(Terrain.floor(at[2]) - c[2]);
-                boolean aloft = false;
-                for (int[] b : raised) aloft |= b[0] == c[0] && b[1] == c[1] - 1 && b[2] == c[2];
-                if (!ok(r) && !within(e) && spotted.containsKey(id) && (far <= 5 || aloft)) {
-                    looks = 6000;
-                    try {
-                        r = tunnel(Burrow.cell(Terrain.floor(at[0]), Terrain.floor(at[1] + 0.2D), Terrain.floor(at[2])), "the item", 600);
-                    } finally {
-                        looks = 40000;
-                    }
+                // (No way on foot: from the top of a pillar, down through it.)
+                if (!ok(r) && !within(e) && !e.isDead) {
                     spot(x, y, z, range);
+                    at = lies(e);
                 }
+                if (!ok(r) && !within(e) && !e.isDead) r = tunnel(Burrow.cell(Terrain.floor(at[0]), Terrain.floor(at[1] + 0.2D), Terrain.floor(at[2])), "the item", 600);
                 if (!within(e)) {
                     // (Not there any more: gone after again if it is seen from here, elsewhere than before.)
-                    if (Math.abs(d.x - sx) + Math.abs(d.y - sy) + Math.abs(d.z - sz) < 0.5D) skip.add(id);
+                    spot(x, y, z, range);
+                    double[] now = spotted.get(e.getEntityId());
+                    double moved = Math.abs(now[0] - seen[0]) + Math.abs(now[1] - seen[1]) + Math.abs(now[2] - seen[2]);
+                    if (moved < 0.5D) skip.add(e.getEntityId());
                     continue;
                 }
             }
             // In reach of it: it is taken when its delay runs out.
-            for (int i = 0; i < 50 && !a.took.contains(id) && !e.isDead && e.getEntityItem() != null && e.getEntityItem().stackSize == before; i++) pause();
-            if (!a.took.contains(id)) {
-                spotted.remove(id);
-                if (!e.isDead) skip.add(id);
-            }
-        }
-        for (int id : a.took) {
-            Dropped d = spotted.remove(id);
-            if (d != null && (only == null || only.matches(d.stack))) got++;
+            for (int i = 0; i < 50 && !e.isDead && e.getEntityItem() != null && e.getEntityItem().stackSize == before; i++) pause();
+            if (e.isDead || e.getEntityItem() == null || e.getEntityItem().stackSize < before) got++;
+            else skip.add(e.getEntityId());
         }
         return got;
     }
@@ -543,12 +476,10 @@ abstract class Skill extends Routine {
         for (int f = 0; f < 6; f++) {
             // The neighbour on the side opposite to the face clicked: its face f looks into the cell.
             int nx = x - FX[f], ny = y - FY[f], nz = z - FZ[f];
-            if (ny < 0 || ny > 255 || self == null && !w.blockExists(nx, ny, nz)) continue;
-            // (From where the body is not yet, by what has been seen.)
-            Block nb = self == null ? w.getBlock(nx, ny, nz) : Sight.block(w, nx, ny, nz);
-            if (nb == null) continue;
-            if (nb.getMaterial() == net.minecraft.block.material.Material.air || nb.getMaterial()
-                .isLiquid() || (self == null || Sight.fresh(w, nx, ny, nz) ? nb.isAir(w, nx, ny, nz) || nb.isReplaceable(w, nx, ny, nz) : nb.getMaterial().isReplaceable())) continue;
+            if (ny < 0 || ny > 255 || !w.blockExists(nx, ny, nz)) continue;
+            Block nb = w.getBlock(nx, ny, nz);
+            if (nb.isAir(w, nx, ny, nz) || nb.getMaterial()
+                .isLiquid() || nb.isReplaceable(w, nx, ny, nz)) continue;
             MovingObjectPosition hit = Agent.sight(w, eye, nx, ny, nz, reach, f, null, self);
             if (hit != null) return hit;
         }
@@ -570,7 +501,7 @@ abstract class Skill extends Routine {
                 if (n.x == x && n.z == z && n.feet < y + 1 && n.feet + Terrain.HEIGHT > y) return false;
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
-                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p, q)) return false;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
                 }
                 // (In sight from the middle of the place and a little off it each way, as for a block to be touched.)
                 for (double[] o : Pathfinder.OFF) if (faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]), x, y, z, 4.2D, p) == null) return false;
@@ -598,50 +529,17 @@ abstract class Skill extends Routine {
         try {
             return put(x, y, z, what, side, from);
         } finally {
-            // (No more water trodden, however it ended: refused, or called off in the middle.)
-            if (stay) a.jump = false;
             if (raised.size() > mark) takeDown(mark);
         }
-    }
-
-    /** `place` only from where the agent stands: no step is taken, nothing is dug and no scaffold built for it. */
-    protected boolean stay;
-
-    private boolean afloat() {
-        EntityPlayerMP p = p();
-        return p.isInWater() && !p.onGround && !p.isOnLadder() && !p.handleLavaMovement();
-    }
-
-    /** On its feet and at rest; with 'stay' also afloat and nearly still (a current takes a swimmer along by 0.07 a tick, and it sinks by 0.1). */
-    private boolean steady() {
-        EntityPlayerMP p = p();
-        return settled() || stay && afloat() && Math.abs(p.motionX) + Math.abs(p.motionZ) < 0.05D && Math.abs(p.motionY) < 0.15D;
-    }
-
-    /** So many ticks. With 'stay' a swimmer treads water meanwhile, or it would sink out of its cell, or rise out of it. */
-    private void hold(int ticks, int[] c) {
-        for (int i = 0; i < ticks; i++) {
-            if (stay) a.jump = afloat() && p().posY < c[1] + 0.3D;
-            pause();
-        }
-    }
-
-    /** With 'stay': still in that cell, and at rest. Else nothing is put (a current took it along, and it would come back by digging). */
-    private void mustStay(int[] c) {
-        int[] now = cell();
-        if (now[0] != c[0] || now[1] != c[1] || now[2] != c[2] || !steady())
-            throw new Failed("the agent does not stand in the cell at " + c[0] + " " + c[1] + " " + c[2] + " but at " + now[0] + " " + now[1] + " " + now[2] + (steady() ? "" : ", moving or with nothing under its feet") + ": nothing was put");
     }
 
     private Map<String, Object> put(int x, int y, int z, Spec what, int side, int[] from) {
         World w = w();
         if (Inv.slot(p(), what) < 0) throw new Failed("no " + what + " is carried");
         mustHaveSeen(x, y, z);
-        if (stay && from == null) from = cell();
-        if (stay) mustStay(from);
         // A flower, a sapling, a mushroom in the cell: what a player sweeps away with a hand before building there
         // (nothing of somebody's garden, and nothing that holds anything).
-        if (!stay && !gives(w, x, y, z) && w.getBlock(x, y, z)
+        if (!gives(w, x, y, z) && w.getBlock(x, y, z)
             .getCollisionBoundingBoxFromPool(w, x, y, z) == null
             && !w.getBlock(x, y, z)
                 .getMaterial()
@@ -657,7 +555,7 @@ abstract class Skill extends Routine {
         MovingObjectPosition hit = side < 0 && from == null && settled() && !inCell(x, y, z) ? faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D) : null;
         if (from != null) {
             int[] c = cell();
-            if (c[0] != from[0] || c[1] != from[1] || c[2] != from[2] || !steady()) {
+            if (c[0] != from[0] || c[1] != from[1] || c[2] != from[2] || !settled()) {
                 Map<String, Object> r = travel(Pathfinder.near(from[0] + 0.5D, (double) from[1], from[2] + 0.5D, 0.3D), from[0] + 0.5D, (double) from[1], from[2] + 0.5D, "the cell at " + from[0] + " " + from[1] + " " + from[2], 1200);
                 if (!ok(r)) return r;
                 land();
@@ -665,7 +563,7 @@ abstract class Skill extends Routine {
             hit = side < 0 ? faceFor(w, a.eye(), x, y, z, a.reach()) : Agent.sight(w, a.eye(), x - FX[side], y - FY[side], z - FZ[side], a.reach(), side, null);
             if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight from " + from[0] + " " + from[1] + " " + from[2]);
             a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
-            hold(4, from);
+            pause(4);
         } else if (hit == null && side < 0) {
             Map<String, Object> r = go(placing(p(), x, y, z), "where a block can be put at " + x + " " + y + " " + z, 1200, 12000, false);
             if (!ok(r)) {
@@ -697,13 +595,7 @@ abstract class Skill extends Routine {
         if (!Inv.hold(a, what)) throw new Failed("no " + what + " is carried");
         a.sneak = true;
         try {
-            hold(2, from);
-            if (stay) {
-                mustStay(from);
-                // (Afloat its eyes have moved since it looked.)
-                hit = side < 0 ? faceFor(w, a.eye(), x, y, z, a.reach()) : Agent.sight(w, a.eye(), x - FX[side], y - FY[side], z - FZ[side], a.reach(), side, null);
-                if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight any more");
-            }
+            pause(2);
             a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
             Packets.place(a.handler, hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, p().inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - hit.blockX), (float) (hit.hitVec.yCoord - hit.blockY),
                 (float) (hit.hitVec.zCoord - hit.blockZ));
@@ -775,25 +667,6 @@ abstract class Skill extends Routine {
         meals(null, 18, new String[1]);
     }
 
-    /** See that there is so much to build a pillar of, for what hangs high: earth dug up from about the feet, if there is any. */
-    private void earth(int want) {
-        int have = Inv.count(p(), fill());
-        if (have >= want) return;
-        World w = w();
-        int[] c = cell();
-        int got = 0;
-        for (int d = 1; d <= 3 && have + got < want; d++) for (int dx = -d; dx <= d && have + got < want; dx++) for (int dz = -d; dz <= d && have + got < want; dz++) {
-            if (Math.max(Math.abs(dx), Math.abs(dz)) != d) continue;
-            int x = c[0] + dx, y = c[1] - 1, z = c[2] + dz;
-            Block b = Sight.block(w, x, y, z);
-            if (b != net.minecraft.init.Blocks.grass && b != net.minecraft.init.Blocks.dirt || Built.kept(w, x, y, z) || !caught(w, x, y, z, 1) || on(x, y, z)) continue;
-            if (Agent.sight(w, a.eye(), x, y, z, a.reach(), -1, null) == null) continue;
-            say("digging up earth to climb by (" + (have + got) + " of " + want + ")");
-            if (ok(dig(x, y, z, true, 0))) got++;
-        }
-        if (got > 0) collect(p().posX, p().posY, p().posZ, 4.5D, fill(), 120);
-    }
-
     /** What a pillar is built of: what there is always more of. */
     static Spec fill() {
         if (fill == null) fill = new Spec("minecraft:dirt|minecraft:cobblestone|minecraft:netherrack|minecraft:stone");
@@ -843,18 +716,7 @@ abstract class Skill extends Routine {
         Map<String, Object> r = sub(n);
         if (ok(r)) return r;
         land();
-        int[] c = cell();
-        int off = Math.abs(x - c[0]) + Math.abs(y - c[1]) + Math.abs(z - c[2]);
-        if (breaking && y - c[1] > 3 && off < 24) earth(Math.min(12, y - c[1] - 2));
-        // (A block near by is not looked for through half the hill: a log over the head, and nothing to climb by, is soon given up.)
-        looks = Math.min(40000, 4000 + 1200 * off);
-        level = y > c[1] - 3;
-        try {
-            r = tunnel(Burrow.touch(w(), x, y, z, beside), "the block at " + x + " " + y + " " + z, Math.max(200, end - age));
-        } finally {
-            looks = 40000;
-            level = false;
-        }
+        r = tunnel(Burrow.touch(w(), x, y, z, beside), "the block at " + x + " " + y + " " + z, Math.max(200, end - age));
         if (!ok(r)) return r;
         land();
         if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && !(beside && on(x, y, z))) return Agent.yes();
@@ -878,17 +740,6 @@ abstract class Skill extends Routine {
         return toward < 0 ? Agent.sight(w(), a.eye(), x, y, z, a.reach(), side, null) : Agent.grid(w(), a.eye(), x, y, z, a.reach(), side, toward, p().inventory.getCurrentItem(), null, null);
     }
 
-    /** The time an order has for a way was over while the way was still looked for. */
-    private static final class Late extends RuntimeException {
-
-        Late() {
-            super(null, null, false, false);
-        }
-    }
-
-    /** When a reckoning is given up, by this order's age. */
-    private int late = Integer.MAX_VALUE;
-
     /** When this tick's share of a long reckoning began. */
     private long reckoning;
     /** How long that share is. */
@@ -909,76 +760,16 @@ abstract class Skill extends Routine {
 
     /** Begin a reckoning, or go on with it: when there is time for it. */
     private void reckon() {
-        if (age >= late) throw new Late();
-        while ((share = Load.slice(a.think)) == 0L) {
-            pause();
-            if (age >= late) throw new Late();
-        }
+        while ((share = Load.slice(a.think)) == 0L) pause();
         reckoning = System.nanoTime();
-    }
-
-    /**
-     * What was refused on a dug way, and till when (by this order's age) no way is reckoned through it: a block left
-     * standing, a cell that could not be come into. Else the same way is found again and fails again.
-     */
-    private final Map<Long, Integer> leftAt = new java.util.HashMap<>(), shutAt = new java.util.HashMap<>();
-    /** For how long: thirty seconds. */
-    private static final int SHUT = 600;
-
-    /** The cells not come into once: what was seen on the try may show the way in, so it is tried again. */
-    private final Map<Long, Integer> missedAt = new java.util.HashMap<>();
-
-    /** Whether the body is carried up and down by what it is in: what it fails at then says nothing of the place. */
-    private boolean adrift() {
-        EntityPlayerMP p = p();
-        return Terrain.afloat(p) || p.handleLavaMovement() || Terrain.caught(p) != null || Mire.in(p);
-    }
-
-    private void refused(int[] d) {
-        if (!adrift()) leftAt.put(Burrow.key(d[0], d[1], d[2]), age + SHUT);
-    }
-
-    private void missed(Burrow.Step s) {
-        if (adrift()) return;
-        long cell = Burrow.key(s.x, s.y, s.z);
-        Integer till = missedAt.put(cell, age + SHUT);
-        if (till != null && till > age) shutAt.put(cell, age + SHUT);
-    }
-
-    /** How many cells a dug way is looked for through, and whether one with a drop that hurts may be. */
-    private int looks = 40000;
-    private boolean level;
-
-    private boolean left(long cell) {
-        Integer till = leftAt.get(cell);
-        return till != null && till > age;
-    }
-
-    private boolean shut(long cell) {
-        Integer till = shutAt.get(cell);
-        return till != null && till > age;
     }
 
     /** Go to a goal by a way that may be broken through what stands in it. */
     protected final Map<String, Object> tunnel(Burrow.Goal goal, String words, int ticks) {
-        int before = late;
-        late = Math.min(late, age + ticks);
-        try {
-            return ways(goal, words, late);
-        } catch (Late e) {
-            return Agent.no("out of time, still looking for a way to " + words);
-        } finally {
-            late = before;
-            a.bear = 3;
-        }
-    }
-
-    /** The same, till that age of the order. */
-    private Map<String, Object> ways(Burrow.Goal goal, String words, int end) {
+        int end = age + ticks;
         String why = "out of time";
         int[] was = null;
-        int still = 0, vain = 0, waits = 0;
-        double nearest = Double.MAX_VALUE;
+        int still = 0;
         for (int tries = 0; tries < 40 && age < end; tries++) {
             foot();
             Sight.near(p());
@@ -991,54 +782,22 @@ abstract class Skill extends Routine {
                 if (++still >= 2) break;
             } else still = 0;
             was = c;
-            // (Nor is it gone back and forth on: so many ways that brought it no nearer, and it is given up.)
-            double off = goal.left(c[0], c[1], c[2]);
-            if (off < nearest - 0.5D) {
-                nearest = off;
-                vain = 0;
-            } else if (!adrift() && ++vain > 8) break;
             reckon();
-            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), looks, 3, raising, this::breathe, this::left, this::shut);
+            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
             // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
             int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
-            a.bear = 3;
-            if (!plan.found && deep > 3 && (!level || plan.steps.isEmpty())) {
-                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), looks, deep, raising, this::breathe, this::left, this::shut);
-                if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) {
-                    plan = hard;
-                    a.bear = deep;
-                }
-                // (Left on a block with nothing about it: deeper still, by the block it stands on, if it lives through it well.)
-                int most = 3 + (int) (p().getHealth() - 8F);
-                if (plan.steps.isEmpty() && most > deep) {
-                    hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), looks, most, raising, this::breathe, this::left, this::shut);
-                    if (!hard.steps.isEmpty()) {
-                        plan = hard;
-                        a.bear = most;
-                    }
-                }
+            if (!plan.found && deep > 3) {
+                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising, this::breathe);
+                if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
             }
             Load.thought(System.nanoTime() - reckoning);
             if (plan.steps.isEmpty()) {
-                // (Closed in by what was refused, with another near: that one moves on. Once more with all of it open.)
-                if (waits < 1 && beside(4D) && !(leftAt.isEmpty() && shutAt.isEmpty())) {
-                    waits++;
-                    leftAt.clear();
-                    shutAt.clear();
-                    was = null;
-                    for (int i = 30 + (p().getEntityId() & 3) * 20; i > 0 && age < end; i--) pause();
-                    continue;
-                }
                 why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)"
                     + (plan.spared > 0 ? ": of what stands in the way, part is somebody's building, which is not broken through (a door, or a way round, is wanted)" : "");
                 break;
             }
             say("breaking a way to " + words + " (" + plan.steps.size() + " steps)");
-            try {
-                why = follow(plan, end);
-            } finally {
-                a.bear = 3;
-            }
+            why = follow(plan, end);
             if (why == null && plan.found) {
                 c = cell();
                 if (goal.met(c[0], c[1], c[2])) return Agent.yes();
@@ -1048,7 +807,7 @@ abstract class Skill extends Routine {
             // its own, so that one of them goes first.)
             if (beside(2.5D)) {
                 centre();
-                for (int i = 10 + (p().getEntityId() & 3) * 20; i > 0 && age < end; i--) pause();
+                for (int i = 20 + (p().getEntityId() & 3) * 40; i > 0 && age < end; i--) pause();
             }
         }
         return Agent.no(why);
@@ -1082,10 +841,7 @@ abstract class Skill extends Routine {
                 if (at(s)) continue;
                 Map<String, Object> r = into(s, 100);
                 land();
-                if (!at(s)) {
-                    missed(s);
-                    return "could not step to " + s.x + " " + s.y + " " + s.z + (ok(r) ? "" : ": " + r.get("error"));
-                }
+                if (!at(s)) return "could not step to " + s.x + " " + s.y + " " + s.z + (ok(r) ? "" : ": " + r.get("error"));
                 continue;
             }
             for (int[] d : s.digs) {
@@ -1096,16 +852,10 @@ abstract class Skill extends Routine {
                 if (Burrow.lavaBy(w, d[0], d[1], d[2])) return "lava by the block at " + d[0] + " " + d[1] + " " + d[2];
                 if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null) {
                     centre();
-                    if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null && !ok(reach(d[0], d[1], d[2], 100, 1500))) {
-                        refused(d);
-                        return "the block at " + d[0] + " " + d[1] + " " + d[2] + " is in the way and out of sight";
-                    }
+                    if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null && !ok(reach(d[0], d[1], d[2], 100, 1500))) return "the block at " + d[0] + " " + d[1] + " " + d[2] + " is in the way and out of sight";
                 }
                 Map<String, Object> r = dig(d[0], d[1], d[2], false, 8);
-                if (!ok(r)) {
-                    refused(d);
-                    return String.valueOf(r.get("error"));
-                }
+                if (!ok(r)) return String.valueOf(r.get("error"));
                 if (!w.getBlock(d[0], d[1], d[2])
                     .getMaterial()
                     .blocksMovement() && !molten(d[0], d[1], d[2])) continue;
@@ -1116,17 +866,11 @@ abstract class Skill extends Routine {
             }
             land();
             if (s.pillar) {
-                if (!pillar()) {
-                    missed(s);
-                    return "could not build up at " + s.x + " " + s.y + " " + s.z;
-                }
+                if (!pillar()) return "could not build up at " + s.x + " " + s.y + " " + s.z;
             } else if (!at(s)) {
                 Map<String, Object> r = into(s, 120);
                 land();
-                if (!at(s)) {
-                    missed(s);
-                    return "could not step to " + s.x + " " + s.y + " " + s.z + (ok(r) ? "" : ": " + r.get("error"));
-                }
+                if (!at(s)) return "could not step to " + s.x + " " + s.y + " " + s.z + (ok(r) ? "" : ": " + r.get("error"));
             }
         }
         return null;

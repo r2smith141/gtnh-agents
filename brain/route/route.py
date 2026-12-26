@@ -5,7 +5,6 @@
   ./route.py lv_steam_turbine    what one item takes, from nothing
   ./route.py --until steam_turbine   the route up to one milestone
   ./route.py --route mv          mv.json, with the lv.json that it goes on from
-  ./route.py --route hv          hv.json, with both of them
   ./route.py --route mv --agents 16 24 32    how long it takes so many agents, who share the machines
 
 The times of machines are read from the recipes. The times of gathering ("seconds") and
@@ -25,18 +24,9 @@ STATIONS = {'furnace': 'furnace', 'cauldron': 'cauldron', 'cokeoven': 'coke_oven
             'assembler': 'lv_assembler', 'metalbender': 'lv_bender', 'wiremill': 'lv_wiremill', 'mixer': 'lv_mixer',
             'press': 'lv_forming_press', 'centrifuge': 'lv_centrifuge', 'electrolyzer': 'lv_electrolyzer',
             'chemicalreactor': 'lv_chemical_reactor', 'distillery': 'lv_distillery', 'polarizer': 'lv_polarizer',
-            'fluidextractor': 'lv_fluid_extractor', 'blastfurnace': 'ebf_controller',
-            'extruder': 'mv_extruder', 'mv mixer': 'mv_mixer', 'mv electrolyzer': 'mv_electrolyzer',
-            'mv distillery': 'mv_distillery', 'mv assembler': 'mv_assembler', 'mv laserengraver': 'mv_laser_engraver',
-            'chemicalbath': 'mv_chemical_bath', 'cuttingmachine': 'mv_cutting_machine', 'lathe': 'mv_lathe',
-            'laserengraver': 'lv_laser_engraver', 'circuitassembler': 'lv_circuit_assembler',
-            'pyrolyseoven': 'pyrolyse_oven', 'fermenter': 'fermenter', 'mv chemicalreactor': 'mv_chemical_reactor',
-            # The electric furnace once it has 480 EU: the hatch stands for it, as its controller is the old one.
-            'hv blastfurnace': 'mv_energy_hatch'}
+            'fluidextractor': 'lv_fluid_extractor', 'blastfurnace': 'ebf_controller'}
 # Machines that do the work of another: whose, and how many of it they are worth. (Steam takes twice as long.)
 AS_GOOD_AS = {'lv_alloy_smelter': ('steam_alloy_smelter', 2)}
-# What makes steam for the steam machines, in L a tick, and what one holds. (The high pressure ones feed the turbines.)
-STEAM, STEAM_HELD = {'small_coal_boiler': 6}, 16000
 # The hand tools by the item of the route that is one.
 TOOLS = {'HardHammer': 'hammer', 'File': 'file', 'Saw': 'saw', 'Wrench': 'wrench', 'Screwdriver': 'screwdriver',
          'WireCutter': 'wire_cutter', 'Knife': 'knife', 'Mortar': 'mortar', 'SoftMallet': 'soft_mallet'}
@@ -156,18 +146,17 @@ class Route:
             raw, runs = self.expand(m['needs'], stock, {k for b in before for k in self.milestones[b]['keep']})
             if m.get('stock'):
                 stock.update(m['needs'])
-            ticks, steam = defaultdict(float), defaultdict(float)
+            ticks = defaultdict(float)
             for r, n in runs.items():
                 if made[r]['ticks']:
                     ticks[made[r]['at']] += made[r]['ticks'] * n
-                    steam[made[r]['at']] += made[r].get('steam', 0) * n
             machines = Counter()
             for b in before:
                 machines.update(self.workers(b))
             hands = sum(self.gather[i]['seconds'] * n for i, n in raw.items() if i in self.gather) / 60 / m['agents']
             waits = {at: t / 1200 / max(1, machines[STATIONS.get(at, at)]) for at, t in ticks.items()}
             slow = max(waits, key=waits.get) if waits else None
-            out[id] = {'raw': raw, 'runs': runs, 'ticks': dict(ticks), 'steam': dict(steam), 'eu': sum(made[r].get('eu', 0) * n for r, n in runs.items()),
+            out[id] = {'raw': raw, 'runs': runs, 'ticks': dict(ticks), 'eu': sum(made[r].get('eu', 0) * n for r, n in runs.items()),
                        'gather_minutes': hands,
                        'wait_minutes': waits.get(slow, 0), 'wait_at': slow, 'minutes': m.get('overhead', 0) + max(hands, waits.get(slow, 0))}
         return out
@@ -180,26 +169,22 @@ class Route:
             out[k] += n * worth
         return out
 
-    def share(self, agents, until=None, step=0.5, log=None):
+    def share(self, agents, until=None, step=0.5):
         """The route played by so many agents who share the machines: ({milestone: minute it ends}, {machine: minutes
         that work waited for it}). Each half minute the hands go to the milestones with the longest way behind them
-        first, and so do the machines. Steam machines go no faster than the small boilers feed them, which fill up while
-        nothing drinks. Finding, walking and building take their `overhead` before anything else. A `log`, a list, gets what each
-        machine worked in every step, in minutes, all of a kind together."""
+        first, and so do the machines. Finding, walking and building take their `overhead` before anything else."""
         plan = self.plan(until)
         behind = {}
         for id in reversed(list(plan)):
             behind[id] = plan[id]['minutes'] + max((behind[k] for k in behind if id in self.milestones[k]['after']), default=0)
         left = {id: {'walk': self.milestones[id].get('overhead', 0), 'hands': p['gather_minutes'] * self.milestones[id]['agents'],
                      'ticks': {at: t / 1200 for at, t in p['ticks'].items()}} for id, p in plan.items()}
-        machines, end, waited, now, held = Counter(), {}, Counter(), 0, 0
+        machines, end, waited, now = Counter(), {}, Counter(), 0
         first = sorted(plan, key=behind.get, reverse=True)
         while left:
             free, idle = agents, Counter({k: n * step for k, n in machines.items()})
             going = [id for id in first if id in left and all(a in end for a in self.milestones[id]['after'])]
             now += step
-            boilers = [(n, STEAM[k]) for k, n in machines.items() if k in STEAM]
-            held = min(sum(n for n, _ in boilers) * STEAM_HELD, held + sum(n * made for n, made in boilers) * step * 1200)
             for id in going:
                 p, most = left[id], min(free, self.milestones[id]['agents'])
                 if p['walk'] > 0 or p['hands'] > 0:
@@ -217,17 +202,10 @@ class Route:
                     if k == 'furnace':
                         idle.setdefault(k, 16 * step)
                     did = min(t, idle[k])
-                    drinks = plan[id]['steam'][at] / plan[id]['ticks'][at] * 1200     # L for each minute of the machine
-                    if drinks and t > 1e-9 and did * drinks > held + 1e-6:
-                        did = held / drinks
-                        waited['steam'] += step
-                    held -= did * drinks
                     idle[k] -= did
                     p['ticks'][at] = t - did
                     if t - did > 1e-9 and p['hands'] <= 0:
                         waited[k] += step
-            if log is not None:
-                log.append((now, {k: n * step - idle[k] for k, n in machines.items() if n * step > idle[k]}))
             for id in going:
                 p = left[id]
                 if p['walk'] <= 0 and p['hands'] <= 1e-9 and all(t <= 1e-9 for t in p['ticks'].values()):
@@ -275,7 +253,7 @@ def main():
     a = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     a.add_argument('item', nargs='?')
     a.add_argument('--until', help='a milestone id')
-    a.add_argument('--route', default='lv', help='lv, mv or hv')
+    a.add_argument('--route', default='lv', help='lv or mv')
     a.add_argument('--agents', type=int, nargs='+', help='play it with so many agents')
     a = a.parse_args()
     r = Route(load(os.path.join(HERE, a.route + '.json')))

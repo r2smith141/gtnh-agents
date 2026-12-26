@@ -66,12 +66,6 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         if left := [k for k in (await body.pulse())["carries"] if k.rsplit("@", 1)[0] in kinds]:
             await body.stow(store, left)
 
-    async def there():
-        """To the place first: the mod walks there only from more than half the radius away, and else digs what it meets on the way.
-        (Should there be no way, it finds its own to what it digs.)"""
-        if near and not close((await body.pulse())["pos"], near, 8):
-            await body.attempt("goto", to=[near[0], near[2]], range=6)
-
     async def in_sight(reach):
         """What is seen of it: (where it may be got, whether there is any at all). Small ore gives crushed ore or dust, never raw ore."""
         seen = (await body.attempt("find", what=what, radius=reach, limit=200, **({"y": y} if y else {}))).get("nearest") or ()
@@ -141,7 +135,6 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
         body.say(f"gathering {want or what}: {got + n} of {count}")
 
     try:
-        await there()
         while got < count:
             body.say(f"gathering {want or what}: {got} of {count}")
             # (By the half hundred, so that full hands are emptied in time.)
@@ -180,7 +173,6 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
                 looked += 1
                 body.say(f"looking for {what}")
                 near = (await body.order("explore", what=what, far=scout, y=y))["nearest"][0]["at"]
-                await there()
                 continue
             if a["kind"] == "full" and store and gained and a.get("got"):
                 # (Only if some came: with hands full of other things he would go to and fro for ever.)

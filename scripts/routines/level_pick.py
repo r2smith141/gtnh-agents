@@ -4,13 +4,12 @@ cobblestone put down and broken again and again, near the Tool Station where the
 'level': the harvest level wanted; 'most': so many blocks at most, if it takes longer than thought; 'bring': so much stone is
 got for the store first, if there is any in sight; 'spare': the uses it is left with before it is mended, enough for the way home."""
 from gtnh import Failed
-from gtnh.ground import RING, Ground
+from gtnh.ground import Ground
 
 FRESH = 80
 # How far from the store the block is put down, and how far from the others' blocks. The mod's `break` picks up what lies within 4
 # blocks of its own, so nearer than 8 each runs after the others' cobblestone and then stands where they want to put theirs.
-# Farther out only every second cell is looked at, for a base may have grown over all that is near. Then closer to the others.
-ROOM = ((16, 8), (24, 8), (48, 8), (24, 6), (24, 5))
+ROOM = ((16, 8), (24, 8), (24, 6), (24, 5))
 AGAIN = 5  # so many times, a second apart, it is tried again where the block did not go down: whoever stood there has gone on
 LONG = True  # (Fed first, and with food along.)
 PICK, FLINT, COBBLE, STATION = "TConstruct:pickaxe", "minecraft:flint", "minecraft:cobblestone", "TConstruct:ToolStationBlock@0"
@@ -105,24 +104,14 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
     async def choose():
         x0, y0, z0 = (int(v // 1) for v in store)
         # (Not in or right beside a home, a claim or a building: what stands there is not broken, not even one's own.)
-        a = await body.order("base", near=list(store), radius=56)
+        a = await body.order("base", near=list(store), radius=32)
         shut = [b if isinstance(b, list) else b["box"] for part in ("homes", "claims", "built") for b in a.get(part, ()) if isinstance(b, list) or b.get("box")]
         away = lambda c: not any(b[0] - 3 <= c[0] <= b[3] + 3 and b[2] - 3 <= c[2] <= b[5] + 3 for b in shut)
-
-        async def dry(x, y, z):
-            """No water beside it: what is broken there floats off, and who stands there falls in."""
-            for dx, dz in RING:
-                for h in (0, -1):
-                    if "water" in (b := (await ground.block(x + dx, y + h, z + dz)).get("id", "")) or "lava" in b:
-                        return False
-            return True
-
         for far, apart in ROOM:
-            step = 1 if far <= 24 else 2
-            cells = sorted(((x0 + a, y0 + h, z0 + b) for a in range(-far, far + 1, step) for b in range(-far, far + 1, step) if step == 1 or max(abs(a), abs(b)) > 24 for h in (0, -1, 1, -2, 2, -3, 3)), key=lambda c: (abs(c[0] - x0) + abs(c[2] - z0) + 3 * abs(c[1] - y0), c))
+            cells = sorted(((x0 + a, y0 + h, z0 + b) for a in range(-far, far + 1) for b in range(-far, far + 1) for h in (0, -1, 1, -2, 2, -3, 3)), key=lambda c: (abs(c[0] - x0) + abs(c[2] - z0) + 3 * abs(c[1] - y0), c))
             clear = lambda c: all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) >= apart for n, p in places.items() if n != body.name)
             for c in filter(away, cells):
-                if max(abs(c[0] - x0), abs(c[2] - z0)) > 2 and clear(c) and all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) > wide for p, wide in bad) and await ground.fits(*c) and await dry(*c) and clear(c):
+                if max(abs(c[0] - x0), abs(c[2] - z0)) > 2 and clear(c) and all(max(abs(c[0] - p[0]), abs(c[2] - p[2])) > 2 for p in bad) and await ground.fits(*c) and clear(c):
                     places[body.name] = list(c)  # (Taken before anybody else looks.)
                     return list(c)
         raise Failed("no free place by the store to break a block at", "unreachable")
@@ -161,8 +150,7 @@ async def run(body, store, level=1, what="minecraft:stone", most=1000, radius=32
                 body.got(dug=dug, level=now)
                 continue
             # (Somebody stands there, or it has become part of the home: once more from another place, not beside this one.)
-            # (Where there is no way to, there is none to what lies about it either.)
-            bad.append((cell, 6 if a["kind"] == "unreachable" else 2))
+            bad.append(cell)
             if len(bad) > 5:
                 raise Failed(a["error"], a["kind"], answer=a)
             await body.attempt("collect", range=2, what=COBBLE)

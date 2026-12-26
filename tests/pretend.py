@@ -61,7 +61,6 @@ class Fake:
         self.asked = Counter()
         self.left = {}                  # {job: seconds till all of its load is done, as whoever loaded it says}
         self.table, self.pos = True, {}      # a crafting table stands; {body: where it is}
-        self.old = False                # a mod whose `find` knows no `apart`
         self.sights = {}                # {what: places where it has been seen}
         self.warp, self.held, self.clogs = 1, False, None     # so many times the usual pace; the metal left in the smeltery
 
@@ -84,17 +83,11 @@ class Fake:
         n = 2 * radius + 1
         return {"ok": True, "west": at[0] - radius, "north": at[1] - radius, "low": 63, "high": 63, "rows": ["0" * n] * n}
 
-    def do_find(self, name, what, radius=32, limit=16, apart=0, y=None):
+    def do_find(self, name, what, radius=32, limit=16, y=None):
         if what not in self.sights:
             return {"ok": False, "error": "nothing is told of places here"}
         hits = sorted((p for p in self.sights[what] if math.dist(p, self.pos[name]) <= radius and (not y or y[0] <= p[1] <= y[1])), key=lambda p: math.dist(p, self.pos[name]))
-        if not apart or self.old:
-            return {"ok": True, "count": len(hits), "nearest": [{"at": p} for p in hits[:limit]]}
-        kept = []
-        for p in hits:
-            if all(math.dist(p, k) >= apart for k in kept):
-                kept.append(p)
-        return {"ok": True, "count": len(hits), "apart": apart, "nearest": [{"at": p} for p in kept[:limit]]}
+        return {"ok": True, "count": len(hits), "nearest": [{"at": p} for p in hits[:limit]]}
 
     def do_store(self, name, near, radius):
         return {"ok": True, "holds": {k: n for k, n in self.chest.items() if n > 0}}
@@ -163,7 +156,7 @@ class Fake:
 
     # ---- the runner's
     def takes(self, routine):
-        return {"near": None, "store": None} if hasattr(self, "at_" + routine) else None
+        return {"near": None} if hasattr(self, "at_" + routine) else None
 
     def free(self):
         with self.lock:
@@ -237,6 +230,9 @@ class Fake:
             return
         item = a.get("want") or a["what"]
         self.chest[ORES[item][1] if item in ORES else item if "@" in item else item + "@0"] += a["count"]
+        self.end(body)
+
+    def at_stair(self, body, run, a):
         self.end(body)
 
     def at_scout(self, body, run, a):

@@ -12,8 +12,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
-import com.philipxjm.agents.sight.Sight;
-
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
@@ -219,7 +217,6 @@ final class Portal {
 
         @Override
         Map<String, Object> run() {
-            mustHaveSeen(x, y, z);
             Map<String, Integer> before = Inv.totals(p());
             boolean was = w().getBlock(x, y, z) == Blocks.obsidian;
             cast(x, y, z, from);
@@ -412,10 +409,6 @@ final class Portal {
             for (int i = -1; i <= 4; i++) {
                 int[] c = at(i, 0);
                 if (!w.blockExists(c[0], c[1], c[2])) return "it is not loaded (come nearer)";
-                for (int j = -1; j <= 5; j++) {
-                    int[] d = at(i, j);
-                    if (!Sight.known(w, d[0], d[1], d[2])) return Agent.unseen(d[0], d[1], d[2]);
-                }
                 if (!firm(c[0], c[1] - 1, c[2])) return "the ground under " + c[0] + " " + c[1] + " " + c[2] + " is not firm (level ground six blocks long is wanted, the frame's four and one beyond each end)";
                 for (int j = 0; j <= 5; j++) {
                     int[] d = at(i, j);
@@ -445,7 +438,7 @@ final class Portal {
         if (f.hits.isEmpty()) return null;
         Scan.Hit h = f.hits.get(0);
         int y = h.y;
-        while (y > 1 && Sight.block(p.worldObj, h.x, y - 1, h.z) == Blocks.portal) y--;
+        while (y > 1 && p.worldObj.getBlock(h.x, y - 1, h.z) == Blocks.portal) y--;
         return new int[] { h.x, y, h.z };
     }
 
@@ -477,12 +470,9 @@ final class Portal {
                     // (Nor where another stands: several come through one portal, and each steps out to a place of its own.)
                     for (Object o : w.playerEntities) {
                         EntityPlayerMP q = (EntityPlayerMP) o;
-                        if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p(), q)) return false;
+                        if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
                     }
-                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) {
-                        Block b = Sight.block(w, n.x + dx, n.y + dy, n.z + dz); // (one that was never seen keeps nobody away)
-                        if (b != null && b.getMaterial() == Material.portal) return false;
-                    }
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) if (w.getBlock(n.x + dx, n.y + dy, n.z + dz).getMaterial() == Material.portal) return false;
                     return true;
                 }
 
@@ -531,10 +521,8 @@ final class Portal {
             int[] c = at != null ? at : nearest(p(), radius);
             if (c == null) throw new Failed("no portal within " + radius + " blocks (in what is loaded round the agent)");
             World w = w();
-            mustHaveSeen(c[0], c[1], c[2]);
-            Block seen = Sight.block(w, c[0], c[1], c[2]);
-            if (seen != Blocks.portal) throw new Failed("there is no portal at " + c[0] + " " + c[1] + " " + c[2] + " (" + Agent.blockName(seen) + ": a frame not lit?)");
-            while (c[1] > 1 && Sight.block(w, c[0], c[1] - 1, c[2]) == Blocks.portal) c[1]--;
+            if (w.getBlock(c[0], c[1], c[2]) != Blocks.portal) throw new Failed("there is no portal at " + c[0] + " " + c[1] + " " + c[2] + " (" + Agent.blockName(w.getBlock(c[0], c[1], c[2])) + ": a frame not lit?)");
+            while (c[1] > 1 && w.getBlock(c[0], c[1] - 1, c[2]) == Blocks.portal) c[1]--;
             String words = "the portal at " + c[0] + " " + c[1] + " " + c[2];
             Map<String, Object> r = null;
             for (int tries = 0; tries < 3 && p().dimension == dim && age < end; tries++) {
@@ -555,8 +543,6 @@ final class Portal {
                         if (!ok(r) && dx * dx + dy * dy + dz * dz > 25D) return r;
                     }
                     if (p().dimension != dim) break;
-                    // (Come to it: whether it still burns is seen from here.)
-                    if (Sight.inView(p(), c[0], c[1], c[2]) && w.getBlock(c[0], c[1], c[2]) != Blocks.portal) throw new Failed(words + " is gone");
                     r = into(c, words, dim, Math.max(100, end - age));
                     if (p().dimension != dim) break;
                     if (!ok(r) && !Terrain.inPortal(p())) return r;
