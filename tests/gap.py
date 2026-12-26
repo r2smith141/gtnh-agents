@@ -158,4 +158,27 @@ w.kept = {}
 check("  the next run would call it a cave", go(w)["stopped"]["why"] == "a cave", w.result)
 w.cells, w.kept = there, kept
 check("  and does not, as it is kept in mind", "too weak" in go(w)["stopped"]["why"], w.result)
+
+
+class Finds(Told):
+    """Lava or water comes into the gap just as he puts a block there, so that none goes in."""
+    liquid, n, under = "lava", 1, False
+
+    async def attempt(self, o, **q):
+        if o == "place" and tuple(q["at"]) == OVER and self.n:
+            self.n -= 1
+            self.cells[OVER] = self.liquid
+            self.seen.add(OVER)
+            return {"ok": False, "error": "there is something in the way", "kind": "other"}
+        if o == "goto" and tuple(int(v // 1) for v in q["to"]) == (5, 60, 4) and self.cells.get(OVER) == self.liquid:
+            self.under = True
+        return await super().attempt(o, **q)
+
+
+for liquid in "lava", "water":
+    for n in 1, 2, 99:
+        w = gravel(3)
+        w.__class__, w.liquid, w.n = Finds, liquid, n
+        r = go(w)
+        check(f"{liquid} finds the gap as he shuts it, {n} times in vain: he does not go in under it", not w.under and r["stopped"]["why"] == liquid and r["stopped"]["shut"] is (n < 99) and r["walked_up"], (w.under, r))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
