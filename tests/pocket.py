@@ -25,6 +25,31 @@ for where, c in P.items():
         r = go(w, pocket=3)
         s = r["stopped"]
         check(f"  with {what} at a side of it: stops, shuts, goes home", s and s["shut"] and r["walked_up"] and "pockets" not in r and w.pos == tuple(STORE), (b, r))
+for z in 5, 6:
+    w = World()
+    [w.put((5, 61, k), "air") for k in range(5, z + 1)]
+    w.put((5, 62, z), "minecraft:gravel")
+    r = go(w, pocket=3)
+    check(f"gravel over the {z - 4}. cell, which comes down with what is on it: a cave", r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"] and "pockets" not in r, r)
+w = World()
+w.put((5, 61, 5), "air")
+w.put((5, 60, 5), "minecraft:gravel")
+check("gravel under it, where it lies still: gone past", go(w, pocket=3)["stopped"] is None, w.result)
+
+
+class Slides(World):
+    """The wall of a pocket gives way once it has been told of as one, and lava stands behind."""
+    def got(self, **q):
+        super().got(**q)
+        if "pockets" in q and self.get((5, 61, 6)) != "air":
+            self.put((5, 61, 6), "air")
+            self.put((5, 61, 7), "lava")
+
+
+w = Slides()
+w.put((5, 61, 5), "air")
+r = go(w, pocket=3)
+check("a pocket that has opened since: looked at anew, and he stops", r["stopped"] and r["stopped"]["shut"], r)
 w = World()
 [w.put((5, 61, z), "air") for z in (5, 6, 7)]
 check("three cells: gone past", go(w, pocket=3)["stopped"] is None, w.result)
