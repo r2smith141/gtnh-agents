@@ -919,7 +919,8 @@ final class Agent {
             Entity e = (Entity) o;
             // (What lives is heard a little way off, through walls too; all else, and from farther, is to be seen.)
             boolean heard = e instanceof EntityLivingBase && p.getDistanceToEntity(e) <= Sight.hearing;
-            if (!heard && !p.canEntityBeSeen(e)) continue;
+            boolean seen = p.canEntityBeSeen(e);
+            if (!heard && !seen) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", e.getEntityId());
             String type = EntityList.getEntityString(e);
@@ -928,6 +929,8 @@ final class Agent {
             m.put("pos", new double[] { r(e.posX), r(e.posY), r(e.posZ) });
             m.put("distance", r(p.getDistanceToEntity(e)));
             if (e instanceof EntityLivingBase) m.put("health", r(((EntityLivingBase) e).getHealth()));
+            // (No more than is told already: what is not seen is heard, or it would not be here.)
+            m.put("seen", seen);
             if (e instanceof EntityItem) m.put("item", stack(((EntityItem) e).getEntityItem()));
             out.add(m);
         }
