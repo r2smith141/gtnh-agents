@@ -128,5 +128,45 @@ for a in ({"at": [150, 62, 372], "with_": CLAY}, {"at": [180, 63, 390], "with_":
     l = Lake()
     check(f"as ever: {a}", dip(l, **a)["ok"] and [o for o, _ in l.asked] == ["use"], l.asked)
 
+# Nobody breaks a way through a field.
+(gtnh.body.WORLDS / "127.0.0.1-25999" / "water.json").write_text(json.dumps({**WELL, "fields": [{"box": [170, 385, 193, 398], "out": [175, 63, 385]}]}))
+
+
+class Field(Lake):
+    def __init__(self, at, wet, way=True):
+        super().__init__(way)
+        self.at, self.wet = at, wet
+
+    async def order(self, o, name=None, **a):
+        if o in ("state", "block"):
+            return {"ok": True, "pos": self.at, "id": "minecraft:water" if self.wet else "minecraft:air"}
+        return await super().order(o, name, **a)
+
+
+def send(l, order, **a):
+    return asyncio.run(Body(l, "Nia").attempt(order, **a))
+
+
+OUT, CHESTS = ("goto", {"to": [175, 63, 385], "range": 1, "walk": True}), [184, 64, 377]
+l = Field([181.5, 62.2, 389.5], True)
+send(l, "stow", what=["x"], near=CHESTS)
+check("in the field's water: he swims to its bank first", l.asked == [OUT, ("stow", {"what": ["x"], "near": CHESTS})], l.asked)
+l = Field([181.5, 62.2, 389.5], True, way=False)
+a = send(l, "stow", what=["x"], near=CHESTS)
+check("no way to the bank: he stays, and breaks none", not a["ok"] and l.asked == [OUT], (a, l.asked))
+l = Field([181.5, 63, 389.5], False)
+send(l, "goto", to=CHESTS)
+check("on the field's ground: on foot only", l.asked == [("goto", {"to": CHESTS, "walk": True})], l.asked)
+l = Field([184.5, 64, 377.5], False)
+send(l, "goto", to=[180, 63, 390])
+check("to the field: on foot only", l.asked == [("goto", {"to": [180, 63, 390], "walk": True})], l.asked)
+l = Field([181.5, 62.2, 389.5], True)
+send(l, "use", on="minecraft:water", with_=CLAY, times=1)
+check("from the field's water to the well: out by the bank as well", [o for o, _ in l.asked] == ["goto", "goto", "use"] and l.asked[0] == OUT and l.asked[1][1].get("walk"), l.asked)
+for at, wet in (([184.5, 64, 377.5], False), ([150.5, 62, 372.5], True)):
+    l = Field(at, wet)
+    send(l, "goto", to=[150, 63, 360])
+    check(f"elsewhere as ever, {at}", l.asked == [("goto", {"to": [150, 63, 360]})], l.asked)
+
 print("bad:", bad)
 sys.exit(bad > 0)
