@@ -196,14 +196,10 @@ w = Creeps()
 w.put(ROOF, "Limonite Ore")
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
 check("  water comes in while he is on the way to the drop: he turns back", f and "something has come in" in f.why and w.steps == 1 and w.pos == (7, 52, 0), (r, f, w.pos, w.went))
-w = cave()
-w.seen.discard((9, 53, 3)); w.seen.discard((12, 52, 3))
-for x in range(5, 16):
-    for y in range(52, 56):
-        w.put((x, y, 1), "stone"); w.put((x, y, -1), "stone")
-        w.seen.discard((x, y, 1)) if x == 9 else None
-r, f, changed = take(w, ROOF, pos=(7, 52, 0))
-check("  a side of the way that nobody has seen: not begun", f and not DIGS(w) and w.get(ROOF) == "Limonite Ore", (r, f))
+room = {(x, y, z): {"id": "minecraft:air", "air": True} if 0 < x < 5 and 0 < y < 3 and z == 0 else {"id": "minecraft:stone"} for x in range(6) for y in range(4) for z in (-1, 0, 1)}
+check("a way between walls that have been seen", len(one.path(room, (1, 1, 0), (4, 1, 0), True)) == 4)
+room[3, 1, 1] = {}
+check("  a side of it that nobody has seen: he may set out, but digs nothing for it", one.path(room, (1, 1, 0), (4, 1, 0)) and one.path(room, (1, 1, 0), (4, 1, 0), True) is None)
 for name, cells in {"water on the floor": {(11, 52, 1): "flowing_water"}, "water two off": {(12, 52, 0): "flowing_water"}, "a hole in the floor": {(11, 51, 0): "air"}}.items():
     w = cave()
     w.cells.update(cells); w.sights()
