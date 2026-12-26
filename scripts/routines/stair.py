@@ -85,11 +85,30 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     a = await body.order("ground", at=[(box[0] + box[2]) // 2, (box[1] + box[3]) // 2], radius=min(40, max(box[2] - box[0], box[3] - box[1]) // 2 + 3))
     figure = lambda c: "0123456789abcdefghijklmnopqrstuvwxyz".find(c)
 
+    def shown(a, x, z):
+        i, j = z - a["north"], x - a["west"]
+        return a["rows"][i][j] if 0 <= i < len(a["rows"]) and 0 <= j < len(a["rows"][i]) else "?"
+
+    # ('+' is any height from 36 over the lowest on. By a cliff or a deep shaft that is all of the ground, and taken for 36 every cave
+    # between there and the true height would pass for open air over the ground: so those are asked for again, in maps of 3 by 3.)
+    high_up = {}
+    steep = {(x + k, z + m) for x, z in ring for k in (-1, 0, 1) for m in (-1, 0, 1) if shown(a, x + k, z + m) == "+"}
+    tiles = sorted({(x // 3 * 3 + 1, z // 3 * 3 + 1) for x, z in steep})
+    for i in range(0, len(tiles), 16):
+        for b in await asyncio.gather(*(body.order("ground", at=list(t), radius=1) for t in tiles[i:i + 16])):
+            for x, z in steep:
+                if figure(c := shown(b, x, z)) >= 0:
+                    high_up[x, z] = b["low"] + figure(c), c
+
     def ground(x, z):
         """(The height of the ground's top block, what the map has there.) Where it shows none, the lowest there is."""
-        i, j = z - a["north"], x - a["west"]
-        c = a["rows"][i][j] if 0 <= i < len(a["rows"]) and 0 <= j < len(a["rows"][i]) else "?"
-        return a["low"] + (36 if c == "+" else max(0, figure(c))), c
+        if (x, z) in high_up:
+            return high_up[x, z]
+        c = shown(a, x, z)
+        high = a["low"] + (36 if c == "+" else max(0, figure(c)))
+        # (Beside the drop itself, and by a drop where something built or a tree's foot is marked, no height is to be had: it is taken to
+        # be no lower than the ground he begins on, so that a cave is one.)
+        return max(high, top - 1) if top and (c == "+" or figure(c) < 0 and a["low"] < top - 8) else high, c
 
     if top is None:
         high, mark = ground(x0, z0)
