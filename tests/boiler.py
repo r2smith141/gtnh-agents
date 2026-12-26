@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The boiler kept in water and charcoal, against a pretend one: python tests/boiler.py   Nothing here is shown to work in the game."""
-import asyncio, importlib.util, pathlib, sys
+import asyncio, importlib.util, pathlib, sys, types
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -25,6 +25,15 @@ class Boiler:
     def move(self, a, b, k, n):
         a[k] = a.get(k, 0) - n
         b[k] = b.get(k, 0) + n
+
+    board = ()      # (The jobs on it.)
+
+    @property
+    def line(self):
+        async def order(o):
+            assert o == "jobs"
+            return {"ok": True, "jobs": list(self.board)}
+        return types.SimpleNamespace(order=order)
 
     def say(self, *_): pass
     def got(self, **k): self.result.update(k)
@@ -125,6 +134,12 @@ async def main():
     b = Boiler(user=(30000, True))
     a, clean = await visit(b)
     check("  but not while a machine is at work", clean and a["put"] > 0 and "rests" not in a, a)
+    for what, job, lit in (("  nor while one is about to be loaded", {"status": "taken"}, True), ("  or that waits on the board", {"status": "open"}, True), ("  a load that is stuck keeps no fire", {"status": "blocked"}, False),
+                           ("  nor does that of a machine elsewhere", {"status": "taken", "at": [1, 2, 3]}, False), ("  nor a visit that only takes out", {"status": "taken", "put": []}, False)):
+        b = Boiler(user=(30000, False), heat=20, burning=0)
+        b.board = [{"status": job["status"], "args": {"at": job.get("at", USER), "put": job.get("put", [{"what": "x", "count": 5}])}}, {"status": "open"}]
+        a, clean = await visit(b)
+        check(what, clean and (a["put"] > 0) == lit and ("rests" in a) != lit, a)
     b = Boiler(heat=20, burning=0)
     a, clean = await visit(b)
     check("cold, with water in it: it is lit", clean and a["put"] == 4, a)
