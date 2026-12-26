@@ -605,11 +605,30 @@ abstract class Skill extends Routine {
     /** `place` only from where the agent stands: no step is taken, nothing is dug and no scaffold built for it. */
     protected boolean stay;
 
-    /** With 'stay': still in that cell, on its feet. Else nothing is put (a current took it along, and it would come back by digging). */
+    private boolean afloat() {
+        EntityPlayerMP p = p();
+        return p.isInWater() && !p.onGround && !p.isOnLadder() && !p.handleLavaMovement();
+    }
+
+    /** On its feet and at rest; with 'stay' also afloat and nearly still (a current takes a swimmer along by 0.07 a tick, and it sinks by 0.1). */
+    private boolean steady() {
+        EntityPlayerMP p = p();
+        return settled() || stay && afloat() && Math.abs(p.motionX) + Math.abs(p.motionZ) < 0.05D && Math.abs(p.motionY) < 0.15D;
+    }
+
+    /** So many ticks. With 'stay' a swimmer treads water meanwhile, or it would sink out of its cell, or rise out of it. */
+    private void hold(int ticks, int[] c) {
+        for (int i = 0; i < ticks; i++) {
+            if (stay && afloat()) a.jump = p().posY < c[1] + 0.3D;
+            pause();
+        }
+    }
+
+    /** With 'stay': still in that cell, and at rest. Else nothing is put (a current took it along, and it would come back by digging). */
     private void mustStay(int[] c) {
         int[] now = cell();
-        if (now[0] != c[0] || now[1] != c[1] || now[2] != c[2] || !settled())
-            throw new Failed("the agent does not stand in the cell at " + c[0] + " " + c[1] + " " + c[2] + " but at " + now[0] + " " + now[1] + " " + now[2] + (settled() ? "" : ", not on firm ground") + ": nothing was put");
+        if (now[0] != c[0] || now[1] != c[1] || now[2] != c[2] || !steady())
+            throw new Failed("the agent does not stand in the cell at " + c[0] + " " + c[1] + " " + c[2] + " but at " + now[0] + " " + now[1] + " " + now[2] + (steady() ? "" : ", moving or with nothing under its feet") + ": nothing was put");
     }
 
     private Map<String, Object> put(int x, int y, int z, Spec what, int side, int[] from) {
@@ -636,7 +655,7 @@ abstract class Skill extends Routine {
         MovingObjectPosition hit = side < 0 && from == null && settled() && !inCell(x, y, z) ? faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D) : null;
         if (from != null) {
             int[] c = cell();
-            if (c[0] != from[0] || c[1] != from[1] || c[2] != from[2] || !settled()) {
+            if (c[0] != from[0] || c[1] != from[1] || c[2] != from[2] || !steady()) {
                 Map<String, Object> r = travel(Pathfinder.near(from[0] + 0.5D, (double) from[1], from[2] + 0.5D, 0.3D), from[0] + 0.5D, (double) from[1], from[2] + 0.5D, "the cell at " + from[0] + " " + from[1] + " " + from[2], 1200);
                 if (!ok(r)) return r;
                 land();
@@ -644,7 +663,7 @@ abstract class Skill extends Routine {
             hit = side < 0 ? faceFor(w, a.eye(), x, y, z, a.reach()) : Agent.sight(w, a.eye(), x - FX[side], y - FY[side], z - FZ[side], a.reach(), side, null);
             if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight from " + from[0] + " " + from[1] + " " + from[2]);
             a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
-            pause(4);
+            hold(4, from);
         } else if (hit == null && side < 0) {
             Map<String, Object> r = go(placing(p(), x, y, z), "where a block can be put at " + x + " " + y + " " + z, 1200, 12000, false);
             if (!ok(r)) {
@@ -674,10 +693,16 @@ abstract class Skill extends Routine {
         if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight");
         if (inCell(x, y, z)) throw new Failed("the agent stands where the block would go");
         if (!Inv.hold(a, what)) throw new Failed("no " + what + " is carried");
+        boolean jump = a.jump;
         a.sneak = true;
         try {
-            pause(2);
-            if (stay) mustStay(from);
+            hold(2, from);
+            if (stay) {
+                mustStay(from);
+                // (Afloat its eyes have moved since it looked.)
+                hit = side < 0 ? faceFor(w, a.eye(), x, y, z, a.reach()) : Agent.sight(w, a.eye(), x - FX[side], y - FY[side], z - FZ[side], a.reach(), side, null);
+                if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight any more");
+            }
             a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
             Packets.place(a.handler, hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, p().inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - hit.blockX), (float) (hit.hitVec.yCoord - hit.blockY),
                 (float) (hit.hitVec.zCoord - hit.blockZ));
@@ -685,6 +710,7 @@ abstract class Skill extends Routine {
             pause();
         } finally {
             a.sneak = false;
+            if (stay) a.jump = jump;
         }
         if (gives(w, x, y, z)) throw new Failed("the block did not go down at " + x + " " + y + " " + z + " (something in the way, or the place is protected)");
         Map<String, Object> m = Agent.yes();
