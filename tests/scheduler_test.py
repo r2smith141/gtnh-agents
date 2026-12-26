@@ -119,6 +119,16 @@ class Planning(unittest.TestCase):
         self.plan({"gt:plate@32": 40}, {"gt:hammer@0": 1})
         self.assertNotIn("gt:hammer@0", self.made)
 
+    def test_what_turns_out_too_little_is_looked_up_by_itself(self):
+        """The hammer to be held in reserve lies there, but the plates take it. That does not have all of the route looked up."""
+        p, stock = Planner(book(Fake()), {"primitiveblastfurnace": 1, "furnace": 1}), {"minecraft:iron_ingot@0": 2000, "gt:hammer@0": 1, "gt:steel@0": 5}
+        seen, look = [], p._explore
+        p._explore = lambda kinds: seen.append(list(kinds)) or look(kinds)
+        plan = p.plan([Want("reserve", {"gt:hammer@0": 1, "gt:steel@0": 5}), Want("plates", {"gt:plate@32": 200}, urgency=1)], stock)
+        self.assertEqual(5, sum(s.runs for s in plan.steps.values() if "gt:hammer@0" in s.recipe.out))
+        self.assertIn(["gt:plate@32", "gt:hammer@0"], seen)
+        self.assertFalse(any("gt:steel@0" in kinds for kinds in seen), seen)
+
     def test_what_is_laid_by_for_nobody_is_for_those_beside_it(self):
         """Coal for the stock of a route, and steel beside it that burns coal: it is not dug twice."""
         p, coal = Planner(book(Fake()), {"primitiveblastfurnace": 1}), {"minecraft:coal@0": 100}
