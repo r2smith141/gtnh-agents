@@ -23,6 +23,7 @@ WORLDS = pathlib.Path(__file__).resolve().parents[2] / "brain" / "worlds"
 WALKS = {"goto", "fetch", "stow", "gather", "craft", "smelt", "mend", "break", "place"}
 ORE = re.compile(r"(?:[:._]|block|[a-z](?=O))[oO]res?\d*$")   # (An ore block, by its id.)
 LEVELS = {"wooden": 0, "golden": 0, "stone": 1, "iron": 2, "diamond": 3}   # (Of the plain pickaxes, which tell of none.)
+HIDDEN = re.compile(r"is not in sight$")    # (Not one with an advice after it: "go to where it is first".)
 FOOD = "any:food"
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
 WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
@@ -179,6 +180,13 @@ class Body:
             # (Redstone ore lights up when it is struck, which is another block to the mod: the same one is struck again.)
             if order != "dig" or a.get("ok") or "changed under the dig" not in str(a.get("error")) or "redstone_ore" not in str((await self._asked("block", {"at": args["at"]})).get("id")):
                 break
+            a = await self._asked(order, args)
+        for _ in range(3):
+            # (Somebody walks between him and the machine: over in a moment, and the mod says so before it touches anything. More than one
+            # `times` may have been done in part. He does not walk for it: that is for the script to say.)
+            if a.get("ok") or not (order == "tend" or order == "use" and args.get("at") and args.get("times", 1) == 1) or not HIDDEN.search(str(a.get("error"))):
+                break
+            await self.sleep(1, "a clear view")
             a = await self._asked(order, args)
         if (m := NEAREST.search(str(a.get("error")))) and await self._hop([int(v) for v in m.groups()]) and not any(a.get(k) for k in PART):
             a = await self._asked(order, args)

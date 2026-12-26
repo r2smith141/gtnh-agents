@@ -29,8 +29,12 @@ def dangerous(b):
 
 
 async def read(body, at, fuel):
-    await body.reach(at)
-    a = await body.block(at, machine=True)
+    for left in (3, 2, 1, 0):
+        await body.reach(at)
+        a = await body.block(at, machine=True)
+        if a.get("inSight") is not False or not left:
+            break
+        await body.sleep(1, "a clear view of the boiler")       # (Somebody walks between.)
     g = a.get("gregtech") or {}
     if "Boiler" not in g.get("kind", "") or not a.get("tanks") or "mTemperature" not in g:
         # (What cannot be read is never taken for empty or for cold.)
