@@ -1638,6 +1638,43 @@ class Playing(unittest.TestCase):
             s.tick()
             self.assertEqual(off, bool(stopped), routine)
 
+    def test_who_has_the_things_in_hand_for_the_stock_may_end_it(self):
+        """Loading an oven takes sixteen seconds, and he was called off it again and again."""
+        for routine, at_it, off in (("machine", 10, False), ("craft", 10, False), ("machine", 70, True), ("gather", 10, True)):
+            fake = Fake(1)
+            s = self.sched(fake, self.world(levels={}))
+            fake.do_job(goal="idle", routine=routine, args={"what": "x"}, status="taken", who="Body00", data={"idle": True})
+            fake.now += at_it
+            fake.do_job(goal="more", routine="gather", args={"what": "x", "near": [9, 64, 0]}, status="open", data={})
+            s.runner, stopped = unittest.mock.Mock(), []
+            s.runner.free.return_value, s.runner.takes.return_value = set(), None
+            s.runner.stop.side_effect = lambda who, why: stopped.append(who)
+            s.tick()
+            self.assertEqual(off, bool(stopped), (routine, at_it))
+
+    def test_two_go_for_water_and_not_with_a_bucket_each(self):
+        full, empty = "IguanaTweaksTConstruct:clayBucketWater@0", "IguanaTweaksTConstruct:clayBucketFired@0"
+        lots = lambda fake: [sum(j["data"]["makes"].values()) for j in fake.all.values() if (j["data"] or {}).get("step", "").startswith("fill:") and j["status"] in ("open", "taken")]
+        fake = Fake(8, {empty: 30})
+        self.goal(fake, {full: 30})
+        s = self.sched(fake)
+        s.tick()
+        self.assertEqual([12, 12], lots(fake))
+        fake = Fake(8, {empty: 2})
+        self.goal(fake, {full: 12})
+        s = self.sched(fake)
+        s.tick()
+        self.assertEqual([2], lots(fake))
+        # (More come back while he is at it: not each for a trip of its own.)
+        fake.chest[empty] += 2
+        fake.now += 3
+        s.tick()
+        self.assertEqual([2], lots(fake))
+        fake.chest[empty] += 4
+        fake.now += 3
+        s.tick()
+        self.assertEqual(2, len(lots(fake)))
+
     def test_nobody_is_sent_to_or_looks_in_what_is_kept_away_from(self):
         near, far = ([[x + 4 * i, 64 + y, 0] for i in range(2) for y in range(8)] for x in (30, -20))
         fake, world = Fake(3), self.world(levels={})
