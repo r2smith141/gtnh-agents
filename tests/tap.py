@@ -158,5 +158,59 @@ b = Body(grove(2), breaks=[(100, 100)])
 r, e = go(b, 2, near=[100, 64, 100], store=STORE)
 check("no way on foot to the grove: it says so, and the treetap goes home", e and e.kind == "unreachable" and not b.clicks and "IC2:itemTreetap@1" in b.stowed, e)
 check("soil and mudstone are ground, oil and mud are none", [bool(tap.WET.search(i)) for i in ("a:soil", "a:mudstone", "a:oil", "BiomesOPlenty:mud", "minecraft:water")] == [False, False, True, True, True])
+
+# `gather` for resin, as the scheduler has it done.
+from types import SimpleNamespace
+from gtnh.runner import Routines
+RUNS = Routines(ROOT / "scripts" / "routines")
+KIND = "IC2:itemTreetap@0"
+
+
+def gather(b, count=4, near=(100, 64, 100), **a):
+    async def counts(kinds): return {k: await b.count(k.split("@")[0]) for k in kinds}
+    b.run, b.counts = SimpleNamespace(routines=RUNS), counts
+    try:
+        return asyncio.run(RUNS.get("gather").run(b, tap.WOOD, count, want=tap.RESIN, near=list(near), store=STORE, tools=[KIND], **a)), None
+    except Failed as e:
+        return None, e
+
+
+b = Body(grove(3), chest=9); wood = set(b.wood)
+r, e = gather(b)
+check("gather for resin taps", r and r["got"] >= 4 and tap.RESIN not in b.has and set(b.wood) == wood, r, e)
+check("  the treetap goes back", not any("Treetap" in k for k in b.has), b.has)
+r, e = gather(b, 40)
+check("  less than was asked for is good too", r and 0 < r["got"] < 40, r, e)
+r, e = gather(b)
+check("  tapped out, the next is sent elsewhere, and nobody goes to look", e and e.kind == "unreachable" and str(e).startswith("nothing new of resin at 100 64 100, it was"), e)
+check("  and the treetap goes back", not any("Treetap" in k for k in b.has), b.has)
+r, e = gather(Body({}))
+check("  no tree there at all: it is looked for", e and e.kind == "unseen", e)
+r, e = gather(Body(grove(1, at=(8, 8), spots=(9, 0, 0, 0))), near=STORE)
+check("  nor does the place by the chests count as one where it grows", e and e.kind == "unseen", e)
+
+
+def logs(want, what=tap.WOOD):
+    """What a job for logs asks the mod for: as ever, whatever the trees are."""
+    b, asked = Body(grove(3), chest=9), []
+
+    async def get(**a):
+        asked.append((a["what"], a["want"]))
+        b.has["IC2:blockRubWood@0"] = a["count"]
+        return {"ok": True, "got": a["count"], "gained": {"IC2:blockRubWood@0": a["count"]}}
+
+    async def counts(kinds): return {k: await b.count(k.split("@")[0]) for k in kinds}
+    async def nothing(*_, **k): return {}
+    b.run, b.counts, b.get, b.pocket, b.state = SimpleNamespace(routines=RUNS), counts, get, nothing, b.pulse
+    b.has["minecraft:dirt"] = 64
+    return asyncio.run(RUNS.get("gather").run(b, what, 4, want=want, near=[100, 64, 100], store=STORE)), asked, b.clicks
+
+
+for want, what in (None, tap.WOOD), ("IC2:blockRubWood@0", tap.WOOD), (None, "ore:logWood"), ("minecraft:log@0", "minecraft:log"):
+    try:
+        r, asked, clicks = logs(want, what)
+    except Exception as e:
+        r, asked, clicks = None, repr(e), None
+    check(f"a job for logs ({what}, {want}) gathers as ever", r and asked == [(what, want)] and not clicks, r, asked)
 print("all well" if not failed else "%d BAD" % failed)
 sys.exit(bool(failed))
