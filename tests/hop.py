@@ -198,6 +198,20 @@ l = Mine(STONE, TOOL(4, 48, 3), TOOL(8, 2, 1))
 check("a stone in hand, an ore before him: the best pickaxe first", send(l, "dig", at=AT)["ok"] and l.asked == [("equip", {"what": "TConstruct:pickaxe@48"}), TRIAL, DIG], l.asked)
 l = Mine(TOOL(3, 48, 3))
 check("  it is in hand already: not asked for again", send(l, "dig", at=AT)["ok"] and l.asked == [TRIAL, DIG], l.asked)
+l = Mine(TOOL(3, 48, 1), TOOL(4, 2, 3))
+check("  the one in hand does, and is not changed for a better one", send(l, "dig", at=AT)["ok"] and l.asked == [TRIAL, DIG], l.asked)
+
+
+class Weak(Mine):
+    """What is in hand at first is too weak, what is taken to hand is not."""
+    async def order(self, o, name=None, **a):
+        if o == "equip":
+            self.ticks = 7
+        return await super().order(o, name, **a)
+
+
+l = Weak(TOOL(3, 48, 1), TOOL(4, 2, 3), ticks=1500)
+check("  the one in hand is too weak: the better one", send(l, "dig", at=AT)["ok"] and l.asked == [TRIAL, ("equip", {"what": "TConstruct:pickaxe@2"}), TRIAL, DIG], l.asked)
 l = Mine(STONE, TOOL(4, 48, 3, broken=1))
 a = send(l, "dig", at=AT)
 check("no pickaxe that works: refused in words", not a["ok"] and a["kind"] == "tool" and "gets the drops" in a["error"] and not l.asked, (a, l.asked))

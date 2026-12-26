@@ -15,6 +15,7 @@ import asyncio
 import re
 import time
 from gtnh import Failed
+from gtnh.body import WEARS
 
 LONG = True  # (Fed first, and with food along.)
 PICK, FLINT, STATION = "TConstruct:pickaxe", "minecraft:flint", "TConstruct:ToolStationBlock@0"
@@ -402,7 +403,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             dug_here[c] = dug_here.get(c, 0) + 1
             for _ in range(6):
                 now = await blocks(new)
-                if now[c].get("air") or now[c].get("id") != b.get("id"):
+                # (Redstone ore that lit up under the blow is another block by its id, and no sign that it is out.)
+                if now[c].get("air") or now[c].get("id") != b.get("id") and "lit_redstone_ore" not in str(now[c].get("id")):
                     break
                 await asyncio.sleep(0.1)    # (Just dug, it is still told as it was, till the eyes have been there again.)
             dark = await hidden([c], 1)     # (What is still dark then is looked at before he goes in.)
@@ -529,7 +531,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 await body.goto([c[0] + 0.5, c[1], c[2] + 0.5], range=0.4, walk=True, maxFall=1)
             for _ in range(20):
                 now = (await body.pulse())["carries"]
-                if new := {k: n - had.get(k, 0) for k, n in now.items() if n > had.get(k, 0) and not RUBBLE.search(k)}:
+                if new := {k: n - had.get(k, 0) for k, n in now.items() if n > had.get(k, 0) and not RUBBLE.search(k) and not WEARS.search(k)}:
                     for k, n in new.items():
                         raw[k] = raw.get(k, 0) + n
                     break
@@ -674,7 +676,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     await look_about()
     level, _ = await pick()
     body.got(level=level, dug=dug, steps=done, feet=list(steps[done]), stopped=stopped)
-    await body.attempt("equip", what=PICK)  # (As above.)
+    if await to_hand():  # (As above; and where none is good for more work, the one there is.)
+        await body.attempt("equip", what=PICK)
     await up(done)
     if store:
         body.say("putting away what was dug")
