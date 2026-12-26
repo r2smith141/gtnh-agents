@@ -132,6 +132,8 @@ def left(item, tool=None):
 
 
 WALLED = re.compile(r"even breaking through \((\d+) cells looked at\)")
+FILLERS, TRIP = 2, 12       # so many go for water at once, with so many buckets at most (a full one takes a slot of its own)
+SHORT = 60                  # seconds that a craft for the stock, or the loading of an oven, is let end before a goal calls him off
 HOLDS = 300             # seconds that what was last seen in a chest still counts, once it is not known any more
 LOT = 180               # seconds that a lot in the furnaces takes at most
 LAPSE = 600             # seconds that a reserved one may stand about before he is given back
@@ -701,6 +703,8 @@ class Scheduler:
                 if d.get("machine"):
                     s.using[d["machine"]] += 1
                     s.used.append((d["machine"], d.get("at")))
+                if j["status"] == "taken" and (d.get("step") or "").replace(IDLE, "").startswith(FILL + ":"):
+                    s.using[FILL] += 1
                 who = j.get("who")
                 if j["status"] != "taken" or who not in s.carried:
                     continue
@@ -1113,7 +1117,10 @@ class Scheduler:
         # (Those at work for the stock, who can be called off it.)
         # (Not off the treetops: that is soon over, and left half done it is begun again and again. Nor out of a mine, from a hole
         # that he has not filled again.)
-        s.idlers = [j for j in s.jobs if j["status"] == "taken" and j.get("routine") not in ("tidy", *UNDERGROUND) and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
+        s.idlers = [j for j in s.jobs if j["status"] == "taken" and j.get("routine") not in ("tidy", *UNDERGROUND) and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"
+                    # (Nor, for a minute, who crafts or loads: he has the things in hand. Fourteen logs for the coke oven were fetched and put
+                    # back five times in four minutes, for loading that takes sixteen seconds.)
+                    and not (j.get("routine") in ("craft", "smelt", "machine") and s.now - j["updated"] / 1000 < SHORT)]
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
@@ -1386,6 +1393,9 @@ class Scheduler:
             # (Not every bucket is filled where a craft wants an empty one beside it.)
             full, empty = (sum(s.chest.have(k) for k in d) for d in (r.out, r.takes))
             go = kept = min(go, max(0, math.ceil((full + empty) / 2) - full))
+        if r.at == FILL and s.using[FILL] and go < min(total, 4):
+            # (Somebody is at the water: a bucket or two wait for the next trip.)
+            go = 0
         if r.at == GATHER:
             # As many as can go at once, if it is worth the way: half a minute's work each, less with hands to spare: whoever is
             # slow then holds up less. (A log in a job of five took 4 to
@@ -1415,7 +1425,10 @@ class Scheduler:
             for k in self.digs_with(s, r):
                 best = max((self.lasting(s, b, k) for b in s.free), default=0)
                 size = min(size, max(1, best - KEPT)) if best else size
-        elif r.at in (HAND, FILL):
+        elif r.at == FILL:
+            # (Eight went at once, with a bucket or two each, to the same few blocks of water: up to a minute each, and it ran out.)
+            size, most = TRIP, max(0, FILLERS - s.using[FILL])
+        elif r.at == HAND:
             size, most = max(1, min([120, int(1200 / max(1, sum(solid.values())))] + [WEARS[k] for k in r.tools if k in WEARS])), total
         elif r.at == FURNACE:
             # Those standing together are lit and emptied together (the mod shares a lot out among those near). A lot is no
@@ -1682,6 +1695,8 @@ class Scheduler:
         if d.get("machine"):
             s.using[r.at] += 1
             s.used.append((r.at, d["at"]))
+        if r.at == FILL:
+            s.using[FILL] += 1
         if self.assign(s, j, bodies, level) and j["id"] not in self.drew:
             # (Once somebody is at it, and once for all: not each round that it waits, nor when it is tried again.)
             self.drew.add(j["id"])
