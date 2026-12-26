@@ -71,7 +71,7 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
   the planner reads the line and decides. "stop" ends the task and the order.
 - `brain/route` is the way from a flint pickaxe to the first LV machines, as a page (`README.md`) and as data for a
   scheduler (`lv.json`). `MV.md` and `mv.json` go on from there to the electric blast furnace and the first MV
-  machines.
+  machines, and `HV.md` and `hv.json` from those to the first HV machines.
 - `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
   to change how the agents think.
 - `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the
@@ -143,7 +143,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/state` | place, health, food, inventory, the open window, what it heard |
 | `/block {at}`, `/entities {range}` | the world round it |
 | `/hold {forward, strafe, jump, sneak, sprint, ticks}` | keys held for a time |
-| `/walk {to:[x,z], range, sprint, ticks}` | a straight line, stopped at rest on the mark |
+| `/walk {to:[x,z], range, sprint, ticks}` | a straight line, stopped at rest on the mark, or before lava, quicksand and the like that was seen |
 | `/goto {to:[x,y,z] or [x,z], range, maxFall, sprint, ticks}` | a way found and walked: round walls, up by jumps and ladders, down by drops that do not hurt (`maxFall`, 3 unless said), through water, through wooden doors and gates, never through lava, fire or cactus, nor into a portal |
 | `/goto {block:[x,y,z]}` | to where the block can be touched |
 | `/through {at?, radius?}` | through a Nether portal: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
@@ -176,9 +176,9 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/players`, `/inbox {after, wait}` | who is in the world; what players have asked of the agents in chat |
 | `/give {to, what, count}` | carried things handed to a player: gone to, thrown at their feet |
 | `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |
-| `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the best tool carried, the drops picked up, till there is enough |
-| `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up |
-| `/place {what, at, from?, side?}` | a carried block put into a cell; where no face is in sight from the ground a scaffold is built of the dirt or cobblestone carried, and taken down again |
+| `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the weakest tool carried that does it (the good pick is spared, unless the other is nearly worn out or far slower), the drops picked up, till there is enough |
+| `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up (not what fell out of another agent's block in the last ten seconds) |
+| `/place {what, at, from?, side?, stay?}` | a carried block put into a cell; where no face is in sight from the ground a scaffold is built of the dirt or cobblestone carried, and taken down again; with `stay` it is put from where the agent stands (in `from`, if that is given), without a step, a dig or a scaffold, or refused; in still water also afloat |
 | `/cast {at, from?}` | one block of obsidian made where it is wanted: a bucket of lava poured into the cell, a bucket of water at the feet, the water taken up again |
 | `/portal {at, axis?, light?}` | a Nether portal built on level ground of ten such casts (10 buckets of lava, 1 of water, 8 dirt) and lit with flint and steel |
 | `/equip {what}`, `/eat {what?}` | a carried thing brought to hand; eating till fed |
@@ -349,11 +349,13 @@ The tests drive a live server and are tied to the author's two test servers (see
                              # Nether (cast, portal, nether: through a portal and back)
     tests/home.sh            # what counts as the agents' own home, by geometry alone (no server)
     tests/home.py            # that home, full chests, fuel and tables on a small server of its own
+    tests/drops.py           # what falls out of a block an agent broke is left to it by the others for ten seconds (the same small server)
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
     tests/scheduler_test.py  # the scheduler, on a pretend server (needs no server)
     tests/pretend_start.py 6 16    # the first minutes with so many agents in many made-up worlds: how long till stone tools and a furnace
     tests/pretend_route.py 16      # the whole route to LV with 16 agents, five teams posting at once; gathering and building times are guesses
     tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
+    tests/orders.py          # the jobs of each module in orders of chance: no blocks ever close a builder in (needs no server)
     tests/route.py           # the routes to LV and MV in brain/route: the data holds together (needs no server)
     tests/sneak.py DIR PORT  # a block clicked crouching (`use` with `sneak`), under the same rules of reach and sight
     tests/walk.py            # out of mud and shallow water, and trips over unseen land (Forge and the mod are enough)

@@ -44,10 +44,12 @@ kinds:
   steam_turbine:
     id: gregtech:gt.blockmachines@1120
     role: turbine
+    volts: 32
     tank: 24000
     source: GT5U MTESteamTurbine.java, MTEBasicGenerator.java
     traps:
       - It gives its power by its front only, and takes steam by any other side.
+  mv_steam_turbine: {id: "gregtech:gt.blockmachines@1121", role: turbine, volts: 128, tank: 48000, source: "the same: one amp of 128 volts by its front, 8 L of steam for 3 EU"}
   steam_alloy_smelter: {id: "gregtech:gt.blockmachines@118", role: steam_machine, slots: 2, source: GT5U MTESteamAlloySmelterBronze.java}
   steam_forge_hammer: {id: "gregtech:gt.blockmachines@112", role: steam_machine, slots: 1, source: GT5U MTESteamForgeHammerBronze.java}
   steam_extractor: {id: "gregtech:gt.blockmachines@109", role: steam_machine, slots: 1, source: GT5U MTESteamExtractorBronze.java}
@@ -61,11 +63,72 @@ kinds:
     flow: 120           # L a tick; holds 20 times that. Gas proof, as every metal pipe is (wooden ones leak)
     source: GT5U LoaderMetaPipeEntities.java (startId 5120, baseCapacity 120)
   large_bronze_pipe: {id: "gregtech:gt.blockmachines@5123", role: pipe, net: steam, flow: 240, source: the same}
+  huge_bronze_pipe: {id: "gregtech:gt.blockmachines@5124", role: pipe, net: steam, flow: 480, source: the same}
+  large_steel_pipe: {id: "gregtech:gt.blockmachines@5133", role: pipe, net: steam, flow: 480, source: "the same (startId 5130, baseCapacity 240)"}
+
+  huge_steel_pipe: {id: "gregtech:gt.blockmachines@5134", role: pipe, net: steam, flow: 960, source: the same}
+
+  # ---- the Large Bronze Boiler, for much steam with little smoke
+  bronze_plated_bricks: {id: "gregtech:gt.blockcasings@10", role: casing, source: GT5U MTELargeBoilerBronze.java and BlockCasings1.java}
+  bronze_pipe_casing: {id: "gregtech:gt.blockcasings2@12", role: casing, source: GT5U BlockCasings2.java}
+  bronze_firebox: {id: "gregtech:gt.blockcasings3@13", role: casing, source: GT5U BlockCasings3.java}
+  large_bronze_boiler:
+    id: gregtech:gt.blockmachines@15529     # (@1020 is the one of older versions, with another shape)
+    role: controller
+    called: large boiler
+    layout: true
+    steam: 960          # L a tick in full repair, whether anything takes it or not; a repair left out costs a tenth
+    pollution: 200      # a second
+    source: GT5U MTELargeBoilerBronze.java, MTELargeBoilerBase.java; PACK GregTech/Pollution.cfg
+    traps:
+      - A tick at work without water and it explodes. It uses 6 L a tick, so a full LV input hatch lasts it 2 min 13 s.
+      - From cold it is at its full steam after 625 ticks, and it falls off again slowly (a ten-thousandth a tick) while it stands.
+      - An integrated circuit in its own slot, set to n, takes 50 L a tick off its steam for each n, and the coal lasts as much longer.
+    hatches: [items in, maintenance, smoke]
+    walls:
+      F: [bronze_firebox, input_bus, input_hatch, output_hatch, maintenance_hatch, muffler_hatch]
+      B: [bronze_plated_bricks, input_bus, input_hatch, output_hatch, maintenance_hatch, muffler_hatch]
+      P: [bronze_pipe_casing]
+    # (Seen from the front, the left column first, as StructureLib counts. It is not the same from both sides. "." is anything, and stays free here.)
+    structure:
+      - [FFFFF, FFFFF, FFFFF]
+      - [BBCBB, B...B, BBBBB]
+      - [.BBB., PBB.P, .BBB.]
+      - [...B., PPB.B, ...B.]
+      - [...B., ..B.B, ...B.]
+      - [...B., ..BBB, ...B.]
+
+  # ---- water without hands
+  wooden_casing: {id: "gregtech:gt.blockcasings9@2", role: casing, source: GT5U BlockCasings9.java}
+  planks: {id: "minecraft:planks", role: casing, source: "a block for another to stand on"}
+  cobblestone: {id: "minecraft:cobblestone", role: casing, source: "the roof over powered machines: GT5U BaseMetaTileEntity.java isRainExposed"}
+  bronze_frame: {id: "gregtech:gt.blockframes@300", role: casing, source: "GT5U BlockFrameBox.java; 300 is bronze"}
+  steam_hatch: {id: "gregtech:gt.blockmachines@31040", role: hatch, hatch: steam in, source: "GT5U GregtechCustomHatches.java; it holds 64000 L and takes only steam"}
+  water_pump:
+    id: gregtech:gt.blockmachines@31085
+    role: controller
+    called: water pump
+    layout: true
+    source: GT5U MTESteamWaterPump.java
+    traps:
+      - It takes 1500 L of steam a second and gives 1500 L of water times the biome's rainfall, 250 at the least. With frames of steel it gives twice that. In the plains (0.4) that is 600.
+    hatches: [steam in]
+    walls: {W: [wooden_casing, steam_hatch, output_hatch], R: [bronze_frame]}
+    structure:
+      - [WCW, WWW, WWW, WWW]
+      - [.R., ..., R.R, .R.]
+      - [.R., .R., RRR, .R.]
+  water_siding:
+    id: Railcraft:machine.alpha@14
+    role: siding        # a tank with no controller: 26 of them about a free cell
+    source: "Railcraft TileTankWater.java: 3 by 3 by 3 with the middle free holds 400000 L, fills itself a little (faster under the open sky and in rain), takes water by its top and gives 40 L a tick by its sides to any pipe there"
+  water_pipe: {id: "gregtech:gt.blockmachines@5121", role: pipe, net: water, flow: 40, source: "GT5U LoaderMetaPipeEntities.java, the small bronze one (startId 5120, a third of 120)"}
 
   # ---- items
   hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
-  furnace: {id: "minecraft:furnace", role: furnace, source: "vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
+  furnace: {id: "minecraft:furnace", role: furnace, pollution: 20, source: "PACK GregTech/Pollution.cfg (furnacesPollute); vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
   chest: {id: "minecraft:chest", role: store, source: vanilla}
+  torch: {id: "minecraft:torch", role: light, source: "vanilla: it stands on the floor or hangs on a full block"}
   drawers_2:
     id: StorageDrawers:fullDrawers2
     role: drawers
@@ -94,6 +157,24 @@ kinds:
     amps: 4             # more burns it
     loss: 1             # a volt a block, from every amp
     source: GT5U LoaderMetaPipeEntities.java (Tin, startId 1240), MTECable.java
+  copper_cable:           # for 128 volts
+    id: gregtech:gt.blockmachines@1366
+    role: pipe
+    net: power
+    amps: 1
+    loss: 2
+    source: GT5U LoaderMetaPipeEntities.java (Copper, startId 1360)
+  copper_cable_4: {id: "gregtech:gt.blockmachines@1368", role: pipe, net: power, amps: 4, loss: 2, source: the same}
+  mv_electrolyzer: {id: "gregtech:gt.blockmachines@372", role: electric_machine, volts: 128, source: "GT5U MTEBasicMachine.java; its two tanks take 32000 L each"}
+  mv_extruder: {id: "gregtech:gt.blockmachines@282", role: electric_machine, volts: 128, source: the same}
+  mv_mixer: {id: "gregtech:gt.blockmachines@582", role: electric_machine, volts: 128, source: "the same; six slots for what goes in"}
+  mv_chemical_bath: {id: "gregtech:gt.blockmachines@542", role: electric_machine, volts: 128, source: the same}
+  mv_laser_engraver: {id: "gregtech:gt.blockmachines@592", role: electric_machine, volts: 128, source: the same}
+  mv_cutting_machine: {id: "gregtech:gt.blockmachines@252", role: electric_machine, volts: 128, source: the same}
+  mv_assembler: {id: "gregtech:gt.blockmachines@212", role: electric_machine, volts: 128, source: "the same; nine slots for what goes in"}
+  mv_chemical_reactor: {id: "gregtech:gt.blockmachines@422", role: electric_machine, volts: 128, source: the same}
+  fermenter: {id: "Forestry:factory@3", role: electric_machine, volts: 32, source: "CORE ScriptForestry.java for its craft; config/GregTech/OverpoweredStuff.cfg (outputRF) and GT5U MTECable.java for its power. Forestry itself was not read"}
+  circuit_assembler: {id: "gregtech:gt.blockmachines@1180", role: electric_machine, volts: 32, source: "the same; six slots for what goes in"}
   wiremill: {id: "gregtech:gt.blockmachines@351", role: electric_machine, volts: 32, source: "GT5U MTEBasicMachine.java: power by any side but the front; slot 4 the circuit, 5 the first that goes in"}
   bender: {id: "gregtech:gt.blockmachines@221", role: electric_machine, volts: 32, source: the same}
   assembler: {id: "gregtech:gt.blockmachines@211", role: electric_machine, volts: 32, source: the same}
@@ -155,7 +236,9 @@ kinds:
   input_bus: {id: "gregtech:gt.blockmachines@71", role: hatch, hatch: items in, source: GT5U MTEHatchInputBus.java}
   output_bus: {id: "gregtech:gt.blockmachines@81", role: hatch, hatch: items out, source: GT5U MTEHatchOutputBus.java}
   input_hatch: {id: "gregtech:gt.blockmachines@51", role: hatch, hatch: fluid in, source: "GT5U MTEHatchInput.java; it empties cells put in it"}
-  energy_hatch: {id: "gregtech:gt.blockmachines@41", role: hatch, hatch: energy, amps: 2, source: GT5U MTEHatchEnergy.java}
+  energy_hatch: {id: "gregtech:gt.blockmachines@41", role: hatch, hatch: energy, amps: 2, volts: 32, source: GT5U MTEHatchEnergy.java}
+  mv_energy_hatch: {id: "gregtech:gt.blockmachines@42", role: hatch, hatch: energy, amps: 2, volts: 128, source: the same}
+  output_hatch: {id: "gregtech:gt.blockmachines@61", role: hatch, hatch: fluid out, source: "GT5U MTEHatchOutput.java; it holds 16000 L and fills cells put in it"}
   maintenance_hatch:
     id: gregtech:gt.blockmachines@90
     role: hatch
@@ -178,7 +261,7 @@ kinds:
       - It takes up no recipe with a fluid to give when it has no output hatch (its void protection is on).
     hatches: [items in, items out, energy, maintenance, smoke]
     walls:
-      F: [heatproof_casing, input_bus, output_bus, input_hatch, energy_hatch, maintenance_hatch]
+      F: [heatproof_casing, input_bus, output_bus, input_hatch, output_hatch, energy_hatch, mv_energy_hatch, maintenance_hatch]
       T: [heatproof_casing]
       M: [muffler_hatch]
       K: [cupronickel_coil]
@@ -188,8 +271,12 @@ kinds:
       - [KKK, K.K, KKK]
       - [TTT, TMT, TTT]
 
+smoke:                  # pollution in one chunk (PACK GregTech/Pollution.cfg; GT5U Pollution.java). Not measured in the game
+  smog: 550000          # over this everybody in the chunk is slow, weak and mines slowly; over 750000 poisoned and blind too
+  clear: 520            # a second from one chunk that stands alone, all day, stay under it: by a simulation of the source's rule
+
 steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBronze.java, MTEBasicMachine.java)
-  tank: 32000           # L
+  tank: 32000           # L. A lab test's getStoredSteam counts by 2 L, so a full one says 16000 (seen in the lab)
   start: 1000           # L in it before it takes up a recipe
   slow: 2               # a recipe takes twice its ticks, at the recipe's own EU
   traps:
@@ -201,6 +288,7 @@ steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBr
 
 recipes:                # eu and ticks as the recipe says, before "slow"; "fixed" ones are set by the machine
   bronze: {at: steam_alloy_smelter, takes: {copper ingot: 3, tin ingot: 1}, gives: {bronze ingot: 4}, eu: 15, ticks: 200, source: GT5U AlloySmelterRecipes.java}
+  glass: {at: steam_alloy_smelter, takes: {glass dust: 1}, gives: {glass: 1}, eu: 15, ticks: 200, source: "NewHorizonsCoreMod ScriptGregtech.java (half of TierEU.RECIPE_LV, which is 30), with a block mold in the other slot, which is not used up"}
   iron_plate: {at: steam_forge_hammer, takes: {iron ingot: 3}, gives: {iron plate: 2}, eu: 16, ticks: 56, source: "GT5U ProcessingIngot.java; the ticks are the mass, 56 for iron (Element.java)"}
   raw_rubber: {at: steam_extractor, takes: {rubber wood: 1}, gives: {raw rubber dust: 1}, eu: 2, ticks: 300, source: GT5U ExtractorRecipes.java}
   crush_ore: {at: steam_macerator, takes: {raw ore: 1}, gives: {crushed ore: 2}, eu: 2, ticks: 400, source: GT5U ProcessingRawOre.java}
@@ -212,6 +300,7 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   steel_coke: {at: bricked_blast_furnace, takes: {iron ingot: 1, coal coke: 2}, gives: {steel ingot: 1}, eu: 0, ticks: 4800, fixed: true, source: the same (coke halves the fuel and takes a third off the time)}
   coke: {at: coke_oven, takes: {coal: 1}, gives: {coal coke: 1, creosote: 500}, eu: 0, ticks: 1800, fixed: true, source: GT5U RecipeMaps.cokeOvenRecipes}
   spin: {at: steam_turbine, steam: 74.66666666666667, gives_eu: 32, ticks: 1, source: "GT5U MTESteamTurbine.java: 7 L are 3 EU"}
+  spin_mv: {at: mv_steam_turbine, steam: 341.3333333333333, gives_eu: 128, ticks: 1, source: "the same: 8 L are 3 EU"}
 
   # At the electric machines, and the tier's own speed. "circuit" is the number on the integrated circuit in slot 4.
   draw_wire: {at: wiremill, circuit: 1, takes: {copper ingot: 1}, gives: {copper wire: 2}, eu: 4, ticks: 100, source: GT5U GTRecipeRegistrator.registerWiremillRecipes}
@@ -221,11 +310,38 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   melt_tin: {at: fluid_extractor, takes: {tin ingot: 1}, gives: {molten tin: 144}, eu: 30, ticks: 24, source: "GT5U GTRecipeRegistrator.java: the root of twice the melting heat, 30 at most"}
   split_water: {at: electrolyzer, takes: {water cell: 1, empty cell: 2}, gives: {hydrogen cell: 2, oxygen cell: 1}, eu: 30, ticks: 2000, source: GT5U ElectrolyzerRecipes.java}
   steel_electric: {at: electric_blast_furnace, circuit: 11, takes: {cast iron dust: 1, oxygen: 1000}, gives: {steel ingot: 1}, eu: 120, ticks: 100, source: CORE BlastFurnaceRecipes.java}
+  burn_coal: {at: large_bronze_boiler, takes: {coal block: 1, water: 2400}, gives: {steam: 384000}, eu: 0, ticks: 400, source: "GT5U MTELargeBoilerBase.java: 38400 L for each 1600 ticks a thing burns in a furnace"}
+  pump_water: {at: water_pump, steam: 75, gives: {water: 250}, eu: 0, ticks: 20, source: "GT5U MTESteamWaterPump.java: the least it gives in any land of the Overworld"}
+  stainless: {at: electric_blast_furnace, circuit: 11, takes: {stainless steel dust: 1, oxygen: 1000}, gives: {stainless steel ingot: 1}, eu: 480, ticks: 1200, source: "CORE BlastFurnaceRecipes.java: 1700 degrees"}
+  kanthal: {at: electric_blast_furnace, circuit: 11, takes: {kanthal dust: 1, oxygen: 1000}, gives: {hot kanthal ingot: 1}, eu: 480, ticks: 900, source: "the same: 1800 degrees, and cupronickel coils give 1801"}
+  steel_iron: {at: electric_blast_furnace, circuit: 11, takes: {iron dust: 1, coal dust: 1, oxygen: 1000}, gives: {steel ingot: 1, carbon dioxide: 250}, eu: 120, ticks: 500, source: the same}
+  split_tin: {at: electrolyzer, takes: {cassiterite sand dust: 3}, gives: {tin dust: 1, oxygen: 2000}, eu: 30, ticks: 132, source: "GT5U ProcessingDust.java and MaterialsInit.java (loadCassiteriteSand): reckoned from the protons, not found as a line of its own"}
   aluminium: {at: electric_blast_furnace, takes: {alumina dust: 10, cryolite dust: 5}, gives: {aluminium ingot: 4}, eu: 120, ticks: 1600, source: "CORE BlastFurnaceRecipes.java: 963 degrees, no circuit and no gas"}
   mix_rubber: {at: chemical_reactor, takes: {raw rubber dust: 9, sulfur dust: 1}, gives: {molten rubber: 1296}, eu: 16, ticks: 600, source: GT5U ChemicalRecipes.java}
   coat_cable: {at: assembler, circuit: 24, takes: {tin wire: 1, molten rubber: 144}, gives: {tin cable: 1}, eu: 7, ticks: 100, source: GT5U ProcessingWire.java}
   hatch: {at: assembler, circuit: 4, takes: {hull: 1, tin cable: 2, circuit: 1, coil: 2, pump: 1, lubricant: 2000}, gives: {energy hatch: 1}, eu: 30, ticks: 200, source: CORE AssemblerRecipes.java}
   split_brick: {at: electrolyzer, takes: {brick dust: 17}, gives: {alumina dust: 5, silicon dioxide dust: 12}, eu: 10, ticks: 1092, source: CORE ElectrolyzerRecipes.java}
+  split_clay: {at: mv_electrolyzer, takes: {clay dust: 16}, gives: {alumina dust: 5, silicon dioxide dust: 6, sodium dust: 2, lithium dust: 1, water: 2000}, eu: 120, ticks: 160, source: CORE ElectrolyzerRecipes.java}
+  split_ruby: {at: mv_electrolyzer, takes: {ruby dust: 6}, gives: {chrome dust: 1, alumina dust: 5}, eu: 60, ticks: 144, source: CORE ElectrolyzerRecipes.java}
+  split_pyrolusite: {at: electrolyzer, takes: {pyrolusite dust: 3}, gives: {manganese dust: 1, oxygen: 2000}, eu: 30, ticks: 78, source: "GT5U ProcessingDust.java, reckoned as split_tin is, by the MV to HV route"}
+  mix_kanthal: {at: mv_mixer, circuit: 1, takes: {iron dust: 1, aluminium dust: 1, chrome dust: 1}, gives: {kanthal dust: 3}, eu: 120, ticks: 300, source: GT5U MixerRecipes.java}
+  mix_stainless: {at: mv_mixer, circuit: 2, takes: {iron dust: 6, nickel dust: 1, manganese dust: 1, chrome dust: 1}, gives: {stainless steel dust: 9}, eu: 120, ticks: 900, source: "CORE MixerRecipes.java (GT5U has another with circuit 1: 4 iron, 3 invar, 1 manganese, 1 chrome)"}
+  mix_coolant: {at: mv_mixer, circuit: 4, takes: {lapis dust: 1, distilled water: 1000}, gives: {coolant: 1000}, eu: 48, ticks: 256, source: "GT5U MixerRecipes.java. With plain water it takes 125 and gives 125, for the same dust and time"}
+  cool_kanthal: {at: mv_chemical_bath, takes: {hot kanthal ingot: 1, coolant: 250}, gives: {kanthal ingot: 1, hot coolant: 250}, eu: 120, ticks: 800, source: CORE ChemicalBathRecipes.java}
+  ferment: {at: fermenter, takes: {sapling: 1, water: 50}, gives: {biomass: 50}, eu: 0, ticks: 1, source: "config/forestry/common.cfg sets game.mode=HARD, and gamemodes/HARD.cfg gives a sapling 50 and a compost 150 rounds of 48. Its power and time were not read"}
+  distil_ethanol: {at: distillery, circuit: 1, takes: {biomass: 40}, gives: {ethanol: 20}, eu: 24, ticks: 16, source: CORE DistillationRecipes.java}
+  burn_sulfur: {at: mv_chemical_reactor, circuit: 3, takes: {sulfur dust: 1, oxygen: 2000}, gives: {sulfur dioxide: 1000}, eu: 8, ticks: 60, source: GT5U ChemicalRecipes.java}
+  sulfur_trioxide: {at: chemical_reactor, circuit: 11, takes: {oxygen cell: 1, sulfur dioxide: 1000}, gives: {sulfur trioxide cell: 1}, eu: 30, ticks: 200, source: the same}
+  sulfuric_acid: {at: mv_chemical_reactor, circuit: 11, takes: {sulfur trioxide cell: 1, water: 1000}, gives: {sulfuric acid cell: 1}, eu: 8, ticks: 320, source: the same}
+  ethylene: {at: mv_chemical_reactor, circuit: 11, takes: {sulfuric acid cell: 1, ethanol: 1000}, gives: {ethylene: 1000, diluted sulfuric acid cell: 1}, eu: 120, ticks: 1200, source: the same}
+  plastic: {at: chemical_reactor, circuit: 9, takes: {oxygen cell: 8, ethylene: 1152}, gives: {molten polyethylene: 1728, empty cell: 8}, eu: 30, ticks: 1120, source: "the same. Circuit 1: a cell and 144 for 216, in 160"}
+  engrave_logic: {at: mv_laser_engraver, takes: {silicon wafer: 1}, gives: {logic wafer: 1}, eu: 120, ticks: 1200, source: "GT5U LaserEngraverRecipes.java, with a red lens in the other slot, which is not used up"}
+  engrave_ram: {at: mv_laser_engraver, takes: {silicon wafer: 1}, gives: {RAM wafer: 1}, eu: 120, ticks: 1200, source: "the same, with a cyan lens"}
+  cut_logic: {at: mv_cutting_machine, takes: {logic wafer: 1, water: 168}, gives: {logic chip: 8}, eu: 60, ticks: 1800, source: "CORE CuttingMachineRecipes.java; RecipeMaps.cutterRecipes: with water twice the ticks. Lubricant would halve them"}
+  cut_ram: {at: mv_cutting_machine, takes: {RAM wafer: 1, water: 270}, gives: {RAM chip: 32}, eu: 96, ticks: 1800, source: the same}
+  hv_circuit: {at: circuit_assembler, takes: {good integrated circuit: 1, logic chip: 2, RAM chip: 2, transistor: 4, fine electrum wire: 8, annealed copper bolt: 8, molten tin: 144}, gives: {advanced circuit: 1}, eu: 30, ticks: 800, source: "CORE CircuitAssemblerRecipes.java; SubstituteFluidStack.java for the tin"}
+  good_circuit: {at: circuit_assembler, takes: {phenolic board: 1, basic integrated circuit: 2, resistor: 4, diode: 4, fine gold wire: 4, silver bolt: 4, molten tin: 144}, gives: {good integrated circuit: 1}, eu: 24, ticks: 400, source: the same}
+  extrude_rod: {at: mv_extruder, takes: {aluminium ingot: 1}, gives: {aluminium rod: 2}, eu: 120, ticks: 100, source: "GT5U ProcessingShaping.java, 30 EU and 200 ticks, which a machine of MV does at twice the speed for four times the power; the rod shape in the other slot is not used up"}
   spin_resin: {at: centrifuge, takes: {resin: 1}, gives: {raw rubber dust: 3, refined glue: 100}, eu: 5, ticks: 300, source: GT5U CentrifugeRecipes.java}
   mix_mica: {at: mixer, circuit: 2, takes: {mica dust: 3, resin: 1}, gives: {mica pulp: 4}, eu: 7, ticks: 400, source: CORE MixerRecipes.java}
   press_mica: {at: forming_press, circuit: 1, takes: {mica pulp: 4, asbestos dust: 1}, gives: {mica sheet: 4}, eu: 28, ticks: 400, source: CORE FormingPressRecipes.java}
@@ -239,11 +355,18 @@ fluids:
   water: water
   steam: steam
   oxygen: oxygen
+  carbon dioxide: carbondioxide
   creosote: creosote
+  distilled water: ic2distilledwater
+  coolant: ic2coolant
+  hot coolant: ic2hotcoolant
   lubricant: lubricant
   refined glue: refinedglue         # GT5U LoaderGTBlockFluid.java; a cell takes it, and nothing of `glue` (seen in the lab)
   molten tin: molten.tin
   molten rubber: molten.rubber
+  biomass: biomass                  # Forestry's; IC2 has another, ic2biomass
+  ethanol: bioethanol
+  molten polyethylene: molten.plastic
   smeltery glass: glass.molten      # an assembler takes it for `molten.glass` (seen in the lab)
 
 fuel:                   # a boiler gets a tenth of a thing's furnace ticks as heat, a degree each (MTEBoilerBronze.updateFuel)

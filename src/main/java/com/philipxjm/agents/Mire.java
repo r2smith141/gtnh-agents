@@ -15,6 +15,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
 import com.philipxjm.agents.sight.Sight;
@@ -29,7 +30,9 @@ final class Mire extends Skill {
 
     /** What it costs in ticks to wade on by a cell, and to walk one. */
     private static final int WADE = 55, WALK = 6;
-    private static final int FAR = 24, TRIES = 14;
+    /** What it is worth, in ticks, to keep the head over it. */
+    private static final int BREATH = 2000;
+    private static final int FAR = 24, TRIES = 14, UP = 8;
 
     Mire() {
         super("mire");
@@ -120,15 +123,15 @@ final class Mire extends Skill {
 
     /** The cells to wade through, and the way (a face) the bank is dug at their end; -1 with nothing to dig. */
     private List<Spot> way;
-    private int bank;
+    private int bank = -1;
 
     @Override
     Map<String, Object> run() throws Exception {
         World w = w();
         int[] was = null;
         for (int tries = 0; tries < TRIES; tries++) {
-            if (!in(p())) return Agent.yes();
-            land();
+            if (!in(p())) break;
+            sink();
             Sight.near(p());
             int[] c = cell();
             if (!look(c)) return Agent.no("no way out of it is seen");
@@ -136,7 +139,8 @@ final class Mire extends Skill {
             Spot last = way.get(way.size() - 1);
             // (The last cells, on a line with the bank, are waded while it is dug: there is breath for little.)
             int upTo = way.size();
-            if (bank >= 0) while (upTo > 1 && way.size() - upTo < 3 && way.get(upTo - 2).y == last.y && ahead(way.get(upTo - 2), last)) upTo--;
+            // (Only what has been seen from here is dug from here. The rest is come to first.)
+            if (bank >= 0 && seen(last, bank)) while (upTo > 1 && way.size() - upTo < 3 && way.get(upTo - 2).y == last.y && ahead(way.get(upTo - 2), last)) upTo--;
             for (int i = 0; i < upTo && there; i++) there = wade(way.get(i).x, way.get(i).y, way.get(i).z);
             if (!there || bank < 0) continue;
             c = new int[] { last.x, last.y, last.z };
@@ -144,7 +148,7 @@ final class Mire extends Skill {
             // (The head's cell first: it lets nothing in till the feet's is open too, or less.)
             boolean open = true;
             try {
-                for (int up = 1; up >= 0 && open; up--) if (firm(w, nx, c[1] + up, nz)) {
+                for (int up = 1; up >= 0 && open; up--) if (!open(w, nx, c[1] + up, nz)) {
                     a.forward = 1F; // (it looks at what it digs, and so goes to it)
                     open = ok(dig(nx, c[1] + up, nz, false, 4));
                 }
@@ -159,7 +163,24 @@ final class Mire extends Skill {
             // (What ran in after the body dries up by and by, now that nothing feeds it.)
             for (int i = 0; i < 200 && in(p()); i++) pause();
         }
-        return in(p()) ? Agent.no("still in it") : Agent.yes();
+        if (in(p())) return Agent.no("still in it");
+        up();
+        return Agent.yes();
+    }
+
+    /** The bank of a pool dug into and shut behind is a hole with no way on: opened up, if the open is near over it. */
+    private void up() {
+        int[] c = cell();
+        Burrow.Goal open = Burrow.open(w());
+        if (bank < 0 || w().provider.hasNoSky || open.met(c[0], c[1], c[2]) || Scan.top(w(), c[0], c[2]) - c[1] > UP) return;
+        wading = false;
+        tunnel(open, "the open", 600);
+        wading = true;
+    }
+
+    /** Whether the bank by a cell has been seen where it is to be dug. */
+    private boolean seen(Spot s, int f) {
+        return Sight.block(w(), s.x + FX[f], s.y, s.z + FZ[f]) != null && Sight.block(w(), s.x + FX[f], s.y + 1, s.z + FZ[f]) != null;
     }
 
     /** Whether a cell lies on the line that leads through the last one into the bank. */
@@ -176,6 +197,39 @@ final class Mire extends Skill {
         } catch (Failed e) {
             // (Not to be shut: the next bank is dug, further from it.)
         }
+    }
+
+    /**
+     * Down till something bears: a block put under the feet on the way, where one goes down. Who goes in from the edge
+     * so stays with the head over it, and has all the breath the digging takes.
+     */
+    private void sink() {
+        // (Asked twice: a body just come in counts as standing still, till it has moved.)
+        for (int i = 0, still = 0; i < 100 && (still = settled() ? still + 1 : 0) < 3; i++) {
+            EntityPlayerMP p = p();
+            if (!under(Terrain.floor(p.posX), Terrain.floor(p.boundingBox.minY + 1e-3D) - 1, Terrain.floor(p.posZ))) pause();
+        }
+    }
+
+    /** A block put into a cell of it that is to be stood on, from where the body is; false if none goes down there. */
+    private boolean under(int x, int y, int z) {
+        World w = w();
+        EntityPlayerMP p = p();
+        if (!bad(w, x, y, z) || Inv.count(p, fill()) == 0 || p.boundingBox.intersectsWith(AxisAlignedBB.getBoundingBox(x, y, z, x + 1D, y + 1D, z + 1D))) return false;
+        MovingObjectPosition hit = faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D);
+        if (hit == null || !Inv.hold(a, fill())) return false;
+        a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+        a.sneak = true;
+        try {
+            Packets.place(a.handler, hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, p.inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - hit.blockX), (float) (hit.hitVec.yCoord - hit.blockY),
+                (float) (hit.hitVec.zCoord - hit.blockZ));
+            Packets.swing(a.handler);
+            pause();
+        } finally {
+            a.sneak = false;
+        }
+        Sight.near(p);
+        return !bad(w, x, y, z);
     }
 
     /** To the middle of a cell on the level (or below it: it is sunk to); false if it is not come to. */
@@ -213,6 +267,7 @@ final class Mire extends Skill {
     /** The cheapest way out from a cell; false if there is none. */
     private boolean look(int[] c) {
         World w = w();
+        boolean over = !bad(w, c[0], c[1] + 1, c[2]);
         Map<Long, Integer> best = new HashMap<>();
         PriorityQueue<Spot> q = new PriorityQueue<>((s, t) -> Integer.compare(s.cost, t.cost));
         q.add(new Spot(c[0], c[1], c[2], 0, null));
@@ -240,7 +295,7 @@ final class Mire extends Skill {
                         y--;
                         fall++;
                     }
-                    if (!open(w, x, y - 1, z) && !burns(w, x, y - 1, z)) q.add(new Spot(x, y, z, cost + 10 * fall, s));
+                    if (!open(w, x, y - 1, z) && !burns(w, x, y - 1, z)) q.add(new Spot(x, y, z, cost + 10 * fall + (over && fall > 0 && bad(w, x, y + 1, z) ? BREATH : 0), s));
                     continue;
                 }
                 int dug = dug(x, y, z, f);

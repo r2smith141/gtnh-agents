@@ -16,9 +16,11 @@ session's plan gives you, such as the first cotton: then post the `gather` job t
 ## Two kinds of search
 
 **Asked for by the scheduler.** When a gather job finds none seen, two scouts go out by themselves, each to a side nobody
-has been to, 256 blocks and then 512. You hear of it only when there is nowhere left.
+has been to, 256 blocks and then 512. You hear of it only when there is nowhere left. What is not worth the walk, coal at the
+surface say, you end with `python -m scheduler --port 25660 search "~coal" off` (the block as the job's `what` has it), and take up
+again with `on`.
 
-**Yours, ahead of need.** This is most of your work. Read what the route wants next (`gather` in `brain/route/lv.json` and `mv.json`: the
+**Yours, ahead of need.** This is most of your work. Read what the route wants next (`gather` in `brain/route/lv.json`, `mv.json` and `hv.json`: the
 block, the pick level, a hint where to look) and have it found an hour early. One job a heading, several kinds in one:
 
     job {goal: "Look north for copper, tin and gypsum", team: "scouting", routine: "scout",

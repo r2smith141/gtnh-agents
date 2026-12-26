@@ -17,7 +17,6 @@ import asyncio
 import re
 import time
 from gtnh import Failed
-from gtnh.hands import put_from
 from gtnh.body import WEARS
 
 LONG = True  # (Fed first, and with food along.)
@@ -333,11 +332,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     async def shut(cells, i):
         """Shut what was opened on something, from the step before it. Whether it is shut."""
-        near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} | set(cells)
         try:
-            # (With something flowing in, no way is dug back to it.)
-            if not any(LIQUID.search(b.get("id") or "") for b in (await blocks(near)).values()):
-                await back(i)
+            await back(i)
         except Failed as f:
             if f.kind in ("died", "busy"):
                 raise
@@ -352,7 +348,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 todo.insert(0, over)
             for c in todo:
                 # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
-                await put_from(body, c, FILL, steps[i])
+                await body.attempt("place", at=list(c), what=FILL, from_=list(steps[i]))
             # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well. But where there is gravel
             # more may be on its way, and the gap over it opens only then: so that is looked at once more, a moment later.)
             there = {**{c: await settled(c) for c in cells}, **(await blocks([over]) if over else {})}
@@ -375,15 +371,9 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         """The gap over a step shut with a block, from that cell of the feet: lava or water that finds its way in there later runs down the
         stair after him. Whether there is none any more."""
         if await gap_over(i):
-            await put_from(body, over_step(i), FILL, steps[stand])
+            await body.attempt("place", at=list(over_step(i)), what=FILL, from_=list(steps[stand]))
             return firm(await settled(over_step(i)))
         return True
-
-    async def runs_in(i):
-        """The lava or water that has found its way into the gap over a step: (what, where), or None."""
-        c = over_step(i)
-        id = (await body.block(list(c))).get("id") or ""
-        return ("lava" if "lava" in id.lower() else "water" if "water" in id.lower() else id, c) if LIQUID.search(id) else None
 
     async def stop_at(found, i):
         body.say(f"{found[0]} at {found[1]}")
@@ -595,8 +585,6 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             else:
                 return await stop_at(("no firm ground to stand on", floor), i)
         capped = not slid_in or await cap(i, i - 1)     # (Where it is out of sight from here, once more from in there.)
-        if not capped and (found := await runs_in(i)):
-            return await stop_at(found, i)  # (Not in under it.)
         mine.update(new)
         for left in (2, 1, 0):
             try:
@@ -626,8 +614,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                         return await step(i, (dug_here, refilled, landed + 1))
                     raise
         if slid_in and not capped and not await cap(i, i):
-            if found := await runs_in(i):
-                return await stop_at(found, i)
+            if found := next(((b["id"], w) for w, b in (await blocks([over_step(i)])).items() if LIQUID.search(b.get("id") or "")), None):
+                return await stop_at(("lava" if "lava" in found[0].lower() else "water" if "water" in found[0].lower() else found[0], found[1]), i)
             body.got(open=[*(body.result.get("open") or []), list(over_step(i))])
         open_now.clear()
         return None
