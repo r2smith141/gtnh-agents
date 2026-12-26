@@ -117,7 +117,9 @@ class Body:
         if held and (best := max(twins, key=level)) and level(best) > level(held):
             if best["slot"] < 9:
                 await self._asked("select", {"slot": best["slot"]})
-            else:   # (As by the number key over it: the two change places.)
+            else:   # (As by the number key over it: the two change places. In his own window: in a chest's the same number is a slot of the chest.)
+                if not (s.get("window") or {}).get("own", True):
+                    await self._asked("close", {})
                 await self._asked("click", {"slot": best["slot"], "button": held["slot"], "mode": 2})
 
     async def _pick_to_hand(self, at):
