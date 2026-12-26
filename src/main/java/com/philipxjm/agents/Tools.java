@@ -112,7 +112,8 @@ final class Tools {
             + "where is level and nobody's. Only ground that has been seen (? elsewhere). Under a roof (the Nether) it is the floor of the cavern at a height: the agent's own, or 'y'.", NAME,
             "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)",
             "y:integer:under a roof: the height whose floor is meant (where the agent stands unless given)");
-        tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
+        tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place; \"seen\": false for "
+            + "what is only heard, a little way off, through a wall.", NAME,
             "range:number:blocks, 64 at most (16 unless given)");
         tool("inbox", "What players have asked of the agents in the game's chat: a line beginning with an agent's name (\"Ada, get some iron\") or with \"agents\" "
             + "(to: \"*\", for whichever agents suit). Each ask says who asked, of whom, the words, where the asker stood, and what block they were looking at "
