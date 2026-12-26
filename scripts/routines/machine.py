@@ -1,6 +1,7 @@
 """Give a machine its things and bring out what it makes. With 'leave' it is only loaded: 'collect' brings it out.
-Things put in and still there are not taken for its work. The machine's power is somebody else's care; but one that runs on steam is
-given no more at a time than its tank has steam for: a round that runs short begins again, and again, and eats all the steam there is.
+Things put in and still there are not taken for its work. The machine's power is somebody else's care, but one that runs on steam
+gets no more than its tank has steam for: told of 'steam' litres it is loaded once it holds them, and else it is fed round by round. One
+that runs dry forgets what it has done and begins again, and with too few boilers it never ends.
 A cauldron has no window: what is to be washed is clicked on it, and it is filled from a bucket when it is empty."""
 import math
 import re
@@ -8,6 +9,7 @@ import time
 
 from gtnh import Failed
 
+WAITS = 300     # seconds that the steam for a whole lot is waited for
 WATER = "minecraft:water"
 FULL = {"IguanaTweaksTConstruct:clayBucketWater@0": "IguanaTweaksTConstruct:clayBucketFired@0", "minecraft:water_bucket@0": "minecraft:bucket@0"}
 
@@ -77,6 +79,25 @@ async def one_sort(body, store, put):
                 p = {**p, "what": best}
         out.append(p)
     return out
+
+
+async def gathered(body, at, machine, steam):
+    """Wait till a machine has its steam. (A mod from before 2026-12-25 does not tell how much there is.)"""
+    waited, last = 0, None
+    while steam:
+        gt = (await body.block(at, machine=True)).get("gregtech", {})
+        if "getStoredSteam" not in gt:
+            return
+        # (GregTech's count is of two litres each. The last little is not waited for: a full tank is never quite full.)
+        has, room = 2 * gt["getStoredSteam"], 2 * gt.get("getSteamCapacity", 16000)
+        if has >= min(steam, 0.95 * room):
+            return
+        if waited >= WAITS or waited >= 60 and has <= last:
+            raise Failed(f"only {has} of {steam} L of steam in the {machine or 'machine'}, " + ("and no more comes: are its boilers lit, watered and joined to it?" if has <= last else "too few boilers for it"), "time")
+        if waited % 30 == 0:
+            last = has
+        await body.sleep(5, f"steam for the {machine or 'machine'}")
+        waited += 5
 
 
 MARGIN = 1.05       # others may draw on the same boiler
@@ -237,7 +258,7 @@ async def steamed(body, at, put, machine, store, leave):
     return {}
 
 
-async def run(body, at, put=(), machine=None, take=None, store=None, leave=False, wait=600):
+async def run(body, at, put=(), machine=None, take=None, store=None, leave=False, wait=600, steam=0):
     need = {}
     if store and put:
         await body.come_to(store)
@@ -258,7 +279,7 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
     if machine == "cauldron" or (await body.block(at)).get("id") == "minecraft:cauldron":
         body.say("washing")
         return await wash(body, at, put, store, before)
-    if put and not take:
+    if put and not take and not steam:
         await body.reach(at)
         if boiled(await body.block(at, machine=True)):
             return await steamed(body, at, put, machine, store, leave)
@@ -276,6 +297,14 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
         if 0 < 64 - there < p.get("count", 1):
             over[p["what"]] = p["count"] - (64 - there)
             put = [*put[:i], {**p, "count": 64 - there}, *put[i + 1:]]
+    try:
+        # (Only now, as he stands at it: what a machine holds is told to nobody who does not see it.)
+        await gathered(body, at, machine, steam)
+    except Failed:
+        if store and before:
+            await body.come_to(store)
+            await body.stow(store, before)
+        raise
     try:
         a = await window(body, at, put=moves(put))
         if a.get("short"):

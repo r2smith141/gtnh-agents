@@ -32,6 +32,7 @@ STRIDE = 8   # so many steps are walked at a time
 LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
 STAYS = ("a cave", "a cave under the floor", "ore all over the way", "loose ground that keeps coming down")  # with 'stay' he waits at these
+LANDS = 8    # tenths of a second that loose ground is given to come down
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -108,6 +109,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         high = a["low"] + (36 if c == "+" else max(0, figure(c)))
         # (Beside the drop itself, and by a drop where something built or a tree's foot is marked, no height is to be had: it is taken to
         # be no lower than the ground he begins on, so that a cave is one.)
+        # (Where higher ground hides it, or a tree stands, it is about as high as what is known right beside it.)
+        if top and c != "+" and figure(c) < 0 and a["low"] >= top - 8:
+            near = [figure(shown(a, x + k, z + m)) for k in (-1, 0, 1) for m in (-1, 0, 1)]
+            return max(a["low"] + max(near) if max(near) >= 0 else top - 1, high), c
         return max(high, top - 1) if top and (c == "+" or figure(c) < 0 and a["low"] < top - 8) else high, c
 
     if top is None:
@@ -334,11 +339,41 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 raise
             if (await body.pulse())["pos"][1] < steps[i][1] - 0.5:
                 return False  # (Shut from below, the hole would be shut over his own head.)
-        good = True
-        for c in reversed(cells):
-            if not firm(await body.block(list(c))):
-                good = (await body.attempt("place", at=list(c), what=FILL)).get("ok") is not False and good
-        return good
+        # (The gap that gravel leaves over the next step lies beside the room over his head: what comes down there runs into the stair, over
+        # the blocks put below it. So it is the first, as lava fills what is open under it before it comes across.)
+        over = over_step(i + 1) if i + 1 < len(steps) and not level_at(i + 1) else None
+        for again in range(5):
+            todo = [c for c in reversed(cells) if not firm(await body.block(list(c)))]
+            if over and await gap_over(i + 1):
+                todo.insert(0, over)
+            for c in todo:
+                # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
+                await body.attempt("place", at=list(c), what=FILL, from_=list(steps[i]))
+            # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well. But where there is gravel
+            # more may be on its way, and the gap over it opens only then: so that is looked at once more, a moment later.)
+            there = {**{c: await settled(c) for c in cells}, **(await blocks([over]) if over else {})}
+            if all(firm(b) for c, b in there.items() if c != over) and not (over and await gap_over(i + 1)):
+                if not todo or not any(LOOSE.search(b.get("id") or "") for b in there.values()):
+                    return True
+            await asyncio.sleep(0.4 if not todo else 0.2)    # (What is falling stands in the way of a block for a moment.)
+        return False
+
+    over_step = lambda i: (steps[i][0], cells(i)[0][1] + 1, steps[i][2])
+
+    async def gap_over(i):
+        """Whether the cell over a step lies open under the ground, as gravel leaves it that came down from there. (Lava is let in wherever it is,
+        and where the map has no height nobody knows that it is open sky.)"""
+        x, y, z = c = over_step(i)
+        b, (high, mark) = await body.block(list(c)), ground(x, z)
+        return bool(LIQUID.search(b.get("id") or "")) or bool(b.get("air")) and (y <= high or figure(mark) < 0)
+
+    async def cap(i, stand):
+        """The gap over a step shut with a block, from that cell of the feet: lava or water that finds its way in there later runs down the
+        stair after him. Whether there is none any more."""
+        if await gap_over(i):
+            await body.attempt("place", at=list(over_step(i)), what=FILL, from_=list(steps[stand]))
+            return firm(await settled(over_step(i)))
+        return True
 
     async def stop_at(found, i):
         body.say(f"{found[0]} at {found[1]}")
@@ -365,7 +400,27 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await asyncio.sleep(0.1)
         return b
 
-    async def step(i):
+    async def fallen(new, opened, was, b):
+        """After b was dug. Gravel over a hole hangs for a moment, and is nothing at all while it falls: the gap it left was taken for a cave, and he was
+        sent into a step that it lay in. So it is given time to land, if there is any right over what he opened, or a gap that he did not
+        dig ('was': what lay open before); but not a look longer once something lies in what he opened, or lava or water is known beside
+        it or beside what comes down."""
+        over = (new[0][0], new[0][1] + 1, new[0][2])
+        column = [(over[0], over[1] + k, over[2]) for k in range(4)]
+        beside = {tuple(p + d for p, d in zip(q, s)) for q in (*new, *column) for s in SIDES} | {*new, *column}
+        slid = lambda c: any(g[0] == c[0] and g[2] == c[2] and g[1] <= c[1] <= g[4] for g in gaps)  # (Where an earlier run had gravel come down.)
+        for _ in range(LANDS):
+            there = await blocks(beside)
+            if any(LIQUID.search(q.get("id") or "") for q in there.values()):
+                return
+            if any(not there[o].get("air") for o in opened):
+                return  # (It is down.)
+            tops = {(o[0], o[1] + 1, o[2]) for o in opened} - set(opened)
+            if not any(LOOSE.search(there[t].get("id") or "") or there[t].get("air") and t not in was and (t == over and (LOOSE.search(b.get("id") or "") or slid(t) and t not in mine) or not outside(t) and (t != over or t not in mine)) for t in tops):
+                return
+            await asyncio.sleep(0.1)
+
+    async def step(i, again=None):
         """The cells of a step opened and gone down to. What stopped it, or None.
 
         The middle one first, which is level with the feet. Whoever breaks a block goes after what it drops, and where that lies in
@@ -374,11 +429,15 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
         A level step has two cells, and nothing over them that has to go: both are dug from the step before, and what they drop lies
         on the floor, where he goes next. Only an ore is broken as the mod does it, which knows whether the pickaxe is good enough,
-        and it comes last, with the other cell open for whoever goes after the drop."""
+        and it comes last, with the other cell open for whoever goes after the drop.
+
+        'again': gravel has landed in it after all was dug, and it goes on from there: (what was dug how often, what was filled, how many
+        times so far)."""
         nonlocal dug
         s, new, flat = steps[i], cells(i), level_at(i)
         floor = (s[0], s[1] - 1, s[2])
-        open_now.clear()
+        if not again:
+            open_now.clear()
         # (What is open of the first of them may be from last time.)
         mine_now = {c for c in new if i == began + 1 and known[c].get("air")}
         if found := await danger(new, mine_now) or await under(i):
@@ -386,7 +445,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         veins = {tuple(h["at"]) for h in await body.find(ore, radius=6, limit=200)} & set(new) if flat else set()
         if len(veins) == len(new) and not hard:
             return await stop_at(("ore all over the way", new[0]), i)
-        dug_here, refilled = {}, set()  # {cell: how often it was dug}; (those filled at once, unseen what lay behind)
+        dug_here, refilled, landed = again or ({}, set(), 0)  # {cell: how often it was dug}; (those filled at once, unseen what lay behind); gravel come down later
+        hung, slid_in = 0, bool(landed)
         while True:
             # (All three looked at each time: gravel slides into those that were open, a while after, and hides the one below.)
             there = await blocks(new)
@@ -462,6 +522,12 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                     continue
                 if any(not now[o].get("air") for o in order[:order.index(c)]):
                     continue  # (Something slid in before it: that first.)
+                if "Falling Block" in br["error"] and hung < LANDS:
+                    hung += 1   # (Gravel on its way down, right before him: over in a moment. What is beside it counts first.)
+                    if found := await danger(new, {*mine_now, *open_now}):
+                        return await stop_at(found, i)
+                    await asyncio.sleep(0.1)
+                    continue
                 return await stop_at(("lava" if "lava lies" in br["error"] else br["error"], c), i)
             dug += 1
             dug_here[c] = dug_here.get(c, 0) + 1
@@ -485,6 +551,9 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 refilled.add(c)
                 dug_here[c] -= 1
                 continue
+            if not dark:    # (With a side that nobody sees the hole has been open for a second already, and stays so no longer for this.)
+                await fallen(new, [o for o in new if o == c or o in open_now and o not in refilled], {o for o in new if known[o].get("air")}, b)
+                now = await blocks(new)
             # (Opened on the way to the drop: to be shut again with the others.)
             for o in new:
                 if now[o].get("air") and o not in open_now and o not in mine_now:
@@ -498,6 +567,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 gap = [c[0], new[0][1] + 1, c[2], c[0], new[0][1] + fell, c[2]]
                 gaps[:] = [g for g in gaps if g[:3] != gap[:3]] + [gap]
                 body.got(gaps=gaps)
+                slid_in = True
                 # (And what the gravel held back up there comes down to the stair now.)
                 room = {(c[0], new[0][1] + k, c[2]) for k in range(1, fell + 1)}
                 wet = [w for w in {tuple(p + d for p, d in zip(r, s)) for r in room for s in SIDES} | room if w not in new]
@@ -514,6 +584,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 await body.order("place", at=list(floor), what=FILL)  # (Out of a slope: a step of its own.)
             else:
                 return await stop_at(("no firm ground to stand on", floor), i)
+        capped = not slid_in or await cap(i, i - 1)     # (Where it is out of sight from here, once more from in there.)
         mine.update(new)
         for left in (2, 1, 0):
             try:
@@ -525,19 +596,27 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 # known beside it meanwhile counts first.)
                 if f.kind != "unreachable" or "no way" not in str(f) or not left:
                     raise
-                # (Told of no way, the mod may yet walk to the nearest place it knows of. From anywhere but the step before, the hole can be neither
-                # judged nor shut. And first the wait, then the look: what comes in meanwhile is seen before he goes.)
+                # (Told of no way, the mod may yet walk to the nearest place it knows of. From anywhere but the step before, or the top of the gravel that
+                # has landed in this one, the hole can be neither judged nor shut. And first the wait, then the look: what comes in meanwhile is seen before he goes.)
                 await asyncio.sleep(0.5)
                 here, last = (await body.pulse())["pos"], steps[i - 1]
-                if max(abs(here[0] - last[0] - 0.5), abs(here[2] - last[2] - 0.5)) > 1 or abs(here[1] - last[1]) > 0.6:
+                on_it = [int(v // 1) for v in here] == [s[0], s[1] + 1, s[2]]
+                if not on_it and (max(abs(here[0] - last[0] - 0.5), abs(here[2] - last[2] - 0.5)) > 1 or abs(here[1] - last[1]) > 0.6):
                     raise
                 there = await blocks((*new, floor))
                 balks.append({"step": i, "saw": {" ".join(map(str, c)): b.get("id") or "unseen" for c, b in there.items()}})
                 body.got(balks=balks)
                 if found := await danger(new, set(new)):
                     return await stop_at(found, i)
-                if any(not there[c].get("air") for c in new):
+                if inside := [there[c] for c in new if not there[c].get("air")]:
+                    if landed < 3 and all(LOOSE.search(b.get("id") or "") for b in inside):
+                        await back(i - 1)
+                        return await step(i, (dug_here, refilled, landed + 1))
                     raise
+        if slid_in and not capped and not await cap(i, i):
+            if found := next(((b["id"], w) for w, b in (await blocks([over_step(i)])).items() if LIQUID.search(b.get("id") or "")), None):
+                return await stop_at(("lava" if "lava" in found[0].lower() else "water" if "water" in found[0].lower() else found[0], found[1]), i)
+            body.got(open=[*(body.result.get("open") or []), list(over_step(i))])
         open_now.clear()
         return None
 

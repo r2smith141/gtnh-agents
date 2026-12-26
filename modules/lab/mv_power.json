@@ -1,0 +1,45 @@
+{"name": "mv_power", "status": "untested", "corner": [14, 0, 13],
+ "about": "The first MV power. A steam turbine of MV gives 128 EU a tick to an electrolyzer and an extruder of MV beside it, and a tank takes the electrolyzer's water.",
+ "do": [
+  {"place": "gregtech:gt.blockmachines@282", "facing": "north", "output": "up", "at": [14, 0, 14]},
+  {"place": "gregtech:gt.blockmachines@372", "facing": "north", "output": "up", "at": [15, 0, 14]},
+  {"place": "gregtech:gt.blockmachines@1366", "connect": ["north", "east"], "at": [14, 0, 15]},
+  {"place": "gregtech:gt.blockmachines@1366", "connect": ["north", "south", "west"], "at": [15, 0, 15]},
+  {"place": "gregtech:gt.blockmachines@1121", "facing": "north", "at": [15, 0, 16]},
+  {"place": "gregtech:gt.blockmachines@5133", "connect": ["south", "west"], "at": [16, 0, 16]},
+  {"place": "gregtech:gt.blockmachines@5133", "connect": ["north"], "at": [16, 0, 17]},
+  {"place": "TConstruct:LavaTank@0", "at": [15, 1, 14]},
+  {"place": "minecraft:cobblestone", "at": [14, 1, 14]},
+  {"place": "minecraft:cobblestone", "at": [16, 1, 14]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 13]},
+  {"place": "minecraft:cobblestone", "at": [15, 2, 13]},
+  {"place": "minecraft:cobblestone", "at": [13, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 16]},
+  {"place": "minecraft:cobblestone", "at": [15, 2, 16]},
+  {"place": "minecraft:cobblestone", "at": [15, 2, 17]},
+  {"use": "gregtech:gt.metaitem.01@32610", "side": "up", "sneak": true, "at": [15, 0, 14]}],
+ "tests": [
+  {"name": "clay_to_alumina", "about": "On 342 L of steam a tick two loads of clay become 10 alumina without a stop, and the water goes up into the tank.", "ticks": 1200,
+   "steps": [
+    {"fluid": "steam", "count": 342, "at": [16, 0, 17], "every": 1},
+    {"put": "gregtech:gt.metaitem.01@2805", "count": 32, "slot": 5, "at": [15, 0, 14], "tick": 600}],
+   "expect": [
+    {"item": "gregtech:gt.metaitem.01@2697", "min": 10, "max": 10, "at": [15, 0, 14]},
+    {"fluid": "water", "min": 3900, "max": 4000, "at": [15, 1, 14]}]},
+  {"name": "rods", "about": "At the end of the cable the extruder makes 4 rods of 2 aluminium.", "ticks": 1000,
+   "steps": [
+    {"fluid": "steam", "count": 342, "at": [16, 0, 17], "every": 1},
+    {"put": "gregtech:gt.metaitem.01@32351", "count": 1, "slot": 5, "at": [14, 0, 14], "tick": 600},
+    {"put": "gregtech:gt.metaitem.01@11019", "count": 2, "slot": 6, "at": [14, 0, 14], "tick": 600}],
+   "expect": [
+    {"item": "gregtech:gt.metaitem.01@23019", "min": 4, "max": 4, "at": [14, 0, 14]}]},
+  {"name": "too_little_steam", "about": "On the steam of ten boilers a load that would take 1600 ticks is not done in 2000. This is why it wants 23.", "ticks": 2700,
+   "steps": [
+    {"fluid": "steam", "count": 150, "at": [16, 0, 17], "every": 1},
+    {"put": "gregtech:gt.metaitem.01@2805", "count": 64, "slot": 5, "at": [15, 0, 14], "tick": 600},
+    {"put": "gregtech:gt.metaitem.01@2805", "count": 64, "slot": 6, "at": [15, 0, 14], "tick": 600}],
+   "expect": [
+    {"item": "gregtech:gt.metaitem.01@2697", "max": 35, "at": [15, 0, 14]}]}]}

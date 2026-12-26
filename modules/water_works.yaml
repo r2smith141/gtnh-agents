@@ -1,0 +1,69 @@
+name: water_works
+about: Water without hands. A steam pump fills a wooden tank of 400 buckets, and the tank gives it out by pipe. It keeps two large boilers in water in any land of the Overworld.
+status: untested
+size: [7, 4, 6]
+
+legend:
+  C: {is: water_pump, facing: north}
+  W: {is: wooden_casing}
+  R: {is: bronze_frame}
+  H: {is: steam_hatch, facing: south}
+  O: {is: output_hatch, facing: east}
+  T: {is: water_siding}
+  s: {is: bronze_pipe, joins: [H]}
+  r: {is: water_pipe, joins: [O]}       # up from the pump
+  t: {is: water_pipe, joins: [T]}       # into the tank from above
+  o: {is: water_pipe, joins: [T]}       # and out of its side
+
+layers:
+  - - "......."
+    - "WCW.TTT"
+    - "WWW.TTT"
+    - "WWW.TTT"
+    - "HWOr..."
+    - "s......"
+  - - "......."
+    - ".R..TTT"
+    - "....T.T"
+    - "R.R.TTT"
+    - ".R.r..."
+    - "......."
+  - - "......."
+    - ".R..TTT"
+    - ".R..TTT"
+    - "RRR.TTT"
+    - ".R.r..o"
+    - "......o"
+  - - "......."
+    - "......."
+    - "......."
+    - "....t.."
+    - "...rr.."
+    - "......o"
+
+ports:
+  - {name: steam, type: steam, way: in, at: [0, 0, 5], face: south, by: pipe, rate: 75}
+  - {name: water, type: fluid, way: out, at: [6, 3, 5], face: south, by: pipe, rate: 12}
+  - {name: tank, type: fluid, way: both, at: [4, 1, 1], to: [6, 1, 1], face: north, by: hand, takes: water in buckets, gives: the same}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [6, 1, 0], why: a body stands here to use the tank and the pump}
+
+runs:
+  - {at: [1, 0, 1], recipe: pump_water, duty: 1}
+
+tend:
+  - The pump takes 75 L of steam a tick. It gives 1500 L of water a second times the land's rainfall, 600 in the plains and never less than 250. Two large boilers drink 240.
+  - It needs steam to pump, and the boiler needs water to steam. So for the first lighting put 32 buckets into the tank by hand, used on its front.
+  - The tank fills itself a little too, faster under the open sky. Full, it has water for two large boilers for 28 minutes should the pump stop, and the pump rests.
+
+tests:
+  - name: pumps_into_the_tank
+    about: On 80 L of steam a tick the pump fills the tank from above, and water comes out by the pipe at its side.
+    ticks: 2400
+    steps:
+      - {fluid: steam, count: 80, at: [0, 0, 5], every: 1}
+    expect:
+      - {field: mMachine, at: [1, 0, 1]}
+      - {fluid: water, min: 8000, at: [5, 1, 1]}
+      - {fluid: water, min: 100, at: [6, 3, 5]}

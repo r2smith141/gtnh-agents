@@ -38,6 +38,8 @@ A file in `scripts/routines/`, with a line on what it does and `async def run(bo
 - Events: `await body.event("hurt", seconds=30)`; blocks as they come to be seen:
   `async with body.watch("ore:oreTin") as seen: block = await seen.get()`.
 - `body.memory("name")` is a dict all runs of this server share, kept over restarts.
+- `async with body.turn("tool station"):` is a turn at a table whose window is one for all (Tool Station, Part Builder, Stencil Table): what one
+  lays in it, another would take out. For one piece of work, not for a whole job: others wait for it.
 
 `python tests/runner.py` tries the runner and the routines without a server; `python tests/line.py <port> <dir>`
 tries the mod's side on a running one.

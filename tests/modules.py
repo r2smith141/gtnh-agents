@@ -50,6 +50,9 @@ def rules():
         row = raw["layers"][y][z]
         raw["layers"][y][z] = row[:x] + c + row[x + 1:]
 
+    broken("lv_machines", "a powered machine under the open sky is found", "under the open sky", lambda r: r.pop("roof"))
+    broken("lv_power", "a turbine with a block over it and none beside it is found", "steam_turbine at [1, 1, 2] stands under the open sky", lambda r: (r.pop("roof"), r["legend"].update(r={"is": "cobblestone"}), cell(r, 1, 2, 2, "r")))
+    broken("mv_power", "a roof where a body has to stand is found", "the roof at", lambda r: r["roof"].update(at=1))
     broken("ore_line", "a block on a vent is found", "vent of the machine", lambda r: cell(r, 1, 3, 1, "O"))
     broken("ore_line", "a machine off the steam is found", "no steam", lambda r: cell(r, 2, 1, 2, "."))
     broken("ore_line", "a hopper that points at nothing is found", "points at nothing", lambda r: r["legend"]["h"].update(to="west"))
@@ -60,6 +63,7 @@ def rules():
     broken("twin_blast_furnace", "feeding a furnace without naming a slot is found", "name the slot", lambda r: r["tests"][0]["steps"][0].pop("slot"))
     broken("twin_blast_furnace", "a furnace port by hopper is found", "served only by hand", lambda r: r["ports"][0].update(by="hopper"))
     broken("boiler_steam", "a pipe on a boiler's front is found", "front of the machine", lambda r: r["legend"]["B"].update(facing="south"))
+    broken("steam_works", "waiting for more steam than a machine says it holds is found", "counts by 2 L", lambda r: r["tests"][0]["first"]["expect"][0].update(min=20000))
     broken("ore_line", "a screwdriver on the wrong side is found", "front of a machine", lambda r: r["setup"][0].update(side="south"))
     broken("brickworks", "a compressor off the steam is found", "no steam", lambda r: cell(r, 1, 2, 1, "."))
     broken("storage", "an overflow too near is found", "it would take what the drawer should", lambda r: (cell(r, 6, 2, 2, "."), cell(r, 6, 1, 2, "."), cell(r, 6, 0, 2, "O"), r["legend"]["p"]["joins"].append("O"), r["legend"].pop("q")))
@@ -87,6 +91,35 @@ def rules():
     broken("electric_blast_furnace", "a stopped smoke hatch is found", "is shut by", lambda r: cell(r, 2, 4, 2, "F"))
     broken("electric_blast_furnace_steam", "a turbine turned from its hatch is found", "no power comes to the front of the energy hatch", lambda r: r["legend"]["u"].update(facing="east"))
     broken("electric_blast_furnace_steam", "a turbine off the steam is found", "no steam comes to the turbine", lambda r: cell(r, 4, 0, 3, "."))
+    broken("mv_power", "an LV machine on a cable of 128 volts is found", "blows up the lower", lambda r: r["legend"]["X"].update({"is": "wiremill"}))
+    broken("electric_blast_furnace_mv", "a turbine of MV on an energy hatch of LV is found", "blows up the lower", lambda r: r["legend"]["e"].update({"is": "energy_hatch"}))
+    broken("electric_blast_furnace_mv", "a pump against an input hatch that looks elsewhere is found", "a pump goes on the side", lambda r: r["legend"]["q"].update(facing="up"))
+    broken("electric_blast_furnace_hv", "three turbines for 480 EU are found too few", "and 378 come through", lambda r: (cell(r, 4, 0, 4, "."), r["runs"].pop(4), r["legend"].pop("b")))
+    broken("electric_blast_furnace_hv", "a cable too thin for four turbines is found", "burns at more than 1", lambda r: r["legend"]["k"].update({"is": "copper_cable"}))
+    broken("large_bronze_boiler", "a large boiler drawn from the wrong side is found", "the large boiler at", lambda r: r.update(layers=[[row[::-1] for row in l] for l in r["layers"]]))
+    broken("water_works", "a hatch with a pipe that does not hold to it is found", "is shut by", lambda r: r["legend"]["s"].update(joins=[]))
+    broken("electric_blast_furnace_mv", "steel of iron without a hatch for its gas is found", "no hatch for fluid out", lambda r: (cell(r, 1, 0, 3, "F"), r["legend"].pop("g")))
+    line = [b["place"] for at, b in sorted(m.Base("base_mv_power").lines().items()) if at[1] == 0 and at[2] == 7 and at[0] in (15, 16, 24)]
+    check("a line's wide stretch has its own pipe, and only there", [p[-4:] for p in line] == ["5123", "5133", "5133"], line)
+    for name, words, change in (
+            ("work that must take turns is found when nobody says so", "a line for steam gives 480 and is asked for", lambda r: r["joins"][3].pop("turns")),
+            ("a line of a pipe too thin is found", "its pipe carries 240", lambda r: r["joins"][0].update(pipe="large_bronze_pipe")),
+            ("a boiler whose lines together ask too much is found", "gives 960 steam in all", lambda r: (r["joins"][2]["ports"].remove("NE2.steam"), r["joins"][5]["ports"].append("NE2.steam"))),
+            ("lines that cross are found", "two lines cross", lambda r: r["joins"][1].pop("high"))):
+        raw = copy.deepcopy(m.read("base_hv"))
+        change(raw)
+        wrong = m.Base("base_hv", raw).check()
+        check(name, any(words in w for w in wrong), wrong)
+    spread = m.read("base_mv_spread")
+    near = copy.deepcopy(spread)
+    near["lines"][-1]["row"] = 7
+    wrong = m.base("base_mv_spread", near).check()
+    check("lines that meet where they must not are found", any("two lines meet" in w for w in wrong), wrong)
+    away = copy.deepcopy(spread)
+    away["lots"]["FIRST"]["at"] = [-20, 16]
+    away["lots"]["SHOP"]["at"] = [-19, 10]
+    b = m.base("base_mv_spread", away)
+    check("a lot may be moved, and its line grows", len(b.lines()) == len(m.base("base_mv_spread").lines()) + 12, len(b.lines()))
     late = copy.deepcopy(m.read("base_lv"))
     late["tests"][1]["steps"].append({"put": "minecraft:iron_ingot", "slot": 5, "at": ["NE", 3, 0, 1], "tick": 7000})
     wrong = m.Base("base_lv", late).check()
@@ -95,6 +128,12 @@ def rules():
     far.check()
     far.check_volts((0, 0, 1), 14)
     check("a machine too far down a cable is found", any("too few" in w for w in far.wrong), far.wrong)
+
+    out, chunk = m.sites(100, -200, 2), lambda s: (s[0] - 6, s[1] + 13)
+    check("a base of two chunks has room for twelve outposts, none in reach of another's smoke or its own",
+          len(out) >= 12 and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) >= 3 for a in out for b in out if a != b)
+          and all(max(-x, x - 1, abs(z)) >= 4 and max(abs(x), abs(x - 1), abs(z)) <= 5 for x, z in map(chunk, out)), out)
+    broken("blast_furnace_outpost", "an outpost that smokes too much for its chunk is found", "too much for one chunk", lambda r: r["site"].update(to_a_chunk=2))
 
     first, made = m.boiler(64, 20000)
     check("a cold boiler gives its first steam between tick 1200 and 1400", 1200 < first < 1400, first)

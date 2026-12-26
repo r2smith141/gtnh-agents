@@ -69,7 +69,10 @@ def put(name, x, z, y=TOP):
     if not state(name)["alive"]:  # (each case for itself, whatever became of the one before)
         ask("respawn", name=name)
         time.sleep(1)
-    console("gamemode 1 " + name, "tp %s %.1f %d %.1f" % (name, x + .5, y, z + .5), "clear " + name, "give %s minecraft:diamond_pickaxe" % name, "gamemode 0 " + name, "effect %s 6 1 10" % name, wait=3)
+    # (A body the chunks are not all loaded about is not ticked by the world, and breaks nothing: a while for that first.)
+    at = "tp %s %.1f %d %.1f" % (name, x + .5, y, z + .5)
+    console("gamemode 1 " + name, at, wait=6 if name == "Miner" else 1)
+    console(at, "clear " + name, "give %s minecraft:diamond_pickaxe" % name, "gamemode 0 " + name, "effect %s 6 1 10" % name, wait=3)
 
 
 def seen(x, z, y):
@@ -85,8 +88,10 @@ def seen(x, z, y):
     return [x + 3, y, z]
 
 
-places = [tower(0, 1), tower(1, 3), tower(2, 0), tower(3, 1), tower(4, 12), tower(5, 0)]
-for _, _, lines in places:
+places = [tower(0, 1), tower(1, 3), tower(2, 0), tower(3, 1), tower(4, 12), tower(5, 0), tower(6, 0)]
+for x, z, lines in places[::-1]:  # (the first last: from there it is a step to where the first case is)
+    # (Blocks are put only where chunks are loaded: near enough for that, and too far off to see into the shafts.)
+    console("tp Miner %.1f 120 %.1f" % (x + .5, Z0 + .5), wait=4)
     console(*lines, wait=1)
 time.sleep(3)
 
@@ -97,6 +102,7 @@ r, least = run("break", at=[x, TOP - 1, z], wait=40)
 s = state("Miner")
 check("the block underfoot, over a shaft nobody has seen: broken, and from beside it", r.get("ok") is True and least >= 14, [r, s["pos"], least])
 ask("stop", name="Miner")
+check("and what fell down the shaft is left there", s["pos"][1] > TOP - 7, [s["pos"]])
 
 # Down through rock with a shaft in it, to a block under where the agent stands.
 x, z, _ = places[1]
@@ -150,6 +156,14 @@ s = state("Miner")
 check("not into a hole where there was ground before", s["health"] >= 19 and s["pos"][1] > TOP - 3, [r, s["pos"], s["health"]])
 ask("stop", name="Miner")
 
+# Left on one block in the air, ten over the ground: down by breaking it, as nothing else is left to do.
+x, z, _ = places[4]
+console("setblock %d %d %d minecraft:dirt" % (x, TOP + 9, z))
+put("Miner", x, z, TOP + 10)
+r, least = run("goto", to=[x + 2.5, TOP, z + .5], wait=60)
+check("down from a single block in the air", r.get("ok") is True and least >= 8, [r, state("Miner")["pos"], least])
+ask("stop", name="Miner")
+
 # Many in one place, and pushed about, by an open shaft: out from its side, and past it.
 x, z, _ = places[2]
 crowd = ["Ash", "Bay", "Cob", "Dun"]
@@ -170,6 +184,22 @@ for n in crowd:
 put("Miner", x + 2, z)
 r, least = run("walk", to=[x - 1.5, z + .5], wait=10)
 check("walk: not into an open shaft", least >= 19 and state("Miner")["pos"][1] > TOP - 3, [r, least])
+
+# A drop into a pit in which somebody stands, with an open shaft right beside it: come down on them, it would be pushed in.
+x, z, _ = places[6]
+ask("spawn", name="Mate")
+put("Miner", x + 3, z)
+console(*["setblock %d %d %d minecraft:air" % (x + 1, TOP - k, z) for k in (1, 2, 3)])
+put("Mate", x + 1, z, TOP - 3)
+r, least = run("goto", to=[x + 1.5, TOP - 3, z + .5], walk=True, maxFall=3, wait=30)
+s, m = state("Miner"), state("Mate")
+check("not down on another who stands beside a shaft", least >= 19 and s["pos"][1] > TOP - 4 and m["pos"][1] > TOP - 4 and m["health"] >= 19, [r, s["pos"], least, m["pos"], m["health"]])
+ask("stop", name="Miner")
+ask("despawn", name="Mate")
+r, least = run("goto", to=[x + 1.5, TOP - 3, z + .5], walk=True, maxFall=3, wait=30)
+s = state("Miner")
+check("and down there once the place is free", r.get("arrived") is True and least >= 19, [r, s["pos"], least])
+
 ask("despawn", name="Miner")
 print("%d failed" % len(failed) if failed else "all passed")
 sys.exit(bool(failed))

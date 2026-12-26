@@ -1,4 +1,4 @@
-{"name": "lv_power_direct", "status": "passed", "corner": [13, 0, 13],
+{"name": "lv_power_direct", "status": "untested", "corner": [13, 0, 13],
  "about": "Ten high pressure coal boilers with two steam turbines on their pipe, no battery, and the steam let out too. 64 EU a tick or 150 L of steam, or some of each.",
  "do": [
   {"place": "gregtech:gt.blockmachines@101", "facing": "north", "at": [13, 0, 14]},
@@ -24,7 +24,15 @@
   {"place": "gregtech:gt.blockmachines@1120", "facing": "west", "at": [16, 1, 15]},
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["down", "south"], "at": [15, 2, 15]},
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["north", "south"], "at": [15, 2, 16]},
-  {"place": "gregtech:gt.blockmachines@1248", "connect": ["north"], "at": [15, 2, 17]}],
+  {"place": "gregtech:gt.blockmachines@1248", "connect": ["north"], "at": [15, 2, 17]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [13, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [17, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 16]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 16]}],
  "tests": [
   {"name": "lights_up", "about": "Lit cold, all ten steam inside 3000 ticks and both turbines have power, and the steam comes to the port.", "ticks": 3000,
    "steps": [

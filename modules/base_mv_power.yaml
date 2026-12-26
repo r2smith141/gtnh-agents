@@ -1,0 +1,99 @@
+name: base_mv_power
+about: "base_mv with the first MV power on its free lot. The thirty boilers carry the MV turbine while the electric furnace rests."
+status: untested
+
+lots:
+  NW: {module: lv_power_direct}
+  NE: {module: electric_blast_furnace_steam}
+  SW: {module: workshop}
+  SE: {module: steam_boilers}
+  NW2: {module: storage_parts}
+  NE2: {module: storage_wall}
+  SW2: {module: steam_boilers}
+  SE2: {module: mv_power}
+
+joins:                  # east of SW2's boilers the line carries 341 L a tick, more than bronze does
+  - type: steam
+    pipe: large_bronze_pipe
+    wide: {pipe: large_steel_pipe, from: 16, to: 24}
+    ports: [NW.steam, SE.steam, SW2.steam, NE.steam_a, NE.steam_b, SE2.steam]
+  - {type: power, pipe: tin_cable_4, ports: [NW.power, SW.power]}
+
+steps:
+  - From base_mv that stands. Set SE2, then lay the line to it from its end. Last take up the one bronze pipe where SW2's boilers meet the line, at x 16 and z 7, and put a large steel one there.
+
+tend:
+  - The furnace takes 299 L a tick and the MV turbine 341, and thirty boilers make 450. So they take turns, or both lose their work.
+  - "It smokes more than its air clears: 1000 a second in the west chunk with all at work, where about 520 stays clear. By simulation bodies there grow slow within an hour and are poisoned after about three, and sooner by the MV route's own reckoning, 90 minutes after the furnace is lit."
+  - So work by the batch. After an hour let the furnace and the boilers all go out for an hour. The boilers of the west chunk smoke 600 by themselves, so they are no rest.
+  - "For steady work do not add to this base. Put up `base_hv` beside no other smoke: one large boiler there gives as much steam as 64 of these for 200 a second."
+
+tests:
+  - name: mv_while_the_furnace_rests
+    about: Thirty boilers lit cold. The MV electrolyzer does eight runs without a stop, 1280 ticks, far more than its turbine holds steam for.
+    ticks: 6400
+    steps:
+      - {fluid: water, count: 32000, at: [NW, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [NW, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [NW, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [NW, 4, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [SE, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [SE, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SE, 4, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 0, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 1, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 2, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 3, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 4, 0, 1]}
+      - {fluid: water, count: 32000, at: [SW2, 0, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 1, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 2, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 3, 0, 3]}
+      - {fluid: water, count: 32000, at: [SW2, 4, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 0, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 1, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 2, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 3, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 4, 0, 1]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 0, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 1, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 2, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 3, 0, 3]}
+      - {put: "minecraft:coal", count: 16, slot: 2, at: [SW2, 4, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@2805", count: 64, slot: 5, at: [SE2, 1, 0, 1], tick: 5000}
+      - {put: "gregtech:gt.metaitem.01@2805", count: 64, slot: 6, at: [SE2, 1, 0, 1], tick: 5000}
+    expect:
+      - {item: "gregtech:gt.metaitem.01@2697", min: 40, max: 40, at: [SE2, 1, 0, 1]}
