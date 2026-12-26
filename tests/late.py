@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gravel that takes its time to fall, for scripts/routines/stair.py in the pretend world of tests/stair.py: python tests/late.py
 Nothing here is shown to work in the game."""
-import pathlib, time
+import asyncio, pathlib, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 text = (HERE / "stair.py").read_text(encoding="utf-8")
@@ -60,6 +60,32 @@ for high in 1, 2, 4:
     [w.put((x, y, -1), "minecraft:gravel") for x in (12, 13) for y in range(54, 54 + high)]
     r = bore(w)
     check(f"  and over two steps of a tunnel", r["steps"] == r["of"] and r["stopped"] is None and "balks" not in r and len(r.get("gaps", [])) == 2, r)
+
+
+class Counts(Slow):
+    """How long he waits altogether."""
+    waited = 0
+
+
+def waits(w):
+    real, w.waited = asyncio.sleep, 0
+    async def sleep(s, *a):
+        w.waited += s
+        await real(s, *a)
+    asyncio.sleep = sleep
+    try:
+        return go(w)
+    finally:
+        asyncio.sleep = real
+
+
+w = Counts()
+w.falls = 0.05
+w0 = Counts()
+waits(w0)
+w.put((5, 63, 4), "minecraft:gravel")
+r = waits(w)
+check("gravel that still rests on the roof of the step is not waited for, only what comes after it", r["steps"] == 21 and w.waited - w0.waited < 1.2, (w.waited, w0.waited, r))
 w = Slow()
 w.put((5, 63, 4), "air")
 r = go(w)
@@ -70,4 +96,35 @@ w.put((6, 63, 4), "lava")
 t = time.monotonic()
 r = go(w)
 check("lava behind the gravel: stops there, and shuts it", r["stopped"] and r["stopped"]["why"] == "lava" and r["stopped"]["shut"] and w.pos == tuple(STORE), r)
+
+
+class Behind(Slow):
+    """Gravel that stays away long, and lava that shows beside where it hung a moment after the hole is open."""
+    falls, lava, came, shut = 5, None, None, None
+
+    def loosen(self, c):
+        n = len(self.__dict__.setdefault("falling", []))
+        super().loosen(c)
+        if len(self.falling) > n and self.came is None:
+            self.came = time.monotonic() + 0.25
+
+    def get(self, c):
+        if self.came and self.lava and time.monotonic() > self.came:
+            self.cells[self.lava] = "lava"
+            self.seen.add(self.lava)
+            self.lava = None
+        return super().get(c)
+
+    async def attempt(self, o, **q):
+        if o == "place" and self.came and self.shut is None:
+            self.shut = time.monotonic()
+        return await super().attempt(o, **q)
+
+
+for up, where in (0, "beside the gap"), (2, "beside the gravel two higher up"):
+    w = Behind()
+    [w.put((5, y, 4), "minecraft:gravel") for y in range(63, 67)]
+    w.lava = (6, 63 + up, 4)
+    r = go(w)
+    check(f"lava that shows {where} while he waits: no waiting on, the hole is shut", r["stopped"] and r["stopped"]["shut"] and w.shut - w.came < 0.35, (w.shut and w.came and w.shut - w.came, r))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
