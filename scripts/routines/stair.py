@@ -23,6 +23,7 @@ FILL = "minecraft:cobblestone|minecraft:dirt"
 LIQUID = re.compile(r"lava|water|oil|fluid|quicksand|poison|sludge|acid|honey|blood", re.I)
 PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|double_plant|snow_layer", re.I)
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
+REACH = 5    # so many steps along a level tunnel lava that has got in is run from: in the overworld it flows three blocks far
 LAVA = 6     # nearer than so many blocks to lava no ore is taken out of a wall
 CLAIM, FULL = 180, 32  # seconds an ore, and what is about it, is one miner's; stacks carried with which he goes home first
 GASP, SHORT = 3, 200    # so often it is looked at how much breath he has; with fewer than so many ticks of his 300 he goes up
@@ -263,6 +264,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     async def shut(cells, i):
         """Shut what was opened on something, from the step before it. Whether it is shut."""
+        if await out_of_lava(i):
+            return False  # (To shut it he would have to go back into it.)
         try:
             await back(i)
         except Failed as f:
@@ -274,7 +277,22 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         for c in reversed(cells):
             if not firm(await body.block(list(c))):
                 good = (await body.attempt("place", at=list(c), what=FILL)).get("ok") is not False and good
+                if await out_of_lava(i):
+                    return False
         return good
+
+    async def out_of_lava(i):
+        """Lava has come to where he stands, on step i: back at once, on foot in a straight line from step to step, till it cannot follow.
+        (`goto` finds no way for one who stands in it: he stood there and burned.) Whether he had to."""
+        x, y, z = steps[i]
+        if not any("lava" in (b.get("id") or "").lower() for b in (await blocks([(x, y, z), (x, y + 1, z)])).values()):
+            return False
+        body.say("lava at his feet: back up the stair")
+        for k in range(i - 1, -1, -1):
+            await body.attempt("walk", to=[steps[k][0] + 0.5, steps[k][2] + 0.5], range=0.3, ticks=60)
+            if steps[k][1] > y + 1 or i - k > REACH:   # (It runs down and to the side, never up.)
+                break
+        return True
 
     async def stop_at(found, i):
         body.say(f"{found[0]} at {found[1]}")
