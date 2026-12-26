@@ -158,4 +158,116 @@ w.kept = {}
 check("  the next run would call it a cave", go(w)["stopped"]["why"] == "a cave", w.result)
 w.cells, w.kept = there, kept
 check("  and does not, as it is kept in mind", "too weak" in go(w)["stopped"]["why"], w.result)
+
+
+class Finds(Told):
+    """Lava or water comes into the gap just as he puts a block there, so that none goes in."""
+    liquid, n, under = "lava", 1, False
+
+    async def attempt(self, o, **q):
+        if o == "place" and tuple(q["at"]) == OVER and self.n:
+            self.n -= 1
+            self.cells[OVER] = self.liquid
+            self.seen.add(OVER)
+            return {"ok": False, "error": "there is something in the way", "kind": "other"}
+        if o == "goto" and tuple(int(v // 1) for v in q["to"]) == (5, 60, 4) and self.cells.get(OVER) == self.liquid:
+            self.under = True
+        return await super().attempt(o, **q)
+
+
+for liquid in "lava", "water":
+    for n in 1, 2, 99:
+        w = gravel(3)
+        w.__class__, w.liquid, w.n = Finds, liquid, n
+        r = go(w)
+        check(f"{liquid} finds the gap as he shuts it, {n} times in vain: he does not go in under it", not w.under and r["stopped"]["why"] == liquid and r["stopped"]["shut"] is (n < 99) and r["walked_up"], (w.under, r))
+
+
+class Swept(Told):
+    """Water behind the hole takes him a step along, and so many tries to walk back fail."""
+    fails, gone = 0, False
+
+    async def attempt(self, o, **q):
+        if o == "goto" and q.get("ticks") == 40 and self.gone:
+            self.tries = self.__dict__.get("tries", 0) + 1
+            if self.tries <= self.fails:
+                return {"ok": False, "error": "stuck on the way", "kind": "unreachable"}
+        a = await super().attempt(o, **q)
+        if o in ("dig", "break") and tuple(q["at"]) == (5, 61, 4) and not self.gone:
+            self.gone, self.pos = True, (3, 62, 4)
+        return a
+
+
+for fails in 0, 1, 99:
+    w = Swept()
+    w.fails = fails
+    w.put((5, 61, 5), "flowing_water")
+    r = go(w, stay=True)
+    check(f"a current takes him out of his cell, {fails} walks back fail: he shuts it from that cell or not at all, and goes home", r["stopped"]["why"] == "water" and r["stopped"]["shut"] == (fails < 5) and all(f == p == (4, 61, 4) for _, f, p in w.__dict__.get("put_", [])) and r["walked_up"], (r, w.__dict__.get("put_")))
+
+
+class Lagging(Told):
+    """The first blocks take long: he is on his way back to his cell, by whatever way."""
+    lag, stops = 1, 0
+
+    async def attempt(self, o, **q):
+        if o == "place" and self.lag:
+            assert q.get("wait"), "waits for it as long as it takes"
+            self.lag -= 1
+            return {"ok": True, "running": "placing"}
+        self.stops += o == "stop"
+        return await super().attempt(o, **q)
+
+
+w = Lagging()
+w.put((5, 61, 5), "flowing_water")
+r = go(w)
+check("a block that takes long is given up at once, and tried again from his cell", r["stopped"]["shut"] and w.stops == 1, (r, w.stops))
+w = Lagging()
+w.lag = 99
+w.put((5, 61, 5), "flowing_water")
+r = go(w)
+check("  and if none ever goes in, it is told as not shut", r["stopped"]["shut"] is False and w.stops == 5 and r["walked_up"], (r, w.stops))
+
+
+class Slow(Told):
+    """A server at four ticks a second: a block from his own cell takes 1.8 s, unless he is told to stop before."""
+    wants, away, doing = 7, False, ""
+
+    async def attempt(self, o, **q):
+        if o == "place":
+            self.under, self.ticks = q, 0
+        if o in ("place", "wait"):
+            self.ticks += 4 * q["wait"]
+            if self.ticks < self.wants:
+                return {"ok": True, "running": "place", "doing": self.doing, "ticks": int(self.ticks), "pos": [p + 0.5 + 3 * self.away for p in self.pos]}
+            return await super().attempt("place", **self.under)
+        self.__dict__["stops"] = self.__dict__.get("stops", 0) + (o == "stop")
+        return await super().attempt(o, **q)
+
+
+w = Slow()
+w.put((5, 61, 5), "lava")
+r = go(w)
+check("a slow server: he stands in his cell and waits for the block, and lava is shut out", r["stopped"]["why"] == "lava" and r["stopped"]["shut"] and not w.__dict__.get("stops"), (r, w.__dict__.get("stops")))
+for what in {"away": True}, {"doing": "breaking a way to the cell (3 steps)"}, {"wants": 999}:
+    w = Slow()
+    w.__dict__.update(what)
+    w.put((5, 61, 5), "lava")
+    r = go(w)
+    check(f"  but not out of his cell, nor when he breaks a way, nor for ever ({what})", r["stopped"]["shut"] is False and w.stops == 5 and r["walked_up"], (r, w.__dict__.get("stops")))
+
+
+class Low(Told):
+    """Farmland, mud: the feet are a little under the height of their cell."""
+
+    async def pulse(self):
+        a = await super().pulse()
+        return {**a, "pos": [a["pos"][0], a["pos"][1] - 0.0625, a["pos"][2]]}
+
+
+w = Low()
+w.put((5, 61, 5), "lava")
+r = go(w)
+check("on a floor lower than a whole block he shuts it too", r["stopped"]["shut"], (r, w.__dict__.get("put_")))
 print(f"{len(FAILS)} failed" if FAILS else "all well")

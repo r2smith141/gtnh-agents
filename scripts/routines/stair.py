@@ -33,6 +33,7 @@ LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
 STAYS = ("a cave", "a cave under the floor", "ore all over the way", "loose ground that keeps coming down")  # with 'stay' he waits at these
 LANDS = 8    # tenths of a second that loose ground is given to come down
+SLOW = 40    # ticks that a block may take from his own cell, two seconds where the server keeps up
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -330,10 +331,33 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await patch(i)
             await stand(i)
 
+    async def put(c, i):
+        """A block put there from that cell of the way, if he stands in it. Not in it any more (a current took him along), he may walk back,
+        one short try; else there is no order: `place` told of a cell he is not in walks and digs its way to it."""
+        s = steps[i]
+        # (By the mod's own measure of the feet's cell: on farmland, mud or soul sand they are a little under the height of the cell.)
+        on_it = lambda pos: [int(v // 1) for v in (pos[0], pos[1] + 0.2, pos[2])] == list(s)
+        if not on_it((await body.pulse())["pos"]):
+            await body.attempt("goto", to=[s[0] + 0.5, s[1], s[2] + 0.5], range=0.4, walk=True, maxFall=1, ticks=40)
+            if not on_it((await body.pulse())["pos"]):
+                return
+        # (A block takes seven ticks. After a good second he may be on his way back to the cell, however far round and through whatever rock
+        # that is: that is ended. But where he still stands in it, it is the server that is slow, and a hole on lava would never be shut.)
+        a = await body.attempt("place", at=list(c), what=FILL, from_=list(s), wait=1.2)
+        for _ in range(20):
+            if not a.get("running") or a.get("ticks", SLOW) >= SLOW or not on_it(a["pos"]) or "breaking" in str(a.get("doing")):
+                break
+            a = await body.attempt("wait", wait=0.3)
+        if a.get("running"):
+            await body.attempt("stop")
+
     async def shut(cells, i):
         """Shut what was opened on something, from the step before it. Whether it is shut."""
+        near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} | set(cells)
         try:
-            await back(i)
+            # (With something flowing in, no way is dug back to it.)
+            if not any(LIQUID.search(b.get("id") or "") for b in (await blocks(near)).values()):
+                await back(i)
         except Failed as f:
             if f.kind in ("died", "busy"):
                 raise
@@ -348,7 +372,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 todo.insert(0, over)
             for c in todo:
                 # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
-                await body.attempt("place", at=list(c), what=FILL, from_=list(steps[i]))
+                await put(c, i)
             # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well. But where there is gravel
             # more may be on its way, and the gap over it opens only then: so that is looked at once more, a moment later.)
             there = {**{c: await settled(c) for c in cells}, **(await blocks([over]) if over else {})}
@@ -371,9 +395,15 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         """The gap over a step shut with a block, from that cell of the feet: lava or water that finds its way in there later runs down the
         stair after him. Whether there is none any more."""
         if await gap_over(i):
-            await body.attempt("place", at=list(over_step(i)), what=FILL, from_=list(steps[stand]))
+            await put(over_step(i), stand)
             return firm(await settled(over_step(i)))
         return True
+
+    async def runs_in(i):
+        """The lava or water that has found its way into the gap over a step: (what, where), or None."""
+        c = over_step(i)
+        id = (await body.block(list(c))).get("id") or ""
+        return ("lava" if "lava" in id.lower() else "water" if "water" in id.lower() else id, c) if LIQUID.search(id) else None
 
     async def stop_at(found, i):
         body.say(f"{found[0]} at {found[1]}")
@@ -585,6 +615,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             else:
                 return await stop_at(("no firm ground to stand on", floor), i)
         capped = not slid_in or await cap(i, i - 1)     # (Where it is out of sight from here, once more from in there.)
+        if not capped and (found := await runs_in(i)):
+            return await stop_at(found, i)  # (Not in under it.)
         mine.update(new)
         for left in (2, 1, 0):
             try:
@@ -614,8 +646,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                         return await step(i, (dug_here, refilled, landed + 1))
                     raise
         if slid_in and not capped and not await cap(i, i):
-            if found := next(((b["id"], w) for w, b in (await blocks([over_step(i)])).items() if LIQUID.search(b.get("id") or "")), None):
-                return await stop_at(("lava" if "lava" in found[0].lower() else "water" if "water" in found[0].lower() else found[0], found[1]), i)
+            if found := await runs_in(i):
+                return await stop_at(found, i)
             body.got(open=[*(body.result.get("open") or []), list(over_step(i))])
         open_now.clear()
         return None
