@@ -1870,7 +1870,7 @@ class Scheduler:
             while who:
                 name = who.pop(0)
                 asked.append(name)
-                a = self.mod("find", name=name, what=what, radius=96, limit=200, **({} if what in self.book.kinds.fit or tree(what) else {"apart": SPOT + 1}), **({"y": y} if y else {}))
+                a = self.mod("find", name=name, what=what, radius=96, limit=200, **({} if what in self.book.kinds.fit or tree(what) or what == RUBBER else {"apart": SPOT + 1}), **({"y": y} if y else {}))
                 known = known or bool(a.get("ok"))
                 # (A mod that knows `apart` tells of each place once, and so of all of them.)
                 if len(a.get("nearest") or ()) >= 200 if a.get("apart") else a.get("count", 0) > len(a.get("nearest") or ()):
