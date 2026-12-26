@@ -135,6 +135,22 @@ async def main():
     b.hidden = range(2, 1000)
     a = await go(b, 3)
     check("  it stays out of sight: he says so", a.get("kind") == "unreachable", a)
+
+    class Jammed(Smelter):
+        """One that runs on current, and lets no tin in."""
+        async def block(self, at, machine=None):
+            return {"id": "gregtech:gt.blockmachines", "gregtech": {"kind": "MTEAlloySmelter"}}
+
+        async def order(self, order, **a):
+            full = [p for p in a.get("put") or () if p["what"] == SN]
+            if full:
+                a["put"] = [p for p in a["put"] if p["what"] != SN]
+            return {**await super().order(order, **a), **({"short": ["put 0 of 3 tin"]} if full else {})}
+
+    b = Jammed()
+    b.hidden = (3, 4)
+    a = await go(b, 3)
+    check("half loaded, and out of sight when that is to come out again: all of it is back in the chest", a.get("kind") == "full" and b.chest == {CU: 30, SN: 10} and not b.slots, (a, b.chest, b.slots))
     b = Smelter(steam=32000)
     a = await go(b, 4)
     check("a full tank: two rounds at once, for which it is enough", a == {} and b.puts[0][0] == 2 and b.chest[BZ] == 16 and not b.lost, (a, b.puts, b.lost))

@@ -162,6 +162,9 @@ async def main():
         b.board = [{"status": "taken", "args": {"at": USER, "put": [{"what": "x", "count": 5}]}}]
         a, clean = await visit(b)
         check(f"  dry at {heat} degrees with a load about to go in: neither water nor fire", clean and b.water == 0 and b.fuel == 0 and "failed" in a, (a, b.water, b.fuel))
+    b = Boiler(water=80, heat=500, fuel=3)
+    a, clean = await visit(b)
+    check("all but dry, for no more than a minute and a half: no water either", clean and b.water == 80 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))
     b = Boiler(water=0, heat=80, fuel=3)
     a, clean = await visit(b)
     check("dry, not yet boiling but with a fire under it: no water either", clean and b.water == 0 and b.fuel == 0 and "EXPLODE" in a["failed"], (a, b.water, b.fuel))

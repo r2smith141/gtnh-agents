@@ -271,7 +271,10 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
             more = h["count"] - stood.get(k, 0)
             stood[k] = max(0, -more)
             if more > 0:
-                back = (await body.attempt("tend", at=at, take=[{"slot": h["slot"], "count": more}])) or {}
+                try:
+                    back = await window(body, at, take=[{"slot": h["slot"], "count": more}])
+                except Failed as f:     # (The rest of it comes out all the same.)
+                    back = f.answer or {}
                 for w, n in (back.get("took") or {}).items():
                     before[w] = before.get(w, 0) + n
         if store and before:

@@ -10,9 +10,7 @@ no caves; those that gravel left by sliding into the stair ('gaps' in the answer
 cells of the feet from the ground on, one after another, instead of a box: level or one down each; the first 'given' of them are there
 already (`tunnel` gives them). 'take': ore out of the walls, once all is dug (`vein` gives it). 'look': after so many steps it looks for 'ore', 'far' blocks round. 'hard': an ore in the way that
 the pickaxe is too weak for is broken for nothing too, if it takes no more than so many ticks (2000 is 100 seconds; 0: it stops there, as
-ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with. 'pocket': a hollow of so many
-cells at the most, every side of it seen and solid, is no cave: he goes on past it ('pockets'; 0: any is one). 'stay': stopped, but
-not by lava, water or what cannot be seen, he waits three steps back and does not go home."""
+ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with."""
 import asyncio
 import re
 import time
@@ -31,7 +29,6 @@ GASP, SHORT = 3, 200    # so often it is looked at how much breath he has; with 
 STRIDE = 8   # so many steps are walked at a time
 LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
-STAYS = ("a cave", "a cave under the floor", "ore all over the way", "loose ground that keeps coming down")  # with 'stay' he waits at these
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -51,7 +48,7 @@ def opened(cell):
     return [(x, y + 2, z), (x, y + 1, z), (x, y, z)]
 
 
-async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0, hard=0, take=(), pocket=3, stay=False):
+async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0, hard=0, take=()):
     if not 0 <= hard <= 3000:
         raise Failed("hard: 3000 ticks at the most", "args")
     if way:
@@ -122,36 +119,6 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     firm = lambda b: b.get("seen", True) and "id" in b and not b.get("air") and not LIQUID.search(b["id"]) and not PLANT.search(b["id"])
 
-    async def harmless(c, own):
-        """Whether the open cell c is a pocket, as gravel leaves it: `pocket` cells at the most, and every side of them seen and solid, or
-        a cell of the stair's own. Then it is kept in mind as one told of. The eyes get half a second; lava, water, a plant, one cell
-        more, or a side still dark then, and it is a cave."""
-        if not pocket:
-            return False
-        for left in range(5, -1, -1):
-            hollow, todo, dark = {c}, [c], False
-            while todo:
-                q = todo.pop()
-                near = {tuple(p + d for p, d in zip(q, s)) for s in SIDES} - own - hollow
-                for n, b in (await blocks(near)).items():
-                    if b.get("air"):
-                        hollow.add(n)
-                        todo.append(n)
-                    elif "id" not in b:
-                        dark = True
-                    elif not firm(b):
-                        return False
-                if len(hollow) > pocket:
-                    return False
-            if not dark:
-                old.extend([*q, *q] for q in hollow)
-                pockets.extend(list(q) for q in sorted(hollow))
-                body.got(pockets=pockets)
-                return True
-            if left:
-                await asyncio.sleep(0.1)
-        return False
-
     async def danger(cells, now=()):
         """What is known to lie in or against these cells that is not to be let in: (what, where), the worst of it; or None."""
         near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} | set(cells)
@@ -159,7 +126,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         for c, b in (await blocks(near)).items():
             if LIQUID.search(b.get("id") or ""):
                 found.append((0 if "lava" in b["id"].lower() else 1, "lava" if "lava" in b["id"].lower() else "water" if "water" in b["id"].lower() else b["id"], c))
-            elif b.get("air") and c not in mine and c not in now and not outside(c) and not await harmless(c, {*mine, *now, *cells}):
+            elif b.get("air") and c not in mine and c not in now and not outside(c):
                 found.append((2, "a cave", c))
         return min(found)[1:] if found else None
 
@@ -264,7 +231,6 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     async def small(c):
         return any(tuple(h["at"]) == c and str(h.get("label")).startswith("Small ") for h in await body.find(ore, radius=6, limit=200))
 
-    pockets = []
     lost, gaps = [], body.memory("stair gravel").setdefault(" ".join(map(str, (*box, x0, z0))), [])
     old = [*old, *gaps]
     fit = set()  # (Kinds of blocks the pickaxe was found good enough for.)
@@ -712,10 +678,6 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     body.got(level=level, dug=dug, steps=done, feet=list(steps[done]), stopped=stopped)
     if await to_hand():  # (As above; and where none is good for more work, the one there is.)
         await body.attempt("equip", what=PICK)
-    if stay and stopped and stopped.get("shut") and stopped["why"] in STAYS:
-        await walk(done, max(0, done - 3))
-        body.got(waits=list(steps[max(0, done - 3)]))
-        return {}
     await up(done)
     if store:
         body.say("putting away what was dug")

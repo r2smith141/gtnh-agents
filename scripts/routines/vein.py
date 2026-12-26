@@ -29,4 +29,4 @@ async def run(body, ores, way, stairs, store=None, old=(), ore="~ ore", far=24, 
             raise Failed(f"ores: {o['ore']} is not beside {o['stand']}, at the height of the head, the feet or one lower, nor right over it", "args")
         if any((x, y, z) in ((p, q, r), (p, q + 1, r)) for p, q, r in cells):
             raise Failed(f"ores: {o['ore']} lies in the tunnel or stair itself", "args")
-    return await routines.bind("stair", {"way": [list(c) for c in cells], "given": len(cells) - 1, "take": ores, "store": store, "old": old, "ore": ore, "far": far, "spare": spare, "pocket": 0})(body)
+    return await routines.bind("stair", {"way": [list(c) for c in cells], "given": len(cells) - 1, "take": ores, "store": store, "old": old, "ore": ore, "far": far, "spare": spare})(body)
