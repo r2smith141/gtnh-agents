@@ -2,6 +2,7 @@
 'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after.
 'worn': {kind: [id@meta of those that count for none, having too few uses left]}; 'fresh': {kind: the one to fetch for it}.
 'quiet': so many seconds at the place without one more of it, and he comes home with what he has: more for what breaks slowly.
+Resin out of rubber wood is tapped (tap.py), and no tree felled for it: one felled gives next to none, and no more ever after.
 'avoid': [[x0, z0, x1, z1], ...], where nothing is gathered, nor within a few blocks of it: lava, an oil pool."""
 from gtnh import Failed
 from gtnh.body import LOOSE, POCKET, near as close
@@ -20,11 +21,27 @@ DRY = [62, 255]
 
 
 NARROW = 8  # (No nearer than that to what is to be kept away from.)
+RUBBER, RESIN = "IC2:blockRubWood", "IC2:itemHarz"
 
 
 def gap(p, boxes):
     """How many blocks a place is from the nearest of these stretches, the longer way of the two."""
     return min((max(b[0] - p[0], p[0] - b[2], b[1] - p[2], p[2] - b[3], 0) for b in boxes), default=1e9)
+
+
+async def resin(body, what, count, near, radius, store, avoid):
+    """By the treetap that he carries by now. What there is of it at the place is good, though it be less than was asked for."""
+    try:
+        return await body.run.routines.bind("tap", {"count": count, "near": near, "radius": min(radius, 48), "store": store, "avoid": list(avoid)})(body)
+    except Failed as f:
+        if f.kind != "unseen" or not near:
+            raise
+        if got := body.result.get("got"):
+            return {"got": got}
+        if near == store or not (await body.attempt("find", what=what, radius=min(radius, 48) + 16, limit=1)).get("nearest"):
+            raise
+        # (There are trees, tapped out: nobody need look for the first one. In these words the next is sent to others.)
+        raise Failed(f"nothing new of resin at {' '.join(str(round(v)) for v in near)}, it was tapped out: {f.why}", "unreachable", answer=f.answer)
 
 
 async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None, worn=None, fresh=None, quiet=150, avoid=()):
@@ -97,6 +114,16 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             if lent:
                 await body.stow(store, lent)
             raise Failed("no tool for it: " + ", ".join(lack), "missing", lack)
+    if str(want).split("@")[0] == RESIN and what.split("@")[0] == RUBBER:
+        try:
+            told = await resin(body, what, count, near, radius, store, avoid)
+        except Failed as f:
+            if lent and f.kind not in ("died", "busy"):
+                await give_back()
+            raise
+        if lent:
+            await give_back()
+        return told
     if store and logs and close((await body.pulse())["pos"], store, 48):
         await body.pocket(store, count=CLIMB, spare=SPARE)
     def heard(n):
