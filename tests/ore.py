@@ -91,6 +91,19 @@ for what in "lava", "flowing_water", "air":
 w = place(STEP, "Iron Ore")
 r, f, changed = take(w, STEP)
 check("  too weak a pickaxe: said, and the ore stands", f and f.kind == "tool" and w.get(STEP) == "Iron Ore", (r, f, changed))
+# (Milo's at 177 28 501, two under a gallery with a niche beside it.)
+for niche in (), ((11, 52, 0), (11, 53, 0)):
+    c = (11, 50, 0) if niche else (12, 50, 0)
+    w = place(c)
+    w.cells.update({q: "air" for q in niche}); [w.see(q) for q in niche]
+    r, f, changed = take(w, c, pos=(9, 52, -1))
+    check(f"two under the floor beside a gallery{', in a niche' if niche else ''}: one step down, had", f is None and sum(r["got"].values()) == 1 and w.get(c) != "Limonite Ore" and len(changed) <= 3, (r, f, changed))
+w = place(STEP)
+for y in range(45, 54):
+    w.put((12, y, 0), "air")
+w.seen |= {(12, y, 0) for y in range(44, 54)}
+r, f, changed = take(w, STEP)
+check("  a shaft known beside the step: not through there", not {(11, 52, 0), (11, 53, 0)} <= changed or f, (r, f, changed))
 w = place((11, 51, 0))
 w.put((11, 52, 0), "Limonite Ore"); w.seen.add((11, 52, 0))
 r, f, changed = take(w, (11, 51, 0), stand=list(S))

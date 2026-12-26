@@ -276,6 +276,18 @@ async def run(body, at, stand=None, store=None, spare=12):
         raise Failed(why, "unreachable")
     # One step into the wall, to a cell beside it: from a cell level with that or one higher.
     ways = []
+
+    def shallow(low):
+        """What lies open and comes to a firm floor no more than one under that height: a gallery or a niche, and no edge or shaft."""
+        out = set()
+        for q in air:
+            f = q
+            while f in air:
+                f = add(f, (0, -1, 0))
+            if f[1] >= low - 2 and firm(there.get(f, {})):
+                out.add(q)
+        return out
+
     for c in (add(at, d) for d in REACH):
         for d in ROUND:
             for up in (0, 1):
@@ -283,12 +295,13 @@ async def run(body, at, stand=None, store=None, spare=12):
                 new = [add(c, (0, k, 0)) for k in range(2 + up)]
                 if at in new or at in (s, add(s, (0, 1, 0))) or not stands(s) or (under := there.get(add(c, (0, -1, 0)), {})).get("id") and not firm(under):
                     continue
-                # (What lies open beside it already, but for where he comes from, is an edge or a cave: not through there.)
+                # (What lies open beside it already may be the gallery he comes from. Where it goes down further, it is an edge: not there.)
                 own = {s, add(s, (0, 1, 0)), *new}
-                if all(q in air for q in new) or any(there.get(add(q, e), {}).get("air") or LIQUID.search(there.get(add(q, e), {}).get("id") or "") for q in new for e in SIDES if add(q, e) not in own):
+                known = shallow(c[1])
+                if all(q in air for q in new) or any(add(q, e) in air and add(q, e) not in known or LIQUID.search(there.get(add(q, e), {}).get("id") or "") for q in new for e in SIDES if add(q, e) not in own):
                     continue
-                ways.append((up, near(s), s, c))
-    for *_, s, c in sorted(ways)[:3]:
+                ways.append((up, near(s), s, c, sorted(known)))
+    for *_, s, c, known in sorted(ways)[:3]:
         if lava := await lava_by(body, c):
             why = f"lava too near, at {lava}"
             continue
@@ -296,7 +309,7 @@ async def run(body, at, stand=None, store=None, spare=12):
             why = f"no way on foot to {list(s)}, a step from it: {no}"
             continue
         body.got(step=list(c))
-        no, over = await by_stair(body, [s, c], at, [], store, spare)
+        no, over = await by_stair(body, [s, c], at, [[*q, *q] for q in known], store, spare)
         if not no:
             return {}
         why = f"the ore at {list(at)} is left: {no}"
