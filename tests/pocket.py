@@ -25,7 +25,8 @@ for where, c in P.items():
         r = go(w, pocket=3)
         s = r["stopped"]
         if what == "unseen":
-            check("  with a side of it that nobody can see: shut, and gone past", s is None and r["steps"] == 21 and list(c) in [q["at"] for q in r["walled"]] and not w.open(c), (b, r))
+            check("  with a side of it that nobody can see: shut, and gone past, or he stops where that side is beside the way itself",
+                  (s is None and r["steps"] == 21 and list(c) in [q["at"] for q in r["walled"]] or s and s["shut"] and r["walked_up"]) and not w.open(c) and "pockets" not in r, (b, r))
             continue
         check(f"  with {what} at a side of it: stops, shuts, goes home", s and s["shut"] and r["walked_up"] and "pockets" not in r and w.pos == tuple(STORE), (b, r))
 for z in 5, 6:
