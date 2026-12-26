@@ -226,20 +226,24 @@ check("no ore: with what is held, as ever", send(l, "dig", at=AT)["ok"] and l.as
 
 class Bag(Mine):
     """As the mod has it: `equip` takes the first of a number."""
+    own = True      # (False: a chest stands open, whose slots come first.)
+
     def __init__(self, *bag, **k):
         super().__init__(*(dict(i) for i in bag), **k)
         self.held = 3
 
     async def order(self, o, name=None, **a):
         if o == "state":
-            return {"ok": True, "held": self.held, "inventory": list(self.bag)}
+            return {"ok": True, "held": self.held, "inventory": list(self.bag), "window": {"own": self.own}}
         slot = None
+        if o == "close":
+            self.own = True
         if o == "equip":
             slot = next(i["slot"] for i in self.bag if f"{i['id']}@{i['meta']}" == a["what"])
         if o == "select":
             self.held = a["slot"]
         if o == "click":
-            assert a["mode"] == 2 and 9 <= a["slot"] < 36 and a["button"] < 9
+            assert self.own and a["mode"] == 2 and 9 <= a["slot"] < 36 and a["button"] < 9
             for i in self.bag:
                 i["slot"] = {a["slot"]: a["button"], a["button"]: a["slot"]}.get(i["slot"], i["slot"])
         if slot is not None:
@@ -256,6 +260,10 @@ for where, slot in ("at the belt", 5), ("in the bag", 20):
     check(f"two pickaxes worn alike, the better one {where}: that one comes to hand", now["tool"]["HarvestLevel"] == 1 and len(l.asked) == 2, l.asked)
     l = Bag(TOOL(4, 0, 0), TOOL(slot, 0, 1))
     check("  and so for the dig of an ore", send(l, "dig", at=AT)["ok"] and DIG in l.asked, l.asked)
+l = Bag(TOOL(4, 0, 0), TOOL(20, 0, 1))
+l.own = False
+send(l, "equip", what="TConstruct:pickaxe@0")
+check("  with a chest open: that is closed first, and nothing of it touched", l.own and next(i for i in l.bag if i["slot"] == l.held)["tool"]["HarvestLevel"] == 1, l.asked)
 l = Bag(TOOL(4, 0, 1), TOOL(5, 0, 1))
 send(l, "equip", what="TConstruct:pickaxe@0")
 check("  both as good: no more is done", len(l.asked) == 1, l.asked)
