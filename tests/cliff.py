@@ -32,6 +32,10 @@ for edge, where in (-3, "in the map"), (-1, "right beside the stair"):
     r = go(w)
     check(f"a deep drop {where}: a cave under the ground is still one", len(w.maps) > 1 and r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"], (w.maps, r))
     w = Cliff(edge)
+    [w.put((5, 61, z), "air") for z in (5, 6, 7, 8)]
+    r = go(w, top=w.high + 1)
+    check("  with the top told as well, as a later run is", r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"], r)
+    w = Cliff(edge)
     r = go(w)
     check("  and without a cave he gets down", r["stopped"] is None and r["steps"] == 21, r)
 print(f"{len(FAILS)} failed" if FAILS else "all well")
