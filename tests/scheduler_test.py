@@ -315,6 +315,12 @@ class Planning(unittest.TestCase):
             plan = Planner(b, {"furnace": 1, "macerator": mills}).plan([Want("w", {"minecraft:iron_ingot@0": 8})], {"minecraft:coal@0": 8, **there})
             self.assertFalse(plan.missing)
             self.assertEqual((ground, dug), (sum(s.runs for s in plan.steps.values() if s.recipe.at == "macerator"), plan.gathered().get("gt:raw@1", 0)), there)
+        # (Seven are kept for a quest: only by a goal that goes before those that want iron.)
+        for urgency, ground in (10, 0), (0, 4), (-10, 4):
+            wants = [Want("iron", {"minecraft:iron_ingot@0": 8}), Want("quest", {"gt:sand@5": 7}, urgency)]
+            plan = Planner(b, {"furnace": 1, "macerator": 1}).plan(wants, {"minecraft:coal@0": 8, "gt:sand@5": 7})
+            self.assertEqual(ground, sum(s.runs for s in plan.steps.values() if s.recipe.at == "macerator"), urgency)
+            self.assertEqual(urgency < 10, "quest" in plan.missing, urgency)
 
     def test_one_thing_not_read_yet_holds_back_only_what_it_may_be_better_for(self):
         """One dust that the book had not told of yet, and all that is made with charcoal for want of coal stood still."""
