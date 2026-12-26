@@ -21,6 +21,8 @@ _wells = {}     # {port: what its water.json said last}
 WORLDS = pathlib.Path(__file__).resolve().parents[2] / "brain" / "worlds"
 # What sets out for somewhere, and may break a way there.
 WALKS = {"goto", "fetch", "stow", "gather", "craft", "smelt", "mend", "break", "place"}
+ORE = re.compile(r"(?:[:._]|block|[a-z](?=O))[oO]res?\d*$")   # (An ore block, by its id.)
+LEVELS = {"wooden": 0, "golden": 0, "stone": 1, "iron": 2, "diamond": 3}   # (Of the plain pickaxes, which tell of none.)
 FOOD = "any:food"
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
 WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
@@ -104,6 +106,31 @@ class Body:
             return args, {"ok": False, "kind": "args", "error": f"no bucket is filled at {at}: that is the field's water. It is taken at {well['at']}"}
         return args, None
 
+    async def _pick_to_hand(self, at):
+        """Before a `dig` of an ore: the best pickaxe carried to hand, for the mod digs with whatever is held, and one was left with a
+        stone in his hand and dug redstone for nothing. None if the dig may go on, or the answer in its place: no pickaxe, or one too
+        weak (a dig of one tick tells it of a Tinkers' pickaxe: 1000 ticks and more for each point of hardness), or it came out at the trial."""
+        b = await self._asked("block", {"at": list(at)}) if at else {}
+        if not ORE.search(b.get("id") or ""):
+            return None
+        s = await self._asked("state", {})
+        have = [(int(t["HarvestLevel"]) if "HarvestLevel" in t else LEVELS.get(i["id"].split(":")[-1].split("_")[0], 0), t.get("TotalDurability", 0) - t.get("Damage", 0), i)
+                for i in s.get("inventory") or [] if i["id"].endswith("pickaxe") and not (t := i.get("tool") or {}).get("Broken")]
+        held = next((i for i in s.get("inventory") or [] if i.get("slot") == s.get("held")), {"id": ""})
+        lost = f"nothing carried gets the drops of {b['id']} at {list(at)}: %s (\"anyhow\": true digs it for nothing)"
+        if have:
+            i = max(have, key=lambda h: h[:2])[2]
+            if i is not held and not (a := await self._asked("equip", {"what": f"{i['id']}@{i['meta']}" if "meta" in i else i["id"]})).get("ok"):
+                return a
+        elif "metatool" not in held["id"]:
+            return {"ok": False, "kind": "tool", "error": lost % "no pickaxe"}
+        a = await self._asked("dig", {"at": list(at), "ticks": 1})
+        if a.get("ok"):
+            return a
+        n = re.search("would take ([0-9]+) ticks", a.get("error") or "")
+        hard = b.get("hardness") or 0
+        return {"ok": False, "kind": "tool", "error": lost % f"the pickaxe is too weak ({n[1]} ticks)"} if n and int(n[1]) > (100 * hard if hard else 1000) else None
+
     async def _round_the_field(self, order, args):
         """No way is broken through a field: `fields` in the same file, [{"box": [x0, z0, x1, z1], "out": [x, y, z]}]. Who is in one or goes to
         one goes on foot only; and who is in the water of one swims to its `out` first. (The mod does not spare crops there: from the water
@@ -136,6 +163,9 @@ class Body:
             args, no = await self._to_the_well(args)
             if no:
                 return no
+        if order == "dig" and not args.pop("anyhow", False) and "ticks" not in args:
+            if done := await self._pick_to_hand(args.get("at")):
+                return done
         if order in WALKS and not args.get("walk"):
             args, no = await self._round_the_field(order, args)
             if no:
@@ -248,7 +278,7 @@ class Body:
     # ---- hands
 
     async def dig(self, at):
-        """One block within reach, with what is in hand. (break_ goes to it, takes the right tool, picks up what drops.)"""
+        """One block within reach, with what is in hand; an ore with the best pickaxe, or not at all. (break_ goes to it, takes the right tool, picks up what drops.)"""
         return await self.order("dig", at=list(at))
 
     async def break_(self, at, **more):
