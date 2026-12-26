@@ -27,7 +27,7 @@ def needs(c,m):
 class Dig:
     def __init__(s,n,way,mate=None,secs=900,back=4,lights=6,take=True,on=None):
         s.n=n; s.way=[tuple(w) for w in way]; s.mate=mate; s.secs=secs; s.lights=lights; s.take=take; s.on=on; s.behind=back; s.t0=time.time(); s.i=0; s.open=set(); s.got={}; s.seen={}
-        s.h={a:N.S(a)['health'] for a in s.all()}; s.R=dict(ok=False,why=None,steps=0,dug=0,cobble=0,low=dict(s.h),ores=0,shut=0); c=s.way[0]; s.open|={c,add(c,(0,1,0))}; s.inv0=N.inv(n); s.now=set(); s.cut=set(); s.hole=None; s.lit=set(); s.err=None; s.still=False; s.follows=False
+        s.h={a:N.S(a)['health'] for a in s.all()}; s.R=dict(ok=False,why=None,steps=0,dug=0,cobble=0,low=dict(s.h),ores=0,shut=0); c=s.way[0]; s.open|={c,add(c,(0,1,0))}; s.inv0=N.inv(n); s.now=set(); s.cut=set(); s.hole=None; s.lit=set(); s.err=None; s.still=False; s.follows=False; s.fell=False
         G=s.box(); todo=[c]                                   # the open place he stands in, three cells round: it is no find when the first holes join it
         while todo:
             k=todo.pop()
@@ -78,9 +78,13 @@ class Dig:
         if not end or n_>POCKET: return 'open space behind %s (%s)'%(a,'its end is not seen' if not end else '%d cells'%n_)
     def danger(s,a,G):
         for d in SIDES:
-            if wet(G.get(add(a,d))): return 'lava beside %s'%(a,)
+            k=add(a,d)
+            if wet(G.get(k)): return 'lava beside %s'%(a,)+s.runs(k,G)
         for k,v in G.items():
-            if wet(v) and max(abs(k[i]-a[i]) for i in range(3))<=2: return 'lava two from %s, at %s'%(a,k)
+            if wet(v) and max(abs(k[i]-a[i]) for i in range(3))<=2: return 'lava two from %s, at %s'%(a,k)+s.runs(k,G)
+    def runs(s,k,G):
+        """Said of lava that is on its way in, for `home` to set the plug: it stands in what he opened, or where gravel came down in this step."""
+        s.fell|=any(loose(G.get(c)) for c in s.now); return ', NOT SHUT: it runs in' if s.fell or k in s.open or k in s.now else ''
     def tick(s):
         r=N.q('time').get('tick'); return time.time()*20 if r is None else r
     def look(s,a,was,t):
@@ -104,7 +108,7 @@ class Dig:
             v=G.get(a)
             if air(v): break
             if wet(v): return s.shut(a,'lava in %s'%(a,))
-            fell|=loose(v); why=s.hurt() or s.danger(a,G)
+            fell|=loose(v); s.fell|=fell; why=s.hurt() or s.danger(a,G)
             if why: return why
             good=ore(v); r=N.q('equip',name=s.n,what=BRONZE if good else tool)
             if not r.get('ok'): N.q('equip',name=s.n,what='TConstruct:pickaxe')
@@ -167,9 +171,9 @@ class Dig:
         c,m=s.way[s.i],s.way[s.i+1]; nx=s.way[s.i+2] if s.i+2<len(s.way) else None
         if m[1]-c[1] not in(0,1) or abs(m[0]-c[0])+abs(m[2]-c[2])!=1: return 'the way itself is wrong at %s'%(m,)
         todo=needs(c,m)
-        if m[1]>c[1] and add(c,(0,2,0)) not in s.open: todo.append(add(c,(0,2,0)))       # (only at the first step up: later ones are opened a step ahead)
-        if nx and nx[1]>m[1]: todo.append((m[0],m[1]+2,m[2]))
-        s.now=set(todo); s.cut=set()
+        if m[1]>c[1] and add(c,(0,2,0)) not in s.open: todo.insert(0,add(c,(0,2,0)))       # (over his own head at the foot of a climb, and first: from the cell before, under a closed roof, he can't see into it; later ones are opened a step ahead)
+        if nx and nx[1]>m[1]>c[1]: todo.append((m[0],m[1]+2,m[2]))
+        s.now=set(todo); s.cut=set(); s.fell=False
         for _ in range(4):                                    # (gravel over the uppermost falls past it into those below)
             for a in todo:
                 why=s.dig(a)
@@ -180,6 +184,9 @@ class Dig:
         why=s.floor(m)
         if why: return why
         s.open|=set(todo)
+        if nx and nx[1]>m[1]==c[1] and not s.i+1 in s.lit:     # (the foot of a climb: gravel over it would fall on him there and smother him. On a torch it breaks up)
+            if not s.put(m,TORCH,1): return 'no torch at the foot of the climb, %s'%(m,)
+            s.lit.add(s.i+1)
         if N.cell(s.n)!=c: return 'not where he should be: %s, not %s'%(N.cell(s.n),c)
         if not s.to(s.n,s.i+1): return s.err
         s.i+=1; s.R['steps']+=1

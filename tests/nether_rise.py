@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/nether/rise.py in a pretend piece of the Nether, with no server: python tests/nether_rise.py
 Lava runs a cell in ten ticks and seven cells far, falls first, and burns; eyes go over what is near twice a second, cell by cell, as in the mod's Sight.near;
-a cobblestone takes seven ticks and goes only from the cell named; a body walks a cell in five ticks. Nothing here is shown to work in the game."""
+gravel falls a cell in two ticks, smothers whom it buries and breaks up on a torch; a cobblestone takes seven ticks and goes only from the cell named; a body walks a cell in five ticks. Nothing here is shown to work in the game."""
 import collections, math, pathlib, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "scripts" / "nether"))
@@ -62,8 +62,10 @@ class World:
             for k in sorted((k for k, v in w.c.items() if v == GRAVEL), key=lambda k: k[1]):
                 d = R.add(k, (0, -1, 0))
                 if w.kind(d) == "air" or d in w.lava: w.set(d, GRAVEL); w.set(k, "air")
+                elif "torch" in w.kind(d): w.set(k, "air")     # (it breaks up on a torch)
         for n, p in w.pos.items():
             if w.t % 10 == 0 and any(c in w.lava for c in (p, R.add(p, (0, 1, 0)))): w.hp[n] -= 4
+            if w.t % 10 == 0 and w.kind(p) == GRAVEL == w.kind(R.add(p, (0, 1, 0))): w.hp[n] -= 1
             if w.t % w.eyes == 0: w.near(n)
             if n in w.task:
                 try: r = next(w.task[n])
@@ -199,6 +201,7 @@ class World:
 
 STAIR = R.way((0, 10, 0), [(1, 0, 1, 8), (1, 0, 0, 12)])       # level from (8, 18, 0) on
 FLAT = R.way((0, 10, 0), [(1, 0, 0, 20)])
+BEND = R.way((0, 10, 0), [(1, 0, 0, 4), (1, 0, 1, 5), (1, 0, 0, 3)])       # the foot of the climb is (4, 10, 0)
 
 
 def run(way=STAIR, blocks=(), **more):
@@ -262,6 +265,33 @@ w, r = run(FLAT, about=("EntityPlayerMP", "Item", "XPOrb"))
 check("dropped things on the ground, as the game names them: on", home(w, r) and r["why"] == "all of it is dug", (r, w.log[-6:]))
 w, r = run(FLAT, about=("Item", "Ghast"))
 check("a ghast near: home before the first step", home(w, r) and "Ghast" in r["why"] and not r["steps"], (r, w.log[-6:]))
+w, r = run(BEND)
+check("level, then a climb: dug to its end, both home, nothing shut", home(w, r) and r["why"] == "all of it is dug" and not r["shut"], (r, w.pos, w.log[-6:]))
+for i in 3, 4, 5:
+    c = BEND[i]
+    for d in (0, 3, 0), (0, 2, 1), (1, 2, 0), (1, 3, 0):
+        for call in 1, 2:
+            w, r = run(BEND, {R.add(c, d): LAVA}, call=call)
+            check(f"lava {d} from cell {i} at the foot of a climb, {call} ticks an order: unhurt, both home", home(w, r) and dry(w) and ("lava" in r["why"] or r["why"] == "all of it is dug"), (r, w.hp, w.pos, w.log[-8:]))
+over = lambda h, more={}: {**{(4, 13 + j, 0): GRAVEL for j in range(h)}, **more}
+for h in 1, 2:
+    w, r = run(BEND, over(h))
+    check(f"gravel, {h} high, over the foot of the climb: it breaks up on the torch, and on", home(w, r) and r["why"] == "all of it is dug", (r, w.hp, w.log[-8:]))
+    for call in 1, 2, 3:
+        w, r = run(BEND, over(h, {(4, 13 + h, 0): LAVA}), call=call)
+        check(f"and lava over the gravel, {call} ticks an order: the plug set, not killed, both home", w.hp["A"] >= 16 and w.hp["B"] == 20 and r["home"] and all(r.get("plug", [False])) and dry(w), (r, w.hp, w.log[-8:]))
+for way, k in (STAIR, (4, 17, 0)), (BEND, (9, 17, 0)):
+    for call in 2, 3:
+        w, r = run(way, {k: GRAVEL, R.add(k, (0, 1, 0)): LAVA}, call=call)
+        check(f"gravel in the roof at {k} and lava over it, {call} ticks an order: the plug set, not killed, both home", w.hp["A"] >= 16 and w.hp["B"] == 20 and r["home"] and all(r.get("plug", [False])) and dry(w), (r, w.hp, w.log[-8:]))
+class NoTorch(World):
+    def place(w, n, at, what, cell):
+        if "torch" in what: yield None; return dict(ok=False, error="none left")
+        return (yield from super().place(n, at, what, cell))
+was, World = World, NoTorch
+w, r = run(BEND, over(2))
+World = was
+check("no torch for the foot of the climb: not dug on from there", home(w, r) and "no torch" in r["why"] and r["steps"] == 3, (r, w.log[-6:]))
 class Breaks(World):
     """The order for the first cobblestone goes wrong, once: it was sent, or it was not."""
     sent = broke = False
