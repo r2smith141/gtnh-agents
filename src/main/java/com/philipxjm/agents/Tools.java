@@ -213,7 +213,7 @@ final class Tools {
             NAME, "at:xyz!:[x, y, z] of the cell the block is to be in", "what:string!:the kind of block, as for 'find'",
             "side:integer:the neighbour's face to click (as for 'use'); the first in sight unless given",
             "from:xyz:[x, y, z] of a cell to stand in for it: what turns to face the one who puts it down (a GregTech machine, a furnace) then faces that way",
-            "stay:boolean:only from where the agent stands: no step, nothing dug, no scaffold. With 'from': refused unless it stands in that cell", WAIT);
+            "stay:boolean:only from where the agent stands: no step, nothing dug, no scaffold; afloat in still water it treads water for it. With 'from': refused unless it stands in that cell", WAIT);
         tool("cast", "Cast one block of obsidian in a cell (obsidian cannot be mined early in this pack; it is made where it is wanted): the agent stands in the "
             + "cell beside it at its height, pours a bucket of lava into the cell (against the block under it or beside it), pours a bucket of water at its own "
             + "feet, which turns the lava to obsidian at once, and takes the water up again. Carried: a bucket of lava (it comes back empty; a clay one is used "
