@@ -10,7 +10,7 @@ The way is a list of cells for the feet, each beside the last, level or ONE high
 Lava in the Nether comes on a cell in ten ticks, a cobblestone takes seven, and STEP cells on foot some twenty: lava that starts beside the hole he looks into is five cells off the plug, so forty ticks and more behind.
 What ends the digging (`why`) is no failure; `ok` says that all are back at the start unhurt."""
 import time,math,nether as N
-SIDES=((1,0,0),(-1,0,0),(0,0,1),(0,0,-1),(0,1,0),(0,-1,0)); COB=N.COB; POCKET=6; STEP=4; SLOW=40; SOON=7
+SIDES=((1,0,0),(-1,0,0),(0,0,1),(0,0,-1),(0,1,0),(0,-1,0)); COB=N.COB; POCKET=6; STEP=4; SLOW=40; SOON=7; CAPS=40
 LOOSE=('gravel','sand'); FLINT='~Flint Pickaxe'; BRONZE='~Bronze Pickaxe'; TORCH='minecraft:torch'
 add=lambda a,b:(a[0]+b[0],a[1]+b[1],a[2]+b[2])
 wet=lambda v:'lava' in str(v).lower()
@@ -20,14 +20,13 @@ ore=lambda v:'blockores' in str(v) or 'quartz_ore' in str(v)
 wanted=lambda v:'blockores2@' in str(v) and int(v.split('@')[1])%1000 in(522,22)          # nether quartz and sulfur, small ones and a vein's
 vein=lambda v:'blockores2@' in str(v) and int(v.split('@')[1])%1000 in(522,523) and not N.small(int(v.split('@')[1]))
 def needs(c,m):
-    """The cells to be opened for the step from c to m, the one nearest the eyes first. With a step up also the one over the next step's head, so that it is opened from here and not from under it."""
-    a=[(m[0],c[1]+1,m[2])] if m[1]==c[1] else [m]
-    a+=[m] if m[1]==c[1] else [(m[0],m[1]+1,m[2])]
-    return a
+    """The cells to be opened for the step from c to m, the upper one first: whatever comes down over it can then be shut off, and with the lower one open already it would come in over that. With a step up also the one over the next step's head, so that it is opened from here and not from under it."""
+    return [(m[0],m[1]+1,m[2]),m]
+CAP='cap'
 class Dig:
     def __init__(s,n,way,mate=None,secs=900,back=4,lights=6,take=True,on=None):
         s.n=n; s.way=[tuple(w) for w in way]; s.mate=mate; s.secs=secs; s.lights=lights; s.take=take; s.on=on; s.behind=back; s.t0=time.time(); s.i=0; s.open=set(); s.got={}; s.seen={}
-        s.h={a:N.S(a)['health'] for a in s.all()}; s.R=dict(ok=False,why=None,steps=0,dug=0,cobble=0,low=dict(s.h),ores=0,shut=0); c=s.way[0]; s.open|={c,add(c,(0,1,0))}; s.inv0=N.inv(n); s.now=set(); s.cut=set(); s.hole=None; s.lit=set(); s.err=None; s.still=False; s.follows=False; s.fell=False
+        s.h={a:N.S(a)['health'] for a in s.all()}; s.R=dict(ok=False,why=None,steps=0,dug=0,cobble=0,low=dict(s.h),ores=0,shut=0); c=s.way[0]; s.open|={c,add(c,(0,1,0))}; s.inv0=N.inv(n); s.now=set(); s.cut=set(); s.hole=None; s.lit=set(); s.err=None; s.still=False; s.follows=False; s.fell=False; s.took={}; s.aim=0
         G=s.box(); todo=[c]                                   # the open place he stands in, three cells round: it is no find when the first holes join it
         while todo:
             k=todo.pop()
@@ -87,19 +86,24 @@ class Dig:
         s.fell|=any(loose(G.get(c)) for c in s.now); return ', NOT SHUT: it runs in' if s.fell or k in s.open or k in s.now else ''
     def tick(s):
         r=N.q('time').get('tick'); return time.time()*20 if r is None else r
-    def look(s,a,was,t):
-        """After the block 'was' in a is broken, at tick t or a little later: lava in it or at its sides as soon as it is seen, and whether there is still time to shut it; or None once all its sides have been seen (or a second and a half has gone by)."""
+    def look(s,a,was,t,calm=True,peek=True):
+        """After the block 'was' in a is broken, at tick t or a little later: lava in it or at its sides as soon as it is seen, and whether there is still time to shut it; or None once all its sides have been seen (or a second and a half has gone by).
+        CAP if a is to be shut again at once: gravel has come down past it, or what lay over it has (not if `calm`: that is known), and lava may follow; or, with `peek`, his eyes haven't been there in time to shut it if there is any."""
         u=time.time()
         while True:
-            G=s.box(4,4); w=[b for b in[a]+[add(a,d) for d in SIDES] if wet(G.get(b))]
-            n_=s.tick()-t
+            h=time.time(); G=s.box(4,4); w=[b for b in[a]+[add(a,d) for d in SIDES] if wet(G.get(b))]
+            n_=s.tick()-t; next_=n_+(time.time()-h)*20         # (when the next look will be over)
             if w: return w[0],w[0]!=a and n_<=SOON
+            if s.came(a,G) or not calm and s.bare(a,G) or peek and next_>SOON and G.get(a)==was: return CAP
             if n_>=30 or time.time()-u>6 or n_>=17 and G.get(a)!=was and not any(G.get(add(a,d)) in(None,'unseen') for d in SIDES): return None
             time.sleep(.03)
+    def came(s,a,G): return any(loose(G.get(b)) for b in s.cut if b[1]<a[1])          # (gravel has come down past a)
+    def bare(s,a,G): u=add(a,(0,1,0)); return G.get(u)=='air' and u not in s.open and u not in s.now          # (nothing lies on a, and he did not open that)
     def dig(s,a,tool=FLINT):
         """Opens cell a. None when it is open and nothing is behind it, else why the digging ends; the hole is shut then."""
-        fell=False
-        for turn in range(10):                                # (gravel comes down into it again)
+        # (Where gravel lies there may be lava on it, and nobody sees that before the gravel is gone. And his eyes go over a new hole only twice a second. So no hole stays open that he hasn't seen into in time, nor one that gravel comes down into or past: a cobblestone goes in at once, before lava can follow (ten ticks a cell), and what has come down is taken out under it. By then whatever follows stands on that cobblestone, and it is opened again for a look, as often as it takes.)
+        fell=calm=False
+        for turn in range(CAPS):
             G=s.box()
             for b in sorted((b for b in s.cut if b[1]<a[1] and loose(G.get(b))),key=lambda b:-b[1]):      # (gravel fell past a into a cell opened before, and hides what is over it)
                 why=s.dig(b)
@@ -113,9 +117,27 @@ class Dig:
             good=ore(v); r=N.q('equip',name=s.n,what=BRONZE if good else tool)
             if not r.get('ok'): N.q('equip',name=s.n,what='TConstruct:pickaxe')
             if wanted(v): s.R['ores']+=1
-            t=s.tick(); r=N.q('dig',name=s.n,at=list(a),ticks=400,wait=25); t+=r.get('ticks',0)
+            # (His eyes go over what is near every tenth tick: the block is to be out right before that. When that is he learns from hole to hole.)
+            timed=v in s.took
+            if timed: time.sleep((s.aim-s.tick()-s.took[v])%10/20)
+            t=s.tick(); r=N.q('dig',name=s.n,at=list(a),ticks=400,wait=25); t+=r.get('ticks',0); s.took[v]=r.get('ticks',0)
             if r.get('running'): N.q('stop',name=s.n)
-            w=s.look(a,v,t)
+            k=add(a,(0,1,0)); up=G.get(k)                      # (air over it that he did not open himself is no comfort: the gravel came from there)
+            if loose(v) and r.get('ok') and k not in s.open and k not in s.now and (loose(up) or not N.solid(up)):
+                calm=False                                    # (not looked at first: either the cobblestone goes in, or the next gravel is there already)
+                if s.cap(a,4): time.sleep(1); continue
+                x=s.box().get(a)
+                if wet(x): return s.shut(a,"lava in %s"%(a,),False)
+                if not air(x): continue
+            w=s.look(a,v,t,calm)
+            if w==CAP:
+                if timed: s.aim+=3
+                G=s.box(); fell|=s.came(a,G) or s.bare(a,G); s.fell|=fell; calm=not s.came(a,G) and s.bare(a,G)
+                if s.cap(a,4 if fell else 1): time.sleep(2 if calm else .5); continue
+                x=s.box().get(a)
+                if wet(x): return s.shut(a,"lava in %s"%(a,),False)
+                if not air(x): continue
+                w=s.look(a,v,t,peek=False)
             if w: return s.shut(a,'lava behind %s, at %s'%(a,w[0]),w[1])
             if not r.get('ok') or r.get('running'):
                 if s.box().get(a)!=v: continue                 # (gravel that slid while he dug)
@@ -131,6 +153,11 @@ class Dig:
                 time.sleep(.1)
             why=s.behind_(a)
         if why: return s.shut(a,why)
+    def cap(s,a,tries=1):
+        """A cobblestone into a: whether it is there. (No block goes where gravel is on its way down.)"""
+        for left in range(tries-1,-1,-1):
+            s.still=True; ok=s.put(a,tries=1); s.still=False
+            if ok or not left or not air(s.box().get(a)): return ok
     def shut(s,a,why,time_=True):
         # (Ten ticks after the hole is opened the lava is in it, ten more and it is where he stands, and it burns for 19 of 20 health: too late for a cobblestone he runs, and the plug has to hold it. At the first step there is nowhere to run to.)
         s.hole=a
@@ -172,7 +199,7 @@ class Dig:
         if m[1]-c[1] not in(0,1) or abs(m[0]-c[0])+abs(m[2]-c[2])!=1: return 'the way itself is wrong at %s'%(m,)
         todo=needs(c,m)
         if m[1]>c[1] and add(c,(0,2,0)) not in s.open: todo.insert(0,add(c,(0,2,0)))       # (over his own head at the foot of a climb, and first: from the cell before, under a closed roof, he can't see into it; later ones are opened a step ahead)
-        if nx and nx[1]>m[1]>c[1]: todo.append((m[0],m[1]+2,m[2]))
+        if nx and nx[1]>m[1]>c[1]: todo.insert(-1,(m[0],m[1]+2,m[2]))
         s.now=set(todo); s.cut=set(); s.fell=False
         for _ in range(4):                                    # (gravel over the uppermost falls past it into those below)
             for a in todo:
@@ -199,8 +226,11 @@ class Dig:
                     b=add(a,d)
                     if wanted(G.get(b)) and b not in s.open and not s.danger(b,G):
                         s.now={b}; s.cut=set(); why=s.dig(b,BRONZE)
-                        if why: return why
-                        s.open.add(b); N.say('     ',s.n,'took',G[b],'at',b); time.sleep(.5)
+                        # (Beside the feet the far side can't be seen under the rock over it: `dig` has shut that hole, and it is no reason to end. Any other is shut too: three side by side would lead lava round the plug.)
+                        if why and not(why.startswith('open space') and why.endswith(', shut')): return why
+                        N.say('     ',s.n,'took',G[b],'at',b); time.sleep(.5)
+                        if not why and not s.put(b): return 'the hole of the ore at %s would not be shut'%(b,)
+                        s.hole=None
         if s.lights and s.i%s.lights==3:
             if s.put(s.way[s.i-1],TORCH,1): s.lit.add(s.i-1)
         if s.mate and s.i-s.behind>=2 and s.i%2==0:
@@ -220,7 +250,7 @@ class Dig:
         return s.home()
     def home(s):
         """Both at once, the mate ahead; a plug behind them where the digging ended for lava, open space or anything unforeseen. Then all the way: a hole that would not shut gives nobody time to wait for the other.
-        The plug is two cobblestones, for feet and head, though a step up is opened three high: lava that comes down on a floor stays a cell deep, and falling it runs to the floor before it spreads."""
+        The plug is two cobblestones, for feet and head, though a step up is opened three high: lava that comes down on a floor on its way stays a cell deep, and falling it runs to the floor before it spreads."""
         s.still=False                                          # (a fault in the midst of `shut` leaves it set: he would be sent back to the hole to set the plug)
         R=s.R; t=time.time(); why=str(R['why']); ok=True; k=max(0,s.i-STEP); end=0
         if any(w in why.lower() for w in('shut','health','near','fault','not where','stays')) and s.i:
@@ -234,6 +264,7 @@ class Dig:
             if s.to(s.n,k):
                 p=s.way[k+1]; L=[p,add(p,(0,1,0))]             # (first where the lava comes in: at the head from a step up or from a hole as high, else at the feet)
                 if s.way[k+2][1]>p[1] if k+2<=s.i else s.hole and s.hole[1]>p[1]: L.reverse()
+                if k+1>=s.i-2 and add(p,(0,2,0)) in s.open and(not s.hole or s.hole[1]>p[1]+1): L.insert(0,add(p,(0,2,0)))          # (so near the end of the digging it comes in as high as that, and over the two)
                 R['plug']=[s.put(a) for a in L]
         for a in s.all(): N.q('stop',name=a)
         if s.mate and s.follows: ok=s.to(s.mate,0); end=min(1,k)          # (not both in one cell: they push each other out of it. A mate that never set out stands where it stood.)

@@ -18,12 +18,13 @@ def check(what, good, more=""):
 
 
 class World:
+    slow = False                                               # gravel falls as the game's falling block does: seven ticks for the first cell, and no block goes where it is on its way
     about = ()                                                 # the kinds of things near him
     def __init__(w, blocks=(), a=(0, 10, 0), b=(-3, 10, 0), call=1):
         w.c, w.lava, w.t, w.call, w.log, w.seen = dict(blocks), {}, 0, call, [], {}
         w.lava = {k: 0 for k, v in w.c.items() if v == LAVA}
         for k in w.lava: del w.c[k]
-        w.next, w.v, w.looked = {}, 0, {}
+        w.next, w.v, w.looked, w.falls, w.due = {}, 0, {}, [], {}
         w.pos, w.hp, w.task, w.done, w.no_cobble, w.push, w.eyes = {"A": a, "B": b}, {"A": 20, "B": 20}, {}, {}, set(), None, 10
         for n in "AB": w.near(n)
         for k in w.lava: w.seen.pop(k, None) if not w.open_beside(k) else None
@@ -58,11 +59,24 @@ class World:
             elif w.t >= w.next.setdefault(k, w.t + 10):
                 for c, l in to: w.set(c, "air"); w.lava[c] = l; w.next.pop(c, None)
                 w.next.pop(k)
-        if w.t % 2 == 0:
-            for k in sorted((k for k, v in w.c.items() if v == GRAVEL), key=lambda k: k[1]):
+        if w.slow:
+            for k in [k for k, v in w.c.items() if v == GRAVEL]:
                 d = R.add(k, (0, -1, 0))
-                if w.kind(d) == "air" or d in w.lava: w.set(d, GRAVEL); w.set(k, "air")
-                elif "torch" in w.kind(d): w.set(k, "air")     # (it breaks up on a torch)
+                if w.kind(d) == "air" or d in w.lava:
+                    if w.t >= w.due.setdefault(k, w.t + 2): w.due.pop(k); w.falls.append([k[0], float(k[1]), k[2], 0.0]); w.set(k, "air")
+                elif "torch" in w.kind(d): w.set(k, "air")
+            for f in w.falls[:]:
+                f[3] += .04; f[1] -= f[3]; f[3] *= .98
+                c = (f[0], math.floor(f[1]), f[2])
+                if w.kind(c) != "air" and c not in w.lava:
+                    w.falls.remove(f); u = R.add(c, (0, 1, 0))
+                    if "torch" not in w.kind(c) and (w.kind(u) == "air" or u in w.lava): w.set(u, GRAVEL)
+        else:
+            if w.t % 2 == 0:
+                for k in sorted((k for k, v in w.c.items() if v == GRAVEL), key=lambda k: k[1]):
+                    d = R.add(k, (0, -1, 0))
+                    if w.kind(d) == "air" or d in w.lava: w.set(d, GRAVEL); w.set(k, "air")
+                    elif "torch" in w.kind(d): w.set(k, "air")     # (it breaks up on a torch)
         for n, p in w.pos.items():
             if w.t % 10 == 0 and any(c in w.lava for c in (p, R.add(p, (0, 1, 0)))): w.hp[n] -= 4
             if w.t % 10 == 0 and w.kind(p) == GRAVEL == w.kind(R.add(p, (0, 1, 0))): w.hp[n] -= 1
@@ -150,6 +164,7 @@ class World:
             cells = [c for c in w.thin(e, q)]
             face |= bool(cells) and cells[-1] == b and at in cells and math.dist(e, q) <= 4.5
         if not face: return dict(ok=False, error="no face")
+        if any((f[0], f[2]) == (at[0], at[2]) and at[1] - 1 < f[1] < at[1] + 1 for f in w.falls): return dict(ok=False, error="gravel in the way")
         if at in w.no_cobble or not (w.kind(at) == "air" or at in w.lava): return dict(ok=False, error="there is something already")
         if any(at in (p, R.add(p, (0, 1, 0))) for p in w.pos.values()) and "torch" not in what: return dict(ok=False, error="somebody stands there")
         w.set(at, what + "@0")
@@ -245,7 +260,7 @@ for name, way in (("stair", STAIR), ("tunnel", FLAT)) if ONLY != "rest" else ():
             if World().open_beside(l): continue
             w, r = run(way, {l: LAVA}, no_cobble={R.add(way[j], (0, h, 0)) for j in (i, i + 1) for h in (0, 1, 2)})
             if "NOT SHUT" in r["why"]:
-                check(f"{name}: lava {d} from cell {i} and the hole can't be shut: a plug, both home, " + ("not killed" if i == 2 and way is FLAT else "unhurt"), w.hp["A"] >= (16 if i == 2 and way is FLAT else 20) and w.hp["B"] == 20 and r["home"] and (dry(w) or i < 2) and (all(r.get("plug", [False])) or i < 2), (r, w.hp, w.pos, w.log[-8:]))
+                check(f"{name}: lava {d} from cell {i} and the hole can't be shut: a plug, both home, " + ("not killed" if i < 4 and way is FLAT else "unhurt"), w.hp["A"] >= (16 if i < 4 and way is FLAT else 20) and w.hp["B"] == 20 and r["home"] and (dry(w) or i < 2) and (all(r.get("plug", [False])) or i < 2), (r, w.hp, w.pos, w.log[-8:]))
 cave = lambda xs, ys, zs: {(x, y, z): "air" for x in xs for y in ys for z in zs}
 w, r = run(STAIR, cave(range(12, 16), range(18, 22), range(-2, 3)))
 check("a cave ahead: shut, both home", home(w, r) and "open space" in r["why"] and r["shut"] == 1 and all(r["plug"]), (r, w.log[-6:]))
@@ -279,11 +294,34 @@ for h in 1, 2:
     check(f"gravel, {h} high, over the foot of the climb: it breaks up on the torch, and on", home(w, r) and r["why"] == "all of it is dug", (r, w.hp, w.log[-8:]))
     for call in 1, 2, 3:
         w, r = run(BEND, over(h, {(4, 13 + h, 0): LAVA}), call=call)
-        check(f"and lava over the gravel, {call} ticks an order: the plug set, not killed, both home", w.hp["A"] >= 16 and w.hp["B"] == 20 and r["home"] and all(r.get("plug", [False])) and dry(w), (r, w.hp, w.log[-8:]))
+        check(f"and lava over the gravel, {call} ticks an order: the hole or the way shut, unhurt, both home", w.hp == {"A": 20, "B": 20} and r["home"] and (all(r["plug"]) if "plug" in r else "NOT SHUT" not in r["why"]) and dry(w), (r, w.hp, w.log[-8:]))
 for way, k in (STAIR, (4, 17, 0)), (BEND, (9, 17, 0)):
     for call in 2, 3:
         w, r = run(way, {k: GRAVEL, R.add(k, (0, 1, 0)): LAVA}, call=call)
-        check(f"gravel in the roof at {k} and lava over it, {call} ticks an order: the plug set, not killed, both home", w.hp["A"] >= 16 and w.hp["B"] == 20 and r["home"] and all(r.get("plug", [False])) and dry(w), (r, w.hp, w.log[-8:]))
+        check(f"gravel in the roof at {k} and lava over it, {call} ticks an order: the hole or the way shut, unhurt, both home", w.hp == {"A": 20, "B": 20} and r["home"] and (all(r["plug"]) if "plug" in r else "NOT SHUT" not in r["why"]) and dry(w), (r, w.hp, w.log[-8:]))
+# gravel of any height at every place over the way, and lava on it or beside its top: nobody sees that before the gravel is gone
+GRAVELLED = [(name, way, i, x, y, h, top, slow) for name, way in (("tunnel", FLAT), ("stair", STAIR), ("bend", BEND)) for i in (1, 2, 4) for x, y in ((0, 2), (0, 3), (1, 1), (1, 2), (1, 3)) for h in (1, 2, 4) for top in (("lava", "side") if h == 1 else ("lava",)) for slow in (False, True)]
+for name, way, i, x, y, h, top, slow in GRAVELLED if ONLY != "rest" else [g for g in GRAVELLED if g[2] == 2 and g[5] < 4 and g[6] == "lava"]:
+    foot, k = {c for m in way[:i + 1] for c in (m, R.add(m, (0, 1, 0)))}, R.add(way[i], (x, y, 0))
+    env = {R.add(k, (0, j, 0)): GRAVEL for j in range(h)} | {R.add(k, (0, h, 0) if top == "lava" else (0, h - 1, 1)): LAVA}
+    if k in foot or any(R.add(c, d)[0] <= 0 for c in env for d in R.SIDES): continue
+    for call in 1, 3:
+        w, r = run(way[:i + 5], env, call=call, slow=slow)
+        touched = top == "side" and call == 3       # (lava beside the cell itself is seen as late as behind rock)
+        check(f"{name}: gravel {h} high {(x, y)} from cell {i}, falling {'slowly' if slow else 'fast'}, lava {'on it' if top == 'lava' else 'beside its top'}, {call} ticks an order: {'not killed' if touched else 'unhurt'}, both home",
+              w.hp["B"] == 20 and w.hp["A"] >= (16 if touched else 20) and r["home"] and dry(w), (r, w.hp, w.log[-8:]))
+# ores taken on both sides at every step: the holes don't lead lava round the plug
+VEIN = "gregtech:gt.blockores2@1022"
+for name, way in ("tunnel", FLAT), ("stair", STAIR):
+    for i in 5, 7:
+        for d in (0, 2, 0), (1, 1, 0), (2, 1, 0):
+            l = R.add(way[i], d)
+            if World().open_beside(l): continue
+            w, r = run(way, {**{R.add(way[j], (0, 1, z)): VEIN for j in range(1, i + 1) for z in (1, -1)}, l: LAVA}, no_cobble={R.add(way[j], (0, h, 0)) for j in (i, i + 1) for h in (0, 1, 2)})
+            check(f"{name}: ores taken on both sides, and lava {d} from cell {i} that can't be shut out: the plug holds, unhurt", w.hp == {"A": 20, "B": 20} and r["home"] and dry(w), (r, w.hp, w.log[-8:]))
+    for h in 0, 1:
+        w, r = run(way[:12], {R.add(way[5], (0, h, 1)): VEIN})
+        check(f"{name}: an ore beside the {'head' if h else 'feet'}: taken, its hole shut, and on", home(w, r) and r["ores"] == 1 and r["why"] == "all of it is dug" and w.kind(R.add(way[5], (0, h, 1))) == COB, (r, w.log[-8:]))
 class NoTorch(World):
     def place(w, n, at, what, cell):
         if "torch" in what: yield None; return dict(ok=False, error="none left")
@@ -293,10 +331,10 @@ w, r = run(BEND, over(2))
 World = was
 check("no torch for the foot of the climb: not dug on from there", home(w, r) and "no torch" in r["why"] and r["steps"] == 3, (r, w.log[-6:]))
 class Breaks(World):
-    """The order for the first cobblestone goes wrong, once: it was sent, or it was not."""
+    """The order for the first cobblestone by the lava goes wrong, once: it was sent, or it was not."""
     sent = broke = False
     def q(w, order, name=None, wait=None, **a):
-        if order == "place" and not w.broke and "cobble" in a["what"]:
+        if order == "place" and not w.broke and "cobble" in a["what"] and a["at"][0] >= 9:
             w.broke = True
             if w.sent: super().q(order, name=name, wait=0, **a)
             raise RuntimeError("timed out")
