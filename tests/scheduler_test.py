@@ -2184,6 +2184,30 @@ class Playing(unittest.TestCase):
         self.assertTrue(any(j.get("routine") == "scout" for j in fake.all.values()))
         self.assertFalse([j["goal"] for j in fake.all.values() if (j.get("note") or "").startswith("args")])
 
+    def test_barred_ground_by_the_chests_sends_no_more_scouts_than_open_ground(self):
+        """Two at once for each thing, each way once, and none where somebody has looked before; and in the end it is left alone."""
+        fake = Fake(16)
+        kinds, (x, _, z) = ["mod:thing%d@0" % i for i in range(3)], BASE
+        fake.unseen = set(kinds)
+        world = self.world(gather=[{"item": k, "what": k, "seconds": 5, "batch": 16} for k in kinds], avoid=[[x + 4, z - 11, x + 16, z + 3]])
+        for h in "north", "east":
+            world.searched(kinds[0], h + " 256")
+        for k in kinds:
+            self.goal(fake, {k: 8})
+        sched, most = self.sched(fake, world), Counter()
+        scouts = lambda: [j for j in fake.all.values() if j.get("routine") == "scout"]
+        for _ in range(720):
+            fake.now += 5
+            fake.work()
+            sched.tick()
+            most |= Counter(j["args"]["what"] for j in scouts() if j["status"] in ("open", "taken"))
+        self.assertEqual({k: 2 for k in kinds}, dict(most))
+        went = Counter((j["args"]["what"], j["args"]["heading"], j["args"]["far"]) for j in scouts())
+        self.assertEqual({1}, set(went.values()))
+        self.assertEqual({kinds[0]: 14, kinds[1]: 16, kinds[2]: 16}, dict(Counter(w[0] for w in went)))
+        self.assertFalse([w for w in went if w in ((kinds[0], "north", 256), (kinds[0], "east", 256))])
+        self.assertEqual({"blocked"}, {j["status"] for j in fake.all.values() if j.get("routine") == "gather"})
+
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
         agents = fake.do_agents
