@@ -777,13 +777,18 @@ class Scheduler:
                     pass        # (Left open, on lava perhaps: nobody goes there again unless a planner says so. The director hears of it by brain/teams/watch.py.)
                 elif j["status"] == "blocked" and (ours or j.get("routine")):
                     kind, words = why(j)
-                    if ((n := NOTHING.search(words)) or LEFT.search(words) and (j.get("args") or {}).get("near")) and j.get("routine") == "gather" and (j.get("args") or {}).get("what"):
+                    m = WALLED.search(words)
+                    himself = m and int(m.group(1)) <= FEW or AFLOAT in words
+                    # (Of what is left the mod tells why it could not be had. Only no way to it is the place's fault: not a pickaxe too weak, nor that he
+                    # is shut in himself, and another one may get it.)
+                    left = LEFT.search(words) and kind == "unreachable" and not himself and (j.get("args") or {}).get("near")
+                    if ((n := NOTHING.search(words)) or left) and j.get("routine") == "gather" and (j.get("args") or {}).get("what"):
                         # (He looked busy and got none. The next ones go elsewhere, as long as there is anywhere else.)
                         # (Once for each time it came to that, though it stands blocked for many rounds.)
                         here, old = (j["updated"] / 1000, j["args"].get("near") or [int(v) for v in n.groups()]), self.dry.get(j["args"]["what"], [])
                         if here not in old:
                             self.dry[j["args"]["what"]] = [h for h in old if now - h[0] < DRY] + [here]
-                    if ((m := WALLED.search(words)) and int(m.group(1)) <= FEW or AFLOAT in words) and j.get("who") and not d.get("claim"):
+                    if himself and j.get("who") and not d.get("claim"):
                         self.shut_in(j, words, alive, jobs)
                     elif d.get("beside") and kind in ("unseen", "unreachable"):
                         # (It was a guess that there is some there. Nothing is wrong with the way, and nobody need look for it.)

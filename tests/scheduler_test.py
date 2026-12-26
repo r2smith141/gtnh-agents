@@ -1792,6 +1792,32 @@ class Playing(unittest.TestCase):
             with self.subTest(note):
                 self.no_more_there(near, far, note)
 
+        # (With nothing but such places left, he is sent there all the same.)
+        fake = Fake(3)
+        fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
+        fake.sights = {"ore:logWood": near + far}
+        s = self.sched(fake, self.world(levels={}))
+        for x in 30, 90:
+            id = fake.do_job(goal="g", routine="gather", args={"what": "ore:logWood", "count": 9, "near": [x, 64, 0]}, status="open", data={})["job"]["id"]
+            fake.do_job(id=id, status="blocked", note=note)
+        s.settle(list(fake.all.values()))
+        self.assertEqual(2, len(s.dry["ore:logWood"]))
+        first = s.look()
+        first.given = []
+        self.assertLess(s.spot(first, "ore:logWood")[0], 40)
+
+    def test_what_is_no_fault_of_the_place(self):
+        """A pickaxe too weak, or one who stands walled in: others may get what is left there."""
+        no = "no more ore:oreIron has been seen within 16 blocks that could be got (3 could not: %s)"
+        for note in ("tool: " + no % "nothing carried gets the drops of gregtech:gt.blockores (it wants a pickaxe of level 2)",
+                     "unreachable: " + no % "no way to the block at 30 71 0, even breaking through (3 cells looked at)"):
+            fake = Fake(3)
+            s = self.sched(fake, self.world(levels={}))
+            fake.do_job(goal="g", routine="gather", args={"what": "ore:oreIron", "count": 9, "near": [30, 64, 0]}, status="open", data={})
+            fake.do_job(id=list(fake.all)[-1], status="blocked", note=note)
+            s.settle(list(fake.all.values()))
+            self.assertEqual({}, s.dry, note)
+
     def no_more_there(self, near, far, note):
         fake = Fake(3)
         fake.pos = {n: [i, 64, 0] for i, n in enumerate(fake.names)}
