@@ -17,6 +17,7 @@ MELTS = {STONE: (800, 18, "stone.seared"), "ore:cobblestone": (800, 18, "stone.s
 
 class Smeltery:
     run = None
+    passing = 0     # (How many looks at the controller are hidden by somebody.)
 
     def __init__(self, places=3, lava=4000, broken=False):
         self.places, self.lava, self.broken = places, lava, broken
@@ -80,6 +81,9 @@ class Smeltery:
 
     async def block(self, at, machine=None):
         self.pass_(0.2)
+        if at == CONTROL and self.passing:
+            self.passing -= 1
+            return {"inSight": False}
         if at == CONTROL:
             return {"keeps": {"ValidStructure": 1, "CurrentLiquid": self.liquid, "MaxLiquid": self.places * 1440, "UseTime": self.fire}}
         if at == TANK:
@@ -214,6 +218,11 @@ b = Smeltery(10)
 b.hides = True
 a, s = run(b)
 check("the drain is not in sight from the basin: he goes to it", a == {"made": 1} and b.chest.get("block@0") == 1, a)
+for n in (4, 99):
+    b = Smeltery(10)
+    b.passing = n
+    a, s = run(b)
+    check("somebody walks before the controller: he waits" if n == 4 else "  it stays hidden: that is said", a == {"made": 1} if n == 4 else "not in sight" in a, a)
 b = Smeltery(1)
 b.liquid = 1300
 a, s = run(b, mb=1700)

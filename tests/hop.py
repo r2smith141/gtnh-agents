@@ -245,5 +245,37 @@ check("something else has come there: said, and not dug", not send(l, "dig", at=
 l = Glow([LIT] * 9)
 check("  and not for ever", not send(l, "dig", at=AT)["ok"] and l.asked.count(DIG) == 4, l.asked)
 
+
+
+# Somebody walks between him and the machine.
+class Crowd(Line):
+    def __init__(self, hidden, error="the gregtech:gt.blockmachines at 144 69 325 is not in sight"):
+        super().__init__()
+        self.hidden, self.error = hidden, error
+
+    async def order(self, o, name=None, **a):
+        if o in ("tend", "use") and self.hidden > 0:
+            self.asked.append(o)
+            self.hidden -= 1
+            return {"ok": False, "error": self.error}
+        return await super().order(o, name, **a)
+
+
+async def at_once(self, *_): pass
+SLEEPS, Body.sleep = Body.sleep, at_once
+FROM = [144, 69, 325]
+for order, more in ("tend", {}), ("use", {"with": "minecraft:stick"}):
+    l = Crowd(2)
+    check(f"{order}: hidden for two seconds, tried again, and he stays where he is", send(l, order, at=FROM, **more)["ok"] and l.asked == [order] * 3, l.asked)
+l = Crowd(99)
+check("  hidden for good: said after four times", not send(l, "tend", at=FROM)["ok"] and l.asked == ["tend"] * 4, l.asked)
+l = Crowd(1)
+check("  several clicks may be done in part: not again", not send(l, "use", at=FROM, times=3)["ok"] and l.asked == ["use"], l.asked)
+l = Crowd(1, "side 1 of the minecraft:stone at 1 2 3 is not in sight: go to where it is first")
+check("  nor what he has to walk for", not send(l, "use", at=FROM, side=1)["ok"] and l.asked == ["use"], l.asked)
+l = Crowd(1, "the chest at 1 2 3 is in use by Bram all this while")
+check("  nor any other refusal", not send(l, "tend", at=FROM)["ok"] and l.asked == ["tend"], l.asked)
+Body.sleep = SLEEPS
+
 print("bad:", bad)
 sys.exit(bad > 0)
