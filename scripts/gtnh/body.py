@@ -45,6 +45,7 @@ BAD = re.compile(r"lava|water|fire|cactus|web|cauldron|hopper", re.I)
 PART = ("got", "gained", "lost", "took", "put", "made", "times")  # (What tells that an order was done in part: all of it again would be too much.)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
 EARTH = "minecraft:dirt"
+NONE_LEFT = re.compile(r"^no more \S+ within \d+ blocks$")      # (The mod says more where there was some he could not use, or that is somebody's.)
 
 
 class Body:
@@ -110,11 +111,13 @@ class Body:
             return await self._sent("use", args)
         if well.get("there") and (pos := (await self._asked("state", {})).get("pos")):
             well = {**well, **next(({"more": (), **t} for t in well["there"] if t["box"][0] <= pos[0] <= t["box"][2] and t["box"][1] <= pos[2] <= t["box"][3]), {})}
-        dry, places = self.memory("dry") if self.run is not None else {}, [tuple(p) for p in (well["at"], *well.get("more", ()))]
-        if all(p in dry for p in places):
-            dry.clear()
+        # (By its name in words: what the routines know together is written to a file as JSON, where no key may be a list.)
+        dry, places = self.memory("dry") if self.run is not None else {}, {" ".join(map(str, p)): p for p in (well["at"], *well.get("more", ()))}
+        if all(k in dry for k in places):
+            for k in places:
+                dry.pop(k)
         want, done, end = args.get("times", 1), {"times": 0, "at": [], "gained": {}, "lost": {}}, None
-        for place in [p for p in places if p not in dry]:
+        for name, place in [(k, p) for k, p in places.items() if k not in dry]:
             a = await self.attempt("goto", to=list(place), range=well.get("range", 4))    # (With all that helps who stands in a plant or a cauldron.)
             if not a.get("ok"):
                 # (No way to it now does not make it a dry one: whoever comes next tries it again.)
@@ -122,7 +125,11 @@ class Body:
                 if a.get("kind") in ("died", "busy"):
                     break
                 continue
-            end = await self._sent("use", {**args, "radius": well.get("radius", 14), **({"times": want - done["times"]} if done["times"] else {})})
+            ask = {**args, "radius": well.get("radius", 14), **({"times": want - done["times"]} if done["times"] else {})}
+            end = await self._sent("use", ask)
+            if NONE_LEFT.search(str(end.get("error"))) and not end.get("times"):
+                await self.sleep(1, "a look about for water")       # (He has only just come, and may not have seen it yet.)
+                end = await self._sent("use", ask)
             for k in ("gained", "lost"):
                 for i, n in (end.get(k) or {}).items():
                     done[k][i] = done[k].get(i, 0) + n
@@ -130,9 +137,11 @@ class Body:
             done["at"] += end.get("at") or []
             if end.get("ok") or not str(end.get("error")).startswith("no more "):
                 break
-            dry[place] = time.time()
-        if not end.get("ok") and all(p in dry for p in places):
-            end = {**end, "error": f"{end['error']}. NO WATER IS LEFT AT ANY PLACE TOLD ({', '.join(str(list(p)) for p in places)}): none flows back, so a fresh shore is to be named in water.json"}
+            # (Water he saw and could not use, for somebody was quicker or stood before it, is no sign that there is none.)
+            if NONE_LEFT.search(end["error"]):
+                dry[name] = time.time()
+        if not end.get("ok") and all(k in dry for k in places):
+            end = {**end, "error": f"{end['error']}. NO WATER IS LEFT AT ANY PLACE TOLD ({', '.join(str(list(p)) for p in places.values())}): none flows back, so a fresh shore is to be named in water.json"}
         return {**end, **done} if done["times"] else end
 
     async def _best_twin(self, id, meta):
