@@ -171,6 +171,11 @@ class Body:
             if no:
                 return no
         a = await self._asked(order, args)
+        for _ in range(3):
+            # (Redstone ore lights up when it is struck, which is another block to the mod: the same one is struck again.)
+            if order != "dig" or a.get("ok") or "changed under the dig" not in str(a.get("error")) or "redstone_ore" not in str((await self._asked("block", {"at": args["at"]})).get("id")):
+                break
+            a = await self._asked(order, args)
         if (m := NEAREST.search(str(a.get("error")))) and await self._hop([int(v) for v in m.groups()]) and not any(a.get(k) for k in PART):
             a = await self._asked(order, args)
         for _ in range(3):      # (What the first opens to view may be more of the same.)
