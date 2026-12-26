@@ -66,7 +66,7 @@ def news(team, jobs, was, now):
         if j.get("team") == team and "step" not in data(j) and not over and j.get("routine") != "scout":
             mine[j["id"]] = j["goal"]
         ready = j["status"] == "taken" and (j.get("note") or "").startswith("all there, and kept")
-        if whose(j) != team or not (ready or j["status"] == "blocked" and not left_to_scheduler(j, by, now)):
+        if team != whose(j) and not (team == "director" and data(j).get("hole")) or not (ready or j["status"] == "blocked" and not left_to_scheduler(j, by, now)):
             continue
         told[j["id"]] = "%s %s" % (j["status"], j.get("note"))
         if was.get("told", {}).get(j["id"]) != told[j["id"]]:
