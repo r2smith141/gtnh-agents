@@ -335,21 +335,23 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 raise
             if (await body.pulse())["pos"][1] < steps[i][1] - 0.5:
                 return False  # (Shut from below, the hole would be shut over his own head.)
-        todo = list(reversed(cells))
-        if i + 1 < len(steps) and not level_at(i + 1) and await gap_over(i + 1):
-            # (It lies beside the room over his head: what comes down there runs into the stair, over the blocks put below it. So it is
-            # the first, as lava fills what is open under it before it comes across.)
-            todo.insert(0, over_step(i + 1))
-        for again in range(3):
+        # (The gap that gravel leaves over the next step lies beside the room over his head: what comes down there runs into the stair, over
+        # the blocks put below it. So it is the first, as lava fills what is open under it before it comes across.)
+        over = over_step(i + 1) if i + 1 < len(steps) and not level_at(i + 1) else None
+        for again in range(5):
+            todo = [c for c in reversed(cells) if not firm(await body.block(list(c)))]
+            if over and await gap_over(i + 1):
+                todo.insert(0, over)
             for c in todo:
-                if not firm(await body.block(list(c))):
-                    # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
-                    await body.attempt("place", at=list(c), what=FILL, from_=list(steps[i]))
-            # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well.)
-            todo = [c for c in todo if not firm(await settled(c))]
-            if not todo:
-                return True
-            await asyncio.sleep(0.2)    # (What is falling stands in the way of a block for a moment.)
+                # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
+                await body.attempt("place", at=list(c), what=FILL, from_=list(steps[i]))
+            # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well. But where there is gravel
+            # more may be on its way, and the gap over it opens only then: so that is looked at once more, a moment later.)
+            there = {**{c: await settled(c) for c in cells}, **(await blocks([over]) if over else {})}
+            if all(firm(b) for c, b in there.items() if c != over) and not (over and await gap_over(i + 1)):
+                if not todo or not any(LOOSE.search(b.get("id") or "") for b in there.values()):
+                    return True
+            await asyncio.sleep(0.4 if not todo else 0.2)    # (What is falling stands in the way of a block for a moment.)
         return False
 
     over_step = lambda i: (steps[i][0], cells(i)[0][1] + 1, steps[i][2])

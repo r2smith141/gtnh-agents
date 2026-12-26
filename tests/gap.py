@@ -74,4 +74,22 @@ w = Slid()
 w.put((5, 61, 5), "lava")
 r = go(w)
 check("gravel in the hole already: that is shut", r["stopped"]["shut"], r)
+
+
+class Coming(Told):
+    """Gravel still lies over the step when he begins to shut it, and comes down into the hole while he does: the gap opens only then."""
+    async def attempt(self, o, **q):
+        a = await super().attempt(o, **q)
+        if o == "place" and not self.__dict__.get("once"):
+            self.once = True
+            self.cells[OVER] = "air"
+            self.cells[(5, 62, 4)] = "minecraft:gravel"
+        return a
+
+
+w = Coming()
+w.put((5, 61, 5), "lava")
+w.put(OVER, "minecraft:gravel")
+r = go(w)
+check("gravel comes down out of the cell over it only while he shuts the step: that cell is shut too", r["stopped"]["shut"] and not w.open(OVER), (r, w.put_))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
