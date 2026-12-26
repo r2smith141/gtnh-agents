@@ -36,7 +36,7 @@ async def run(body, at, stand=None, store=None, spare=12):
             why = f"no way on foot to {list(c)} beside it: {a['error']}"
             continue
         # (What is open there now is no cave to stop at: he stands in it. What opens behind the ore is.)
-        await body.run.routines.bind("stair", {"way": [list(c)], "take": [{"ore": list(at), "stand": list(c)}], "store": store, "old": [[*q, *q] for q in sorted(air)], "spare": spare})(body)
+        await body.run.routines.bind("stair", {"way": [list(c)], "take": [{"ore": list(at), "stand": list(c)}], "store": store, "old": [[*q, *q] for q in sorted(air)], "spare": spare, "pocket": 0})(body)
         r = body.result
         if r.get("lost"):
             raise Failed(f"the ore at {list(at)} is out, and nothing of it came to hand", "other")
