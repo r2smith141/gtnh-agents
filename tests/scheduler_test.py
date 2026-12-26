@@ -1096,6 +1096,40 @@ class Playing(unittest.TestCase):
             self.assertLess(max(when.values()), most)
             self.assertFalse([l for l in fake.log if l[2] == "FAILED" and not l[3].startswith("full")])
 
+    def test_a_used_form_or_treetap_is_one(self):
+        """Thirty-nine brick forms lay in the chests, each used a few times, and for the next bricks one more was made."""
+        form, tap = "dreamcraft:WoodenBrickForm@%d", "IC2:itemTreetap@%d"
+        route = {"items": {"brick": {"id": "gt:raw_brick@0"}, "form": {"id": form % 0}, "tap": {"id": tap % 0}, "clay": {"id": "gt:clay@0"}, "resin": {"id": "IC2:itemHarz@0"}},
+                 "recipes": [{"out": {"brick": 1}, "in": {"clay": 1}, "tools": ["form"], "at": "hand"}, {"out": {"form": 1}, "in": {"minecraft:stick@0": 1}, "at": "hand"},
+                             {"out": {"tap": 1}, "in": {"minecraft:stick@0": 1}, "at": "hand"}],
+                 "gather": [{"item": "resin", "what": "IC2:blockRubWood", "tool": "tap", "seconds": 20}]}
+
+        def jobs(has, needs):
+            fake = Fake(1, {"minecraft:stick@0": 9, "gt:clay@0": 64, **has})
+            self.goal(fake, needs)
+            path = os.path.join(self.tmp.name, "route.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(route, f)
+            self.sched(fake, self.world(routes=[path])).tick()
+            return [(j["routine"], j["args"]) for j in fake.all.values() if j.get("routine") in ("craft", "gather")]
+        # The most worn that lasts for all of it is taken, one all but through is none, and with none to be had one is made.
+        for has, one in ({4: 1, 200: 1}, 200), ({0: 1, 9: 3}, 9), ({295: 1, 60: 1}, 60), ({295: 2}, None), ({}, None):
+            made = jobs({form % n: k for n, k in has.items()}, {"gt:raw_brick@0": 8})
+            what = {a["what"]: a for _, a in made}
+            if one is None:
+                self.assertEqual([form % 0], list(what), (has, made))
+            else:
+                self.assertEqual({"gt:raw_brick@0"}, set(what), (has, made))
+                self.assertEqual({"gt:clay@0": 8, form % one: 1}, what["gt:raw_brick@0"]["parts"], has)
+        for has, one in ({1: 1, 5: 1, 13: 1}, 5), ({12: 1}, 12), ({15: 3}, None):
+            made = jobs({tap % n: k for n, k in has.items()}, {"IC2:itemHarz@0": 15})
+            if one is None:
+                self.assertEqual([("craft", tap % 0)], [(r, a["what"]) for r, a in made], has)
+            else:
+                self.assertEqual([("gather", ["IC2:itemTreetap"], {"IC2:itemTreetap": tap % one})], [(r, a.get("tools"), a.get("fresh")) for r, a in made], (has, made))
+        # Nor does a goal of so many of them want new ones, and used ones are not told as another thing.
+        self.assertEqual([], jobs({form % 3: 1, form % 7: 1}, {form % 0: 2}))
+
     def test_a_tool_for_gathering_is_named(self):
         fake = Fake(2, {"gt:hammer@0": 1})
         world = self.world(gather=[{**GATHER[0], "tools": ["ore:craftingToolHardHammer"]}])
