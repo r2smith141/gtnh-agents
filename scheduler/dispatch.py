@@ -1373,7 +1373,7 @@ class Scheduler:
         crafts wear out whose things lie there, and one more. (The ore and the plates of a whole route wear out twenty hammers. Twelve were
         begun within a minute, with 72 iron, for ore that nobody had dug.)"""
         makes = [t for t in s.steps if t.recipe.yields(self.book.kinds, kind)]
-        near = sum(min(self.owing(s, t), *(int(s.chest.have(i) / q + 1e-9) for i, q in t.recipe.takes.items())) / WEARS[kind]
+        near = sum(min(t.runs, *(int(s.chest.have(i) / q + 1e-9) for i, q in t.recipe.takes.items())) / WEARS[kind]
                    for t in s.steps if t.recipe.at == HAND and kind in t.recipe.tools and t.recipe.takes)
         few = min(math.ceil(near - 1e-9), max(1, len(s.bodies) // 4)) + 1 - max(1, sum(t.have(kind) for t in s.tools.values()))
         # (More spare ones than are still to be made: so many of them lie there, and do for what wants one for itself.)
