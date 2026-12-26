@@ -98,6 +98,13 @@ for niche in (), ((11, 52, 0), (11, 53, 0)):
     w.cells.update({q: "air" for q in niche}); [w.see(q) for q in niche]
     r, f, changed = take(w, c, pos=(9, 52, -1))
     check(f"two under the floor beside a gallery{', in a niche' if niche else ''}: one step down, had", f is None and sum(r["got"].values()) == 1 and w.get(c) != "Limonite Ore" and len(changed) <= 3, (r, f, changed))
+for high in 3, 4:
+    c = (12, 50, -1)
+    w = place(c)
+    w.cells.update({(x, 51 + k, -1): "air" for x in range(5, 16) for k in range(3, high + 1)})
+    [w.see((x, 51 + k, -1)) for x in range(5, 16) for k in range(1, high + 1)]
+    r, f, changed = take(w, c, pos=(9, 52, -1))
+    check(f"two under the floor of a corridor {high} high: had", f is None and sum(r["got"].values()) == 1 and w.get(c) != "Limonite Ore", (r, f, changed))
 w = place(STEP)
 for y in range(45, 54):
     w.put((12, y, 0), "air")
@@ -198,6 +205,24 @@ w.put(ROOF, "Limonite Ore")
 w.after = {(10, 57, 0): "lava"}
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
 check("  lava behind it, and the hole cannot be shut: said, and he goes back where he came from", f and "could not be shut" in f.why and w.pos == (7, 52, 0) and r["shut"] is False, (r, f, w.pos))
+
+
+class Pushed(Cave):
+    """Water behind the ore takes him along before the hole is shut."""
+    async def attempt(self, o, **q):
+        if o == "place":
+            self.placed = True
+        a = await super().attempt(o, **q)
+        if o == "dig":
+            self.pos = (self.pos[0] - 1, self.pos[1], self.pos[2] + 1)
+        return a
+
+
+w = Pushed()
+w.put(ROOF, "Limonite Ore")
+w.after = {(10, 57, 0): "flowing_water"}
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+check("  pushed from his cell: nothing is put, he goes, and it says the hole is open", f and "stands open" in f.why and not hasattr(w, "placed") and w.pos == (7, 52, 0) and r["shut"] is False, (r, f, w.pos))
 
 
 class Creeps(Cave):
