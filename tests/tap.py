@@ -233,6 +233,6 @@ for want, what in (None, tap.WOOD), ("IC2:blockRubWood@0", tap.WOOD), (None, "or
         r, asked, clicks = logs(want, what)
     except Exception as e:
         r, asked, clicks = None, repr(e), None
-    check(f"a job for logs ({what}, {want}) gathers as ever", r and asked == [(what, want)] and not clicks, r, asked)
+    check(f"a job for logs ({what}, {want}) is felled, and nothing tapped", r and asked == [("minecraft:log|minecraft:log2" if what == "ore:logWood" else what, want)] and not clicks, r, asked)
 print("all well" if not failed else "%d BAD" % failed)
 sys.exit(bool(failed))
