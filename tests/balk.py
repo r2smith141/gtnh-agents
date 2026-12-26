@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """No way into a step just opened, for scripts/routines/stair.py in the pretend world of tests/stair.py: python tests/balk.py
 Nothing here is shown to work in the game."""
+import asyncio
 import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -45,6 +46,26 @@ def lava(w):
 
 r, w = balk(1, lava)
 check("  lava beside it meanwhile: stops, shuts it, and goes home", (r.get("stopped") or {}).get("why") == "lava" and r["stopped"]["shut"] and w.pos == tuple(STORE), (r, w.pos))
+def led_off(w):
+    w.pos = (5, 62, 5)
+
+
+r, w = balk(1, led_off)
+check("  led off to some other place by the mod: ends there, and does not go on from it", "no way" in r.get("failed", "") and "balks" not in r and w.times == 0, r)
+
+
+class Late(Balky):
+    """Lava comes in beside the open step while he waits to try again."""
+    async def attempt(self, o, **q):
+        a = await super().attempt(o, **q)
+        if not a.get("ok") and "no way" in str(a.get("error")):
+            asyncio.get_running_loop().call_later(0.3, lava, self)
+        return a
+
+
+w = Late()
+r = go(w)
+check("  lava that comes in as he waits is seen before he goes", (r.get("stopped") or {}).get("why") == "lava" and r["stopped"]["shut"], r)
 r = go(w := World())
 check("nothing of it otherwise", "balks" not in r and r["steps"] == 21, r)
 print(f"{len(FAILS)} failed" if FAILS else "all well")

@@ -147,9 +147,9 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     # ---- on foot in the stair
 
-    async def stand(i):
+    async def stand(i, **more):
         x, y, z = steps[i]
-        await body.goto([x + 0.5, y, z + 0.5], range=0.4, walk=True, maxFall=1)
+        await body.goto([x + 0.5, y, z + 0.5], range=0.4, walk=True, maxFall=1, **more)
 
     async def walk(i, to):
         """From one step to another, on foot and by the stair only."""
@@ -456,13 +456,19 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         mine.update(new)
         for left in (2, 1, 0):
             try:
-                await stand(i)
+                await stand(i, **({} if left == 2 else {"ticks": 200}))  # (One step: no long way round to it while the hole is open.)
                 break
             except Failed as f:
                 # (Seen in the game at one fresh step in ten: "no way" into a step that is open, and a minute later the next run walks in.
                 # Why is not known: so what lies there is told, and it is tried again, unless something fell in. Whatever has come to be
                 # known beside it meanwhile counts first.)
                 if f.kind != "unreachable" or "no way" not in str(f) or not left:
+                    raise
+                # (Told of no way, the mod may yet walk to the nearest place it knows of. From anywhere but the step before, the hole can be neither
+                # judged nor shut. And first the wait, then the look: what comes in meanwhile is seen before he goes.)
+                await asyncio.sleep(0.5)
+                here, last = (await body.pulse())["pos"], steps[i - 1]
+                if max(abs(here[0] - last[0] - 0.5), abs(here[2] - last[2] - 0.5)) > 1 or abs(here[1] - last[1]) > 0.6:
                     raise
                 there = await blocks((*new, floor))
                 balks.append({"step": i, "saw": {" ".join(map(str, c)): b.get("id") or "unseen" for c, b in there.items()}})
@@ -471,7 +477,6 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                     return await stop_at(found, i)
                 if any(not there[c].get("air") for c in new):
                     raise
-                await asyncio.sleep(0.5)
         open_now.clear()
         return None
 
