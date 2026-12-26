@@ -89,5 +89,44 @@ for k in "BiomesOPlenty:bopGrass", "harvestcraft:pameggplantCrop", "minecraft:re
 l = Line({H: "minecraft:tallgrass", E: "minecraft:lava"}, pos=P)
 l.blind = [H]
 check("nothing is broken beside lava", not go(l)["ok"] and "dig" not in l.asked, l.asked)
+# Water is taken where the world's own file says, and nowhere else.
+import json, tempfile, types
+import gtnh.body
+gtnh.body.WORLDS = pathlib.Path(tempfile.mkdtemp())
+(gtnh.body.WORLDS / "127.0.0.1-25999").mkdir()
+WELL = {"at": [150, 63, 370], "range": 4, "radius": 14, "not": [170, 388, 193, 398]}
+
+
+class Lake:
+    def __init__(self, way=True):
+        self.way, self.asked = way, []
+        self._out = types.SimpleNamespace(get_extra_info=lambda what: ("127.0.0.1", 26999))
+
+    async def order(self, o, name=None, **a):
+        self.asked.append((o, a))
+        return {"ok": True} if o != "goto" or self.way else {"ok": False, "error": "no way to there"}
+
+
+def dip(l, **a):
+    return asyncio.run(Body(l, "Bram").attempt("use", **a))
+
+
+CLAY = "IguanaTweaksTConstruct:clayBucketFired@0"
+l = Lake()
+dip(l, on="minecraft:water", with_=CLAY, times=2, radius=64)
+check("no place told: the nearest water, as ever", [o for o, _ in l.asked] == ["use"] and l.asked[0][1]["radius"] == 64, l.asked)
+(gtnh.body.WORLDS / "127.0.0.1-25999" / "water.json").write_text(json.dumps(WELL))
+l = Lake()
+a = dip(l, on="minecraft:water", with_=CLAY, times=2, radius=64)
+check("told: he goes there first, and looks no farther than 14 about it", a["ok"] and [o for o, _ in l.asked] == ["goto", "use"] and l.asked[0][1] == {"to": [150, 63, 370], "range": 4} and l.asked[1][1]["radius"] == 14 and l.asked[1][1]["times"] == 2, l.asked)
+l = Lake(way=False)
+a = dip(l, on="minecraft:water", with_=CLAY, times=2)
+check("no way there: no water is taken at all", not a["ok"] and "none is taken elsewhere" in a["error"] and [o for o, _ in l.asked] == ["goto"], (a, l.asked))
+l = Lake()
+check("a bucket on the field's water by its place: refused", not dip(l, at=[180, 62, 390], with_=CLAY)["ok"] and not l.asked, l.asked)
+for a in ({"at": [150, 62, 372], "with_": CLAY}, {"at": [180, 63, 390], "with_": "hand"}, {"at": [180, 62, 390], "with_": "minecraft:water_bucket"}, {"on": "minecraft:farmland", "with_": "x:seed"}):
+    l = Lake()
+    check(f"as ever: {a}", dip(l, **a)["ok"] and [o for o, _ in l.asked] == ["use"], l.asked)
+
 print("bad:", bad)
 sys.exit(bad > 0)
