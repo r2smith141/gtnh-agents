@@ -197,9 +197,19 @@ async def steamed(body, at, put, machine, store, leave):
             left -= k
             body.got(rounds=rounds - left)
         if leave:
-            await body.sleep(1, f"the {machine or 'machine'}")
-            gt = (await body.block(at, machine=True)).get("gregtech", {})
-            return {"ready_in": round((gt.get("mMaxProgresstime", 0) - gt.get("mProgresstime", 0)) / 20 + 1), "running": bool(gt.get("isActive"))}
+            for _ in range(5):
+                await body.sleep(1, f"the {machine or 'machine'}")
+                gt = (await body.block(at, machine=True)).get("gregtech", {})
+                each, inside = gt.get("mMaxProgresstime", 0), {}
+                for h in (await body.order("tend", at=at)).get("holds") or ():
+                    if (k := f"{h['id']}@{h['meta']}") in inputs:
+                        inside[k] = inside.get(k, 0) + h["count"]
+                if each or not inside:      # (Between two rounds it stands still for a moment.)
+                    break
+            one = (each - gt.get("mProgresstime", 0)) / 20
+            # (How long till all of it is done, for whoever is to come for it: what waits in it, and what it is at.)
+            more = max((inside.get(d["what"], 0) // d["count"] for d in dose), default=0) * each / 20
+            return {"ready_in": round(one + 1), "running": bool(gt.get("isActive")), **({"done_in": round(one + more + 1)} if each or not inside else {})}
         await done(time.monotonic() + ROUND)
         await out()
         if not made:
