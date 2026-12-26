@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """scripts/routines/ore.py in the pretend world of tests/vein.py, with no server: python tests/ore.py
 Nothing here is shown to work in the game."""
-import asyncio, importlib.util, pathlib
+import asyncio, importlib.util, inspect, pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
 text = (HERE / "vein.py").read_text(encoding="utf-8").split("\nfor where, c in PLACES.items():", 1)[0]
@@ -15,6 +15,7 @@ def take(w, c, **q):
     """(what came of it, the failure or None, what is open now and was not, or the other way round)"""
     w.result = {}
     w.pos = q.pop("pos", S)
+    q.setdefault("near", 0)     # (What comes after that check is tried here with lava and water right by; the check itself at the end.)
     w.run.routines.bind = lambda name, args: lambda body: stair.run(body, **args)
     was = {c for c, k in w.cells.items() if k == "air"}
     try:
@@ -162,7 +163,7 @@ for what in "lava", "flowing_water", "air":
         w = over()
         w.put(c, what); w.seen.discard(c)
         r, f, changed = take(w, OVER, pos=(9, 52, -1))
-        check(f"  {what} by {where}, unseen before: the block under it is shut, nothing stays open to him", f and w.get(UNDER) != "air" and r["shut"] is True and not r.get("stopped") and (where == "the ore" or w.get(OVER) == "Limonite Ore"), (r, f, changed))
+        check(f"  {what} by {where}, unseen before: the block under it is shut, nothing stays open to him, and the drop is told as had if it is in the bag", (r["got"] if what == "air" and where == "the ore" else f) and w.get(UNDER) != "air" and r["shut"] is True and not r.get("stopped") and (where == "the ore" or w.get(OVER) == "Limonite Ore"), (r, f, changed))
 w = over("Iron Ore")
 r, f, changed = take(w, OVER, pos=(9, 52, -1))
 check("  too weak a pickaxe: the ore stands, and the block is put back", f and f.kind == "tool" and w.get(OVER) == "Iron Ore" and w.get(UNDER) != "air", (r, f, changed))
@@ -186,6 +187,7 @@ for when in "at once", "after a moment":
     w.attempt = attempt
     r, f, changed = take(w, OVER, pos=(9, 52, -1))
     check(f"  gravel that nobody knew of comes down after the ore, {when}: it fills the hole, or that is shut", not w.open(UNDER) and r["shut"] is True and not r.get("stopped"), (r, f, changed))
+    check("    the drop is in the bag, so nothing is said to be left behind", sum(r["got"].values()) == 1 and (f is None or "left" not in f.why), (r, f))
 w = over()
 was, fails = w.attempt, [0]
 
@@ -251,6 +253,8 @@ check("another ore over it: that one first, both had, all filled", f is None and
 
 class Cave(Mine):
     """A room, feet at 52, with its roof from `roof` on. He digs what he sees within reach, and what drops comes down to the floor."""
+    misses = 0
+
     def __init__(self, roof=56, skew=(0, 0)):
         super().__init__()
         self.after, self.skew, self.went = {}, skew, []
@@ -270,6 +274,9 @@ class Cave(Mine):
             self.went.append(tuple(int(v // 1) for v in q["to"]))
         if o == "place":
             assert tuple(q["from_"]) == self.pos, "he would walk for it"
+            if self.misses:     # (The block doesn't go in at once: what he does then is what he did before it was tried at once.)
+                self.misses -= 1
+                return {"ok": False, "error": "the block did not go down", "kind": "other"}
         if o != "dig":
             return await super().attempt(o, **q)
         c = tuple(q["at"])
@@ -303,16 +310,20 @@ def cave(ore=ROOF, what="Limonite Ore", **k):
 for skew in (0, 0), (1, 0), (-1, 1):
     w = cave(skew=skew)
     r, f, changed = take(w, ROOF, pos=(7, 52, 0))
-    check(f"in a cave's roof, 4 over the floor, the drop {skew} off: dug from aside, had", f is None and sum(r["got"].values()) == 1 and changed == {ROOF} and r["from"][0::2] != [10, 0], (r, f, changed))
+    check(f"in a cave's roof, 4 over the floor, the drop {skew} off: dug from aside, had, and the hole filled", f is None and sum(r["got"].values()) == 1 and not changed and w.get(ROOF) == COBBLE and r["from"][0::2] != [10, 0], (r, f, changed))
 for name, c in ("a source", "lava"), ("flowing", "minecraft:flowing_lava"), ("water", "flowing_water"):
     w = cave()
     w.after = {(10, 57, 0): c}
     r, f, changed = take(w, ROOF, pos=(7, 52, 0))
-    check(f"  {name} behind it: shut at once, and nobody goes for the drop", f and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f, w.went))
+    check(f"  {name} behind it: shut before it is even seen, and the drop had", f is None and not changed and r["shut"] is True and sum(r["got"].values()) == 1, (r, f, changed))
+    w = cave()
+    w.misses, w.after = 1, {(10, 57, 0): c}
+    r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+    check(f"  {name} behind it, and the first block does not go in: shut with the next, and nobody goes for the drop", f and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f, w.went))
 w = cave()
-w.after = {(10, 57, 0): "air"}
+w.misses, w.after = 1, {(10, 57, 0): "air"}
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
-check("  a cave behind it: shut, and nobody goes for the drop", f and "a cave" in f.why and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f))
+check("  a cave behind it, and the first block does not go in: shut with the next, and nobody goes for the drop", f and "a cave" in f.why and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f))
 
 
 class Open(Cave):
@@ -381,6 +392,7 @@ class Afloat(Cave):
 
 
 w = Afloat()
+w.misses = 1
 w.put(ROOF, "Limonite Ore")
 w.after = {(10, 57, 0): "flowing_water"}
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
@@ -404,7 +416,7 @@ class Creeps(Cave):
 w = Creeps()
 w.put(ROOF, "Limonite Ore")
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
-check("  water comes in while he is on the way to the drop: he turns back", f and "something has come in" in f.why and w.steps == 1 and w.pos == (7, 52, 0), (r, f, w.pos, w.went))
+check("  water comes in while he is on the way to the drop: he turns back, and what is in his bag by then is not told as left", f is None and sum(r["got"].values()) == 1 and w.steps == 1 and w.pos == (7, 52, 0), (r, f, w.pos, w.went))
 room = {(x, y, z): {"id": "minecraft:air", "air": True} if 0 < x < 5 and 0 < y < 3 and z == 0 else {"id": "minecraft:stone"} for x in range(6) for y in range(4) for z in (-1, 0, 1)}
 check("a way between walls that have been seen", len(one.path(room, (1, 1, 0), (4, 1, 0), True)) == 4)
 room[3, 1, 1] = {}
@@ -501,6 +513,7 @@ class Late(type(cave())):
 
 for pushed in False, True:
     w = cave()
+    w.misses = 9 if pushed else 3       # (The hole stays open till then.)
     w.__class__, w.pushed = Late, pushed
     r, f, changed = take(w, ROOF, pos=(7, 52, 0))
     check(f"water that comes by the hole only later, {'he is pushed off: the open hole is told' if pushed else 'the hole is shut'}", f and "its drop is left" in f.why and (r["stopped"]["shut"] is False and "water" in r["stopped"]["why"] if pushed else r["shut"] and not r.get("stopped") and w.get(ROOF) != "air"), (r, f, w.times, w.get(ROOF)))
@@ -656,7 +669,7 @@ w.put(ROOF, "Limonite Ore")
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
 note = runner_module.Runner.hole(type("Run", (), {"result": r, "why": f.why}))
 check("water from elsewhere that he does not get out of: that is said first, in the failure and on the board",
-      f and f.why.startswith("HE STANDS IN IT at [") and r["stopped"]["why"].startswith("HE STANDS IN IT") and note and note["note"].index("HE STANDS IN IT") < 60, (r, f, note))
+      f and f.why.startswith("HE STANDS IN IT at [") and r["stopped"]["why"].startswith("HE STANDS IN IT") and r["stopped"]["shut"] is True and w.get(ROOF) == COBBLE, (r, f, note))
 for c, ys in ((12, 51, 2), (53, 54)), ((12, 50, 2), (53, 54)):
     w = place(c)
     hollow = {(x, y, z) for x in range(9, 16) for y in ys for z in range(1, 6)}
@@ -669,4 +682,33 @@ for c, ys in ((12, 51, 2), (53, 54)), ((12, 50, 2), (53, 54)):
     w.attempt = attempt
     r, f, changed = take(w, c, pos=(9, 52, -1))
     check("a known cave over the step, and no way into it: it is named, and nothing dug", f and "a cave or a gallery, at [1" in f.why and f.kind == "unreachable" and not changed, (r, f, changed))
+# ---- known water and lava within ten blocks
+for what in "lava", "water", "flowing_water":
+    for far, left in (10, True), (11, False):
+        w = place((11, 52, 0))
+        w.put((11, 52, far), what); w.seen.add((11, 52, far))
+        r, f, changed = take(w, (11, 52, 0), stand=list(S), near=one.NEAR)
+        check(f"{what} known {far} blocks off: {'left, and nothing dug' if left else 'taken'}", (f and f"{what.split('_')[-1]} 10 blocks from it" in f.why and not DIGS(w) and not changed) if left else (f is None and sum(r["got"].values()) == 1), (r, f, changed))
+check("that check is on unless somebody says otherwise", one.NEAR == 10 and inspect.signature(one.run).parameters["near"].default == 10)
+w = place((11, 52, 0))
+w.put((11, 52, 9), "water"); w.seen.discard((11, 52, 9))
+r, f, changed = take(w, (11, 52, 0), stand=list(S), near=one.NEAR)
+check("water nine blocks off that nobody has seen does not count: he can't know of it", f is None, (r, f))
+w = place((11, 52, 0))
+w.put((11, 52, 9), "water"); w.seen.discard((11, 52, 9))
+was = w.attempt
+
+
+async def attempt(o, was=was, w=w, **q):
+    if o == "goto":
+        w.seen.add((11, 52, 9))
+    return await was(o, **q)
+
+
+w.attempt = attempt
+r, f, changed = take(w, (11, 52, 0), pos=(9, 52, -1), near=one.NEAR)
+check("  seen only on his way there: left all the same", f and "water 9 blocks from it" in f.why and not DIGS(w), (r, f))
+# ---- a wall at his back
+back = {(4, 52, 0): {"id": "minecraft:stone"}, (5, 52, 1): {"id": "minecraft:stone"}}
+check("a wall behind him, seen from the hole: braced; one beside him only: not", one.braced(back, (5, 52, 0), (8, 52, 0)) and not one.braced(back, (6, 52, 0), (8, 52, 0)) and one.braced(back, (5, 52, 0), (8, 52, 0)) and not one.braced(back, (5, 52, 0), (5, 52, 3)))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
