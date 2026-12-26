@@ -257,5 +257,18 @@ w, r = run(STAIR, {(5, y, 0): GRAVEL for y in (18, 19)})
 check("gravel over the uppermost cell of the stair falls past it: taken out of the way", home(w, r) and r["steps"] > 5, (r, w.log[-6:]))
 w, r = run(STAIR, {(12, 18, 1): LAVA}, push=lambda at: at[0] >= 11 and "torch" not in str(at) and at[1] != 18 or at == (12, 18, 0))
 check("pushed out of his cell as he shuts it: ended at once, the plug holds, unhurt", w.hp == {"A": 20, "B": 20} and dry(w) and r["home"], (r, w.hp, w.log[-8:]))
+class Breaks(World):
+    """The order for the first cobblestone goes wrong, once: it was sent, or it was not."""
+    sent = broke = False
+    def q(w, order, name=None, wait=None, **a):
+        if order == "place" and not w.broke and "cobble" in a["what"]:
+            w.broke = True
+            if w.sent: super().q(order, name=name, wait=0, **a)
+            raise RuntimeError("timed out")
+        return super().q(order, name=name, wait=wait, **a)
+World = Breaks
+for sent in False, True:
+    w, r = run(FLAT, {(9, 10, 1): LAVA}, sent=sent)
+    check(f"a fault as he shuts the hole, the order {'sent' if sent else 'not sent'}: the plug set from where he went back to, unhurt", w.broke and "FAULT" in r["why"] and r.get("plug") == [True, True] and w.hp == {"A": 20, "B": 20} and dry(w) and r["home"], (r, w.hp, w.pos, w.log[-8:]))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
 sys.exit(bool(FAILS))

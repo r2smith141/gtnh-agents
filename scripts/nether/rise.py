@@ -214,6 +214,7 @@ class Dig:
     def home(s):
         """Both at once, the mate ahead; a plug behind them where the digging ended for lava, open space or anything unforeseen. Then all the way: a hole that would not shut gives nobody time to wait for the other.
         The plug is two cobblestones, for feet and head, though a step up is opened three high: lava that comes down on a floor stays a cell deep, and falling it runs to the floor before it spreads."""
+        s.still=False                                          # (a fault in the midst of `shut` leaves it set: he would be sent back to the hole to set the plug)
         R=s.R; t=time.time(); why=str(R['why']); ok=True; k=max(0,s.i-STEP); end=0
         if any(w in why.lower() for w in('shut','health','near','fault','not where','stays')) and s.i:
             if k+1 in s.lit: k=k-1 if k else 1                 # (no cobblestone goes where a torch stands)
