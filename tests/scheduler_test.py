@@ -564,6 +564,40 @@ class Playing(unittest.TestCase):
     def goal(self, fake, needs, **more):
         return fake("job", goal="test", team="director", data={"needs": needs, **more})["job"]["id"]
 
+    def test_a_hole_left_open(self):
+        hole = {"why": "lava", "at": [217, 32, 349], "feet": [216, 33, 349], "shut": False}
+        for bad in (None, "unreachable: no way to the chests"):
+            fake = Fake(3)
+            s = self.sched(fake, self.world(levels={}))
+            id = fake("job", goal="a stair", team="scouting", routine="stair", args={"at": [216, 348], "down": 20})["job"]["id"]
+            fake.open[id] = hole
+            if bad:
+                fake.breaks["stair"] = [bad]
+            starts, start = [], fake.start
+            fake.start = lambda body, job: (starts.append(job), start(body, job))[1]
+            for _ in range(500):
+                fake.now += 10
+                fake.work()
+                s.tick()
+            j = fake.all[id]
+            self.assertEqual(("blocked", [217, 32, 349], [id]), (j["status"], data(j)["hole"], starts))
+            self.assertIn("217 32 349: lava", j["note"])
+            # (Released, it stays over, for a scheduler begun anew too.)
+            fake.do_job(id=id, status="done")
+            self.sched(fake, s.world).tick()
+            self.assertEqual("done", j["status"])
+
+    def test_a_stair_that_left_no_hole(self):
+        fake, asked = Fake(3), []
+        s = self.sched(fake, self.world(levels={}))
+        fake.hole = lambda body, job: asked.append(job)
+        id = fake("job", goal="a stair", team="scouting", routine="stair", args={"at": [216, 348], "down": 20})["job"]["id"]
+        for _ in range(60):
+            fake.now += 10
+            fake.work()
+            s.tick()
+        self.assertEqual(("done", [id]), (fake.all[id]["status"], asked))
+
     def failures(self, fake):
         return [l for l in fake.log if l[2] == "FAILED"]
 
