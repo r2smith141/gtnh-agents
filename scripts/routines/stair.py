@@ -10,7 +10,8 @@ no caves; those that gravel left by sliding into the stair ('gaps' in the answer
 cells of the feet from the ground on, one after another, instead of a box: level or one down each; the first 'given' of them are there
 already (`tunnel` gives them). 'take': ore out of the walls, once all is dug (`vein` gives it). 'look': after so many steps it looks for 'ore', 'far' blocks round. 'hard': an ore in the way that
 the pickaxe is too weak for is broken for nothing too, if it takes no more than so many ticks (2000 is 100 seconds; 0: it stops there, as
-ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with."""
+ever); only 'ore', no other rock, and what was lost is in 'lost'. 'spare': the uses a pickaxe is left with. 'stay': stopped, but
+not by lava, water or what cannot be seen, he waits three steps back and does not go home."""
 import asyncio
 import re
 import time
@@ -29,6 +30,7 @@ GASP, SHORT = 3, 200    # so often it is looked at how much breath he has; with 
 STRIDE = 8   # so many steps are walked at a time
 LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
+STAYS = ("a cave", "a cave under the floor", "ore all over the way", "loose ground that keeps coming down")  # with 'stay' he waits at these
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -48,7 +50,7 @@ def opened(cell):
     return [(x, y + 2, z), (x, y + 1, z), (x, y, z)]
 
 
-async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0, hard=0, take=()):
+async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=None, old=(), look=4, ore="~ ore", far=24, spare=12, way=None, given=0, hard=0, take=(), stay=False):
     if not 0 <= hard <= 3000:
         raise Failed("hard: 3000 ticks at the most", "args")
     if way:
@@ -678,6 +680,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     body.got(level=level, dug=dug, steps=done, feet=list(steps[done]), stopped=stopped)
     if await to_hand():  # (As above; and where none is good for more work, the one there is.)
         await body.attempt("equip", what=PICK)
+    if stay and stopped and stopped.get("shut") and stopped["why"] in STAYS:
+        await walk(done, max(0, done - 3))
+        body.got(waits=list(steps[max(0, done - 3)]))
+        return {}
     await up(done)
     if store:
         body.say("putting away what was dug")
