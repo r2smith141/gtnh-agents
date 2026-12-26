@@ -122,6 +122,16 @@ async def main():
     b = Grove(at(300, 9, id=RUB), [0, 64, 0])
     r = await gather(b, RUB, 5, near=[300, 64, 0], store=HOME)
     check("  a job for rubber wood itself fells it", r == {"got": 5} and b.asked == RUB, (r, b.asked))
+    b = Body(at(300, 9, id=RUB), [300, 64, 0])
+    await gather(b, "ore:logRubber", 5, store=HOME)
+    check("  and one for it by its name in the ore dictionary stays by those he sees", b.went == [[300, 64, 0]] and b.asked == "ore:logRubber", (b.went, b.asked))
+    for trees, ok in (at(5, 9, id=RUB), False), (at(5, 9, id=RUB) + at(40, 3, id="minecraft:log"), True):
+        b = Body(trees, [0, 64, 0])
+        try:
+            r = await scout(b, "ore:logWood", far=128, heading="north")
+        except Exception as e:
+            r = e
+        check(f"  rubber trees{' and others' if ok else ''} seen by a scout for wood: {'the others are' if ok else 'no'} find", (r["found"]["ore:logWood"][0] >= 40) if ok else getattr(r, "kind", 0) == "unseen", repr(r))
     b = Body([], FAR)
     await gather(b, "minecraft:clay", 32, near=[40, 61, 9], store=HOME)
     check("a place under water of which he sees nothing: the same, from the water's top up", b.went == [[40, 62, 9]], b.went)

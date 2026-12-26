@@ -73,7 +73,7 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
     async def in_sight(reach):
         """What is seen of it: (where it may be got, whether there is any at all). Small ore gives crushed ore or dust, never raw ore."""
         seen = (await body.attempt("find", what=what, radius=reach, limit=200, **({"y": y} if y else {}))).get("nearest") or ()
-        return [h["at"] for h in seen if not h.get("built") and not (logs and what != RUBBER and h.get("id") == RUBBER) and gap(h["at"], avoid) >= NARROW and not (raw and str(h.get("label")).startswith("Small "))], bool(seen)
+        return [h["at"] for h in seen if not h.get("built") and not (h.get("id") == RUBBER and ANY in what.split("|")) and gap(h["at"], avoid) >= NARROW and not (raw and str(h.get("label")).startswith("Small "))], bool(seen)
 
     async def blocks():
         """Whether he has blocks to climb with, dug where he stands if need be: a pillar or two and the eight he set out with are gone."""

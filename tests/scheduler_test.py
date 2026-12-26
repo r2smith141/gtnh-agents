@@ -2325,6 +2325,26 @@ class Playing(unittest.TestCase):
         at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather" and j["args"]["what"] == "ore:logWood"]
         self.assertTrue(at and all(p and p[0] == 70 for p in at), at)
 
+    def test_rubber_trees_are_none_for_wood_but_for_those_who_ask_for_them(self):
+        rubber = [[20, 64 + y, 0] for y in range(6)]
+        for what, found, there in ("ore:logWood", None, False), ("ore:logWood", [20, 64, 0], False), ("ore:logWood", [300, 64, 0], True), ("IC2:blockRubWood", None, True), ("ore:logRubber", None, True):
+            fake, find = Fake(1), Fake.do_find
+
+            def named(find=find, fake=fake, **q):
+                a = find(fake, **q)
+                for h in a.get("nearest", ()):
+                    h.update(id="IC2:blockRubWood", meta=0)
+                return a
+            fake.do_find, fake.pos, fake.sights = named, {n: [0, 64, 0] for n in fake.names}, {what: rubber}
+            w = self.world()
+            if found:
+                w.change(lambda c: c.setdefault("found", {}).update({what: found}))
+            s = self.sched(fake, w)
+            first = s.look()
+            first.given = []
+            place = s.spot(first, what)
+            self.assertEqual(there, bool(place), (what, found, place))
+
     def test_stone_is_not_dug_far_under_the_chests(self):
         """The nearest that has been seen is down a shaft under the camp: none is sent there, nor may he dig so low where he is sent."""
         fake, find = Fake(2), Fake.do_find
