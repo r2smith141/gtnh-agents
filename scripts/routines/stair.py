@@ -366,25 +366,23 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await asyncio.sleep(0.1)
         return b
 
-    async def fallen(new, b):
-        """Gravel over a hole hangs for a moment, and is nothing at all while it falls: the gap it left was taken for a cave, and he was
-        sent into a step that it lay in. So it is given time to land, if there is any or the cell over the step lies open; but not
-        a look longer once lava or water is known beside it."""
+    async def fallen(new, opened, was, b):
+        """After b was dug. Gravel over a hole hangs for a moment, and is nothing at all while it falls: the gap it left was taken for a cave, and he was
+        sent into a step that it lay in. So it is given time to land, if there is any right over what he opened, or a gap that he did not
+        dig ('was': what lay open before); but not a look longer once something lies in what he opened, or lava or water is known beside
+        it or beside what comes down."""
         over = (new[0][0], new[0][1] + 1, new[0][2])
-        beside = {tuple(p + d for p, d in zip(c, s)) for c in (*new, over) for s in SIDES} | {*new, over}
-        first = None
+        column = [(over[0], over[1] + k, over[2]) for k in range(4)]
+        beside = {tuple(p + d for p, d in zip(q, s)) for q in (*new, *column) for s in SIDES} | {*new, *column}
         for _ in range(LANDS):
             there = await blocks(beside)
             if any(LIQUID.search(q.get("id") or "") for q in there.values()):
                 return
-            up = there[over]
-            if not (LOOSE.search(b.get("id") or "") or LOOSE.search(up.get("id") or "") or up.get("air") and over not in mine and not outside(over)):
-                return
-            open_ = {c for c in new if there[c].get("air")}
-            if first is None:
-                first = open_
-            elif first - open_:
+            if any(not there[o].get("air") for o in opened):
                 return  # (It is down.)
+            tops = {(o[0], o[1] + 1, o[2]) for o in opened} - set(opened)
+            if not any(LOOSE.search(there[t].get("id") or "") or there[t].get("air") and t not in was and (t != over or LOOSE.search(b.get("id") or "") or t not in mine and not outside(t)) for t in tops):
+                return
             await asyncio.sleep(0.1)
 
     async def step(i):
@@ -507,8 +505,9 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 refilled.add(c)
                 dug_here[c] -= 1
                 continue
-            await fallen(new, b)
-            now = await blocks(new)
+            if not dark:    # (With a side that nobody sees the hole has been open for a second already, and stays so no longer for this.)
+                await fallen(new, [o for o in new if o == c or o in open_now and o not in refilled], mine_now, b)
+                now = await blocks(new)
             # (Opened on the way to the drop: to be shut again with the others.)
             for o in new:
                 if now[o].get("air") and o not in open_now and o not in mine_now:
