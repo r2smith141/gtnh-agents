@@ -129,6 +129,82 @@ for name, seen in ("whose bottom nobody has seen", {(12, 52, 0), (12, 53, 0)}), 
     w.seen |= seen
     r, f, changed = take(w, STEP)
     check(f"  a shaft beside it {name}: the ore is left, and nothing stays open", f and w.get(STEP) == "Limonite Ore" and not w.open((11, 52, 0)) and not w.open((11, 53, 0)), (r, f, changed))
+
+# ---- one over his head behind the wall, through the block under it
+OVER, UNDER = (11, 54, 0), (11, 53, 0)
+
+
+def over(what="Limonite Ore"):
+    """What drops out of it falls into the cell under it, which is right before him."""
+    w = place(OVER, what)
+    w.see(UNDER)
+    was = w.attempt
+
+    async def attempt(o, **q):
+        if o == "walk":     # (Up to the wall, in his own cell: nothing here knows of less than a cell.)
+            assert [int(v // 1) for v in q["to"]] == [w.pos[0], w.pos[2]]
+            return {"ok": True}
+        a = await was(o, **q)
+        if OVER in w.drops:
+            w.drops[UNDER] = w.drops.pop(OVER)
+            w.pick_up()
+        return a
+
+    w.attempt = attempt
+    return w
+
+
+w = over()
+r, f, changed = take(w, OVER, pos=(9, 52, -1))
+check("one over his head, behind the wall: had through one block, and that one shut again", f is None and sum(r["got"].values()) == 1 and changed <= {OVER} and w.get(UNDER) != "air" and r["under"] == list(UNDER) and "step" not in r, (r, f, changed))
+for what in "lava", "flowing_water", "air":
+    for where, c in ("the first block", (11, 53, 1)), ("the ore", (11, 55, 0)):
+        w = over()
+        w.put(c, what); w.seen.discard(c)
+        r, f, changed = take(w, OVER, pos=(9, 52, -1))
+        check(f"  {what} by {where}, unseen before: the block under it is shut, nothing stays open to him", f and w.get(UNDER) != "air" and r["shut"] is True and not r.get("stopped") and (where == "the ore" or w.get(OVER) == "Limonite Ore"), (r, f, changed))
+w = over("Iron Ore")
+r, f, changed = take(w, OVER, pos=(9, 52, -1))
+check("  too weak a pickaxe: the ore stands, and the block is put back", f and f.kind == "tool" and w.get(OVER) == "Iron Ore" and w.get(UNDER) != "air", (r, f, changed))
+w = over()
+w.put((11, 55, 0), "minecraft:gravel"); w.seen.add((11, 55, 0))
+r, f, changed = take(w, OVER, pos=(9, 52, -1))
+check("  gravel over it: that way is not taken", w.get(OVER) == "Limonite Ore" and "under" not in r, (r, f, changed))
+for when in "at once", "after a moment":
+    w = over()
+    was = w.attempt
+
+    async def attempt(o, was=was, w=w, **q):
+        a = await was(o, **q)
+        if o == "dig" and tuple(q["at"]) == OVER:
+            async def down():
+                await asyncio.sleep(0 if when == "at once" else 0.25)
+                w.cells.update({UNDER: "minecraft:gravel", OVER: "minecraft:gravel"})
+            w.falls = asyncio.ensure_future(down())
+        return a
+
+    w.attempt = attempt
+    r, f, changed = take(w, OVER, pos=(9, 52, -1))
+    check(f"  gravel that nobody knew of comes down after the ore, {when}: it fills the hole, or that is shut", not w.open(UNDER) and r["shut"] is True and not r.get("stopped"), (r, f, changed))
+w = over()
+was, fails = w.attempt, [0]
+
+
+async def attempt(o, **q):
+    if o == "place" and fails[0] < 2:
+        fails[0] += 1
+        return {"ok": False, "kind": "other", "error": "the block did not go down at 11 53 0 (something in the way, or the place is protected)"}
+    return await was(o, **q)
+
+
+w.attempt = attempt
+w.put((11, 53, 1), "air"); w.seen.discard((11, 53, 1))
+r, f, changed = take(w, OVER, pos=(9, 52, -1))
+check("  a block that does not go down for what is falling there: tried again, and shut", f and w.get(UNDER) != "air" and r["shut"] is True and fails == [2], (r, f, fails))
+w = over()
+w.nothing = True
+r, f, changed = take(w, OVER, pos=(9, 52, -1))
+check("  nothing came to hand: said, and shut again", f and "nothing of it came" in f.why and w.get(UNDER) != "air", (r, f, changed))
 w = place((11, 51, 0))
 w.put((11, 52, 0), "Limonite Ore"); w.seen.add((11, 52, 0))
 r, f, changed = take(w, (11, 51, 0), stand=list(S))

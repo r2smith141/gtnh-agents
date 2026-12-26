@@ -5,6 +5,8 @@ What dropped is picked up, and 'got' says what came into the bag. For the single
 no eye for lava or a current: so neither is used here.) He takes it, whichever goes first:
 - from a cell beside it that he can walk to; the hole is filled again;
 - from one step dug for it, where it lies a block behind the wall ('step' in the answer); the step stays open;
+- from the cell before the wall, where it lies one over his head behind the wall: the block under it is opened ('under' in the answer), the
+  drop falls into that, and it is shut again. No step is dug;
 - from up to three blocks off, if it is in the roof or high in the wall of a cave ('from'): only if all the floor its drop can come down on
   has been seen, and is level, firm and dry. That is where he goes for it, on foot, and nowhere else.
 Another ore that covers it is taken before it.
@@ -21,7 +23,9 @@ FILL = "minecraft:cobblestone|minecraft:dirt"
 LIQUID = re.compile(r"lava|water|oil|fluid|quicksand|poison|sludge|acid|honey|blood", re.I)
 PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|double_plant|snow_layer", re.I)
 LOOSE = re.compile(r"gravel|sand(?!stone)", re.I)
+PLAIN = re.compile(r"stone\b|cobble|granite|basalt|andesite|diorite|deepslate|tuff|marble|:dirt|netherrack", re.I)      # (What may be opened to get at it.)
 RUBBLE = re.compile(r"cobble|:dirt|:stone\b|pickaxe", re.I)
+ORE = re.compile(r"ore", re.I)
 LAVA = 6            # nearer than so many blocks to lava no ore is taken
 HOPS = 60           # so often two seconds of the way home, at the most
 VAIN = 5            # so many of them that bring him no nearer, and he is held by a current
@@ -270,9 +274,70 @@ async def shelter(body, why, source=None):
     return f"{why}, nor to a dry place: {STUCK} at {pos}" + (f", lava at {list(near)}" if near and math.dist(near, pos) < 2 * LAVA else "") + ", and wants help"
 
 
-async def afterwards(body, at, there, land, c, had, home):
+async def one_over(body, at, there, c, home, spare):
+    """The ore one over his head, behind the wall he stands before, taken through the block under it. (None or why it was left; whether anything
+    was dug.) That one block shuts all of it again, right before his face."""
+    v = add(at, (0, -1, 0))
+    if LOOSE.search(there[add(at, (0, 1, 0))].get("id") or ""):
+        return "loose ground over it", False
+    if not PLAIN.search(there[v].get("id") or "") or ORE.search(there[v]["id"]):
+        return f"under it is {there[v].get('id') or 'what nobody has seen'}", False
+    for q in (add(o, d) for o in (at, v) for d in SIDES):
+        if LIQUID.search(there[q].get("id") or ""):
+            return f"{there[q]['id']} beside it at {list(q)}", False
+        if there[q].get("air") and q != add(c, (0, 1, 0)):
+            return f"a cave or a gallery beside it at {list(q)}", False
+    picks = [i for i in (await body.state())["inventory"] if "pickaxe" in i["id"] and (t := i.get("tool") or {}) and not t.get("Broken") and t.get("TotalDurability", 0) - t.get("Damage", 0) > spare + 1]
+    if not picks:
+        return "no pickaxe with uses left", False
+    if await body.count(FILL) < 4:
+        return "without blocks to fill with", False
+    # (What lies over the ore nobody can know from here. If it is gravel, it comes down inside the wall and fills the hole, not on his head: so
+    # it is never the block over his own cell that is opened. That was tried, at 261 40 560, and it threw her out of her cell.)
+    # (Close up to the wall: from the middle of his cell the eyes come under the rim, and do not see what lies over the ore.)
+    await body.attempt("walk", to=[c[0] + 0.5 + 0.19 * (at[0] - c[0]), c[2] + 0.5 + 0.19 * (at[2] - c[2])], range=0.05, ticks=20)
+    had = (await body.pulse())["carries"]
+    await body.attempt("equip", what=f"{picks[0]['id']}@{picks[0]['meta']}" if "meta" in picks[0] else picks[0]["id"])
+    try:
+        a = await body.attempt("dig", at=list(v))
+        if not a.get("ok") and not (await body.block(list(v))).get("air"):
+            return a["error"], False
+        body.got(under=list(v))
+        if why := await afterwards(body, v, there, None, c, had, home):
+            return why, True
+        there = {**there, v: {"id": "minecraft:air", "air": True}}
+        a = await body.attempt("dig", at=list(at))
+        if not a.get("ok") and not (await body.block(list(at))).get("air"):
+            why = ("the pickaxe is too weak: " if "would take" in a["error"] else "") + a["error"]
+        elif why := await afterwards(body, v, there, None, c, had, home, more=(at,)):
+            return why, True
+    except asyncio.CancelledError:
+        await body.attempt("stop")
+        if not firm(await body.block(list(v))):
+            await put_from(body, v, FILL, c, back=False)
+            if not firm(await body.block(list(v))):
+                body.got(shut=False, stopped={"why": "called off before the hole was shut", "at": list(v), "feet": list(c), "shut": False})
+        raise
+    new = {}
+    for _ in range(0 if why else 20):
+        if new := {k: n - had.get(k, 0) for k, n in (await body.pulse())["carries"].items() if n > had.get(k, 0) and not RUBBLE.search(k)}:
+            body.got(got=new)
+            break
+        await asyncio.sleep(0.1)
+    for _ in range(3):
+        # (It may be full of gravel that came down after the ore: then it is shut already, or will be in a moment.)
+        if firm(await body.block(list(v))):
+            break
+        await put_from(body, v, FILL, c)
+        await asyncio.sleep(0.2)
+    body.got(shut=firm(await body.block(list(v))))      # (Nothing flows in: if it stands open, that is a niche, no more.)
+    return why or (None if new else "it is out, and nothing of it came to hand"), True
+
+
+async def afterwards(body, at, there, land, c, had, home, more=()):
     """The ore is out, or going: what it held back is looked at, the hole shut if need be, and the drop fetched if the floor is still good.
-    If something flows in, he does not stand there and wait for it: he goes back to where he came from."""
+    If something flows in, he does not stand there and wait for it: he goes back to where he came from. Without `land` it is looked at, and
+    shut if need be, no more: None if all is well. `more`: cells behind `at` that are open too, and are shut off with it."""
     async def away(why, tried=None):
         """Home, or to where it is dry. `tried`: the hole is open and ought to be shut (and whether that was just tried from his cell)."""
         # (Two seconds at a time, and the way reckoned anew: on the way the mod does not look whether lava has come across it since.)
@@ -311,21 +376,26 @@ async def afterwards(body, at, there, land, c, had, home):
             return why if not open_ or apart(home, lava) >= LAVA else why + "; and " + await shelter(body, "lava is by the place he came from", source)
         return why + "; and " + await shelter(body, f"no way back on foot: {a.get('error')}", source)
 
-    async def fill():
-        """The hole shut from where he stands: whether that was tried. (Pushed from his cell, he is not sent back to it.)"""
-        return await put_from(body, at, FILL, c, back=False)
+    async def fill(back=False):
+        """The hole shut from where he stands: whether that was tried. (Pushed from his cell, he is not sent back to it: but for `back`.)"""
+        return await put_from(body, at, FILL, c, back=back)
 
     def left_open(why):
         """In the answer as the stair says it: the runner tells the board of a hole that stands open by this."""
         body.got(shut=False, stopped={"why": why, "at": list(at), "feet": list(c), "shut": False})
 
-    async def close():
+    async def close(back=False):
         """The hole filled from where he stands: (whether it is shut now, whether it was tried)."""
-        tried = await fill()
-        for _ in range(6):
-            if (shut := firm(await body.block(list(at)))) or not tried:
+        for _ in range(3):
+            # (Gravel on its way down is in the way of a block, and lies in the hole itself a moment later, or is past. So it is looked at
+            # again, and tried again while he stands in his cell.)
+            tried = await fill(back)
+            for _ in range(6):
+                if (shut := firm(await body.block(list(at)))) or not tried:
+                    break
+                await asyncio.sleep(0.1)
+            if shut or not tried:
                 break
-            await asyncio.sleep(0.1)
         return shut, tried
 
     async def late(why):
@@ -352,15 +422,15 @@ async def afterwards(body, at, there, land, c, had, home):
             left_open(f"{STUCK}{out.split(STUCK, 1)[1]}; {bad}")
         return out
 
-    beside = [add(at, d) for d in SIDES]
+    beside = [q for q in dict.fromkeys(add(o, d) for o in (at, *more) for d in SIDES) if q not in (at, *more)]
     open_before = {q for q in beside if there[q].get("air")}
     bad, dark = None, None
     try:
         for _ in range(16):
-            now = await look(body, [at, *beside])
+            now = await look(body, [at, *more, *beside])
             bad = next((f"{b['id']} at {list(q)}" for q, b in now.items() if LIQUID.search(b.get("id") or "")), None) or next((f"a cave at {list(q)}" for q in beside if now[q].get("air") and q not in open_before), None)
             dark = next((q for q in beside if "id" not in now[q]), None)
-            if bad or not dark and now[at].get("air"):
+            if bad or not dark and all(now[q].get("air") for q in (at, *more)) or more and LOOSE.search(now[at].get("id") or ""):
                 break
             await asyncio.sleep(0.1)
     except asyncio.CancelledError:
@@ -370,13 +440,18 @@ async def afterwards(body, at, there, land, c, had, home):
             left_open("called off before the hole was shut")
         raise
     if bad or dark:
-        shut, tried = await close()
+        left = f"the ore is out, and its drop is left at {list(land)}" if land else "the ore is out, and its drop is left behind it" if more else "the ore stands"
+        # (Struck aside by gravel, he may step back into his cell. Not where anything flows: a current brings him anywhere.)
+        flows = any(LIQUID.search(b.get("id") or "") for b in now.values()) or not bad or await lava_by(body, at)
+        shut, tried = await close(back=not flows)
         body.got(shut=shut)
         if not shut:
             bad = bad or f"what is behind it at {list(dark)} cannot be seen"
-            return await open_and_away(bad, f"{bad}, and the hole {'could not be shut' if tried else 'stands open: he was pushed from where he stood'}; the ore is out, and its drop is left at {list(land)}", tried)
+            return await open_and_away(bad, f"{bad}, and the hole {'could not be shut' if tried else 'stands open: he was pushed from where he stood'}; {left}", tried)
         if bad:
-            return f"{bad} behind it: the hole is shut, and its drop is left at {list(land)}"
+            return f"{bad} behind it: the hole is shut, and {left}"
+    if not land:
+        return None
     # (What falls takes its time, and so does what flows.)
     await asyncio.sleep(1)
     there = {**there, **await look(body, there)}
@@ -443,6 +518,20 @@ async def run(body, at, stand=None, store=None, spare=12):
         return {}
     if stand:
         raise Failed(why, "unreachable")
+    for c in sorted((add(at, (a, -2, b)) for a, _, b in ROUND), key=near):
+        if not stands(c) or there[add(at, (0, -1, 0))].get("air") or await lava_by(body, c):
+            continue
+        if no := await walk_to(c):
+            why = f"no way on foot to {list(c)}, before the wall under it: {no}"
+            continue
+        no, over = await one_over(body, at, there, c, pos, spare)
+        if not no:
+            return {}
+        why = f"the ore at {list(at)} is left: {no}" if not no.startswith("it is out") else f"the ore at {list(at)}: {no}"
+        if over:
+            if STUCK in no:
+                why = f"{STUCK}{no.split(STUCK, 1)[1]}; {why.split(STUCK, 1)[0].rstrip(' :')}"
+            raise Failed(why, kind(no))
     # One step into the wall, to a cell beside it: from a cell level with that or one higher.
     ways, cave = [], None
 
