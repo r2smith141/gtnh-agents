@@ -137,4 +137,25 @@ for wide in 1, 3:
     w = Dim()
     w.wide = wide
     check("  and no cave where there is none", go(w)["stopped"] is None, w.result)
+for liquid in "water", "flowing_water":
+    w = gravel(3)
+    w.put((6, 64, 4), liquid)
+    w.seen.add((6, 64, 4))
+    r = go(w)
+    check(f"{liquid} by the gap: shut like lava, the gap first, and he walks home", r["stopped"]["why"] == "water" and r["stopped"]["shut"] and r["walked_up"] and w.put_[0][0] == OVER and not any(w.open(c) for c in (OVER, (5, 62, 4), (5, 61, 4))), (r, w.put_))
+w = Told()
+w.put((5, 61, 5), "lava")
+w.refuse = 5
+r = go(w)
+check("gravel in the way at all five tries: he says that it is open, and goes home by the stair", r["stopped"]["shut"] is False and r["walked_up"] and r["steps"] == 4, r)
+w = gravel(3)
+w.put((5, 60, 4), "hard")
+w.refuse = 99
+r = go(w)
+w.refuse, there, kept = 0, dict(w.cells), w.kept
+check("the gap could not be shut: it stays open, and is told", w.open(OVER) and r["gaps"] == [[5, 63, 4, 5, 65, 4]] and not r["stopped"]["shut"], r)
+w.kept = {}
+check("  the next run would call it a cave", go(w)["stopped"]["why"] == "a cave", w.result)
+w.cells, w.kept = there, kept
+check("  and does not, as it is kept in mind", "too weak" in go(w)["stopped"]["why"], w.result)
 print(f"{len(FAILS)} failed" if FAILS else "all well")
