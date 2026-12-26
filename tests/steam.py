@@ -72,6 +72,8 @@ class Smelter:
             self.move(self.has, self.chest, k, self.has.get(k, 0))
         return {}
 
+    tends, hidden = 0, ()       # (How often its window was asked for, and when somebody stood before it.)
+
     async def block(self, at, machine=None):
         return {"id": "gregtech:gt.blockmachines", "tanks": [{"fluid": "steam", "amount": self.steam, "capacity": 32000}],
                 "gregtech": {"kind": "MTESteamAlloySmelterBronze", "mMaxProgresstime": self.max, "mProgresstime": self.prog, "isActive": self.max > 0}}
@@ -82,6 +84,10 @@ class Smelter:
         if order == "stow":
             return await self.stow(None, a["what"])
         assert order == "tend"
+        if self.tends in self.hidden:
+            self.tends += 1
+            raise Failed("the gregtech:gt.blockmachines at 144 69 325 is not in sight", "unreachable")
+        self.tends += 1
         out = {}
         for t in a.get("take") or ():
             k, n = self.slots.pop(t["slot"])
@@ -117,6 +123,18 @@ async def main():
     a = await go(b, 3)
     check("three rounds from an empty tank: one at a time, each once there is steam for it, and none is lost", a == {} and b.chest[BZ] == 12 and not b.lost and [n for n, _ in b.puts] == [1, 1, 1] and min(s for _, s in b.puts) >= 12000, (a, b.chest, b.lost, b.puts))
     check(f"  in {b.t / 20:.0f} s, as fast as the boiler makes it", b.t / 20 < 3 * 100 + 60 and b.walked == 1, b.t / 20)
+    n, lost = b.tends, []
+    for i in range(n):          # (Whichever of them it is, the first look, a load, or what is taken out.)
+        b = Smelter()
+        b.hidden = (i, i + 1)
+        a = await go(b, 3)
+        if a != {} or b.chest[BZ] != 12 or b.lost:
+            lost.append((i, a, b.chest))
+    check(f"somebody walks before it at any of the {n} times its window is opened: nothing is lost", not lost, lost)
+    b = Smelter()
+    b.hidden = range(2, 1000)
+    a = await go(b, 3)
+    check("  it stays out of sight: he says so", a.get("kind") == "unreachable", a)
     b = Smelter(steam=32000)
     a = await go(b, 4)
     check("a full tank: two rounds at once, for which it is enough", a == {} and b.puts[0][0] == 2 and b.chest[BZ] == 16 and not b.lost, (a, b.puts, b.lost))

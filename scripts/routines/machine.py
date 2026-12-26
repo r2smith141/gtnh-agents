@@ -85,6 +85,18 @@ PATIENCE = 400      # seconds without any more steam, till it is said that there
 ROUND = 900         # seconds that what was put in may take
 
 
+async def window(body, at, **what):
+    """`tend`, tried again when somebody walks between him and the machine: that is over in a moment, and nothing was done yet."""
+    for left in (3, 2, 1, 0):
+        try:
+            return await body.order("tend", at=at, **what)
+        except Failed as e:
+            if e.kind != "unreachable" or "not in sight" not in str(e) or not left:
+                raise
+        await body.sleep(1, "a clear view of the machine")
+        await body.reach(at)
+
+
 def boiled(a):
     """(What it holds, what its tank takes) of a machine that runs on steam, by what `block` shows of it; None for any other."""
     if not re.match(r"MTESteam.*(Bronze|Steel)$", (a.get("gregtech") or {}).get("kind", "")):
@@ -123,7 +135,7 @@ async def steamed(body, at, put, machine, store, leave):
     """Fed as the steam comes, by one who stands there. With `leave` the last of it is left to work, and all it made is left in it."""
     dose, rounds, need = await doses(body, machine, put)
     inputs, made, stood = {d["what"] for d in dose}, {}, {}
-    for h in (await body.order("tend", at=at)).get("holds") or ():
+    for h in (await window(body, at)).get("holds") or ():
         stood[h["slot"]] = (f"{h['id']}@{h['meta']}", h["count"])
 
     async def done(end):
@@ -140,7 +152,7 @@ async def steamed(body, at, put, machine, store, leave):
             if not a["gregtech"].get("mMaxProgresstime"):
                 # (Between two rounds it stands still for a moment.)
                 still += 1
-                if still > 1 and not any(f"{h['id']}@{h['meta']}" in inputs and (f"{h['id']}@{h['meta']}", h["count"]) != stood.get(h["slot"]) for h in (await body.order("tend", at=at)).get("holds") or ()):
+                if still > 1 and not any(f"{h['id']}@{h['meta']}" in inputs and (f"{h['id']}@{h['meta']}", h["count"]) != stood.get(h["slot"]) for h in (await window(body, at)).get("holds") or ()):
                     return steam
                 if still > 15:
                     raise Failed(f"the {machine or 'machine'} does not work at what is in it (its vent is shut, or it is not a recipe of its)", "other")
@@ -151,10 +163,10 @@ async def steamed(body, at, put, machine, store, leave):
             await body.sleep(2, f"the {machine or 'machine'}")
 
     async def out():
-        take = [{"slot": h["slot"], "count": h["count"]} for h in (await body.order("tend", at=at)).get("holds") or ()
+        take = [{"slot": h["slot"], "count": h["count"]} for h in (await window(body, at)).get("holds") or ()
                 if f"{h['id']}@{h['meta']}" not in inputs and (f"{h['id']}@{h['meta']}", h["count"]) != stood.get(h["slot"])]
         if take:
-            for k, n in (await body.order("tend", at=at, take=take)).get("took", {}).items():
+            for k, n in (await window(body, at, take=take)).get("took", {}).items():
                 made[k] = made.get(k, 0) + n
             body.got(made=dict(made))
 
@@ -179,7 +191,7 @@ async def steamed(body, at, put, machine, store, leave):
             k = min(left, await enough(), *(max(1, 64 // d["count"]) for d in dose))
             if left < rounds and not leave:
                 await out()
-            a = await body.order("tend", at=at, put=[{**d, "count": d["count"] * k} for d in dose])
+            a = await window(body, at, put=[{**d, "count": d["count"] * k} for d in dose])
             if a.get("short"):
                 raise Failed("; ".join(a["short"]), "full")
             left -= k
@@ -237,7 +249,7 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
     body.say(f"loading the {machine or 'machine'}")
     stood = {}  # (what was in it before is not ours to take back)
     lay = {}  # (slot: what lay there: its battery, its circuit)
-    for h in (await body.order("tend", at=at))["holds"]:
+    for h in (await window(body, at))["holds"]:
         k = f"{h['id']}@{h['meta']}"
         stood[k] = stood.get(k, 0) + h["count"]
         lay[h["slot"]] = (k, h["count"])
@@ -249,12 +261,12 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
             over[p["what"]] = p["count"] - (64 - there)
             put = [*put[:i], {**p, "count": 64 - there}, *put[i + 1:]]
     try:
-        a = await body.order("tend", at=at, put=moves(put))
+        a = await window(body, at, put=moves(put))
         if a.get("short"):
             raise Failed("; ".join(a["short"]), "full")
     except Failed:
         # Half loaded is of no use to anybody: what did go in comes out again.
-        for h in (await body.order("tend", at=at))["holds"]:
+        for h in (await window(body, at))["holds"]:
             k = f"{h['id']}@{h['meta']}"
             more = h["count"] - stood.get(k, 0)
             stood[k] = max(0, -more)
@@ -281,7 +293,7 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
             raise Failed(f"the machine was not done in {wait} s", "time")
         await body.sleep(1, f"the {machine or 'machine'}")
         waited += 1
-    holds = (await body.order("tend", at=at))["holds"]
+    holds = (await window(body, at))["holds"]
     if take:
         out = moves(take)
     else:
@@ -289,7 +301,7 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
                if f"{h['id']}@{h['meta']}" not in ours and lay.get(h["slot"]) != (f"{h['id']}@{h['meta']}", h["count"])]
     if not out:
         raise Failed("it made nothing (no power, or not a recipe of its)", "other")
-    made = (await body.order("tend", at=at, take=out))["took"]
+    made = (await window(body, at, take=out))["took"]
     body.got(made=made)
     if store:
         await body.stow(store, made)
