@@ -172,5 +172,42 @@ for at, wet in (([184.5, 64, 377.5], False), ([150.5, 62, 372.5], True)):
     send(l, "goto", to=[150, 63, 360])
     check(f"elsewhere as ever, {at}", l.asked == [("goto", {"to": [150, 63, 360]})], l.asked)
 
+# A dig of an ore takes the pickaxe to hand, and none is broken for nothing.
+STONE = {"slot": 3, "id": "minecraft:cobblestone", "meta": 0}
+TOOL = lambda slot, meta, level, broken=0: {"slot": slot, "id": "TConstruct:pickaxe", "meta": meta, "tool": {"HarvestLevel": level, "TotalDurability": 285, "Damage": 9, "Broken": broken}}
+
+
+class Mine:
+    def __init__(self, *bag, id="gregtech:gt.blockores2", ticks=7):
+        self.bag, self.id, self.ticks, self.asked = bag, id, ticks, []
+
+    async def order(self, o, name=None, **a):
+        if o == "state":
+            return {"ok": True, "held": 3, "inventory": list(self.bag)}
+        if o == "block":
+            return {"ok": True, "id": self.id, "hardness": 1.5}
+        self.asked.append((o, a))
+        if o == "dig" and self.ticks > a.get("ticks", 1200):
+            return {"ok": False, "error": f"{self.id} would take {self.ticks} ticks with what is in hand (the limit given: {a['ticks']})"}
+        return {"ok": True}
+
+
+AT = [729, 23, 96]
+TRIAL, DIG = ("dig", {"at": AT, "ticks": 1}), ("dig", {"at": AT})
+l = Mine(STONE, TOOL(4, 48, 3), TOOL(8, 2, 1))
+check("a stone in hand, an ore before him: the best pickaxe first", send(l, "dig", at=AT)["ok"] and l.asked == [("equip", {"what": "TConstruct:pickaxe@48"}), TRIAL, DIG], l.asked)
+l = Mine(TOOL(3, 48, 3))
+check("  it is in hand already: not asked for again", send(l, "dig", at=AT)["ok"] and l.asked == [TRIAL, DIG], l.asked)
+l = Mine(STONE, TOOL(4, 48, 3, broken=1))
+a = send(l, "dig", at=AT)
+check("no pickaxe that works: refused in words", not a["ok"] and a["kind"] == "tool" and "gets the drops" in a["error"] and not l.asked, (a, l.asked))
+l = Mine(STONE, TOOL(8, 2, 1), ticks=1500)
+a = send(l, "dig", at=AT)
+check("a pickaxe too weak: refused, and the ore stands", not a["ok"] and "too weak" in a["error"] and DIG not in l.asked, (a, l.asked))
+l = Mine(STONE)
+check("told that the drop may be lost: by hand", send(l, "dig", at=AT, anyhow=True)["ok"] and l.asked == [DIG], l.asked)
+l = Mine(STONE, TOOL(4, 48, 3), id="minecraft:stone")
+check("no ore: with what is held, as ever", send(l, "dig", at=AT)["ok"] and l.asked == [DIG], l.asked)
+
 print("bad:", bad)
 sys.exit(bad > 0)

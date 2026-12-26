@@ -27,6 +27,7 @@ CLAIM, FULL = 180, 32  # seconds an ore, and what is about it, is one miner's; s
 GASP, SHORT = 3, 200    # so often it is looked at how much breath he has; with fewer than so many ticks of his 300 he goes up
 STRIDE = 8   # so many steps are walked at a time
 LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
+RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -91,7 +92,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         if figure(mark) < 0:
             raise Failed(f"no ground to begin on at {x0} {z0} ({mark} on the map): another start, or top", "args")
         top = high + 1
-    if not bottom < top:
+    if not (bottom < top or way and take):  # (One cell to stand on is enough to take an ore from: `ore`.)
         raise Failed(f"bottom must be under the top, {top}", "args")
     steps = [(*ring[i % len(ring)], top - i) for i in range(top - bottom + 1)]
     steps = way or [(x, y, z) for x, z, y in steps]
@@ -107,11 +108,13 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             out.update(zip(some, await asyncio.gather(*(body.block(list(c)) for c in some))))
         return out
 
+    told = lambda c: any(b[0] <= c[0] <= b[3] and b[1] <= c[1] <= b[4] and b[2] <= c[2] <= b[5] for b in old)
+
     def outside(c):
         """Whether open air there is only that over the ground, or a hollow told of."""
         high, mark = ground(c[0], c[2])
         # (Far from the ground above, a tunnel is told of no height where the map has none: what is open there is a cave.)
-        return c[1] > high and not (way and figure(mark) < 0) or any(b[0] <= c[0] <= b[3] and b[1] <= c[1] <= b[4] and b[2] <= c[2] <= b[5] for b in old)
+        return c[1] > high and not (way and figure(mark) < 0) or told(c)
 
     firm = lambda b: b.get("seen", True) and "id" in b and not b.get("air") and not LIQUID.search(b["id"]) and not PLANT.search(b["id"])
 
@@ -382,7 +385,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 gone(c)
                 await body.attempt("equip", what=FILL)
                 with body.waiting("a small ore to break, by hand"):
-                    br = await body.attempt("dig", at=list(c))
+                    br = await body.attempt("dig", at=list(c), anyhow=True)
             if br.get("ok") is False:
                 if br["kind"] == "busy":
                     raise Failed(br["error"], "busy", answer=br)
@@ -482,7 +485,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         left, whether all ends here). Of what is under the height of the feet only the first block, with the two over it opened before;
         and with one at the height of the feet the one over it: past that, the eyes see nothing of what is behind it."""
         x, y, z = steps[i]
-        hole = [q for q in ((c[0], y + 1, c[2]), (c[0], y, c[2])) if c[1] < q[1] and c[1] <= y and q not in mine] + [c]
+        hole = [q for q in ((c[0], y + 1, c[2]), (c[0], y, c[2])) if c[1] < q[1] and c[1] <= y and q not in mine and not (told(q) and (await body.block(list(q))).get("air"))] + [c]
         open_now.clear()
         if not await is_ore(c):
             return "there is no ore there that has been seen", False
@@ -526,7 +529,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 await body.goto([c[0] + 0.5, c[1], c[2] + 0.5], range=0.4, walk=True, maxFall=1)
             for _ in range(20):
                 now = (await body.pulse())["carries"]
-                if new := {k: n - had.get(k, 0) for k, n in now.items() if n > had.get(k, 0) and k.startswith("gregtech:")}:
+                if new := {k: n - had.get(k, 0) for k, n in now.items() if n > had.get(k, 0) and not RUBBLE.search(k)}:
                     for k, n in new.items():
                         raw[k] = raw.get(k, 0) + n
                     break
@@ -665,11 +668,13 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         if open_now and getattr(f, "kind", None) not in ("died", "busy"):
             await body.attempt("stop")
             await fill(here)
+            await body.attempt("equip", what=PICK)  # (Not the stone he filled with: who digs on by single orders digs with what is held.)
         raise
     done = here
     await look_about()
     level, _ = await pick()
     body.got(level=level, dug=dug, steps=done, feet=list(steps[done]), stopped=stopped)
+    await body.attempt("equip", what=PICK)  # (As above.)
     await up(done)
     if store:
         body.say("putting away what was dug")
