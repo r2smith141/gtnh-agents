@@ -2447,6 +2447,29 @@ class Playing(unittest.TestCase):
                     s.tick()
                     self.assertEqual([one], [j["args"]["at"] for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"])
 
+    def test_a_machine_does_not_stay_with_somebody_who_is_gone(self):
+        """Whatever ends a job posted by hand, others come to the machine again: it fails, or nobody is at it any more."""
+        one = [9, 64, 9]
+        for end in "blocked", "dropped", "open", "he is gone", "he is at nothing":
+            with self.subTest(end):
+                fake = Fake(3, {"gt:copper@0": 3, "gt:tin@0": 1})
+                who = "Zoe" if end != "he is at nothing" else "Body02"
+                hand = fake("job", goal="machine", routine="machine", args={"machine": "alloysmelter", "at": one, "store": BASE}, data={"after": ["j999"]})["job"]["id"]
+                fake("job", id=hand, status="taken", who=who)
+                self.goal(fake, {"gt:bronze@0": 4})
+                s = self.sched(fake, self.world(levels={}, machines={"alloysmelter": {"at": [one]}}))
+                s.rules()
+                s.book.add_recipe({"out": {"gt:bronze@0": 4}, "in": {"gt:copper@0": 3, "gt:tin@0": 1}, "at": "alloysmelter", "ticks": 400})
+                loads = lambda: [j for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"]
+                s.tick()
+                self.assertEqual([], loads())
+                if not end.startswith("he"):
+                    fake("job", id=hand, status=end, note="other: it is broken")
+                fake.now += 90
+                for _ in range(3):
+                    s.tick()
+                self.assertEqual(1, len(loads()))
+
     def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
         """A job to bring what a machine has made, as the scheduler posts it."""
         return fake("job", goal="Collect", routine="collect", args={"what": makes, "count": n, "from": at, "store": BASE}, status=more.pop("status", "open"), note=more.pop("note", None),
