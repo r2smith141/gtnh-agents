@@ -2653,6 +2653,22 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
         self.assertEqual(1, sum(l[2] == "machine" for l in fake.log))
 
+    def test_what_was_fed_by_and_by_is_fetched_when_it_is_done(self):
+        """Whoever feeds a machine on steam goes when the last is in: most is done by then, and he says how long the rest takes. What
+        nobody says anything of, a coke oven's, takes all of its time from then on."""
+        for says in 25, 400, None:
+            fake, world = Fake(1), self.world(levels={}, machines={"primitiveblastfurnace": {"at": [[9, 64, 0]]}})
+            s = self.sched(fake, world)
+            s.rules()
+            j = fake("job", goal="Make 4 steel", routine="machine", args={}, data={"step": "x", "for": [], "makes": {"gt:steel@0": 4}, "machine": "primitiveblastfurnace", "at": [9, 64, 0], "phase": "load", "wait": 360, "rank": 1})["job"]
+            fake("job", id=j["id"], status="taken", who="Body00")
+            fake("job", id=j["id"], status="done")
+            fake.left = {j["id"]: says} if says else {}
+            tick = fake.do_time()["tick"]
+            s.settle(s.jobs())
+            c = next(k for k in fake.all.values() if data(k).get("phase") == "collect")
+            self.assertAlmostEqual(20 * (says or 360), data(c)["ready"] - tick, delta=40)
+
     def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
         """A job to bring what a machine has made, as the scheduler posts it."""
         return fake("job", goal="Collect", routine="collect", args={"what": makes, "count": n, "from": at, "store": BASE}, status=more.pop("status", "open"), note=more.pop("note", None),

@@ -59,6 +59,7 @@ class Fake:
         self.unseen, self.where, self.breaks = set(), {}, {}     # kinds nobody has seen; {kind: the heading it lies in}; {routine: failures still to come (kind, why)}
         self.finds = {}                 # {what: (place, how many are there)}, for what does not lie at 300 40 300
         self.asked = Counter()
+        self.left = {}                  # {job: seconds till all of its load is done, as whoever loaded it says}
         self.table, self.pos = True, {}      # a crafting table stands; {body: where it is}
         self.old = False                # a mod whose `find` knows no `apart`
         self.sights = {}                # {what: places where it has been seen}
@@ -167,6 +168,9 @@ class Fake:
     def free(self):
         with self.lock:
             return {n for n in self.names if n not in self.runs}
+
+    def done_in(self, body, job):
+        return self.left.get(job)
 
     def found(self, job):
         return {self.all[job]["args"]["what"]: self.finds.get(self.all[job]["args"]["what"], ([300, 40, 300], None))}

@@ -965,12 +965,26 @@ class Scheduler:
                 elif j["status"] == "done" and d.get("phase") == "load" and not d.get("next"):
                     # (What comes only now and then is not waited for; it stays where it is.)
                     sure = {k: int(n) for k, n in d["makes"].items() if n == int(n)} or {k: max(1, int(n)) for k, n in list(d["makes"].items())[:1]}
-                    late = round(ended + 20 * d["wait"])
+                    late = round(ended + 20 * self.left_to_do(j))
                     new = follows.get(j["id"]) or self.add(goal="Collect %s" % self.some(d["makes"]), routine="collect", team=j.get("team"),
                                     args={"what": "|".join(sure), "count": sum(sure.values()), "from": d["at"], "store": self.rules()["base"]}, note="done in about %s of the game's time" % span(max(0, late - tick) / 20),
                                     data={k: v for k, v in {**d, "of": j["id"], "phase": "collect", "step": "collect " + d["step"], "ready": late, "takes": {}, "tools": [], "tries": 0}.items() if k != "wait"})
                     if new:
                         self.post(id=j["id"], data={**d, "next": new["id"]})
+
+    def left_to_do(self, j):
+        """Seconds that a machine is still at a load after whoever loaded it has left."""
+        d = data(j)
+        if d["machine"] != FURNACE and self.runner and j.get("who"):
+            # (One on steam is fed as the steam comes, by one who stands there: most of it is done by then. Thirty gypsum that were
+            # done lay in the macerator for seven minutes, for the time that all of them take was counted from there on.)
+            try:
+                there = self.runner.done_in(j["who"], j["id"])
+            except Down:
+                there = None
+            if there is not None:
+                return there
+        return d["wait"]
 
     def shut_in(self, j, words, alive, jobs):
         """He cannot get away from where he is: that is not the job's fault, and no try of it. Twice in a row, and he is given nothing
