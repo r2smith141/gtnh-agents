@@ -85,50 +85,6 @@ class Planning(unittest.TestCase):
         plan = p.plan([Want("a", {"gt:steel@0": 8}), Want("b", {"minecraft:chest@0": 1}, urgency=1)], {})
         self.assertIn("b", plan.order()[0].wants)
 
-    def test_what_comes_later_waits_for_what_comes_first(self):
-        """The logs of a goal that waits for another had more to come after them, and took the hands of the first."""
-        p = Planner(book(Fake()), {"primitiveblastfurnace": 1, "furnace": 1})
-        late = Want("late", {"gt:steel@0": 8}, after=("first",))
-        plan = p.plan([Want("first", {"minecraft:chest@0": 4}, then=3600), late, Want("last", {"minecraft:stick@0": 2}, after=("late",))], {"minecraft:iron_ingot@0": 60})
-        ranks = {w: max(s.ranks[w] for s in plan.steps.values() if w in s.ranks) for w in ("first", "late")}
-        self.assertGreater(ranks["first"], ranks["late"])
-        # (Urgent is urgent all the same.)
-        late.urgency = 1
-        plan = p.plan([Want("first", {"minecraft:chest@0": 4}, then=3600), late], {"minecraft:iron_ingot@0": 60})
-        self.assertGreater(min(r for s in plan.steps.values() for r in s.ranks.values()), Planner.URGENT / 2)
-
-    def test_fuel_for_hours_is_fetched_bit_by_bit(self):
-        """What a machine is hours at is not all wanted at once: the last of its coal does when it comes to it."""
-        p = Planner(book(Fake()), {"primitiveblastfurnace": 1})
-        plan = p.plan([Want("w", {"gt:steel@0": 40})], {"minecraft:iron_ingot@0": 40})
-        coal = next(s for s in plan.steps.values() if "minecraft:coal@0" in s.recipe.out)
-        bits = coal.slices()
-        self.assertGreater(len(bits), 3)
-        self.assertEqual(coal.runs, sum(n for _, n, _ in bits))
-        self.assertEqual(sorted((r for r, _, _ in bits), reverse=True), [r for r, _, _ in bits])
-        self.assertGreater(bits[0][0] - bits[-1][0], 3 * 3600)
-        # (For what is done in one go it is.)
-        few = p.plan([Want("w", {"minecraft:coal@0": 200})], {})
-        self.assertEqual(1, len(next(iter(few.steps.values())).slices()))
-
-    def test_worn_out_tools_are_reckoned_with(self):
-        """Two hundred plates wear out four hammers and part of a fifth. Their iron is dug with the rest."""
-        self.plan({"gt:plate@32": 200}, {"gt:hammer@0": 1})
-        self.assertEqual(4, self.made["gt:hammer@0"])
-        self.assertEqual(200 * 2 + 4 * 6, self.made["minecraft:iron_ingot@0"])
-        self.plan({"gt:plate@32": 40}, {"gt:hammer@0": 1})
-        self.assertNotIn("gt:hammer@0", self.made)
-
-    def test_what_is_laid_by_for_nobody_is_for_those_beside_it(self):
-        """Coal for the stock of a route, and steel beside it that burns coal: it is not dug twice."""
-        p, coal = Planner(book(Fake()), {"primitiveblastfurnace": 1}), {"minecraft:coal@0": 100}
-        dug = lambda *wants: sum(s.runs for s in p.plan(list(wants), {"minecraft:iron_ingot@0": 40}).steps.values() if "minecraft:coal@0" in s.recipe.out)
-        steel = lambda n: Want("steel", {"gt:steel@0": n})
-        self.assertEqual(100, dug(Want("stock", coal, lay=True), steel(10)))
-        self.assertEqual(160, dug(Want("stock", coal, lay=True), steel(40)))
-        # (One that something comes after goes first, and what is laid by then is there for the others.)
-        self.assertEqual(100, dug(Want("stock", coal, lay=True), steel(10), Want("next", {"minecraft:stick@0": 1}, after=("stock",))))
-
     def test_a_pin_and_a_ban(self):
         ways = {next(iter(r.out)): r for r in book(Fake()).ways("ore:plankWood")}
         self.assertEqual({"ore:plankWood", "minecraft:planks@0", "minecraft:planks@2"}, set(ways))
@@ -301,19 +257,6 @@ class Planning(unittest.TestCase):
             self.assertEqual(dug, plan.gathered().get("gt:raw@1", 0))
             self.assertEqual({"minecraft:iron_ingot@0"}, {k for s in plan.steps.values() if s.recipe.takes for k in s.recipe.out})
             self.assertFalse([k for k in asked if "gt:dust" in k])
-
-    def test_raw_sand_that_lies_there_is_ground_before_it_is_smelted(self):
-        """38 raw mineral sands lay in the chests, two iron in each, while seven goals waited for iron."""
-        b = Book(lambda order, **q: {"ok": True, "items": []})
-        b.load_route({"items": {"iron": {"id": "minecraft:iron_ingot@0"}, "raw": {"id": "gt:raw@1"}}, "gather": [{"item": "raw", "what": "~iron ore", "by": "mine", "seconds": 5}], "recipes": [
-            {"out": {"iron": 1}, "in": {"raw": 1}, "at": "furnace", "ticks": 200},
-            {"out": {"gt:ground@5": 2}, "in": {"gt:sand@5": 1}, "at": "macerator", "ticks": 800, "lying": True},
-            {"out": {"iron": 1}, "in": {"gt:dust@1|gt:ground@5": 1}, "at": "furnace", "ticks": 200, "lying": True},
-            {"out": {"iron": 1}, "in": {"gt:sand@5": 1}, "at": "furnace", "ticks": 200, "lying": True}]})
-        for mills, there, ground, dug in ((1, {"gt:sand@5": 38}, 4, 0), (1, {"gt:sand@5": 3}, 3, 2), (1, {"gt:sand@5": 3, "gt:dust@1": 5}, 2, 0), (1, {}, 0, 8), (0, {"gt:sand@5": 5}, 0, 3)):
-            plan = Planner(b, {"furnace": 1, "macerator": mills}).plan([Want("w", {"minecraft:iron_ingot@0": 8})], {"minecraft:coal@0": 8, **there})
-            self.assertFalse(plan.missing)
-            self.assertEqual((ground, dug), (sum(s.runs for s in plan.steps.values() if s.recipe.at == "macerator"), plan.gathered().get("gt:raw@1", 0)), there)
 
     def test_one_thing_not_read_yet_holds_back_only_what_it_may_be_better_for(self):
         """One dust that the book had not told of yet, and all that is made with charcoal for want of coal stood still."""
@@ -625,30 +568,6 @@ class Playing(unittest.TestCase):
         first = 5 if cast[0] == "x" else 3
         self.assertEqual([cast[0]] * first, cast[:first])
         self.assertNotEqual(cast[0], cast[first])
-
-    def test_a_liquid_still_to_come_is_waited_for(self):
-        """Nothing goes into a machine for a liquid whose goal is open; but the oil for the next ones, which comes after these, is not waited for."""
-        route = {"items": {k: {"id": "gt:%s@0" % k} for k in "ax"}, "recipes": [{"out": {"x": 1}, "in": {"a": 1, "fluid:oil": 200}, "at": "primitiveblastfurnace"}]}
-        path = os.path.join(self.tmp.name, "route.json")
-        with open(path, "w") as f:
-            json.dump(route, f)
-        for next_too in False, True:
-            fake, world = Fake(3, {"gt:a@0": 4}), self.world()
-            fake.at_machine = lambda *a: None
-            world.change(lambda c: c.update(routes=[path]))
-            oil = self.goal(fake, {"fluid:oil": 800})
-            x = self.goal(fake, {"gt:x@0": 4}, after=[oil] if next_too else [])
-            if next_too:
-                self.goal(fake, {"fluid:oil": 400}, after=[oil, x])
-            sched = self.sched(fake, world)
-            for _ in range(30):
-                fake.now += 5
-                fake.work()
-                sched.tick()
-            loaded = lambda: any(j.get("routine") == "machine" for j in fake.all.values())
-            self.assertFalse(loaded())
-            fake.all[oil]["status"] = "done"
-            self.play(fake, sched, loaded, hours=1)
 
     def test_a_machine_gets_one_sort_of_each_thing(self):
         """Coal and charcoal do not lie in one slot: a load takes one of them, and no more than there is of it."""
@@ -2120,25 +2039,6 @@ class Playing(unittest.TestCase):
         near = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
         self.assertTrue(near and all(p and p[0] >= 70 for p in near), near)
 
-    def test_rubber_trees_with_resin_go_before_those_tapped_out(self):
-        """However much nearer those are; and with none but those known he goes round them again."""
-        near, far = [[20, 64 + y, 0] for y in range(6)], [[70, 64 + y, 0] for y in range(6)]
-        resin = {"item": "IC2:itemHarz@0", "what": "IC2:blockRubWood", "seconds": 20}
-        for spots, x in ({(20, 65, 0): 9, (70, 66, 0): 3}, 70), ({(20, 65, 0): 9, (70, 66, 0): 10}, 20), ({(20, 65, 0): 4, (70, 66, 0): 3}, 20):
-            fake, find = Fake(1), Fake.do_find
-
-            def numbered(**q):
-                a = find(fake, **q)
-                for h in a.get("nearest", ()):
-                    h.update(id="IC2:blockRubWood", meta=0, blockMeta=spots.get(tuple(h["at"]), 1))
-                return a
-            fake.do_find, fake.pos = numbered, {n: [0, 64, 0] for n in fake.names}
-            fake.sights = {"IC2:blockRubWood": near + far}
-            self.goal(fake, {"IC2:itemHarz@0": 4})
-            self.sched(fake, self.world(gather=[*GATHER, resin])).tick()
-            at = [j["args"].get("near") for j in fake.all.values() if j.get("routine") == "gather"]
-            self.assertTrue(at and all(p and p[0] == x for p in at), (spots, at))
-
     def test_stone_is_not_dug_far_under_the_chests(self):
         """The nearest that has been seen is down a shaft under the camp: none is sent there, nor may he dig so low where he is sent."""
         fake, find = Fake(2), Fake.do_find
@@ -2203,42 +2103,6 @@ class Playing(unittest.TestCase):
             self.assertIn("kept away from", got[n]["note"])
         for n in "anywhere", "look":
             self.assertEqual(("taken", zone), (got[n]["status"], got[n]["args"].get("avoid")), n)
-
-    def test_barred_ground_by_the_chests_does_not_end_the_search(self):
-        """Where nobody knew a place, the job named the chests, was refused for the barred ground four blocks from them, and stayed so."""
-        fake = Fake(4)
-        what = "ore:logWood"
-        fake.unseen, fake.where, fake.finds = {what}, {what: "north"}, {what: ([200, 64, 200], 40)}
-        world, (x, _, z) = self.world(), BASE
-        world.change(lambda c: c.update(avoid=[[x + 4, z - 11, x + 16, z + 3]]))
-        id = self.goal(fake, {"ore:logWood": 8})
-        self.play(fake, self.sched(fake, world), lambda: fake.all[id]["status"] == "done", hours=2)
-        self.assertTrue(any(j.get("routine") == "scout" for j in fake.all.values()))
-        self.assertFalse([j["goal"] for j in fake.all.values() if (j.get("note") or "").startswith("args")])
-
-    def test_barred_ground_by_the_chests_sends_no_more_scouts_than_open_ground(self):
-        """Two at once for each thing, each way once, and none where somebody has looked before; and in the end it is left alone."""
-        fake = Fake(16)
-        kinds, (x, _, z) = ["mod:thing%d@0" % i for i in range(3)], BASE
-        fake.unseen = set(kinds)
-        world = self.world(gather=[{"item": k, "what": k, "seconds": 5, "batch": 16} for k in kinds], avoid=[[x + 4, z - 11, x + 16, z + 3]])
-        for h in "north", "east":
-            world.searched(kinds[0], h + " 256")
-        for k in kinds:
-            self.goal(fake, {k: 8})
-        sched, most = self.sched(fake, world), Counter()
-        scouts = lambda: [j for j in fake.all.values() if j.get("routine") == "scout"]
-        for _ in range(720):
-            fake.now += 5
-            fake.work()
-            sched.tick()
-            most |= Counter(j["args"]["what"] for j in scouts() if j["status"] in ("open", "taken"))
-        self.assertEqual({k: 2 for k in kinds}, dict(most))
-        went = Counter((j["args"]["what"], j["args"]["heading"], j["args"]["far"]) for j in scouts())
-        self.assertEqual({1}, set(went.values()))
-        self.assertEqual({kinds[0]: 14, kinds[1]: 16, kinds[2]: 16}, dict(Counter(w[0] for w in went)))
-        self.assertFalse([w for w in went if w in ((kinds[0], "north", 256), (kinds[0], "east", 256))])
-        self.assertEqual({"blocked"}, {j["status"] for j in fake.all.values() if j.get("routine") == "gather"})
 
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
@@ -2460,22 +2324,6 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
         self.assertEqual(1, sum(l[2] == "machine" for l in fake.log))
 
-    def test_what_was_fed_by_and_by_is_fetched_when_it_is_done(self):
-        """Whoever feeds a machine on steam goes when the last is in: most is done by then, and he says how long the rest takes. What
-        nobody says anything of, a coke oven's, takes all of its time from then on."""
-        for says in 25, 400, None:
-            fake, world = Fake(1), self.world(levels={}, machines={"primitiveblastfurnace": {"at": [[9, 64, 0]]}})
-            s = self.sched(fake, world)
-            s.rules()
-            j = fake("job", goal="Make 4 steel", routine="machine", args={}, data={"step": "x", "for": [], "makes": {"gt:steel@0": 4}, "machine": "primitiveblastfurnace", "at": [9, 64, 0], "phase": "load", "wait": 360, "rank": 1})["job"]
-            fake("job", id=j["id"], status="taken", who="Body00")
-            fake("job", id=j["id"], status="done")
-            fake.left = {j["id"]: says} if says else {}
-            tick = fake.do_time()["tick"]
-            s.settle(s.jobs())
-            c = next(k for k in fake.all.values() if data(k).get("phase") == "collect")
-            self.assertAlmostEqual(20 * (says or 360), data(c)["ready"] - tick, delta=40)
-
     def test_a_steam_machine_gets_no_more_than_ten_minutes_of_the_boiler(self):
         """Sixty rounds of bronze in one lot would have kept somebody standing there for an hour and a half."""
         for steam, runs in (12800, 5), (0, 9):
@@ -2489,54 +2337,6 @@ class Playing(unittest.TestCase):
             self.assertEqual({"gt:copper@0": 3 * runs, "gt:tin@0": runs}, {p["what"]: p["count"] for p in j["args"]["put"]})
             # (All but the last tankful is worked off by the time he goes.)
             self.assertEqual((not steam, None if steam else 180), (j["args"]["leave"], data(j).get("wait")))
-
-    def test_a_machine_that_somebody_was_sent_to_by_hand_is_left_to_him(self):
-        """Gypsum was brought to the macerator in which another ground iron sands, by a job that the director had posted."""
-        one, two = [9, 64, 9], [19, 64, 9]
-        for where, at, status, gets in (("the only one", [one], "taken", None), ("another stands", [one, two], "taken", two), ("he is done", [one], "done", one),
-                                        ("nobody is at it yet", [one], "open", one), ("some other place", [two], "taken", two)):
-            with self.subTest(where):
-                fake = Fake(3, {"gt:copper@0": 3, "gt:tin@0": 1})
-                hand = fake("job", goal="machine", routine="machine", args={"machine": "alloysmelter", "at": one, "put": [{"what": "gt:sand@0", "count": 12}], "store": BASE}, data={"after": ["j999"]})["job"]["id"]
-                if status != "open":
-                    fake("job", id=hand, status="taken", who="Zoe")
-                    fake("job", id=hand, status=status)
-                self.goal(fake, {"gt:bronze@0": 4})
-                s = self.sched(fake, self.world(levels={}, machines={"alloysmelter": {"at": at}}))
-                s.rules()
-                s.book.add_recipe({"out": {"gt:bronze@0": 4}, "in": {"gt:copper@0": 3, "gt:tin@0": 1}, "at": "alloysmelter", "ticks": 400})
-                s.tick()
-                mine = [j["args"]["at"] for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"]
-                self.assertEqual([gets] if gets else [], mine)
-                if not gets:
-                    # (Once he is done, it is loaded.)
-                    fake("job", id=hand, status="done")
-                    fake.now += 60
-                    s.tick()
-                    self.assertEqual([one], [j["args"]["at"] for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"])
-
-    def test_a_machine_does_not_stay_with_somebody_who_is_gone(self):
-        """Whatever ends a job posted by hand, others come to the machine again: it fails, or nobody is at it any more."""
-        one = [9, 64, 9]
-        for end in "blocked", "dropped", "open", "he is gone", "he is at nothing":
-            with self.subTest(end):
-                fake = Fake(3, {"gt:copper@0": 3, "gt:tin@0": 1})
-                who = "Zoe" if end != "he is at nothing" else "Body02"
-                hand = fake("job", goal="machine", routine="machine", args={"machine": "alloysmelter", "at": one, "store": BASE}, data={"after": ["j999"]})["job"]["id"]
-                fake("job", id=hand, status="taken", who=who)
-                self.goal(fake, {"gt:bronze@0": 4})
-                s = self.sched(fake, self.world(levels={}, machines={"alloysmelter": {"at": [one]}}))
-                s.rules()
-                s.book.add_recipe({"out": {"gt:bronze@0": 4}, "in": {"gt:copper@0": 3, "gt:tin@0": 1}, "at": "alloysmelter", "ticks": 400})
-                loads = lambda: [j for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"]
-                s.tick()
-                self.assertEqual([], loads())
-                if not end.startswith("he"):
-                    fake("job", id=hand, status=end, note="other: it is broken")
-                fake.now += 90
-                for _ in range(3):
-                    s.tick()
-                self.assertEqual(1, len(loads()))
 
     def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
         """A job to bring what a machine has made, as the scheduler posts it."""

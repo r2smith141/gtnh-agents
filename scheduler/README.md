@@ -22,10 +22,6 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **The longest chain goes first**: a step's rank is the time from its start to the end of everything that waits for it,
   through all goals that come `--after` its own. `--urgency` goes before length, and what an urgent goal waits for is as
   urgent. What a goal waiting for others needs is made meanwhile; it is only handed over when they are over.
-- **How far off a goal is counts too**: from the rank of a goal that waits for others goes the time till those are over, so the last goals of
-  a route, with the most to make, do not take the hands of the first. Fuel for hours of a machine's work is fetched bit by bit.
-- **Hand tools wear out** (`WEARS` in plan.py): what the next hammers and mortars take is planned with the rest.
-- What a goal lays by that nothing comes after (coke for the stock) is for the goals beside it too, and is not made twice.
 - **At one machine** it is another matter: there the share of a step goes first that most has to come after, however short
   it is itself. One steel ingot that opens the Nether goes before thirty that end the route.
 - **Any log will do** where any plank does. A thing of a certain sort is asked for only where the recipe names the sort.
@@ -56,9 +52,6 @@ it does not start, or it might be the test server's that answers. The way it tal
   24 blocks apart: each then does a lot of its own.
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
   Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
-- **A machine that somebody was sent to by hand** is his for as long as he is at it: a job that is taken, with the routine `machine`,
-  `cast` or `smelt` and the machine's place as `at` (`furnaces` for `smelt`). It counts as in use, and what is to go in waits
-  or goes to another. Not one that he loads and leaves (`leave`): once his job is done, others come.
 - **The first chests** (`more_chests`, while the store is one or two) come before all that is crafted: their flint and logs are
   kept for them, and nobody crafts at the store till they stand, for five minutes a try at most, begun or not, and three tries.
   Whoever finds the chests full tries again after a minute and is given other work meanwhile. The crafting table that is put
@@ -114,8 +107,6 @@ that. Whoever posts the job does, and only for a field our own agents planted.
 A route's recipe with `"each": true` (planks of any log) stands for one of each sort: which logs make which planks is taken from
 the pack's own recipes, and logs that make none, like dead ones, are not counted.
 
-Resin is tapped by the same `gather` job. Rubber trees where a wet spot was seen go before those that are tapped out.
-
 No more than three gather within 16 blocks of each other (`CROWD`, `SPOT` in dispatch.py): in the game eleven in one gravel hill
 dug the ground from under each other, and two died. The next ones are sent to the next place where it has been seen, by the
 mod's `find`. With no other place known they get other work.
@@ -143,6 +134,6 @@ nobody has work, one clears logs left hanging in the trees, every ten minutes, i
 - All of a very common thing's recipes, with a mod from before 2026-12-25: that never tells more than 40, and a warning says so.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses.
-- How worn a hammer or mortar is. One in the chests counts as new.
+- Tools other than for digging that wear out. A hammer in the chests counts as good.
 - An older mod's `items` does not take `what`. Then ore names are known only as far as recipes show them, and stock
   levels for such names are left alone.
