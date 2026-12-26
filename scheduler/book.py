@@ -52,6 +52,7 @@ class Recipe:
     sorts: tuple = ()                           # one for any sort of a thing: ((the sort, its recipe), ...)
     steam: float = 0                            # litres a run draws out of the boilers
     gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
+    lying: bool = False                         # for what lies there anyway: nothing is made for it, nor asked how it could be
 
     @functools.cached_property
     def back(self):
@@ -312,11 +313,11 @@ class Book:
         self.known.clear()
 
     def add_recipe(self, r):
-        """One of a route file: {out, in, tools, at, ticks, alt}."""
+        """One of a route file: {out, in, tools, at, ticks, alt, lying}."""
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
         made = self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
-                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")), steam=r.get("steam") or 0,
+                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")), steam=r.get("steam") or 0, lying=bool(r.get("lying")),
                                     table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
         self.route += made
         if r.get("each"):
@@ -361,7 +362,7 @@ class Book:
         # (A furnace burns something too. Each fuel is a way of its own, or charcoal could never be the first fuel.)
         if r.at != FURNACE:
             return [r]
-        return [Recipe(r.at, r.out, {**r.takes, k: r.takes.get(k, 0) + n}, r.tools, r.ticks or 200, r.alt) for k, n in self.fuels]
+        return [Recipe(r.at, r.out, {**r.takes, k: r.takes.get(k, 0) + n}, r.tools, r.ticks or 200, r.alt, lying=r.lying) for k, n in self.fuels]
 
     @staticmethod
     def _cast(r, melts):
@@ -398,7 +399,7 @@ class Book:
                 ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=3 * s.ticks, args={**s.args, "what": kind}, batch=s.batch, gate=s.gate))
         ways += [Recipe(FILL, {full: 1}, {empty: 1}) for full, empty in WATER.items() if kind in (full, full.split("@")[0])]
         # (A liquid is in no chest to be counted, so only what is there for the taking counts as a way to one.)
-        routed = [r for r in self.route if r.yields(self.kinds, kind) and not kind.startswith("fluid:")]
+        routed = [r for r in self.route if not r.lying and r.yields(self.kinds, kind) and not kind.startswith("fluid:")]
         ways += self._sorts(kind, routed) if self.ask and any(r.key in self.each for r in routed) else routed
         if not routed and self.ask and not kind.startswith("fluid:") and not any(r.at == GATHER and r.ticks <= QUICKLY for r in ways):
             ways += self._asked(kind, machines)
@@ -406,6 +407,11 @@ class Book:
         if self.late == late:
             self.known[key] = ways
         return ways
+
+    def lying(self, kind):
+        """The route's ways to use up what lies there anyway. (They are none of `ways`: what goes into them would be looked up in the
+        book, and what that is made of. Nine ores' dusts took the live world's scheduler minutes, and it made dust out of minecarts.)"""
+        return [r for r in self.route if r.lying and r.yields(self.kinds, kind)]
 
     def _sorts(self, kind, routed):
         """The route says that any log makes planks. Which logs do, and planks of which sort, the pack's own recipes say. (Till they are

@@ -10,7 +10,7 @@ import math, sys
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .book import BACK, BENCH, FILL, GATHER, HAND, TABLE, narrow_first
+from .book import BACK, BENCH, FILL, FURNACE, GATHER, HAND, TABLE, narrow_first
 
 INF = float("inf")
 # What a unit costs more that is made where nothing stands yet: only what no standing machine can make waits for one.
@@ -106,6 +106,7 @@ class Planner:
         self._ways, self._owns, self.coming, self.givers = {}, {}, {}, {}
         self.over, self.want = {}, None
         self.unsure = set()     # kinds that the book has not answered for yet
+        self.unread = set()     # those, and what it knows some ways to but may know better ones
 
     # ------------------------------------------------------------------------------------------ what a way costs
 
@@ -140,6 +141,7 @@ class Planner:
             late = self.book.late
             every = self.book.ways(kind, tuple(m for m, n in {**self.machines, **self.coming}.items() if n))
             if self.book.late > late:
+                self.unread.add(kind)
                 # (Logs are gathered whatever the book says. Flint out of gravel may be the worst way to it.)
                 if not every or any("want" in r.args for r in every if r.at == GATHER):
                     self.unsure.add(kind)
@@ -199,8 +201,9 @@ class Planner:
             layer = below
         return seen
 
-    def _costs(self, graph, shut=frozenset()):
-        cost = {kind: INF if rs else self._dead(kind) for kind, rs in graph.items()}
+    def _costs(self, graph, shut=frozenset(), hope=False):
+        """What one of each thing costs. With `hope`: if what the book has not told yet were to be had for nothing."""
+        cost = {kind: 0 if hope and kind in self.unread else INF if rs else self._dead(kind) for kind, rs in graph.items()}
         ways = [(kind, r, self.nets(r, kind), self.own(r)) for kind, rs in graph.items() for r in rs if r.gate not in shut]
         most = {kind: self._dead(kind) for kind in graph if self._common(kind)}
         for _ in range(200):
@@ -267,7 +270,9 @@ class Planner:
         self.had, self.promised = set(self.kept), {}
         self._ways.clear()
         self._second = {}       # {kind: the ways to it that are left out while there is a better one}
+        self._lying = {}
         self.unsure.clear()
+        self.unread.clear()
         self.whole, self.short, self.vain = whole, False, 0
         self._of, self._order_of, self.round = {}, None, set()
         out = self.out = Plan()
@@ -288,11 +293,16 @@ class Planner:
         graph = self._explore(look)
         costs = {frozenset(): self._costs(graph)}
         # (Where no coal is found the better way to steel leads nowhere, and the second one, with charcoal, is a way after all.)
-        while self.book.late == late and (vain := [k for k in self._second if costs[frozenset()].get(k, 0) >= DEAD]):
+        # (What the book has not told yet may be the better way. But one dust that was not read stopped all that is made with charcoal,
+        # and that was all: only what could still turn out well is waited for.)
+        hope = lambda shut=frozenset(): self._costs(graph, shut, True) if self.book.late > late else costs[shut]
+        hopes = {frozenset(): hope()}
+        while vain := [k for k in self._second if hopes[frozenset()].get(k, 0) >= DEAD]:
             for k in vain:
                 self._ways[k] = self._ways[k] + self._second.pop(k)
             graph = self._explore(look)
             costs = {frozenset(): self._costs(graph)}
+            hopes = {frozenset(): hope()}
         self.cost = costs[frozenset()]
         self.reading = out.reading = self.book.late > late
         for w in wants:
@@ -308,7 +318,8 @@ class Planner:
             shut = frozenset(name for name in self.shut if name.startswith("pick level"))
             if shut not in costs:
                 costs[shut] = self._costs(graph, shut)
-            self.cost = costs[shut]
+                hopes[shut] = hope(shut)
+            self.cost, self.hope = costs[shut], hopes[shut]
             for kind in narrow_first(w.needs):
                 self._need(kind, w.needs[kind], (), None)
                 if self.short:
@@ -372,8 +383,10 @@ class Planner:
     def _need(self, kind, n, path, user):
         n = self._take(kind, n)
         kinds = self.book.kinds
+        if n > 1e-9:
+            n = self._use_up(kind, n, path, user)
         if n > 1e-9 and (self.cost.get(kind, DEAD) >= DEAD or kind in self.unsure):
-            if self.reading:
+            if self.reading and self.hope.get(kind, 0) < DEAD:
                 # (Any way taken now would be the first to come, not the best.)
                 self.out.missing.setdefault(self.want, {})[kind] = "the recipe book is still being read"
                 return
@@ -441,6 +454,26 @@ class Planner:
             for item, q in best.back.items():
                 self.pool[item] += (runs - early) * q
             n = self._take(kind, n)
+
+    def _use_up(self, kind, n, path, user):
+        """Makes a thing of what lies there anyway, as far as that goes. The number still wanted."""
+        if kind not in self._lying:
+            self._lying[kind] = [r for r in self.book.lying(kind) if r.key not in self.banned and self.pinned(kind, r) and self.stands(r)]
+        for r in self._lying[kind]:
+            if next(iter(r.out)) in path:
+                continue
+            # (The fuel is no part of it: that is made like any other thing.)
+            things = {k: q for k, q in r.takes.items() if r.at != FURNACE or k not in dict(self.book.fuels)}
+            runs = min([math.ceil(n / r.yields(self.book.kinds, kind) - 1e-9)] + [int(self._have(k) / q + 1e-9) for k, q in things.items()])
+            if runs < 1 or any(self._have(k) < runs * q and self.cost.get(k, DEAD) >= DEAD for k, q in r.takes.items()):
+                continue
+            self._make(r, runs, path, user)
+            for item, q in r.out.items():
+                self.pool[item] += runs * q
+            n = self._take(kind, n)
+            if n <= 1e-9:
+                return 0
+        return n
 
     def _make(self, r, runs, path, user):
         step = Step(r, idle=self.idle)

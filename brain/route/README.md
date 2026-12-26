@@ -289,8 +289,10 @@ By source a Tinkers shovel of any level gets zinc gravel too.
 - `items`: a key, its name and its id. `kinds`: which item stands for a kind such as `ore:sand` in the counts.
 - `recipes`: `out`, `in`, `tools` (not used up), `at`, `ticks` for one run (in the bronze machine, twice the
   recipe's own), `steam` in L a run or `eu` in EU a run. `alt` marks a second way, taken while the machine of
-  the first does not stand or where the first leads nowhere. `also`: what comes out besides, an
-  average where chance decides.
+  the first does not stand or where the first leads nowhere. `lying` marks a use for what lies in the chests
+  anyway: what goes into it is never made for it, nor looked up. Without it, whatever goes in and has no way here
+  is looked up in the pack's book, with all that it is made of: minutes in a live world. `also`: what comes out
+  besides, an average where chance decides.
 - `gather`: what to break, the pick level, and how to look. Never where. `level_checked`: the level was seen in game;
   `level_unsure`: it may be one more, so plan for that.
   `in`: another dimension.

@@ -243,6 +243,45 @@ class Planning(unittest.TestCase):
         self.assertEqual({"minecraft:log@0": 2}, plan.gathered())
         self.assertIn("still being read", plan.missing["w"]["minecraft:flint@0"])
 
+    def test_what_lies_there_is_used_and_nothing_is_made_or_asked_for_it(self):
+        """The dusts of nine ores as a way to iron: the live world's scheduler read the pack's book for them, down to what a minecart
+        gives in a macerator, and set somebody to craft piles of dust."""
+        asked, items = [], {"iron": {"id": "minecraft:iron_ingot@0"}, "raw": {"id": "gt:raw@1"}}
+        b = Book(lambda order, **q: asked.append(q["what"]) or {"ok": True, "items": []})
+        b.load_route({"items": items, "gather": [{"item": "raw", "what": "~iron ore", "by": "mine", "seconds": 5}], "recipes": [
+            {"out": {"iron": 1}, "in": {"raw": 1}, "at": "furnace", "ticks": 200},
+            {"out": {"iron": 1}, "in": {"gt:dust@1|gt:dust@2": 1}, "at": "furnace", "ticks": 200, "lying": True}]})
+        for there, dug in (({}, 8), ({"gt:dust@1": 3, "gt:dust@2": 2}, 3), ({"gt:dust@2": 20}, 0)):
+            asked.clear()
+            plan = Planner(b, {"furnace": 1}).plan([Want("w", {"minecraft:iron_ingot@0": 8})], {"minecraft:coal@0": 8, **there})
+            self.assertFalse(plan.missing)
+            self.assertEqual(dug, plan.gathered().get("gt:raw@1", 0))
+            self.assertEqual({"minecraft:iron_ingot@0"}, {k for s in plan.steps.values() if s.recipe.takes for k in s.recipe.out})
+            self.assertFalse([k for k in asked if "gt:dust" in k])
+
+    def test_one_thing_not_read_yet_holds_back_only_what_it_may_be_better_for(self):
+        """One dust that the book had not told of yet, and all that is made with charcoal for want of coal stood still."""
+        b = Book(lambda order, **q: {"ok": True})
+        b.load_route({"items": {}, "gather": [{"item": "gt:raw@1", "by": "mine", "seconds": 5}, {"item": "gt:charcoal@0", "by": "mine", "seconds": 5}], "recipes": [
+            {"out": {"gt:iron@0": 1}, "in": {"gt:raw@1": 1}, "at": "hand"},
+            {"out": {"gt:iron@0": 1}, "in": {"gt:dust@1": 1}, "at": "hand"},
+            {"out": {"gt:new@0": 1}, "in": {"gt:dust@1": 1}, "at": "hand"},
+            {"out": {"gt:steel@0": 1}, "in": {"gt:iron@0": 1, "fluid:coal": 1}, "at": "hand"},
+            {"out": {"gt:steel@0": 1}, "in": {"gt:iron@0": 1, "gt:charcoal@0": 1}, "at": "hand", "alt": True}]})
+        tell = b._get
+
+        def late(key, how):
+            if "dust" not in key:
+                return tell(key, how)
+            b.late += 1
+
+        b._get = late
+        plan = Planner(b).plan([Want("steel", {"gt:steel@0": 2}), Want("new", {"gt:new@0": 1})], {})
+        self.assertTrue(plan.reading)
+        self.assertEqual(["new"], list(plan.missing))
+        self.assertIn("still being read", plan.missing["new"]["gt:new@0"])
+        self.assertEqual({"gt:raw@1": 2, "gt:charcoal@0": 2}, plan.gathered())
+
     def test_a_bucket_that_comes_back_is_not_paid_for(self):
         """Clay blocks take a bucket of water, which comes back, and one use of a mortar; clay balls take four. With buckets in the chest
         the blocks are the way to clay dust, even for a bucket of clay dust, and no iron is looked for to make more buckets."""
@@ -1985,6 +2024,24 @@ class Playing(unittest.TestCase):
         self.assertEqual(1, len(plans))
         self.assertIsNone(s.deep)
         self.assertTrue(any("this round took" in x and "planning" in x and "handing out" in x for x in told), told)
+
+    def test_a_few_new_questions_to_a_kept_book_do_not_stop_the_rest(self):
+        """A new route file asked for some dusts, and of 47 goals only the first few were planned till all was read."""
+        fake, world = Fake(3), self.world()
+        a = self.goal(fake, {"gt:hull@0": 1})
+        first = self.sched(fake, world)
+        first.think(first.look())
+        first.book.save(0)
+        b = self.goal(fake, {"minecraft:unheard_of@0": 1})
+        c = self.goal(fake, {"minecraft:chest@0": 1}, after=[self.goal(fake, {"minecraft:log@0": 1})])
+        s = self.sched(fake, world)
+        s.patience = 3
+        with unittest.mock.patch.object(sys.modules[type(s).__module__], "KEPT", 1), \
+                unittest.mock.patch.object(Book, "_get", lambda self, key, how: setattr(self, "late", self.late + 1)):
+            plan = s.think(s.look())
+        self.assertTrue(plan.reading)
+        self.assertEqual([b], list(plan.missing))
+        self.assertTrue({a, c} <= {w for step in plan.steps.values() for w in step.wants})
 
     def test_trees_beyond_the_ground_looked_at_go_before_tops(self):
         """So many tops about the chests that no map of the ground was asked for of the trees yet: nobody is sent to a top."""
