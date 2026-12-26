@@ -45,6 +45,7 @@ BAD = re.compile(r"lava|water|fire|cactus|web|cauldron|hopper", re.I)
 PART = ("got", "gained", "lost", "took", "put", "made", "times")  # (What tells that an order was done in part: all of it again would be too much.)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
 EARTH = "minecraft:dirt"
+NONE_LEFT = re.compile(r"^no more \S+ within \d+ blocks$")      # (The mod says more where there was some he could not use, or that is somebody's.)
 
 
 class Body:
@@ -82,7 +83,8 @@ class Body:
 
     def well(self):
         """Where this world's water is taken, if somebody has said: brain/worlds/<server>/water.json, {"at": [x, y, z], "range": 4, "radius": 14,
-        "not": [x0, z0, x1, z1]}. Read anew each time, so a change counts at once. (No water flows back here where a bucket took some, and
+        "more": [[x, y, z], ...], "not": [x0, z0, x1, z1]}. `more`: where next, once a place is used up. "there": [{"box": [x0, z0, x1, z1], "at", "more"}]: who stands in that box takes it
+        there instead (a hall far from the camp, with a lake of its own). Read anew each time, so a change counts at once. (No water flows back here where a bucket took some, and
         the nearest was beside the field.)"""
         try:
             port = self.line._out.get_extra_info("peername")[1] - 1000
@@ -96,18 +98,51 @@ class Body:
                 raise Failed(f"{file} cannot be read: mend it, or take it away", "other")
         return _wells[port]
 
-    async def _to_the_well(self, args):
-        """What is to be asked for instead of any water that is near, and why nothing is: (args, answer)."""
+    async def _use(self, args):
+        """A `use`, and its answer. Of water: at the place told and no other, or at the next one told when there is none left. Those used up
+        are kept in mind, and are asked again only once all of them are."""
         well = self.well()
         if not well:
-            return args, None
-        if "water" in str(args.get("on")):
-            a = await self.attempt("goto", to=well["at"], range=well.get("range", 4))    # (With all that helps who stands in a plant or a cauldron.)
-            return {**args, "radius": well.get("radius", 14)}, None if a.get("ok") else {**a, "error": f"no way to where water is taken, and none is taken elsewhere: {a.get('error')}"}
-        at, no, what = args.get("at"), well.get("not"), str(args.get("with"))
-        if at and no and "ucket" in what and not re.search(r"water|lava|concrete", what, re.I) and no[0] <= at[0] <= no[2] and no[1] <= at[2] <= no[3]:
-            return args, {"ok": False, "kind": "args", "error": f"no bucket is filled at {at}: that is the field's water. It is taken at {well['at']}"}
-        return args, None
+            return await self._sent("use", args)
+        if "water" not in str(args.get("on")):
+            at, no, what = args.get("at"), well.get("not"), str(args.get("with"))
+            if at and no and "ucket" in what and not re.search(r"water|lava|concrete", what, re.I) and no[0] <= at[0] <= no[2] and no[1] <= at[2] <= no[3]:
+                return {"ok": False, "kind": "args", "error": f"no bucket is filled at {at}: that is the field's water. It is taken at {well['at']}"}
+            return await self._sent("use", args)
+        if well.get("there") and (pos := (await self._asked("state", {})).get("pos")):
+            well = {**well, **next(({"more": (), **t} for t in well["there"] if t["box"][0] <= pos[0] <= t["box"][2] and t["box"][1] <= pos[2] <= t["box"][3]), {})}
+        # (By its name in words: what the routines know together is written to a file as JSON, where no key may be a list.)
+        dry, places = self.memory("dry") if self.run is not None else {}, {" ".join(map(str, p)): p for p in (well["at"], *well.get("more", ()))}
+        if all(k in dry for k in places):
+            for k in places:
+                dry.pop(k)
+        want, done, end = args.get("times", 1), {"times": 0, "at": [], "gained": {}, "lost": {}}, None
+        for name, place in [(k, p) for k, p in places.items() if k not in dry]:
+            a = await self.attempt("goto", to=list(place), range=well.get("range", 4))    # (With all that helps who stands in a plant or a cauldron.)
+            if not a.get("ok"):
+                # (No way to it now does not make it a dry one: whoever comes next tries it again.)
+                end = {**a, "error": f"no way to where water is taken, and none is taken elsewhere: {a.get('error')}"}
+                if a.get("kind") in ("died", "busy"):
+                    break
+                continue
+            ask = {**args, "radius": well.get("radius", 14), **({"times": want - done["times"]} if done["times"] else {})}
+            end = await self._sent("use", ask)
+            if NONE_LEFT.search(str(end.get("error"))) and not end.get("times"):
+                await self.sleep(1, "a look about for water")       # (He has only just come, and may not have seen it yet.)
+                end = await self._sent("use", ask)
+            for k in ("gained", "lost"):
+                for i, n in (end.get(k) or {}).items():
+                    done[k][i] = done[k].get(i, 0) + n
+            done["times"] += end.get("times") or 0
+            done["at"] += end.get("at") or []
+            if end.get("ok") or not str(end.get("error")).startswith("no more "):
+                break
+            # (Water he saw and could not use, for somebody was quicker or stood before it, is no sign that there is none.)
+            if NONE_LEFT.search(end["error"]):
+                dry[name] = time.time()
+        if not end.get("ok") and all(k in dry for k in places):
+            end = {**end, "error": f"{end['error']}. NO WATER IS LEFT AT ANY PLACE TOLD ({', '.join(str(list(p)) for p in places.values())}): none flows back, so a fresh shore is to be named in water.json"}
+        return {**end, **done} if done["times"] else end
 
     async def _best_twin(self, id, meta):
         """A Tinkers' tool's number is its wear, so two just mended have the same, and `equip` takes the first of them: one too weak for the
@@ -182,9 +217,10 @@ class Body:
             raise Failed("scripts give no commands", "args")
         args = {k.rstrip("_"): v for k, v in args.items() if v is not None}
         if order == "use":
-            args, no = await self._to_the_well(args)
-            if no:
-                return no
+            return await self._use(args)
+        return await self._sent(order, args)
+
+    async def _sent(self, order, args):
         if order == "dig" and not args.pop("anyhow", False) and "ticks" not in args:
             if done := await self._pick_to_hand(args.get("at")):
                 return done

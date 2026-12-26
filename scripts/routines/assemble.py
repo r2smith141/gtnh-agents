@@ -1,13 +1,11 @@
 """Build a part of a module: blocks put down from a cell to stand in, tools used on them, things put in, one step after
 another, as modules/build.py has worked them out. A step that is done already is left, so the same job given again goes on
-where it ended. What it takes comes from the store and what is left goes back. Nothing is ever broken but its own footing,
-and by one who is walled in and has no other way out, a block that a body of this routine put down there ("broke" tells it).
+where it ended. What it takes comes from the store and what is left goes back. Nothing is ever broken but its own footing.
 
 steps: {"place": kind, "at", "from": [[face of the neighbour, stand, how far raised], ...], "want"?}
        {"use": kind, "at", "toward", "stand", "side"?, "sneak"?, "high"?, "want" or "once"}
        {"put": kind, "count", "at", "slot"?, "once"}
 want: [[name, value, the bits that count], ...] the block then shows; once: a name under which it is remembered as done."""
-import math
 from collections import Counter
 
 from gtnh import Failed
@@ -15,8 +13,6 @@ from gtnh.standing import AIR, come_near, is_kind, look, near_look, off, remembe
 
 FILL = "minecraft:dirt"         # what a body raises itself on
 TRIES = 6                       # of one step, with a wait between: another may be standing in the way
-HOME = 5                        # of the way back to the chests, the same
-PLAIN = "gregtech:gt.blockcasings"  # blocks with nothing in them: the only ones that a body walled in may take down
 BETWEEN = 12                    # ticks from one use to the next (two within 10 are one double click to a drawer)
 
 
@@ -47,10 +43,6 @@ def takes(steps):
     return need
 
 
-def on_foot(s):
-    return [stand for _, stand, high in s["from"] if not high]
-
-
 def side_of(at, side):
     f = ((0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0))[side]
     return tuple(a + d for a, d in zip(at, f))
@@ -70,7 +62,7 @@ class Builder:
             if not b.get("seen") or b["id"] == AIR:
                 return False
             same = is_kind(b, s["place"])
-            return is_kind(await near_look(self.body, s["at"], on_foot(s)), s["place"]) if same is None else same
+            return is_kind(await near_look(self.body, s["at"]), s["place"]) if same is None else same
         return b.get("inSight") is not False and not off(b, s["want"])
 
     async def step(self, s):
@@ -86,9 +78,8 @@ class Builder:
         body, at, kind = self.body, s["at"], s["place"]
         b = await look(body, at)
         if b.get("seen") and not b.get("air") and b["id"] != AIR:
-            if (same := is_kind(b, kind)) is None:
-                b = await near_look(body, at, on_foot(s))
-                same = is_kind(b, kind)
+            b = await near_look(body, at)
+            same = is_kind(b, kind)
             if same:
                 return
             # (Grass and the like `place` sweeps away by itself, and says so if it may not.)
@@ -110,13 +101,11 @@ class Builder:
                 raise Failed(why["error"], "missing", {kind: 1})
         else:
             # (From nowhere else: the plan keeps the way to these stands and back open, and to no others.)
-            # (What did not go down had somebody standing there, and that passes: it is worth another try.)
-            raise Failed(f"{kind} at {told(at)}: {why['error']}", "unreachable" if "did not go down" in why["error"] else why["kind"], answer=why)
-        body.memory("laid")[told(at)] = kind
+            raise Failed(f"{kind} at {told(at)}: {why['error']}", why["kind"], answer=why)
         await remember(body, at, side_of(at, side ^ 1))
         for k in [k for k in self.known if k.startswith(told(at) + " ")]:
             del self.known[k]                   # (A new block: what was put in the one before it is gone.)
-        if s.get("want") and (bad := off(await near_look(body, at, on_foot(s)), s["want"])):
+        if s.get("want") and (bad := off(await near_look(body, at), s["want"])):
             self.wrong.append({"at": at, "shows": bad})
 
     async def use(self, s):
@@ -210,9 +199,6 @@ async def run(body, steps, store, tools=()):
                 except Failed as f:
                     if not left or f.kind in ("died", "busy", "missing", "hungry", "tool", "args") or isinstance(f, Final):
                         raise
-                if left < TRIES - 1:
-                    # (Two who each wait for the other to go wait for ever: whoever waits does so off the lot.)
-                    await body.attempt("goto", to=list(store), range=3, walk=True)
                 await body.sleep(3, on="others to be out of the way")
             todo.pop(0)
             body.got(did=total - had - len(todo), left=len(todo), **({"wrong": b.wrong} if b.wrong else {}))
@@ -228,76 +214,15 @@ async def run(body, steps, store, tools=()):
 async def bring_back(body, steps, store, tools):
     """Tools, footing and what was not used, into the store. (Worn, a tool has another number than it came with.)"""
     kinds = {*takes(steps), *tools}
-    left = [k for k, n in (await body.counts(kinds)).items() if n]
-    # (What is built is built: that somebody stands in the way home for a while is no reason to have it all done again.)
-    for more in range(HOME - 1, -1, -1):
-        try:
-            if not left:
-                # (Whoever stands about idle on the lot stands where the next block is to go.)
-                return await come_near(body, store, 6)
-            body.say("bringing back what is left")
-            await body.come_to(store)
-            break
-        except Failed as f:
-            if f.kind in ("died", "busy"):
-                raise
-            if not more and not await get_out(body, store):
-                body.got(**({"kept": left} if left else {}), far=f"{f}")
-                return
-        await body.sleep(3, on="the way to the chests to be free")
-    if not left:
-        return
-    a = await body.attempt("stow", what=left, near=list(store), radius=16)
-    if a.get("ok") is False:
-        body.got(kept=left)
-
-
-async def get_out(body, store):
-    """Out of where blocks have closed a body in: one of them taken down that this routine put there, or two where it takes
-    two, and put back from outside. Whether it is out; "broke" says what was taken down, and "open" what is not back.
-    (Casings only: out of a chest, a drawer or a machine would fall what others, the player too, have put in since.)"""
-    laid = body.memory("laid")
-    x, y, z = map(math.floor, (await body.pulse())["pos"])
-    sides = []
-    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        shut = []
-        for at in ((x + dx, y, z + dz), (x + dx, y + 1, z + dz)):
-            b = await look(body, at)
-            if not b.get("seen"):
-                break
-            if b["id"] != AIR:
-                kind = laid.get(told(at))
-                # (Only what is known to be the agents' own, and still is what they put there.)
-                if not kind or not kind.startswith(PLAIN) or not is_kind(b, kind):
-                    break
-                shut.append((at, kind))
-        else:
-            if shut:
-                sides.append((len(shut), shut))
-    for _, shut in sorted(sides):
-        gone = []
-        for at, kind in shut:
-            a = await body.attempt("break", at=list(at), built=True)
-            if a.get("ok") is False:
-                # (With no tool for it the block is lost, and the body is not.)
-                a = await body.attempt("break", at=list(at), built=True, anyhow=True)
-            if a.get("ok") is False:
-                break
-            gone.append((at, kind))
-            del laid[told(at)]
-        if not gone:
-            continue
-        body.got(broke=[{"at": list(at), "is": kind} for at, kind in gone])
-        out = (await body.attempt("goto", to=list(store), range=3, walk=True)).get("ok") is not False
-        still = []
-        for at, kind in gone:
-            if out and (await body.attempt("place", at=list(at), what=kind)).get("ok") is not False:
-                laid[told(at)] = kind
-            else:
-                still.append(list(at))
-        body.got(**({"open": still} if still else {}))
-        return out and (await body.attempt("goto", to=list(store), range=3, walk=True)).get("ok") is not False
-    return False
+    if left := [k for k, n in (await body.counts(kinds)).items() if n]:
+        body.say("bringing back what is left")
+        await body.come_to(store)
+        a = await body.attempt("stow", what=left, near=list(store), radius=16)
+        if a.get("ok") is False:
+            body.got(kept=left)
+    else:
+        # (Whoever stands about idle on the lot stands where the next block is to go.)
+        await come_near(body, store, 6)
 
 
 async def tell_needs(body, todo):

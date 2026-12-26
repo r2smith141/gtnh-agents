@@ -17,11 +17,7 @@
                                       build with what a goal holds: the goal becomes that job, and its things stay kept for it
   level KIND N                        what idle hands lay in, up to so many for every eight agents (0: none)
   extras N                            how many more of one machine the scheduler may ask for at once (0: none)
-  stay X Z [X Z ...] [--view N]       from the first blast furnace on somebody is always there, so that it stays loaded: not told, that is
-                                      the base. N is the server's view-distance (6). It takes more than four agents to each place
   searched                            what ground has been gone over for what
-  search BLOCK off | on               no more scouts for BLOCK, as the blocked job's `what` names it, and those out are called home; the
-                                      plan goes by other ways where there are any. on: they go again, where nobody has been yet
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
   reserve NAME | free NAME            keep an agent for yourself, and give it back; after ten minutes at nothing above ground it is given back
@@ -82,10 +78,8 @@ def arguments():
     cmd("level", A("kind"), A("n", type=int))
     cmd("begin", A("id"), A("routine"), A("args", type=json.loads), stands)
     cmd("extras", A("n", type=int))
-    cmd("stay", A("at", type=int, nargs="*"), A("--view", type=int, default=6))
     cmd("limits")
     cmd("searched")
-    cmd("search", A("block"), A("whether", choices=("on", "off")))
     whose = (A("--team", choices=TEAMS, help="yours: nobody else takes him or gives him back"), A("--force", action="store_true", help="though he is another team's"))
     cmd("reserve", A("name"), *whose)
     cmd("home", A("name"))
@@ -145,18 +139,17 @@ def _milestones(sched, d, kind, team, only):
         if m["id"] in there:
             continue        # (It was only the way to it that had been dropped.)
         # (`instead`: what will do as well, and is taken where the first is not to be had.)
-        once, needs, new_ones = {}, {"|".join(kind(x) for x in (k, m.get("instead", {}).get(k)) if x): n for k, n in m.get("needs", {}).items()}, []
+        needs, new_ones = {"|".join(kind(x) for x in (k, m.get("instead", {}).get(k)) if x): n for k, n in m.get("needs", {}).items()}, []
         # (What it sets up on the way, unless that stands already: `machine NAME --at` says so.)
         for table, takes in m.get("once", {}).items():
             if not sched.world.config()["machines"].get(table):
                 new_ones.append({"name": table})
-                once[table] = {kind(k): n for k, n in takes.items()}
                 for k, n in takes.items():
                     needs[kind(k)] = needs.get(kind(k), 0) + n
         if m.get("routine"):
             # (No building: one agent does all of it with a routine, begun when its things are there.)
             new.append(sched.post(goal=name[:200], team=team or m.get("team") or "production", routine=m["routine"], args={**m.get("args", {}), "store": sched.world.config()["base"]},
-                                  data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones, "once": once} if new_ones else {}), **{k: m[k] for k in ("without", "may_fail") if m.get(k)}}))
+                                  data={"milestone": m["id"], "needs": needs, "after": after, "gives": gives, "then": 60 * m.get("overhead", 0), "urgency": m.get("urgency", 0), **({"machine_new": new_ones} if new_ones else {}), **{k: m[k] for k in ("without", "may_fail") if m.get(k)}}))
         elif m.get("stock"):
             goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True, urgency=m.get("urgency", 0))
         else:
@@ -227,10 +220,6 @@ def main():
     new = [{"name": m[0], "at": [int(v) for v in m[1:]]} for m in getattr(a, "machine", ())]
     if c == "base":
         world.change(lambda f: f.update(base=a.at, radius=a.radius))
-    elif c == "stay":
-        if len(a.at) % 2 or a.view < 2:
-            sys.exit("X Z, in pairs, and a view-distance of 2 at least")
-        world.change(lambda f: f.update(stay=[a.at[i:i + 2] for i in range(0, len(a.at), 2)], reach=a.view - 1))
     elif c == "machine":
         def add(f):
             m = f.setdefault("machines", {}).setdefault(a.name, {})
@@ -302,11 +291,6 @@ def main():
         world.change(lambda f: f.setdefault("levels", dict(world.NEW["levels"])).update({tidy(a.kind): a.n}))
     elif c == "searched":
         print(json.dumps(world.searched(), indent=1))
-    elif c == "search":
-        block = tidy(a.block)
-        world.change(lambda f: f.update(unsought=[k for k in f.get("unsought", []) if k != block] + [block] * (a.whether == "off")))
-        # (So that a slip of the pen is seen.)
-        print("not looked for: " + (", ".join(world.config()["unsought"]) or "nothing"))
     elif c == "avoid":
         if len(a.box) not in (0, 4):
             sys.exit("avoid X0 Z0 X1 Z1")

@@ -97,14 +97,6 @@ console(*lid(x, z, BED + 5, "waterlily"))
 r = dive(x, z, order={"order": "gather", "what": "minecraft:gravel", "count": 20, "radius": 6}, secs=70)
 check("at work on the bed, under lily pads", r is not None and r[0] >= 16, r)
 
-# In water one deep, under a bank that hangs two blocks over it, with deep water all round.
-x, z = tank(4)
-console("setblock %d %d %d minecraft:stone" % (x + 2, BED + 3, z + 2), "setblock %d %d %d minecraft:stone" % (x + 2, BED + 6, z + 2))
-console("gamemode 1 Diver", "effect Diver clear", "tp Diver %.1f %d %.1f" % (x + 2.5, BED + 4, z + 2.5), "gamemode 0 Diver", wait=3)
-r = ask("goto", name="Diver", to=[x - 2.5, BED + 5, z + .5], wait=30)
-s = state("Diver")
-check("out from under a bank", r.get("arrived") is True and s["alive"], [r, s["pos"]])
-
 ask("despawn", name="Diver")
 print("%d failed" % len(failed) if failed else "all passed", flush=True)
 sys.exit(1 if failed else 0)

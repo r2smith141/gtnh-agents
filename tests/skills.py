@@ -101,20 +101,6 @@ def t_high():
     return f"wool seven up a glass post: no way with nothing to build with ({none['error'][:60]}); with dirt, a pillar built and the wool got in {time.time() - t0:.0f} s"
 
 
-@check('pillars')
-def t_pillars():
-    clear()
-    # Two trunks eight high, ten apart: both felled to the top, and the dirt climbed with is taken back each time.
-    build([blk(x, y, -1170, 'minecraft:log') for x in (204, 214) for y in range(4, 12)])
-    give('minecraft:dirt', 8)
-    t0 = time.time()
-    g = agent('gather', what='minecraft:log', count=16, radius=24)
-    s = state()
-    left = agent('find', what='minecraft:dirt', radius=16, y=[4, 14])
-    assert g['ok'] and count(s, 'minecraft:log') == 16 and count(s, 'minecraft:dirt') == 8 and not left.get('nearest'), (g, s['inventory'], left)
-    return f"two trunks eight high felled, ten apart: no dirt left standing, all 8 in hand again, in {time.time() - t0:.0f} s"
-
-
 @check('place')
 def t_place():
     clear()

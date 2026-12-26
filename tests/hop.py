@@ -132,6 +132,114 @@ file.write_text('{"at": [150, 63')
 l = Lake()
 check("the file half written: what it said before holds", dip(l, on="minecraft:water", with_=CLAY)["ok"] and [o for o, _ in l.asked] == ["goto", "use"], l.asked)
 
+# A place used up: the next one told.
+A, B, C = [150, 63, 370], [131, 63, 361], [123, 63, 401]
+file.write_text(json.dumps({**WELL, "more": [B, C]}))
+
+
+class Shores(Lake):
+    """So many buckets are left at each place."""
+    late, but = 0, ""
+
+    def __init__(self, left, shut=()):
+        super().__init__()
+        self.left, self.shut, self.here = {tuple(k): n for k, n in left}, [tuple(s) for s in shut], None
+
+    async def order(self, o, name=None, **a):
+        self.asked.append((o, a))
+        if o == "goto":
+            if tuple(a["to"]) in self.shut:
+                return {"ok": False, "kind": "unreachable", "error": "no way to there"}
+            self.here = tuple(a["to"])
+            return {"ok": True}
+        n = min(a.get("times", 1), self.left[self.here])
+        if self.late:       # (Not seen yet by who has just come.)
+            self.late -= 1
+            n = 0
+        self.left[self.here] -= n
+        r = {"ok": n == a.get("times", 1), "times": n, "at": [list(self.here)] * n, "gained": {"full": n} if n else {}, "lost": {"empty": n} if n else {}}
+        return r if r["ok"] else {**r, "kind": "unseen", "error": "no more minecraft:water within 14 blocks" + self.but}
+
+
+def fill(l, n, memory):
+    b = Body(l, "Bram")
+    b.run = types.SimpleNamespace(memory=memory, note=None, doing="", waiting=None)
+    a = asyncio.run(b.attempt("use", on="minecraft:water", with_=CLAY, times=n, radius=64))
+    went, l.asked = [q["to"] for o, q in l.asked if o == "goto"], []
+    return a, went
+
+
+l, kept = Shores([(A, 5), (B, 4), (C, 9)]), {}
+a, went = fill(l, 2, kept)
+check("water at the first place: only there", a["ok"] and a["times"] == 2 and went == [A], (a, went))
+a, went = fill(l, 5, kept)
+check("it runs out on the way: the rest at the next, and all of it told", a["ok"] and a["times"] == 5 and went == [A, B] and a["gained"] == {"full": 5} and a["lost"] == {"empty": 5} and len(a["at"]) == 5, (a, went))
+a, went = fill(l, 1, kept)
+check("the next bucket: straight to where there is some", a["ok"] and went == [B], (a, went))
+a, went = fill(l, 12, kept)
+check("all used up: said, with what was got", not a["ok"] and a["times"] == 10 and "NO WATER IS LEFT" in a["error"] and a["kind"] == "unseen" and went == [B, C], (a, went))
+l.left[tuple(A)] = 3
+a, went = fill(l, 1, kept)
+check("  and then all are asked anew", a["ok"] and went == [A], (a, went))
+l, kept = Shores([(A, 5), (B, 4), (C, 0)], shut=[A]), {}
+a, went = fill(l, 1, kept)
+check("no way to the first: the next, and the first is not taken for a dry one", a["ok"] and went == [A, B] and not kept["dry"], (a, went, kept))
+l = Shores([(A, 5), (B, 4), (C, 0)], shut=[A, B, C])
+a, went = fill(l, 1, {})
+check("no way to any: none is taken", not a["ok"] and "none is taken elsewhere" in a["error"] and went == [A, B, C], (a, went))
+
+l, kept = Shores([(A, 0), (B, 4), (C, 0)]), {}
+fill(l, 1, kept)
+check("the mark of a place used up can be written down with the rest that is kept", list(json.loads(json.dumps(kept))["dry"]) == ["150 63 370"], kept)
+l, kept = Shores([(A, 5), (B, 4), (C, 0)]), {}
+l.late = 1
+a, went = fill(l, 1, kept)
+check("water that only shows after a moment: taken there, and nothing marked", a["ok"] and went == [A] and not kept["dry"], (a, went, kept))
+l, kept = Shores([(A, 0), (B, 4), (C, 0)]), {}
+l.but = " that could be used (2 could not)"
+a, went = fill(l, 1, kept)
+check("water there that could not be used: the next place, and the first is not taken for a dry one", a["ok"] and went == [A, B] and not kept["dry"], (a, went, kept))
+
+
+async def both(l, kept, n):
+    """Several at once, and what each got."""
+    async def one(name):
+        b = Body(Turns(l), name)
+        b.run = types.SimpleNamespace(memory=kept, note=None, doing="", waiting=None)
+        return await b.attempt("use", on="minecraft:water", with_=CLAY, times=n, radius=64)
+    return await asyncio.gather(*(one(f"n{i}") for i in range(4)))
+
+
+class Turns:
+    """One agent's line to the shores all share: each stands where he went, and every answer lets the others go on."""
+    def __init__(self, shores):
+        self.shores, self.here, self._out = shores, None, shores._out
+
+    async def order(self, o, name=None, **a):
+        await asyncio.sleep(0.01)
+        self.shores.here = self.here
+        r = await self.shores.order(o, name, **a)
+        self.here = self.shores.here
+        return r
+
+
+l, kept = Shores([(A, 5), (B, 4), (C, 9)]), {}
+got = asyncio.run(both(l, kept, 4))
+check("four at once while two places run out: each gets all he wants, and just those two are marked", all(a["ok"] and a["times"] == 4 for a in got) and sorted(kept["dry"]) == sorted(["150 63 370", "131 63 361"]), (got, kept, l.left))
+
+HALL = [222, 63, 478]
+file.write_text(json.dumps({**WELL, "more": [B], "there": [{"box": [176, 440, 240, 530], "at": HALL}]}))
+for pos, left, to, ok in ([203, 65, 502], 3, [HALL], True), ([203, 65, 502], 0, [HALL], False), ([184, 64, 377], 3, [A, B], True), (None, 3, [A, B], True):
+    l = Shores([(A, 0), (B, 5), (HALL, left)])
+    was = l.order
+
+    async def order(o, name=None, was=was, pos=pos, **a):
+        return {"ok": bool(pos), "pos": pos} if o == "state" else await was(o, name, **a)
+
+    l.order = order
+    a, went = fill(l, 1, {})
+    check(f"who is at {pos}: taken at {to}", a["ok"] == ok and went == to, (a, went))
+
 # Nobody breaks a way through a field.
 (gtnh.body.WORLDS / "127.0.0.1-25999" / "water.json").write_text(json.dumps({**WELL, "fields": [{"box": [170, 385, 193, 398], "out": [175, 63, 385]}]}))
 
