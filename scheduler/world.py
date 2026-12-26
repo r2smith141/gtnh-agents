@@ -105,14 +105,6 @@ class Runner:
                 return {k: (at, (a.get("many") or {}).get(k)) for k, at in (a.get("found") or {}).items()}
         return {}
 
-    def hole(self, body, job):
-        """The hole that his last run for a job left open, {why, at, feet} as the run tells it; None if there is none, or no run is known."""
-        for r in reversed(self.order("runs", body=body).get("runs", ())):
-            if r.get("job") == job:
-                stopped = (r.get("result") or {}).get("stopped")
-                return stopped if isinstance(stopped, dict) and stopped.get("shut") is False else None
-        return None
-
     def done_in(self, body, job):
         """Seconds till a machine has done all of a load, as whoever loaded it saw when he left; None if his run does not say."""
         for r in self.order("runs", body=body, state="done").get("runs", ()):

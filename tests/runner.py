@@ -438,6 +438,15 @@ async def main():
     check("a job taken is told on the board", w.jobs[j]["status"] == "taken" and w.jobs[j]["who"] == "Ada", w.jobs[j])
     r = await line.order("wait", run=r["run"], seconds=10)
     check("a job done is told on the board", r["state"] == "done" and w.jobs[j]["status"] == "done", (r, w.jobs[j]))
+    (here / "digs.py").write_text("from gtnh import Failed\nasync def run(body, shut=None, how=''):\n"
+                                  "    body.got(stopped=None if shut is None else {'why': 'lava', 'at': [1, 2, 3], 'feet': [1, 3, 4], 'shut': shut})\n"
+                                  "    if how:\n        raise Failed('no way to the chests', 'unreachable')\n")
+    for shut, how, ends in (False, "", "hole: LEFT OPEN at 1 2 3, dug from 1 3 4: lava"), (False, "fails", "no way to the chests"), (True, "", None), (None, "", None):
+        d = w.order_job(goal="a hole", routine="digs", args={"shut": shut, "how": how})
+        q = await line.order("start", body="Ada", job=d)
+        await line.order("wait", run=q["run"], seconds=20)
+        note = w.jobs[d].get("note") or ""
+        check(f"a hole left open is told on the board (shut: {shut}, {how or 'ends well'})", w.jobs[d]["status"] == ("blocked" if ends else "done") and (not ends or note.startswith("hole: LEFT OPEN") and ends in note), w.jobs[d])
     check("the changes were told as events", any(e["event"] == "run" and e.get("job") == j and e["state"] == "done" for e in told), told[-3:])
 
     r = await go("Ada", "bad")
