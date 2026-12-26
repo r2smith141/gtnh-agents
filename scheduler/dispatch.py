@@ -677,9 +677,8 @@ class Scheduler:
             plan = s.planner.plan(wants + idle, stock, tools, s.idly)
             if not plan.reading:
                 self.deep = None
-                return plan
-            plan = None
-            self.book.hurry(self.patience)
+            # (A new route file asks for a few more: only what needs them waits, and they are read meanwhile.)
+            return plan
         while True:
             some = [w for w in wants if ranks[w.id] <= self.deep] + (idle if self.deep else [])
             planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
