@@ -25,6 +25,8 @@ RUBBLE = re.compile(r"cobble|:dirt|:stone\b|pickaxe", re.I)
 LAVA = 6            # nearer than so many blocks to lava no ore is taken
 HOPS = 60           # so often two seconds of the way home, at the most
 VAIN = 5            # so many of them that bring him no nearer, and he is held by a current
+HASTE = 2           # with lava coming there are but so many of them at all
+AGAIN = 3           # so often a hole that he left open is tried again from his own cell, if he comes by it
 STUCK = "HE STANDS IN IT"   # (In what flows: somebody has to help him.)
 DEEP = 6            # the drop comes down so far at the most
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
@@ -33,6 +35,8 @@ REACH = [(a, h, c) for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1)) for h in (0, -
 
 
 add = lambda c, d: tuple(p + q for p, q in zip(c, d))
+feet_of = lambda pos: tuple(int(v // 1) for v in (pos[0], pos[1] + 0.2, pos[2]))
+apart = lambda c, cells: min((max(abs(p - q) for p, q in zip(c, l)) for l in cells), default=99)
 firm = lambda b: bool(b.get("id")) and not b.get("air") and not LIQUID.search(b["id"]) and not PLANT.search(b["id"])
 
 
@@ -180,44 +184,91 @@ async def from_afar(body, at, there, home, spare):
     return why
 
 
-async def shelter(body, why):
-    """Not home: out of what flows, to the nearest dry cell that he gets to on foot and that is not by lava. What came of it, in words."""
-    pos = (await body.pulse())["pos"]
-    x, y, z = feet = tuple(int(v // 1) for v in (pos[0], pos[1] + 0.2, pos[2]))
-    there = await look(body, [(x + a, y + h, z + b) for a in range(-7, 8) for b in range(-7, 8) for h in range(-4, 6)])
-    lava = [h["at"] for h in await body.find("~lava", radius=16, limit=200)]
-    clear = lambda c: min((max(abs(p - q) for p, q in zip(c, l)) for l in lava), default=99)
-    if dry(there, feet, True) and clear(feet) >= LAVA:
-        return f"{why}: he waits at {list(feet)}, where it is dry"
-    spots = [c for c in there if max(abs(p - q) for p, q in zip(c, feet)) <= 6 and dry(there, c, True) and clear(c) > 2]
-    # (Lava comes after him by and by: rather a cell farther from it, if there is one. Then the nearest, and each of them in another place.)
-    spots.sort(key=lambda c: (clear(c) < LAVA, math.dist(c, feet)))
-    tried = []
-    for c in spots:
-        if any(math.dist(c, t) < 2 for t in tried):
+def wade(there, a, lava):
+    """{cell: how many steps off} of all he gets to on foot, through water too, but not past lava: no cell that touches it, unless he comes
+    from one that lies as near."""
+    soft = lambda c: (b := there.get(c, {})).get("air") or "water" in (b.get("id") or "")
+    steps, todo = {a: 0}, [a]
+    for c in todo:
+        for d in ROUND:
+            for h in (0, 1, -1):
+                n = add(add(c, d), (0, h, 0))
+                over = add(min(c, n, key=lambda q: q[1]), (0, 2, 0))
+                if n in steps or not (soft(n) and soft(add(n, (0, 1, 0))) and (h == 0 or soft(over))):
+                    continue
+                under = there.get(add(n, (0, -1, 0)), {})
+                if (firm(under) or "water" in (under.get("id") or "")) and (apart(n, lava) > 1 or apart(n, lava) > apart(c, lava)):
+                    steps[n] = steps[c] + 1
+                    todo.append(n)
+    return steps
+
+
+async def lava_near(body, source=None):
+    """Where he has seen lava about him; `source`: an open hole that it comes out of counts too."""
+    return [tuple(h["at"]) for h in await body.find("~lava", radius=16, limit=200)] + ([tuple(source)] if source else [])
+
+
+async def shelter(body, why, source=None):
+    """Not home: out of what flows, to a dry cell that he gets to on foot and that is not by lava. What came of it, in words. `source`: the
+    open hole that lava comes out of."""
+    tried, before = [], None
+    for _ in range(8):
+        x, y, z = feet = feet_of((await body.pulse())["pos"])
+        there = await look(body, [(x + a, y + h, z + b) for a in range(-7, 8) for b in range(-7, 8) for h in range(-4, 6)])
+        lava = await lava_near(body, source)
+        here = apart(feet, lava)
+        at_rest = dry(there, feet, True)
+        if at_rest and here >= LAVA:
+            return f"{why}: he waits at {list(feet)}, where it is dry"
+        steps = wade(there, feet, lava)
+        spots = [c for c in there if max(abs(p - q) for p, q in zip(c, feet)) <= 6 and dry(there, c, True) and apart(c, lava) > 2 and all(math.dist(c, t) >= 2 for t in tried)]
+        if lava:    # (It comes after him by and by. Never past it, unless there is no other way out of the wet.)
+            spots = [c for c in spots if c in steps] or [c for c in spots if not at_rest]
+        # (As far from lava as there is, and then the nearest.)
+        spots.sort(key=lambda c: (-min(apart(c, lava), LAVA), steps.get(c, 99), math.dist(c, feet)))
+        if at_rest and here > 2 and (not spots or apart(spots[0], lava) <= here):
+            if before == (feet, here):
+                return f"{why}: he waits at {list(feet)}, where it is dry, but LAVA is {here} blocks away"
+            before = feet, here     # (No better place now. A little later it may have come nearer.)
+            await asyncio.sleep(1.5)
             continue
-        tried.append(c)
+        if not spots or len(tried) == 4:
+            break
+        c = spots[0]
         for _ in range(2):
             a = await body.attempt("goto", to=[c[0] + 0.5, c[1], c[2] + 0.5], range=0.4, walk=True, maxFall=3, ticks=40)
-            if a.get("ok"):
-                return f"{why}: he waits at {list(c)}, where it is dry" + (f", but LAVA is {clear(c)} blocks away" if clear(c) < LAVA else "")
-            if a.get("kind") != "time":
+            if a.get("ok") or a.get("kind") != "time" or lava:  # (With lava about, the place is chosen anew.)
                 break
-        if len(tried) == 4:
-            break
+        if not a.get("ok"):
+            tried.append(c)
     pos = [round(v, 1) for v in (await body.pulse())["pos"]]
     near = min(lava, key=lambda l: math.dist(l, pos), default=None)
     # (For his breath the mod sees by itself: with nothing to do he floats, and swims to air.)
-    return f"{why}, nor to a dry place: {STUCK} at {pos}" + (f", lava at {near}" if near and math.dist(near, pos) < 2 * LAVA else "") + ", and wants help"
+    return f"{why}, nor to a dry place: {STUCK} at {pos}" + (f", lava at {list(near)}" if near and math.dist(near, pos) < 2 * LAVA else "") + ", and wants help"
 
 
 async def afterwards(body, at, there, land, c, had, home):
     """The ore is out, or going: what it held back is looked at, the hole shut if need be, and the drop fetched if the floor is still good.
     If something flows in, he does not stand there and wait for it: he goes back to where he came from."""
-    async def away(why):
+    async def away(why, tried=None):
+        """Home, or to where it is dry. `tried`: the hole is open and ought to be shut (and whether that was just tried from his cell)."""
         # (Two seconds at a time, and the way reckoned anew: on the way the mod does not look whether lava has come across it since.)
+        open_, again = tried is not None, 0
         a, best, vain = {}, math.inf, 0
-        for _ in range(HOPS):
+        for turn in range(HOPS):
+            lava = await lava_near(body)
+            hot = apart(at, lava) < LAVA or apart(home, lava) < LAVA
+            feet = feet_of((await body.pulse())["pos"])
+            # (What pushed him off may let him come by his cell again: then the hole is tried once more, but not with lava at his side.)
+            if open_ and again < AGAIN and not (tried and not turn) and feet == tuple(c) and apart(feet, lava) > 1:
+                again += 1
+                if (await close())[0]:
+                    open_ = False
+                    body.got(shut=True, stopped=None)
+                    why += "; a little later it was shut after all"
+            source = at if open_ and hot else None
+            if hot and (turn >= HASTE or apart(feet, lava) <= 2):
+                return why + "; and " + await shelter(body, "with lava coming he does not go on trying for the way home", source)
             a = await body.attempt("goto", to=list(home), range=1, walk=True, ticks=40)
             if a.get("ok") or a.get("kind") != "time":
                 break
@@ -225,10 +276,13 @@ async def afterwards(body, at, there, land, c, had, home):
             vain = 0 if left < best - 0.5 else vain + 1
             best = min(best, left)
             if vain >= VAIN:
-                return why + "; and " + await shelter(body, "a current keeps him from the way home")
+                return why + "; and " + await shelter(body, "a current keeps him from the way home", source)
+        lava = await lava_near(body)
+        source = at if open_ and apart(at, lava) < LAVA else None
         if a.get("ok"):
-            return why
-        return why + "; and " + await shelter(body, f"no way back on foot: {a.get('error')}")
+            # (Three steps from where lava comes down is no place to wait.)
+            return why if not open_ or apart(home, lava) >= LAVA else why + "; and " + await shelter(body, "lava is by the place he came from", source)
+        return why + "; and " + await shelter(body, f"no way back on foot: {a.get('error')}", source)
 
     async def fill():
         """The hole shut from where he stands: whether that was tried. (Pushed from his cell, he is not sent back to it.)"""
@@ -251,17 +305,23 @@ async def afterwards(body, at, there, land, c, had, home):
         """Home without the drop. What came in only now may come by the hole, which was found good and stands open: then it is shut, or told."""
         now = await look(body, [at, *beside])
         if wet := next((f"{b['id']} at {list(q)}" for q, b in now.items() if LIQUID.search(b.get("id") or "")), None):
-            shut, _ = await close()
+            shut, tried = await close()
             body.got(shut=shut)
             if not shut:
-                return await open_and_away(wet, why)
-        return await away(why)
-
-    async def open_and_away(bad, why):
-        """He leaves a hole open. If he does not get out of what flows, that goes first: of the runner's note only the beginning is kept."""
-        left_open(bad)
+                return await open_and_away(wet, why, tried)
         out = await away(why)
         if STUCK in out:
+            # (By the hole nothing comes, but it goes first here too.)
+            body.got(stopped={"why": STUCK + out.split(STUCK, 1)[1], "at": list(at), "feet": list(c), "shut": firm(await body.block(list(at)))})
+        return out
+
+    async def open_and_away(bad, why, tried):
+        """He leaves a hole open. If he does not get out of what flows, that goes first: of the runner's note only the beginning is kept."""
+        left_open(bad)
+        out = await away(why, tried)
+        if STUCK in out and body.result.get("shut"):
+            body.got(stopped={"why": STUCK + out.split(STUCK, 1)[1], "at": list(at), "feet": list(c), "shut": True})
+        elif STUCK in out:
             left_open(f"{STUCK}{out.split(STUCK, 1)[1]}; {bad}")
         return out
 
@@ -287,7 +347,7 @@ async def afterwards(body, at, there, land, c, had, home):
         body.got(shut=shut)
         if not shut:
             bad = bad or f"what is behind it at {list(dark)} cannot be seen"
-            return await open_and_away(bad, f"{bad}, and the hole {'could not be shut' if tried else 'stands open: he was pushed from where he stood'}")
+            return await open_and_away(bad, f"{bad}, and the hole {'could not be shut' if tried else 'stands open: he was pushed from where he stood'}", tried)
         if bad:
             return f"{bad} behind it: the hole is shut, and its drop is left"
     # (What falls takes its time, and so does what flows.)
@@ -303,7 +363,7 @@ async def afterwards(body, at, there, land, c, had, home):
             return await late(f"it is out, and its drop is left: something has come in at {list(q)}")
         a = await body.attempt("goto", to=[q[0] + 0.5, q[1], q[2] + 0.5], range=0.4, walk=True, maxFall=1, ticks=100)
         if a.get("ok") is False:
-            return f"it is out, and its drop is left: {a['error']}"
+            return await late(f"it is out, and its drop is left: {a['error']}")
     for _ in range(20):
         new = {k: n - had.get(k, 0) for k, n in (await body.pulse())["carries"].items() if n > had.get(k, 0) and not RUBBLE.search(k)}
         if new:
@@ -405,6 +465,8 @@ async def run(body, at, stand=None, store=None, spare=12):
         if not (no := await from_afar(body, at, there, pos, spare)):
             return {}
         why = f"the ore at {list(at)} is left: {no}" if not no.startswith("it is out") else f"the ore at {list(at)}: {no}"
+        if STUCK in no:     # (That goes first: of long words only the beginning is kept.)
+            why = f"{STUCK}{no.split(STUCK, 1)[1]}; {why.split(STUCK, 1)[0].rstrip(' :')}"
         raise Failed(why, kind(no))
     if cave:
         why = f"the ore at {list(at)} is left: the step to it would open into what lies over it, a cave or a gallery, at {list(cave)} ({why})"

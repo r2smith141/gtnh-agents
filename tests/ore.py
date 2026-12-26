@@ -213,7 +213,8 @@ w = Open()
 w.put(ROOF, "Limonite Ore")
 w.after = {(10, 57, 0): "lava"}
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
-check("  lava behind it, and the hole cannot be shut: said, and he goes back where he came from", f and "could not be shut" in f.why and w.pos == (7, 52, 0) and r["shut"] is False, (r, f, w.pos))
+far = lambda c, cells: min(max(abs(p - q) for p, q in zip(c, l)) for l in cells)
+check("  lava behind it, and the hole cannot be shut: said, and he does not wait three steps from it", f and "could not be shut" in f.why and "but LAVA is 5 blocks away" in f.why and far(w.pos, [ROOF]) == 5 and r["shut"] is False, (r, f, w.pos))
 
 
 class Pushed(Cave):
@@ -416,6 +417,70 @@ for name, b, back, orders, tried in (("taken along meanwhile: ended at once", Dr
                                      ("not in his cell: one short try, and no order", Drifts(at=(8.5, 52.0, 5.5)), True, ["goto"], False), ("  and none where he is not to go back", Drifts(at=(8.5, 52.0, 5.5)), False, [], False)):
     got = asyncio.run(put_from(b, (5, 54, 5), "minecraft:dirt", (5, 52, 5), back))
     check(f"a block put from his cell, {name}", (got, b.log) == (tried, orders), (got, b.log))
+
+
+class Back(Pushed):
+    """Water pushes him off before the hole is shut, lava follows by it and spreads on the floor, and what he does towards home brings him into
+    his cell again (`back`), or not. He goes where he is sent by the shortest way, past lava too: the cells he comes through are kept."""
+    back, turns, trod = True, 0, ()
+
+    async def attempt(self, o, **q):
+        if o == "goto" and q["range"] == 1:
+            self.turns += 1
+            for c in [(10, 53, 0), (10, 52, 0)] + [(10 + a, 52, b) for a in range(-1, 2) for b in range(-1, 2)] * (self.turns > 1):
+                self.put(c, "lava"); self.see(c)
+            if self.back and self.turns == 1:
+                self.pos = self.cell
+            return {"ok": False, "error": "out of time on the way", "kind": "time"}
+        if o == "dig":
+            self.cell = self.pos
+        was, a = self.pos, await super().attempt(o, **q)
+        if o == "goto" and self.turns:
+            n = max(1, *(abs(p - q) for p, q in zip(was, self.pos)))
+            self.trod = (*self.trod, *(tuple(round(p + (q - p) * i / n) for p, q in zip(was, self.pos)) for i in range(n + 1)))
+        return a
+
+
+for back in True, False:
+    w = Back()
+    w.back = back
+    w.put(ROOF, "Limonite Ore")
+    w.after = {(10, 57, 0): "lava"}
+    r, f, changed = take(w, ROOF, pos=(6, 52, 0))
+    burns = [c for c, k in w.cells.items() if k == "lava"]
+    if back:
+        check("lava follows after he was pushed off, and he comes by his cell again: the hole is shut then, and not told as open",
+              w.get(ROOF) == COBBLE and r["shut"] is True and not r.get("stopped") and "shut after all" in f.why, (r, f, w.get(ROOF)))
+    else:
+        check("lava follows after he was pushed off: no third turn towards home", w.turns <= 2 and r["stopped"]["shut"] is False, (r, f, w.turns))
+    check("  he keeps away from it, and never comes by it", f and "he waits at" in f.why and far(w.pos, burns) >= 4 and all(far(c, burns) > 1 for c in w.trod[1:]), (r, f, w.pos, w.trod))
+
+
+class LateHeld(Held):
+    """The hole is dry. Water comes from elsewhere while he waits for the drop, and he does not get out of it."""
+    async def attempt(self, o, **q):
+        a = await super(Pushed, self).attempt(o, **q) if o == "dig" else await super().attempt(o, **q)
+        self.dug = getattr(self, "dug", 0) or o == "dig"
+        return a
+
+    async def block(self, at, **q):
+        if getattr(self, "dug", 0) and tuple(at) == ROOF:
+            self.dug += 1
+            if self.dug == 3:
+                for x in range(6, 14):
+                    for z in range(-3, 4):
+                        self.put((x, 52, z), "flowing_water")
+                self.sights()
+        return await super().block(at, **q)
+
+
+w = LateHeld()
+w.out = False
+w.put(ROOF, "Limonite Ore")
+r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+note = runner_module.Runner.hole(type("Run", (), {"result": r, "why": f.why}))
+check("water from elsewhere that he does not get out of: that is said first, in the failure and on the board",
+      f and f.why.startswith("HE STANDS IN IT at [") and r["stopped"]["why"].startswith("HE STANDS IN IT") and note and note["note"].index("HE STANDS IN IT") < 60, (r, f, note))
 for c, ys in ((12, 51, 2), (53, 54)), ((12, 50, 2), (53, 54)):
     w = place(c)
     hollow = {(x, y, z) for x in range(9, 16) for y in ys for z in range(1, 6)}
