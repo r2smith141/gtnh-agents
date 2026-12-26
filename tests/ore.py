@@ -49,6 +49,20 @@ w = place((11, 52, 0))
 w.nothing = True
 r, f, changed = take(w, (11, 52, 0), stand=list(S))
 check("nothing came to hand: said plainly", f and "nothing of it came" in f.why, (r, f))
+for key, mine in ("TConstruct:pickaxe@8", False), ("minecraft:cobblestone@0", False), ("minecraft:diamond@0", True):
+    w = place((11, 52, 0))
+    w.nothing = True
+    was = w.attempt
+
+    async def attempt(o, was=was, w=w, key=key, **q):
+        a = await was(o, **q)
+        if o == "dig" and a.get("ok") is not False:
+            w.raw = {**w.raw, key: 1}
+        return a
+
+    w.attempt = attempt
+    r, f, changed = take(w, (11, 52, 0), stand=list(S))
+    check(f"only {key} is more than before: " + ("had" if mine else "nothing of the ore came to hand"), (f is None and r["got"] == {key: 1}) if mine else (f and "nothing of it came" in f.why), (r, f))
 for what in "lava", "flowing_water", "air":
     w = place((11, 52, 0))
     w.put((11, 52, 1), what)
