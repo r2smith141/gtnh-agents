@@ -294,7 +294,7 @@ def check(what, ok, got=""):
 
 def go(w, **q):
     w.result = {}
-    asyncio.run(asyncio.wait_for(stair.run(w, **{"at": [4, 2], "bottom": 44, "store": STORE, **q}), 60))
+    asyncio.run(asyncio.wait_for(stair.run(w, **{"at": [4, 2], "bottom": 44, "store": STORE, "pocket": 0, **q}), 60))
     return w.result
 
 
@@ -534,7 +534,7 @@ def dug():
 
 def bore(w, **q):
     w.result = {}
-    asyncio.run(asyncio.wait_for(tunnel.run(w, **{"way": WAY, "stairs": [A, B], "store": STORE, **q}), 60))
+    asyncio.run(asyncio.wait_for(tunnel.run(w, **{"way": WAY, "stairs": [A, B], "store": STORE, "pocket": 0, **q}), 60))
     return w.result
 
 
