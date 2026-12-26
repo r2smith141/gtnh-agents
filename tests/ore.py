@@ -104,6 +104,15 @@ for y in range(45, 54):
 w.seen |= {(12, y, 0) for y in range(44, 54)}
 r, f, changed = take(w, STEP)
 check("  a shaft known beside the step: not through there", not {(11, 52, 0), (11, 53, 0)} <= changed or f, (r, f, changed))
+for name, seen in ("whose bottom nobody has seen", {(12, 52, 0), (12, 53, 0)}), ("seen two down, and no further", {(12, y, 0) for y in (50, 51, 52, 53)}), ("that nobody has seen at all", set()):
+    w = place(STEP)
+    for y in range(45, 54):
+        w.put((12, y, 0), "air")
+        w.seen.discard((12, y, 0))
+    w.seen.discard((12, 44, 0))
+    w.seen |= seen
+    r, f, changed = take(w, STEP)
+    check(f"  a shaft beside it {name}: the ore is left, and nothing stays open", f and w.get(STEP) == "Limonite Ore" and not w.open((11, 52, 0)) and not w.open((11, 53, 0)), (r, f, changed))
 w = place((11, 51, 0))
 w.put((11, 52, 0), "Limonite Ore"); w.seen.add((11, 52, 0))
 r, f, changed = take(w, (11, 51, 0), stand=list(S))
