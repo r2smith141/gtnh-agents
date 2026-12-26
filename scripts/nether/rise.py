@@ -102,7 +102,7 @@ class Dig:
     def dig(s,a,tool=FLINT):
         """Opens cell a. None when it is open and nothing is behind it, else why the digging ends; the hole is shut then."""
         # (Where gravel lies there may be lava on it, and nobody sees that before the gravel is gone. And his eyes go over a new hole only twice a second. So no hole stays open that he hasn't seen into in time, nor one that gravel comes down into or past: a cobblestone goes in at once, before lava can follow (ten ticks a cell), and what has come down is taken out under it. By then whatever follows stands on that cobblestone, and it is opened again for a look, as often as it takes.)
-        fell=calm=False
+        fell=calm=hid=False
         for turn in range(CAPS):
             G=s.box()
             for b in sorted((b for b in s.cut if b[1]<a[1] and loose(G.get(b))),key=lambda b:-b[1]):      # (gravel fell past a into a cell opened before, and hides what is over it)
@@ -110,7 +110,12 @@ class Dig:
                 if why: return why
                 fell=True; G=s.box()
             v=G.get(a)
-            if air(v): break
+            if air(v):
+                if not hid: break
+                hid=False; w=s.look(a,None,s.tick(),peek=False)          # (open since before the gravel under it was taken out: nobody has looked into it yet)
+                if w==CAP: hid=True; continue
+                if w: return s.shut(a,'lava behind %s, at %s'%(a,w[0]),False)
+                break
             if wet(v): return s.shut(a,'lava in %s'%(a,))
             fell|=loose(v); s.fell|=fell; why=s.hurt() or s.danger(a,G)
             if why: return why
@@ -138,6 +143,7 @@ class Dig:
                 if wet(x): return s.shut(a,"lava in %s"%(a,),False)
                 if not air(x): continue
                 w=s.look(a,v,t,peek=False)
+                if w==CAP: hid=True; continue                 # (on a climb the gravel that lies under a now hides it, so that no cobblestone goes in, and keeps it shut: that is taken out first)
             if w: return s.shut(a,'lava behind %s, at %s'%(a,w[0]),w[1])
             if not r.get('ok') or r.get('running'):
                 if s.box().get(a)!=v: continue                 # (gravel that slid while he dug)

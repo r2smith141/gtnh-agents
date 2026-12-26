@@ -310,6 +310,15 @@ for name, way, i, x, y, h, top, slow in GRAVELLED if ONLY != "rest" else [g for 
         touched = top == "side" and call == 3       # (lava beside the cell itself is seen as late as behind rock)
         check(f"{name}: gravel {h} high {(x, y)} from cell {i}, falling {'slowly' if slow else 'fast'}, lava {'on it' if top == 'lava' else 'beside its top'}, {call} ticks an order: {'not killed' if touched else 'unhurt'}, both home",
               w.hp["B"] == 20 and w.hp["A"] >= (16 if touched else 20) and r["home"] and dry(w), (r, w.hp, w.log[-8:]))
+# on a climb gravel can fall past the upper cell into the one before him, and hides it: no cobblestone goes into that one then
+for h in 1, 2, 4:
+    for top in ROCK, LAVA:
+        for call in 1, 2, 3:
+            for slow in False, True:
+                k = R.add(STAIR[2], (0, 3, 0))
+                w, r = run(STAIR[:6], {R.add(k, (0, j, 0)): GRAVEL for j in range(h)} | {R.add(k, (0, h, 0)): top}, call=call, slow=slow)
+                check(f"gravel {h} high, {'lava' if top == LAVA else 'rock'} on it, that falls past the upper cell of a climb, {'slowly' if slow else 'fast'}, {call} ticks an order: " + ("unhurt, both home" if top == LAVA else "dug to the end"),
+                      home(w, r) and dry(w) and " at c" not in r["why"] and (top == LAVA or r["why"] == "all of it is dug"), (r, w.hp, w.log[-8:]))
 # ores taken on both sides at every step: the holes don't lead lava round the plug
 VEIN = "gregtech:gt.blockores2@1022"
 for name, way in ("tunnel", FLAT), ("stair", STAIR):
