@@ -109,6 +109,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         high = a["low"] + (36 if c == "+" else max(0, figure(c)))
         # (Beside the drop itself, and by a drop where something built or a tree's foot is marked, no height is to be had: it is taken to
         # be no lower than the ground he begins on, so that a cave is one.)
+        # (Where higher ground hides it, or a tree stands, it is about as high as what is known right beside it.)
+        if top and c != "+" and figure(c) < 0 and a["low"] >= top - 8:
+            near = [figure(shown(a, x + k, z + m)) for k in (-1, 0, 1) for m in (-1, 0, 1)]
+            return max(a["low"] + max(near) if max(near) >= 0 else top - 1, high), c
         return max(high, top - 1) if top and (c == "+" or figure(c) < 0 and a["low"] < top - 8) else high, c
 
     if top is None:

@@ -113,4 +113,28 @@ for lava in (6, 64, 4), (6, 63, 4), None:
         w.seen.add(lava)
     r = go(w)
     check(f"no height on the map over the step, lava at {lava}: the gap is shut all the same", bool(r["stopped"]) == bool(lava) and (not lava or r["stopped"]["shut"]) and not w.open(OVER), (r, w.__dict__.get("put_")))
+
+
+class Dim(World):
+    """No height on the map over a cave beside the way, nor over what lies round it."""
+    wide = 1
+
+    async def attempt(self, o, **q):
+        a = await super().attempt(o, **q)
+        if o == "ground":
+            low, r = self.high - 6, q["radius"]
+            west, north = q["at"][0] - r, q["at"][1] - r
+            a = {"west": west, "north": north, "low": low, "rows": ["".join("~" if abs(west + i - 5) < self.wide and abs(north + k - 5) < self.wide else "6" for i in range(2 * r + 1)) for k in range(2 * r + 1)]}
+        return a
+
+
+for wide in 1, 3:
+    w = Dim()
+    w.wide = wide
+    [w.put((5, y, z), "air") for y in (61, 62) for z in (5, 6, 7)]
+    r = go(w)
+    check(f"a cave where the map has no height ({2 * wide - 1} wide): seen as one, and shut", r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"], r)
+    w = Dim()
+    w.wide = wide
+    check("  and no cave where there is none", go(w)["stopped"] is None, w.result)
 print(f"{len(FAILS)} failed" if FAILS else "all well")
