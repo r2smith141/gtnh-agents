@@ -48,21 +48,14 @@ FIRM_TOO = ("gregtech:gt.blockcasings", "gregtech:gt.blockconcretes", "gregtech:
 # What looks like ground on a map and holds nobody up: BiomesOPlenty's mud (its other sort, @1, is quicksand) and what flows.
 LOOSE = ("BiomesOPlenty:mud", "minecraft:water", "minecraft:flowing_water", "minecraft:lava", "minecraft:flowing_lava", "minecraft:web", "minecraft:fire")
 FAUCET = "TConstruct:SearedBlock@1"
-HOLDS = ("TConstruct:LavaTank", "TConstruct:SearedBlock", "minecraft:torch", "gregtech:gt.blockframes", "Railcraft:machine.alpha@14", "Forestry:factory")  # what has a tank or an inventory, besides GregTech's, or is no wall to stand on
+HOLDS = ("TConstruct:LavaTank", "TConstruct:SearedBlock")      # what has a tank or an inventory, besides GregTech's
 EYE, ARM = 1.62, 4.5
 SLACK = 0.2             # how far from the middle of its cell a body may come to stand
 STEEP = 60              # degrees; from 65 on a machine takes it for looking up or down
 HIGHEST = 6             # blocks a body raises itself
-MOST = (12, 8, 6, 4)    # steps in one job, at the most: `shared` takes what is over soonest
-LEAST = (3, 2, 1)       # steps that are ready to be begun, for each body that is sent: the same
-LOOK = 60               # cells that one body looks over: of more, several look at a part each, up to LOOKS
-LOOKS = 4
-JOBS = 80               # of one module, at the most (the board holds 200 for everybody)
-# Seconds, from the first build on the full pack (boiler_steam, 2026-12-25): a block put down, a click, a thing put in, each
-# with the way to it; to the chests and back; from one job over till the next begins.
-PLACE, CLICK, PUT, TRIP, BETWEEN = 1.3, 3.2, 1.5, 6, 2
+MOST = 12               # steps in one job
+LEAST = 3               # steps that are ready to be begun, for each body that is sent
 OVER = 2                # cells over it that are looked at too
-NEAR = 2                # of a base that is spread out: level ground is asked for so far about each block
 MARGIN = 4              # cells about the module that are looked at too
 
 
@@ -138,23 +131,19 @@ class Site:
             raise Cannot("--south is north, east, south or west")
         self.quarters = (ROUND.index(south) - ROUND.index("south")) % 4
         base = isinstance(module, lib.Base)
-        size = self.drawn = module.extent() if base else module.size
+        size = self.drawn = (module.wide(), lib.HIGH, 16) if base else module.size
         self.size = (size[2], size[1], size[0]) if self.quarters % 2 else size
         self.name = module.name + ("" if not only else ":" + "+".join(sorted(only)))
         self.key = "%s %d %d %d %s" % (self.name, *self.corner, south)
         self.blocks, self.acts = {}, []
-        lots, self.of = {w.upper() for w in only or ()}, module.owners() if base else {}
+        lots = {w.upper() for w in only or ()}
         if lots and (not base or lots - set(module.lots) - {"LINES"}):
             raise Cannot("--only takes lots of a base (%s) and lines" % ", ".join(module.lots) if base else "--only is for a base")
         for o in [*self.walls(), *module.orders([0, 0, 0]), *self.finish()]:
-            if "layout" not in o and (not lots or self.of.get(tuple(o["at"])) in lots):
+            if "layout" not in o and (not lots or self.lot(o["at"]) in lots):
                 self.take(o)
         clear = [(lot, m, c) for lot, m in module.lots.items() for c in m.clear()] if base else [(None, module, c) for c in module.clear()]
         self.columns = {(c[0], c[2]) for c in self.blocks}
-        # (Of a base that is spread out, what lies between its lots and lines is as the land has it.)
-        about = {(x + i, z + j) for x, z in self.columns for i in range(-NEAR, NEAR + 1) for j in range(-NEAR, NEAR + 1)}
-        (x, _, z), (w, _, d) = self.corner, self.size
-        self.floor = [(cx, cz) for cx in range(x, x + w) for cz in range(z, z + d) if not isinstance(module, lib.Spread) or (cx, cz) in about]
         self.clear = sorted(self.cell(module.spot([lot, *c]) if base else c) for lot, _, c in clear if not lots or lot in lots)
         self.checked()
 
@@ -175,6 +164,11 @@ class Site:
         for m, off, about in self.parts():
             for s in m.raw.get("finish", []):
                 yield dict(s, at=[a + o for a, o in zip(m.spot(s["at"], about), off)], finish=True, **({"side": lib.turned(s["side"])} if about else {}))
+
+    @staticmethod
+    def lot(at):
+        x, _, z = at
+        return "LINES" if z in lib.CORRIDOR else ("N" if z < lib.CORRIDOR[0] else "S") + ("W" if x % 16 < lib.LOT[0] else "E") + ("2" if x >= 16 else "")
 
     def cell(self, at):
         return tuple(a + b for a, b in zip(spun(tuple(at), self.drawn, self.quarters), self.corner))
@@ -337,22 +331,24 @@ def survey(mod, site):
 
 def unlooked(site, ground):
     """The cells of the lot, and of the ground under it, that no agent has ever seen."""
-    y, floor = site.corner[1], set(site.floor)
-    return sorted(c for c in ground.unseen if (c[0], c[2]) in floor and y - 1 <= c[1] < y + site.size[1])
+    (x, y, z), (w, h, d) = site.corner, site.size
+    return sorted(c for c in ground.unseen if x <= c[0] < x + w and y - 1 <= c[1] < y + h and z <= c[2] < z + d)
 
 
 def fits(site, ground):
     """What is wrong with the lot, in words; and the module's cells where something stands already."""
     wrong, stands = [], []
-    y = site.corner[1]
-    holes = [c for c in ((cx, y - 1, cz) for cx, cz in site.floor) if c not in ground.unseen and not ground.solid(c)]
+    x, y, z = site.corner
+    w, _, d = site.size
+    holes = [c for c in ((cx, y - 1, cz) for cx in range(x, x + w) for cz in range(z, z + d)) if c not in ground.unseen and not ground.solid(c)]
     if holes:
         wrong.append("the ground is not level: nothing under %d cells (as %s)" % (len(holes), list(holes[0])))
     under = {}
-    for cx, cz in site.floor:
-        k = (ground.known or {}).get((cx, y - 1, cz))
-        if k and k.split("@")[0] not in FIRM and not k.startswith(FIRM_TOO):
-            under.setdefault(k, []).append([cx, y - 1, cz])
+    for cx in range(x, x + w):
+        for cz in range(z, z + d):
+            k = (ground.known or {}).get((cx, y - 1, cz))
+            if k and k.split("@")[0] not in FIRM and not k.startswith(FIRM_TOO):
+                under.setdefault(k, []).append([cx, y - 1, cz])
     for k, at in sorted(under.items()):
         loose = k.split("@")[0] in LOOSE
         wrong.append("the ground is %s under %d cells (as %s): %s" % (k, len(at), at[0], "that holds nothing up" if loose else "build.py does not know whether that is firm"))
@@ -413,11 +409,6 @@ def cast(eye, to, reach, solid, target=None, box=None):
     return None if target else (None, to, cells)
 
 
-def in_view(eye, at, solid):
-    """Whether the mod tells a body what the block at `at` shows (Sight.inView: the same points)."""
-    return any(cast(eye, [at[0] + fx, at[1] + fy, at[2] + fz], math.inf, lambda c: c != at and solid(c)) for fx in VIEW for fy in VIEW for fz in VIEW)
-
-
 def sight(eye, at, box, want, solid):
     """Where the mod's own `sight` (Agent.java) would click a side of a block: the same points in the same order."""
     for fy in AT:
@@ -430,7 +421,6 @@ def sight(eye, at, box, want, solid):
     return None
 
 
-VIEW = 0.5, 0.05, 0.95
 FULL, THIN = ((0, 0, 0), (1, 1, 1)), ((0.375,) * 3, (0.625,) * 3)
 
 
@@ -503,11 +493,7 @@ class Room:
         while c:
             free |= {c, step(c, "up")}
             on.add(step(c, "down"))
-            last, c = c, self.stands()[c]
-            # (A step up or down wants room for the head over the lower of the two.)
-            if c and c[1] != last[1]:
-                low = min(c, last, key=lambda s: s[1])
-                free.add((low[0], low[1] + 2, low[2]))
+            c = self.stands()[c]
         return free, on
 
     def about(self, at):
@@ -835,7 +821,7 @@ class Job:
         return [min(c[i] for c in cells) for i in range(3)] + [max(c[i] for c in cells) for i in range(3)]
 
 
-def cut(steps, hands=4, spare=2, most=12, least=3):
+def cut(steps, hands=4, spare=2):
     """Jobs that several bodies can do at once. Round by round: of what can be done by now, as many clumps as there are
     hands, begun far from each other and grown a step at a time, each waiting for nothing in a job that is not over.
     `spare`: how many of each tool there will be; jobs that want one go in as many rows."""
@@ -846,7 +832,7 @@ def cut(steps, hands=4, spare=2, most=12, least=3):
         for clicks in (False, True):
             ready = [s for s in left if bool(s.tool) == clicks and all(a in home for a in s.after)]
             grown = []
-            for _ in range(min(hands if not clicks else spare, math.ceil(len(ready) / least))):
+            for _ in range(min(hands if not clicks else spare, math.ceil(len(ready) / LEAST))):
                 far = lambda s: min((math.dist(s.at, j.steps[0].at) for j in grown), default=0)
                 seed = max(ready, key=lambda s: (far(s), -rank[id(s)]))
                 ready.remove(seed)
@@ -856,7 +842,7 @@ def cut(steps, hands=4, spare=2, most=12, least=3):
             while going:
                 for job in list(going):
                     more = [s for s in left if s not in taken and bool(s.tool) == clicks and all(a in home or a in job.steps for a in s.after)]
-                    if not more or len(job.steps) >= most:
+                    if not more or len(job.steps) >= MOST:
                         going.remove(job)
                         continue
                     seed = job.steps[0].at
@@ -880,29 +866,6 @@ def cut(steps, hands=4, spare=2, most=12, least=3):
                 job.after.append(row[-spare])
             row.append(job)
     return jobs
-
-
-def lasts(jobs, hands):
-    """Seconds till all is built by so many hands, reckoned: whoever is free takes the first job that waits for nothing."""
-    cost = lambda s: PLACE if "place" in s.do else PUT if "put" in s.do else CLICK
-    left, at, over, now = list(jobs), [], set(), 0
-    while left or at:
-        for j in [j for j in left if all(id(a) in over for a in j.after)][:hands - len(at)]:
-            at.append((now + BETWEEN + TRIP + sum(map(cost, j.steps)), id(j)))
-            left.remove(j)
-        at.sort()
-        now, done = at.pop(0)
-        over.add(done)
-    return now
-
-
-def shared(steps, hands=6, spare=2):
-    """`cut` in the way that is over soonest. (Small jobs let others begin, and cost a trip to the chests each: which counts
-    for more hangs on the module.) Of ways as good as each other, the one of fewest jobs."""
-    ways = [(lasts(j, hands), len(j), i, j) for i, (m, l) in enumerate((m, l) for m in MOST for l in LEAST) for j in [cut(steps, hands, spare, m, l)]]
-    ways = [w for w in ways if w[1] <= JOBS] or ways[:1]
-    best = min(w[0] for w in ways)
-    return min((w for w in ways if w[0] <= 1.03 * best), key=lambda w: w[1:3])[3]
 
 
 def lent(jobs, spare=2):
@@ -964,14 +927,14 @@ def amends(site, found):
 GOING = ("open", "taken", "blocked")
 
 
-def words(jobs, hands):
+def words(jobs):
     """The plan as a person reads it."""
     out = ["materials: " + ", ".join("%d %s" % (n, k) for k, n in sorted(materials(jobs).items()))]
     for i, j in enumerate(jobs, 1):
         out.append("%2d. %d to put, %d clicks, from %s to %s%s" % (
             i, sum("place" in s.do for s in j.steps), sum("place" not in s.do for s in j.steps), j.box()[:3], j.box()[3:], "; after " + ", ".join(str(jobs.index(a) + 1) for a in j.after) if j.after else ""))
     wide = Counter(j.level for j in jobs)
-    out.append("%d jobs in %d rounds, up to %d at once; about %d s for %d agents once the materials are there" % (len(jobs), len(wide), min(hands, max(wide.values() or [0])), lasts(jobs, hands), hands))
+    out.append("%d jobs in %d rounds, up to %d at once" % (len(jobs), len(wide), max(wide.values() or [0])))
     return "\n".join(out)
 
 
@@ -991,18 +954,12 @@ class Crew:
         return base
 
     def check(self, site, after=(), urgency=0):
-        """The looks at it: one job, or several, each at its own stretch of the lot's longer side, for a big module or for what
-        is too much to tell in one. Those of one time carry one number."""
-        spec, parts, batch = site.spec(), [], int(self.sched.clock() * 1000)
-        cells, long = spec["cells"], 0 if site.size[0] >= site.size[2] else 2
-        each = math.ceil(len(cells) / min(LOOKS, math.ceil(len(cells) / LOOK)))
-        along = sorted(cells, key=lambda c: c["at"][long])
-        for i in range(0, len(along), each):
-            parts.append([])
-            for c in sorted(along[i:i + each], key=cells.index):
-                if len(json.dumps(parts[-1])) > FEW:
-                    parts.append([])
-                parts[-1].append(c)
+        """The looks at it: one job, or several for what is too much to tell in one. Those of one time carry one number."""
+        spec, parts, batch = site.spec(), [[]], int(self.sched.clock() * 1000)
+        for c in spec["cells"]:
+            if len(json.dumps(parts[-1])) > FEW:
+                parts.append([])
+            parts[-1].append(c)
         out = []
         for i, cells in enumerate(parts, 1):
             box = [f(c["at"][k] for c in cells) for f in (min, max) for k in range(3)]
@@ -1046,7 +1003,7 @@ class Crew:
 
 def read(name):
     if name.startswith("base"):
-        return lib.base(name)
+        return lib.Base(name)
     if name not in {m.stem for m in HERE.glob("*.yaml")} - {"facts"}:
         raise Cannot("no module is called " + name)
     return lib.Module(name)
@@ -1067,7 +1024,7 @@ def main(argv=None):
     ap.add_argument("--at", type=int, nargs=3, required=True, metavar=("X", "Y", "Z"))
     ap.add_argument("--south", default="south", choices=ROUND)
     ap.add_argument("--only", nargs="+", help="of a base: these lots (NW NE SW SE) or its lines")
-    ap.add_argument("--hands", type=int, help="how many agents are to build at once, at the most (all there are; `plan`, which asks no server, takes 16)")
+    ap.add_argument("--hands", type=int, default=6, help="how many agents are to build at once")
     ap.add_argument("--tools", type=int, default=2, help="how many wrenches (and the like) to have made, at the most")
     ap.add_argument("--urgency", type=float, default=0)
     ap.add_argument("--untested", action="store_true", help="also a module that has not passed in the lab")
@@ -1087,8 +1044,7 @@ def main(argv=None):
         raise Cannot("%s breaks the rules: %s" % (a.module, "; ".join(wrong[:3])))
     site = Site(module, a.at, a.south, a.only)
     if a.command == "plan":
-        a.hands = a.hands or 16
-        print(words(shared(sequence(site, Ground(a.at[1])), a.hands, a.tools), a.hands))
+        print(words(cut(sequence(site, Ground(a.at[1])), a.hands, a.tools)))
         return 0
     if a.command == "post" and not a.untested and (new := untested(module, a.only)):
         raise Cannot("%s has not passed in the lab: have engineering test it, or say --untested" % ", ".join(new))
@@ -1134,7 +1090,7 @@ def run(a, site, crew, mod):
         if found["unseen"]:
             yield "nobody has had these in sight since they were walled in: " + ", ".join(map(str, found["unseen"]))
         if not over:
-            yield "%s found it whole%s. `check` has it looked at again." % (names(looks), ", but for those that nobody saw" if found["unseen"] else "")
+            yield "%s found it whole. `check` has it looked at again." % names(looks)
             return
         todo, hand = amends(site, found)
         for w in hand:
@@ -1146,8 +1102,7 @@ def run(a, site, crew, mod):
     for c in site.blocks:
         if ground.known is not None:
             ground.known[c] = None
-    hands = a.hands or max(1, sum(b.get("alive", True) for b in mod("agents").get("agents", ())))
-    jobs = shared(sequence(site, ground, **todo), hands, a.tools)
+    jobs = cut(sequence(site, ground, **todo), a.hands, a.tools)
     # (Held by the goal and wanted by the jobs, it would all be made twice over.)
     held = {j["id"]: j for j in crew.sched.jobs() if j["id"] in a.held}
     if lost := set(a.held) - set(held):
@@ -1158,7 +1113,7 @@ def run(a, site, crew, mod):
         crew.sched.post(id=i, status="done", note="released: used to build %s" % site.name)
     out = crew.post(site, jobs, a.urgency, a.tools)
     drop()
-    yield words(jobs, hands)
+    yield words(jobs)
     of = lambda part: names(j for j in out if j["data"]["part"] == part)
     yield "materials %s, building %s, check %s; nobody need release anything" % (of("materials"), of("build"), of("check"))
 

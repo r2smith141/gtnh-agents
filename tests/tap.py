@@ -58,7 +58,7 @@ class Body:
                 self.slow -= 1
                 self.pos = [(p + q) / 2 for p, q in zip(self.pos, a["to"])]
                 return {"ok": False, "error": "out of time on the way", "kind": "time"}
-            self.pos = list(a["to"]) if len(a["to"]) == 3 else [a["to"][0], 64, a["to"][1]]
+            self.pos = list(a["to"])
             for e in [e for e in self.lies if math.dist(e[0], self.pos) < 1.4]:
                 self.lies.remove(e)
                 self.has[tap.RESIN] = self.has.get(tap.RESIN, 0) + e[1]

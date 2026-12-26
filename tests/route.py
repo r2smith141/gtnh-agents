@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The routes in brain/route: that lv.json, mv.json and hv.json hold together, and that README.md, MV.md and HV.md say
-what they come to. Needs no server.
+"""The routes in brain/route: that lv.json and mv.json hold together, and that README.md and MV.md say what they come
+to. Needs no server.
 
   ./route.py             all checks
   ./route.py --modules DIR   also that its milestones build what the building modules in DIR (modules/lab) hold
@@ -106,15 +106,14 @@ def check_route(file, page, until=None):
 
     # The tables of the page are what the data comes to: "| Clay | 2,008 | 3,940 |".
     text = open(os.path.join(ROUTE, page)).read()
-    before = r if until else route.Route(route.load(os.path.join(ROUTE, own['follows'])))
-    one, _ = before.totals(until)
+    one, _ = r.totals(until) if until else route.Route(route.load(os.path.join(ROUTE, own['follows']))).totals()
     rows = {n: (int(a.replace(',', '')), int(b.replace(',', ''))) for n, a, b in re.findall(r'^\| ([^|]+?) \| ([\d,]+) \| ([\d,]+) \|$', text, re.M)}
     names = {items.get(k, {}).get('name', k): k for k in raw}
     names['Logs'] = names.pop('ore:logWood')
     check(len(rows) > 10, f'no table of materials in {page}')
     for n, (a, b) in rows.items():
         if n == 'Steel Ingot':
-            got = (before.steel(until), r.steel())
+            got = (r.steel(until or list(route.load()['milestones'])[-1]['id']), r.steel())
         else:
             k = names.get(n)
             check(k, f'{page}: what is {n}?')
@@ -129,25 +128,6 @@ r, lv = check_route('lv.json', 'README.md', until='steam_turbine')
 data = route.load()
 items = data['items']
 _, mv = check_route('mv.json', 'MV.md')
-_, hv = check_route('hv.json', 'HV.md')
-
-# The smoke makes nobody sick, not to the end of the route nor in the hour after it.
-import smog
-whole = route.Route(route.load(os.path.join(ROUTE, 'mv.json')))
-check(set(smog.PLACES) <= set(whole.milestones), f'smog.py places what is not on the route: {set(smog.PLACES) - set(whole.milestones)}')
-spots = [c for chunks in smog.PLACES.values() for c in chunks]
-check(all(any(max(abs(c[0] - b[0]), abs(c[1] - b[1])) <= 5 for b in smog.BODIES) for c in spots), f'too far from every body to stay loaded: {spots}')
-for id, lots in smog.LOTS.items():
-    check([(x // 16 - smog.WORLD['middle'][0] // 16, z // 16 - smog.WORLD['middle'][1] // 16) for x, z, _ in lots] == smog.PLACES[id],
-          f'places.json: the lots of {id} are not in its chunks')
-pairs = {c for id, chunks in smog.PLACES.items() if id.startswith('blast_furnace') for c in chunks}
-check(len(pairs) == 12 and all(max(abs(c[0] - d[0]), abs(c[1] - d[1])) >= 2 for c in pairs for d in spots if c != d),
-      f'a pair of blast furnaces near something else: {sorted(pairs)}')
-for n in (16, 32):
-    at, last = smog.sources(whole, n, smog.PLACES)
-    _, over = smog.smog(at, last + 60)
-    check(not over,
-          f'{n} agents: smog {over}')
 
 if '--modules' in sys.argv:
     where = sys.argv[sys.argv.index('--modules') + 1]
@@ -158,9 +138,11 @@ if '--modules' in sys.argv:
         for m in data['milestones']:
             if m.get('module') == name:
                 want.update(m['needs'])
+        if name == 'twin_blast_furnace':
+            want = collections.Counter({k: n // 2 for k, n in want.items()})     # the route builds two of them
         for k, n in want.items():
             have = blocks.count(f'"{items[k]["id"]}"') or blocks.count(f'"{items[k]["id"].split("@0")[0]}"')
             print(f'  {name:20} {k:22} route {n:3}  module {have:3}' + ('' if n == have else '   DIFFERENT'))
 
-print('\n'.join(bad) or f'ok: {lv}; {mv}; {hv}')
+print('\n'.join(bad) or f'ok: {lv}; {mv}')
 sys.exit(1 if bad else 0)

@@ -1,6 +1,6 @@
 name: lv_power_split
 about: Ten high pressure coal boilers and two steam turbines, each with a cable of its own. 32 EU a tick on each line, so that batteries on one cannot starve the machines on the other.
-status: untested        # with its roof. Without one every test was green in the lab, on the full pack, 2026-12-25
+status: passed          # every test green in the lab, on the full pack, 2026-12-25
 size: [5, 3, 5]
 
 legend:
@@ -28,8 +28,6 @@ layers:
     - "..w.v"
     - "..w.v"
     - "..w.v"
-
-roof: {is: cobblestone, at: 2}      # against the rain; modules.py reckons which cells
 
 ports:
   - {name: power_a, type: power, way: out, at: [2, 2, 4], face: south, by: pipe, rate: 32}

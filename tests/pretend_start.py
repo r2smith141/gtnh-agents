@@ -24,7 +24,6 @@ CRAFTS = {"minecraft:planks@0": (4, {"minecraft:log@0": 1}, False), "minecraft:p
 TABLE = "minecraft:crafting_table@0"
 WALK = 2.3                  # blocks a second as the crow flies, pauses and all
 CHOP, DIG = 4, 6            # seconds a log by hand, a stone with a wooden pickaxe, picked up and all
-STONE = (0.5, 0.5, 0.7, 1, 1.5, 2, 3)   # how many times as long, by where one happens to dig: 14 to 147 s for a job in the game
 CHESTS = 3                  # seconds at the chests, each time
 
 
@@ -107,8 +106,6 @@ class Land(Fake):
             if self.fetch(body, t, 1):
                 yield "missing: no tool for it: %s" % t
         got, wood = 0, "log" in (a.get("want") or a["what"])
-        if not wood:
-            slow = self.luck.choice(STONE)
         if not wood and not tools:
             yield "unseen: none of it"
         while got < a["count"]:

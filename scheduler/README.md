@@ -63,16 +63,8 @@ it does not start, or it might be the test server's that answers. The way it tal
   kept for them, and nobody crafts at the store till they stand, for five minutes a try at most, begun or not, and three tries.
   Whoever finds the chests full tries again after a minute and is given other work meanwhile. The crafting table that is put
   up first stays there for everybody.
-- **Somebody is always there** for the blast furnaces, as a machine stands still while its chunk is not loaded. From the first
-  one told on (`machine`, `release --machine`), one agent who keeps the chunks of them all loaded stays at the base. Who is
-  the last there gets only work that keeps him there (crafts, furnaces, machines) till another has come, and one goes if
-  there is none. `stay X Z [X Z ...] [--view N]` names other places, for the server's view-distance. Blast furnaces too far from
-  there move the place, or add one, and the director finds a blocked job that says so. The same if some have no place told,
-  or stand still for want of agents: it takes more than four to each place.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
-- **`search BLOCK off`**: no scouts go for it any more, those out come home, and the blocked job stays blocked, so that the plan
-  takes another way, charcoal for coal say. `search BLOCK on` lifts it.
 - **Failures** (`died`, `time`, `missing`, `still`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
   has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Fewer
   than 8 blocks in sight (or than are needed, if less), or a place over 600 blocks from the base, is no find to plan with: the
@@ -130,8 +122,7 @@ mod's `find`. With no other place known they get other work.
 Where the mod has seen more than it lists, they are sent beside the full place, to look within 8 blocks there (`beside` in the
 job's `data`). Whoever finds none there is given other work, and nobody is sent there again for half an hour.
 
-The recipe book is read from the mod as it is needed, one question at a time on a thread of its own, with a pause after each
-one that the mod was slow to answer: a round waits 3 s for it at most. What can be begun
+The recipe book is read from the mod as it is needed, on a thread of its own: a round waits 3 s for it at most. What can be begun
 now is read and planned first, then what comes after that, and so on: the goals that are left out meanwhile have no jobs yet.
 What is gathered in 10 s or less each (`QUICKLY` in book.py), like cobblestone, logs or food, is not looked up at all. The first read of the full
 pack takes some minutes. The answers are kept in `recipes.json` in the world's directory. A copy from another world of the same
@@ -144,11 +135,8 @@ nobody has work, one clears logs left hanging in the trees, every ten minutes, i
 
 ## What it does not know
 
-- Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it.
-  A steam machine is given no more than its tank and one boiler see it through (`steam` of the route's recipe), and is loaded
-  only once it holds that much: the routine `machine` waits up to 5 minutes for it. Recipes that are not the route's have no such figure.
-- Smoke, but for where one more goes: a goal of the scheduler's own for a machine that burns names the nearest chunk with air
-  for it, by the places it was told (`--machine NAME X Y Z`). Nothing was measured in the game. Where a route's machines go is up to who builds.
+- Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it, but
+  nobody checks that the steam does.
 - Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
   that melt to its metal. A metal left over in the smeltery is used up before another is melted, while there is use for
   it; else the job for the other fails and says so, and somebody has to empty it. It needs `machine "casting table"` (or `basin`) to be told of.

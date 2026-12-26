@@ -1,5 +1,5 @@
 """Bring out what a furnace or a machine has made, waiting for it a while if it is not done. One that holds nothing any more and is not
-at work ends it at once: somebody was there before. 'gone' tells how much he had taken: it goes to the store with his."""
+at work ends it at once: somebody was there before."""
 import time
 
 from gtnh import Failed
@@ -38,4 +38,4 @@ async def run(body, what, count, from_, store=None, wait=120):
         await body.stow(store, kinds)
     if got < count and over < 2:
         raise Failed(f"{got} of {count} {what} were done after {wait} s", "time")
-    return {"got": got, **({"empty": True, "gone": count - got} if got < count else {})}
+    return {"got": got, **({"empty": True} if got < count else {})}
