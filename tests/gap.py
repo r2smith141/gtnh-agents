@@ -91,5 +91,26 @@ w = Coming()
 w.put((5, 61, 5), "lava")
 w.put(OVER, "minecraft:gravel")
 r = go(w)
-check("gravel comes down out of the cell over it only while he shuts the step: that cell is shut too", r["stopped"]["shut"] and not w.open(OVER), (r, w.put_))
+check("gravel comes down out of the cell over it only while he shuts the step: that cell is shut too", r["stopped"]["shut"] and not w.open(OVER), (r, w.__dict__.get("put_")))
+
+
+class Hidden(Told):
+    """Higher ground stands before the spot over the step: the map has no height there, only the lowest there is."""
+    async def attempt(self, o, **q):
+        a = await super().attempt(o, **q)
+        if o == "ground":
+            low, r = self.high - 6, q["radius"]
+            west, north = q["at"][0] - r, q["at"][1] - r
+            a = {"west": west, "north": north, "low": low, "rows": ["".join("~" if (west + i, north + k) == (5, 4) else "6" for i in range(2 * r + 1)) for k in range(2 * r + 1)]}
+        return a
+
+
+for lava in (6, 64, 4), (6, 63, 4), None:
+    w = Hidden()
+    [w.put((5, y, 4), "minecraft:gravel") for y in (62, 63, 64)]
+    if lava:
+        w.put(lava, "lava")
+        w.seen.add(lava)
+    r = go(w)
+    check(f"no height on the map over the step, lava at {lava}: the gap is shut all the same", bool(r["stopped"]) == bool(lava) and (not lava or r["stopped"]["shut"]) and not w.open(OVER), (r, w.__dict__.get("put_")))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
