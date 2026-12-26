@@ -132,8 +132,8 @@ async def from_afar(body, at, there, home, spare):
     if await body.count(FILL) < 4:
         return "without blocks to fill with"
     known = {c for c, b in there.items() if b.get("air")}
-    # (Never under it: what the ore held back comes down there.)
-    spots = [(x + a, h, z + b) for a in range(-3, 4) for b in range(-3, 4) for h in range(y - 5, y) if max(abs(a), abs(b)) > 1 and a * a + b * b + (y - h - 1.1) ** 2 < 17]
+    # (Never under it: what the ore held back comes down there. And no further than he can still reach the far side of the hole, to shut it.)
+    spots = [(x + a, h, z + b) for a in range(-3, 4) for b in range(-3, 4) for h in range(y - 5, y) if max(abs(a), abs(b)) > 1 and a * a + b * b + (y - h - 1.1) ** 2 < 14]
     spots = [c for c in spots if c in known and add(c, (0, 1, 0)) in known and path(there, c, land)]
     if lava := await lava_by(body, land):
         return f"lava too near where its drop comes down, at {lava}"
@@ -170,6 +170,7 @@ async def from_afar(body, at, there, home, spare):
 
 async def afterwards(body, at, there, land, c, had):
     """The ore is out, or going: what it held back is looked at, the hole shut if need be, and the drop fetched if the floor is still good."""
+    # ('from' is where he stands. Without it `place` goes and looks for a better place, or builds one, and a current took one along so.)
     beside = [add(at, d) for d in SIDES]
     open_before = {q for q in beside if there[q].get("air")}
     bad, dark = None, None
@@ -183,10 +184,10 @@ async def afterwards(body, at, there, land, c, had):
             await asyncio.sleep(0.1)
     except asyncio.CancelledError:
         await body.attempt("stop")
-        await body.attempt("place", at=list(at), what=FILL)
+        await body.attempt("place", at=list(at), what=FILL, from_=list(c))
         raise
     if bad or dark:
-        await body.attempt("place", at=list(at), what=FILL)
+        await body.attempt("place", at=list(at), what=FILL, from_=list(c))
         for _ in range(6):
             if shut := firm(await body.block(list(at))):
                 break

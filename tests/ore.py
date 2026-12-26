@@ -116,6 +116,8 @@ class Cave(Mine):
     async def attempt(self, o, **q):
         if o == "goto" and q.get("walk"):
             self.went.append(tuple(int(v // 1) for v in q["to"]))
+        if o == "place":
+            assert tuple(q["from_"]) == self.pos, "he would walk for it"
         if o != "dig":
             return await super().attempt(o, **q)
         c = tuple(q["at"])
