@@ -479,17 +479,25 @@ class Planner:
                 self.pool[item] += (runs - early) * q
             n = self._take(kind, n)
 
-    def _use_up(self, kind, n, path, user):
-        """Makes a thing of what lies there anyway, as far as that goes. The number still wanted."""
+    def _lies(self, kind):
+        """The ways to a thing for what lies there anyway."""
         if kind not in self._lying:
             self._lying[kind] = [r for r in self.book.lying(kind) if r.key not in self.banned and self.pinned(kind, r) and self.stands(r)]
-        for r in self._lying[kind]:
+        return self._lying[kind]
+
+    def _at_hand(self, kind):
+        """How much of a thing lies there, with what can be made of other things that lie there: raw sand is ground before it is smelted."""
+        return self._have(kind) + sum(r.yields(self.book.kinds, kind) * min(int(self._have(k) / q + 1e-9) for k, q in r.takes.items()) for r in self._lies(kind) if r.at != FURNACE and r.takes)
+
+    def _use_up(self, kind, n, path, user):
+        """Makes a thing of what lies there anyway, as far as that goes. The number still wanted."""
+        for r in self._lies(kind):
             if next(iter(r.out)) in path:
                 continue
             # (The fuel is no part of it: that is made like any other thing.)
             things = {k: q for k, q in r.takes.items() if r.at != FURNACE or k not in dict(self.book.fuels)}
-            runs = min([math.ceil(n / r.yields(self.book.kinds, kind) - 1e-9)] + [int(self._have(k) / q + 1e-9) for k, q in things.items()])
-            if runs < 1 or any(self._have(k) < runs * q and self.cost.get(k, DEAD) >= DEAD for k, q in r.takes.items()):
+            runs = min([math.ceil(n / r.yields(self.book.kinds, kind) - 1e-9)] + [int(self._at_hand(k) / q + 1e-9) for k, q in things.items()])
+            if runs < 1 or any(k not in things and self._have(k) < runs * q and self.cost.get(k, DEAD) >= DEAD for k, q in r.takes.items()):
                 continue
             self._make(r, runs, path, user)
             for item, q in r.out.items():
