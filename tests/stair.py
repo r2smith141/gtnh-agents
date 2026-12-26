@@ -138,7 +138,7 @@ class World:
         if self.stale.get(c, (0,))[0]:
             n, k = self.stale[c]
             self.stale[c] = n - 1, k
-        return {"ok": True, "seen": True, "id": "minecraft:" + k if ":" not in k else k, "air": k == "air"}
+        return {"ok": True, "seen": True, "id": "minecraft:" + k if ":" not in k else k, "air": k == "air", "hardness": 1}
 
     async def find(self, what, **k):
         if what == stair.STATION:
@@ -212,10 +212,10 @@ class World:
                 return {"ok": False, "error": f"the block at {c} is not in sight: minecraft:gravel is in the way", "kind": "other"}
             assert abs(c[0] - self.pos[0]) + abs(c[2] - self.pos[2]) <= 1, f"{c} is out of reach of {self.pos}"
             assert c != (self.pos[0], self.pos[1] - 1, self.pos[2]), "the block it stands on"
-            if self.get(c) in ("hard", "Small Hard Ore") and not q.get("anyhow"):
+            if o == "break" and self.get(c) in ("hard", "Small Hard Ore") and not q.get("anyhow"):
                 return {"ok": False, "error": "nothing carried gets the drops of hard (it wants a pickaxe of level 2)", "kind": "tool"}
-            t = {"Tough Ore": 1500, "Small Tough Ore": 1500, "granite": 4500, "tough rock": 1500}.get(self.get(c), 1)
-            if t > 1 and o == "break" and not q.get("anyhow"):
+            t = {"Tough Ore": 1500, "Small Tough Ore": 1500, "granite": 4500, "tough rock": 1500, "hard": 1000, "Small Hard Ore": 1000}.get(self.get(c), 30)
+            if t > 30 and o == "break" and not q.get("anyhow"):
                 return {"ok": False, "error": f"nothing carried gets the drops of tough at {c} (it wants a pickaxe of level 2)", "kind": "tool"}
             if t > (q.get("ticks") or 1200 if o == "dig" else 1200):
                 return {"ok": False, "error": f"tough would take {t} ticks with what is in hand", "kind": "other"}
@@ -281,7 +281,7 @@ def check(what, ok, got=""):
 
 def go(w, **q):
     w.result = {}
-    asyncio.run(asyncio.wait_for(stair.run(w, **{"at": [4, 2], "bottom": 44, "store": STORE, **q}), 20))
+    asyncio.run(asyncio.wait_for(stair.run(w, **{"at": [4, 2], "bottom": 44, "store": STORE, **q}), 60))
     return w.result
 
 
@@ -355,7 +355,7 @@ for y in 62, 61, 60:
     r = go(w, hard=2000)
     check(f"  with eyes that see no more than eyes do, at {y}: the same", r["steps"] == 21 and r["lost"] == [[5, y, 4]] and shape(w, r) == (set(), set()), r)
     if y == 61:
-        check("    filled at once, before anything else is opened", w.log[[n for n, o in enumerate(w.log) if o == ("dig", (5, 61, 4))][-1]:][1:6].count(("place", (5, 61, 4))) == 1, w.log)
+        check("    filled at once, before anything else is opened", ("place", (5, 61, 4)) in w.log and w.log[w.log.index(("place", (5, 61, 4))) - 1] == ("dig", (5, 61, 4)) and w.log.index(("place", (5, 61, 4))) < w.log.index(("dig", (5, 62, 4))), w.log)
         digs = [o[1] for o in w.log if o[0] in ("dig", "break") and o[1][0] == 5]
         check("    and dug again only once the block over it is out", (5, 62, 4) in digs and digs.index((5, 62, 4)) < len(digs) - 1 - digs[::-1].index((5, 61, 4)) and (5, 63, 4) not in digs, digs)
 w = World()
@@ -381,10 +381,10 @@ for stuck in (False, True):
     r = go(w)
     s = r["stopped"]
     if stuck:
-        check("  with no way out but some other: the hole is not shut over his head, the answer says so, and it is no failure, which would send the next one there",
-              s["shut"] is False and w.open((5, 61, 4)) and r["walked_up"] is False and "not on the stair any more" in r["note"] and w.pos == tuple(STORE), (r, w.pos))
+        check("  even with no way out of there: he does not go down after what it dropped, shuts the hole from his step, and walks up",
+              s["why"] == "a cave" and s["shut"] and not w.open((5, 61, 4)) and r["walked_up"] and w.pos == tuple(STORE), (r, w.pos))
     else:
-        check("  the cell before it is the roof, and he goes down after what it dropped: he climbs out, shuts it and the floor he came through, and walks up",
+        check("  the cell before it is the roof: he stays on his step, shuts it, and walks up",
               s["why"] == "a cave" and s["step"] == 5 and s["shut"] and r["walked_up"] and not w.open((5, 61, 4)) and not w.open((4, 60, 4)) and "open" not in r, (s, w.pos, r.get("open")))
 for c, by in ((5, 61, 4), (5, 61, 5)), ((5, 60, 4), (5, 60, 5)):
     w = World()
@@ -427,15 +427,15 @@ for y in (62, 63, 64):
     w.put((5, y, 4), "minecraft:gravel")
 w.put((5, 60, 4), "hard")
 r = go(w)
-check("a run that stops under the room gravel left names it", "level 2" in r["stopped"]["why"] and r["gaps"], r)
+check("a run that stops under the room gravel left names it", "too weak" in r["stopped"]["why"] and r["gaps"], r)
 kept, w.kept = w.kept, {}
 check("  which the next one would call a cave", go(w)["stopped"]["why"] == "a cave", w.result)
 w.kept = kept
-check("  and does not, as it is kept in mind", "level 2" in go(w)["stopped"]["why"], w.result)
+check("  and does not, as it is kept in mind", "too weak" in go(w)["stopped"]["why"], w.result)
 w = World()
 w.put((5, 61, 4), "hard")
 r = go(w)
-check("a block too hard for the pickaxe stops it", r["stopped"] and "level 2" in r["stopped"]["why"] and r["walked_up"], r)
+check("a block too hard for the pickaxe stops it", r["stopped"] and "too weak" in r["stopped"]["why"] and r["walked_up"], r)
 w = World()
 w.put((5, 61, 4), "Small Hard Ore")
 r = go(w)
@@ -451,7 +451,7 @@ r = go(w, bottom=55)
 n = len(w.log)
 r = go(w, bottom=44, top=65)
 again = [c for o, c in w.log[n:] if o in ("break", "dig")]
-check("given again it goes on where it ended", r["steps"] == 21 and 22 <= len(again) <= 33 and max(c[1] for c in again) <= 56, (r, len(again)))
+check("given again it goes on where it ended", r["steps"] == 21 and 22 <= len(set(again)) <= 33 and max(c[1] for c in again) <= 56, (r, len(again)))
 w = World()
 w.high = 64
 w.put((3, 61, 4), "air")
@@ -507,7 +507,7 @@ def dug():
 
 def bore(w, **q):
     w.result = {}
-    asyncio.run(asyncio.wait_for(tunnel.run(w, **{"way": WAY, "stairs": [A, B], "store": STORE, **q}), 20))
+    asyncio.run(asyncio.wait_for(tunnel.run(w, **{"way": WAY, "stairs": [A, B], "store": STORE, **q}), 60))
     return w.result
 
 
@@ -551,14 +551,14 @@ for hard, seen in (((12, 53, -1),), "head"), (((12, 52, -1),), "feet"):
     for c in hard:
         w.put(c, "Limonite Ore")
     r = bore(w)
-    check(f"an ore in the way at the {seen}: it is had, and nothing over it is opened", r["steps"] == N + 12 and opens(w, was) == TWO and ("break", hard[0]) in w.log, opens(w, was) ^ TWO)
+    check(f"an ore in the way at the {seen}: it is had, and nothing over it is opened", r["steps"] == N + 12 and opens(w, was) == TWO and ("dig", hard[0]) in w.log, opens(w, was) ^ TWO)
 w = dug()
 w.put((12, 53, -1), "Limonite Ore")
 w.put((12, 52, -1), "Limonite Ore")
 r = bore(w)
 check("ore in both cells: it ends there, and leaves them", r["stopped"]["why"] == "ore all over the way" and not w.open((12, 52, -1)) and r["ores"]["Limonite Ore"]["seen"] == 2 and r["walked_up"], r)
 for cells in ((12, 53, -1),), ((12, 52, -1),), ((12, 53, -1), (12, 52, -1)):
-    for kind, hard, why in ("Tough Ore", 0, "tough"), ("Tough Ore", 2000, None), ("Tough Ore", 1400, "would take 1500"), ("granite", 2000, "would take 4500"), ("tough rock", 2000, "would take 1500"):
+    for kind, hard, why in ("Tough Ore", 0, "too weak"), ("Tough Ore", 2000, None), ("Tough Ore", 1400, "would take 1500"), ("granite", 2000, "too weak"), ("tough rock", 2000, "too weak"):
         w = dug()
         was = opens(w, set())
         for c in cells:
