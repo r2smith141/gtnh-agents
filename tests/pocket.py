@@ -24,13 +24,16 @@ for where, c in P.items():
             w.dark[b] = 10 ** 9
         r = go(w, pocket=3)
         s = r["stopped"]
+        if what == "unseen":
+            check("  with a side of it that nobody can see: shut, and gone past", s is None and r["steps"] == 21 and list(c) in [q["at"] for q in r["walled"]] and not w.open(c), (b, r))
+            continue
         check(f"  with {what} at a side of it: stops, shuts, goes home", s and s["shut"] and r["walked_up"] and "pockets" not in r and w.pos == tuple(STORE), (b, r))
 for z in 5, 6:
     w = World()
     [w.put((5, 61, k), "air") for k in range(5, z + 1)]
     w.put((5, 62, z), "minecraft:gravel")
     r = go(w, pocket=3)
-    check(f"gravel over the {z - 4}. cell, which comes down with what is on it: a cave", r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"] and "pockets" not in r, r)
+    check(f"gravel over the {z - 4}. cell, which comes down with what is on it: no pocket, and shut", r["stopped"] is None and r["walled"][0]["at"] == [5, 61, 5] and "pockets" not in r and not w.open((5, 61, 5)), r)
 w = World()
 w.put((5, 61, 5), "air")
 w.put((5, 60, 5), "minecraft:gravel")
@@ -58,7 +61,35 @@ w.kept = {}
 w2 = World()
 [w2.put((5, 61, z), "air") for z in (5, 6, 7, 8)]
 r = go(w2, pocket=3)
-check("four cells: a cave", r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"], r)
+check("four cells: shut at the mouth, told with their number, and gone past", r["stopped"] is None and r["steps"] == 21 and not w2.open((5, 61, 5)) and w2.open((5, 61, 6)) and r["walled"] == [{"at": [5, 61, 5], "cells": 4, "sight": []}], r)
+FOUR = [(5, 61, z) for z in (5, 6, 7, 8)]
+
+
+def cave(also=(), **q):
+    w = World()
+    for c in FOUR:
+        w.put(c, "air")
+    for c, what in also:
+        w.put(c, what)
+    return w, go(w, pocket=3, **q)
+
+
+for made in "minecraft:chest", "minecraft:mob_spawner", "minecraft:mossy_cobblestone":
+    w, r = cave([((5, 60, 5), made)])
+    s = r["stopped"]
+    check(f"{made} in it: he stops and tells of it", s and s["why"] == "a cave" and s["shut"] and made in s["in_it"]["sight"] and "walled" not in r, r)
+w, r = cave([((5, 60, 5), "gregtech:Ore35")])
+check("an ore in it: named, and gone past", r["stopped"] is None and r["walled"][0]["sight"] == ["gregtech:Ore35"], r)
+w, r = cave([((5, 60, 7), "lava")])
+check("lava far in it: he stops", r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"] and "walled" not in r, r)
+spare, stair.SPARE = stair.SPARE, 10 ** 6
+w, r = cave()
+stair.SPARE = spare
+check("too few blocks left to shut it with: a cave as ever", r["stopped"] and r["stopped"]["why"] == "a cave" and r["stopped"]["shut"] and "walled" not in r, r)
+w = World()
+[w.put((x, 60, z), "air") for x in (5, 6, 7) for z in (3, 4, 5)]
+r = go(w, pocket=3)
+check("open where the way itself goes: a cave, and nothing shut beside it", r["stopped"] and r["stopped"]["why"] == "a cave" and "walled" not in r, r)
 r = go(w3 := World(), pocket=3)
 check("no pocket: nothing of it in the answer", "pockets" not in r and r["steps"] == 21, r)
 
