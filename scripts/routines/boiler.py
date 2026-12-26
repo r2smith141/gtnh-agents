@@ -43,7 +43,11 @@ async def read(body, at, fuel):
 
 
 async def sated(body, machines):
-    """Whether none of the machines wants steam: each has its tank full, and none is at work."""
+    """Whether none of the machines wants steam: each has its tank full, none is at work, and nobody is to load one just now. (A cold boiler
+    takes minutes to steam again, and a load drinks a full tank in less.)"""
+    jobs = (await body.line.order("jobs")).get("jobs") or ()
+    if any(j.get("status") in ("open", "taken") and (j.get("args") or {}).get("put") and (j.get("args") or {}).get("at") in [list(m) for m in machines] for j in jobs):
+        return False
     for at in machines:
         await body.reach(at)
         a = await body.block(at, machine=True)
