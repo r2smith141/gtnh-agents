@@ -1077,7 +1077,7 @@ class Playing(unittest.TestCase):
             plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {}, {"TConstruct:shovel@0": 1, "TConstruct:pickaxe@0": 1})
             self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
             if m["id"] == "better_pick":
-                self.assertEqual([2], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
+                self.assertEqual([4], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
 
     def test_milestones(self):
         fake = Fake(4)

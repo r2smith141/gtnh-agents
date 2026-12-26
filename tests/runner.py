@@ -681,6 +681,7 @@ async def main():
     w.do_mend = was
     w.learns = 100
 
+    w.chest.pop("minecraft:dirt@0", None)  # (Dirt there would do as well: what the runs before put away.)
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])
     check("whoever puts things away keeps four blocks for its own safety", r["state"] == "done" and w.agents["Bram"]["carries"] == {"minecraft:dirt@0": 1, "minecraft:cobblestone@0": 3} and w.chest["minecraft:cobblestone@0"] == 197, (r, w.agents["Bram"], w.chest))

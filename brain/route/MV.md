@@ -108,20 +108,20 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,960 | 23,200 |
-| Raw Brown Limonite Ore | 899 | 3,453 |
-| Raw Chalcopyrite Ore | 845 | 2,712 |
-| Sand | 644 | 2,284 |
-| Cobblestone | 574 | 2,048 |
-| Raw Coal Ore | 212 | 1,926 |
-| Raw Gypsum Ore | 240 | 1,440 |
-| Raw Calcite Ore | 240 | 1,440 |
-| Sticky Resin | 130 | 977 |
-| Gravel | 327 | 958 |
-| Raw Cassiterite Sand Ore | 125 | 394 |
-| Raw Sulfur Ore | 98 | 473 |
-| Logs | 237 | 561 |
-| Raw Redstone Ore | 56 | 466 |
+| Clay | 5,648 | 24,888 |
+| Raw Brown Limonite Ore | 1018 | 3,571 |
+| Raw Chalcopyrite Ore | 896 | 2,766 |
+| Sand | 706 | 2,346 |
+| Cobblestone | 682 | 2,156 |
+| Raw Coal Ore | 228 | 1,940 |
+| Raw Gypsum Ore | 360 | 1,560 |
+| Raw Calcite Ore | 360 | 1,560 |
+| Sticky Resin | 140 | 987 |
+| Gravel | 359 | 990 |
+| Raw Cassiterite Sand Ore | 125 | 395 |
+| Raw Sulfur Ore | 104 | 479 |
+| Logs | 273 | 597 |
+| Raw Redstone Ore | 61 | 472 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
 | Raw Gold Ore | 0 | 26 |
@@ -134,7 +134,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Realgar Ore | 0 | 2 |
 | Raw Silver Ore | 0 | 2 |
 | Zinc Gravel Ore | 1 | 1 |
-| Steel Ingot | 101 | 895 |
+| Steel Ingot | 108 | 901 |
 
 More than four fifths of the added clay is for blast furnaces, with all the added gypsum and calcite. Alumina takes 1,584
 clay.
