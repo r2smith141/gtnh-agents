@@ -82,15 +82,26 @@ def pick(level):
     return "pick level %d" % level if level > 0 else ""
 
 
+# Tools whose number is how often they were used, and how often they can be: whatever its number, each is one.
+USES = {"IC2:itemTreetap": 16, "dreamcraft:WoodenBrickForm": 300}
+
+
+def uses(item):
+    """How often it may still be used; None if it is no tool of that sort."""
+    id, _, n = item.partition("@")
+    return USES[id] - int(n or 0) if id in USES and (n or "0").isdigit() else None
+
+
 def tidy(kind):
-    """One way to write a kind: with its mod, and without "@*"."""
+    """One way to write a kind: with its mod, and without "@*". A tool that wears by its number goes without the number: a used one is
+    one too. (Taken for new ones only, there were 39 brick forms in the chests, and the next bricks had one more made.)"""
     def one(k):
         k = k.strip()
         if k.startswith("~") or k.startswith(("ore:", "any:", "fluid:")):
             return k
         if ":" not in k:
             k = "minecraft:" + k
-        return k[:-2] if k.endswith("@*") else k
+        return k[:-2] if k.endswith("@*") else k.split("@")[0] if uses(k) is not None else k
     return "|".join(one(k) for k in kind.split("|"))
 
 
@@ -311,7 +322,7 @@ class Book:
         """One of a route file: {out, in, tools, at, ticks, alt, lying}."""
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
-        made = self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
+        made = self._fuelled(Recipe(r.get("at") or HAND, {o + "@0" if (o := tidy(k)) in USES else o: n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
                                            tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
                                     table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4, steam=r.get("steam") or 0, lying=bool(r.get("lying"))))
         self.route += made
