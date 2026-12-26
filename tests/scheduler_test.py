@@ -1127,6 +1127,29 @@ class Playing(unittest.TestCase):
                 self.assertEqual([("craft", tap % 0)], [(r, a["what"]) for r, a in made], has)
             else:
                 self.assertEqual([("gather", ["IC2:itemTreetap"], {"IC2:itemTreetap": tap % one})], [(r, a.get("tools"), a.get("fresh")) for r, a in made], (has, made))
+        # The next is not sent for the one that another is on his way to.
+        fake = Fake(2, {"gt:clay@0": 64, form % 9: 3, form % 200: 1})
+        path = os.path.join(self.tmp.name, "route.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({**route, "recipes": [*route["recipes"], {"out": {"gt:tile@0": 1}, "in": {"clay": 1}, "tools": ["form"], "at": "hand"}]}, f)
+        s = self.sched(fake, self.world(routes=[path]))
+        for thing in "gt:raw_brick@0", "gt:tile@0":
+            self.goal(fake, {thing: 8})
+            s.tick()
+        self.assertEqual([form % 200, form % 9], [k for j in fake.all.values() if j.get("routine") == "craft" for k in j["args"]["parts"] if "Form" in k])
+        # Is it gone or used by another when he comes for it, he is told anew by what lies there then.
+        fake = Fake(1, {"gt:clay@0": 64, form % 200: 1})
+        self.goal(fake, {"gt:raw_brick@0": 8})
+        s = self.sched(fake, self.world(routes=[path]))
+        s.tick()
+        job = next(j for j in fake.all.values() if j.get("routine") == "craft")
+        fake.runs.clear()
+        fake.chest.clear()
+        fake.chest.update({"gt:clay@0": 64, form % 207: 1})
+        fake.do_job(id=job["id"], status="blocked", note="missing: others have taken what it was to be made of: missing 1 " + form % 200)
+        s.tick()
+        s.tick()
+        self.assertEqual([[form % 207]], [[k for k in j["args"]["parts"] if "Form" in k] for j in fake.all.values() if j.get("routine") == "craft"])
         # Nor does a goal of so many of them want new ones, and used ones are not told as another thing.
         self.assertEqual([], jobs({form % 3: 1, form % 7: 1}, {form % 0: 2}))
 
