@@ -131,7 +131,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         just been opened, and are told of its sides one after another: till then no lava there is not to say that there is none."""
         near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} - set(cells) - mine
         for left in range(int(seconds * 10), -1, -1):
-            dark = sorted(c for c, b in (await blocks(near)).items() if "id" not in b)
+            there = await blocks(near)
+            if any(LIQUID.search(b.get("id") or "") for b in there.values()):
+                return None  # (Known already, and it comes nearer: no more waiting, `danger` tells of it and the hole is shut.)
+            dark = sorted(c for c, b in there.items() if "id" not in b)
             if not dark or not left:
                 return dark[0] if dark else None
             await asyncio.sleep(0.1)
@@ -226,6 +229,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     lost, gaps = [], body.memory("stair gravel").setdefault(" ".join(map(str, (*box, x0, z0))), [])
     old = [*old, *gaps]
+    fit = set()  # (Kinds of blocks the pickaxe was found good enough for.)
     open_now = []  # (The cells of the step that is being dug, as far as they are open: to be shut again if it comes to that.)
 
     async def patch(i):
@@ -333,10 +337,22 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await back(i - 1)
             if c not in open_now:
                 open_now.append(c)
-            if (c not in veins or any(not there[o].get("air") for o in new if o != c) if flat else c == new[2] or over and c == new[0]) and firm(b):
+            # (All of them by `dig`, which is over the moment the block is out. `break` goes after the drop, for seconds, and lava that the
+            # block held back comes to him meanwhile: one died so. What drops lies on the step, where he goes next.)
+            # (`dig` does not say when a block would be lost: each kind is tried once, before the first of it.)
+            kind = (b.get("id"), b.get("meta"))
+            new_kind = firm(b) and kind not in fit
+            weak = await best_pick(c) if new_kind else None
+            if weak:
+                br = {"ok": False, "kind": "tool", "error": f"nothing carried gets the drops of it: {weak}"}
+            elif new_kind and (await body.block(list(c))).get("air"):
+                br, blind = {}, c == new[0] and over  # (So soft that it came out at the trial.)
+            elif firm(b):
                 # (The one that may be the roof of a cave: `break` would go down into it after the drop. `dig` stays where it is.
                 # An ore too: what it drops lies on the step, where he goes next. One too hard for the pickaxe is lost.)
-                await body.attempt("equip", what=PICK)
+                if not new_kind:
+                    await body.attempt("equip", what=PICK)
+                fit.add(kind)
                 br = await body.attempt("dig", at=list(c))
                 blind = c == new[0] and over and br.get("ok") is not False
             else:
@@ -361,7 +377,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             elif br.get("ok") is False and "gets the drops" in br["error"] and await small(c):
                 # (One small ore in the way, too hard to be had: it is not worth stopping for. A vein is.)
                 gone(c)
-                br = await body.attempt("break", at=list(c), anyhow=True)
+                br = await body.attempt("dig", at=list(c))
             if br.get("ok") is False:
                 if br["kind"] == "busy":
                     raise Failed(br["error"], "busy", answer=br)
