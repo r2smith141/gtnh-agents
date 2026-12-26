@@ -945,7 +945,7 @@ class Scheduler:
         # How many are at each block, and the steps that found their share of the hands out: they get what the others leave.
         s.gets = Counter(names(j)[0] for j in s.jobs if j["status"] == "taken" and j.get("routine") == "gather" and IDLE not in (data(j).get("step") or "") and names(j))
         # (A goal for a liquid is over when somebody says so, for no chest holds any. Till then nothing is put in a machine to wait for it.)
-        s.dry = {tidy(k) for j, *_ in s.wishes for k in data(j).get("needs") or {} if k.startswith("fluid:")}
+        s.liquids = [(tidy(k), j["id"]) for j, *_ in s.wishes for k in data(j).get("needs") or {} if k.startswith("fluid:")]
         s.over, s.now_for = [], {j["id"] for j, waits, early in s.wishes if not waits and not early}
         s.urgent = [(k, self.owing(s, t) * q) for t in s.steps if not t.idle for k, q in t.recipe.takes.items()]     # what the goals whose turn it is take of each thing
         s.calls = []                        # for each job that only some may take, who might be called off for it
@@ -1158,7 +1158,7 @@ class Scheduler:
         if r.sorts:
             return self.sorted_out(s, step, rank, total, wants)
         solid = {k: q for k, q in r.takes.items() if not k.startswith("fluid:")}
-        if r.at == GATHER and all(k.startswith("fluid:") for k in r.out) or not s.dry.isdisjoint(r.takes):
+        if r.at == GATHER and all(k.startswith("fluid:") for k in r.out) or self.dried(s, r, wants):
             return
         if r.at == HAND and (total := min(total, self.wearing(s, step, total, wants))) <= 0:
             return      # (Nor its things: they are for whoever is nearer.)
@@ -1298,6 +1298,12 @@ class Scheduler:
         if s.now - since > 2 * LOT:
             del self.gave[step.key]
         return s.now - since <= LOT
+
+    @staticmethod
+    def dried(s, r, wants):
+        """Whether a recipe takes a liquid that is still to come. (Not one of a goal that itself waits for what this makes: the lubricant for
+        the next hatches comes after the first ones, and was waited for by them.)"""
+        return any(k in r.takes and not any(w in s.planner.over.get(g, ()) for w in wants) for k, g in s.liquids)
 
     def wearing(self, s, step, total, wants):
         """How many of a step's runs its tools may be worn out for now. What nobody can use yet (the goals it is for wait for others) gets
