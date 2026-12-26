@@ -17,6 +17,7 @@ import asyncio
 import re
 import time
 from gtnh import Failed
+from gtnh.hands import put_from
 from gtnh.body import WEARS
 
 LONG = True  # (Fed first, and with food along.)
@@ -33,7 +34,6 @@ LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
 STAYS = ("a cave", "a cave under the floor", "ore all over the way", "loose ground that keeps coming down")  # with 'stay' he waits at these
 LANDS = 8    # tenths of a second that loose ground is given to come down
-SLOW = 40    # ticks that a block may take from his own cell, two seconds where the server keeps up
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -331,26 +331,6 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await patch(i)
             await stand(i)
 
-    async def put(c, i):
-        """A block put there from that cell of the way, if he stands in it. Not in it any more (a current took him along), he may walk back,
-        one short try; else there is no order: `place` told of a cell he is not in walks and digs its way to it."""
-        s = steps[i]
-        # (By the mod's own measure of the feet's cell: on farmland, mud or soul sand they are a little under the height of the cell.)
-        on_it = lambda pos: [int(v // 1) for v in (pos[0], pos[1] + 0.2, pos[2])] == list(s)
-        if not on_it((await body.pulse())["pos"]):
-            await body.attempt("goto", to=[s[0] + 0.5, s[1], s[2] + 0.5], range=0.4, walk=True, maxFall=1, ticks=40)
-            if not on_it((await body.pulse())["pos"]):
-                return
-        # (A block takes seven ticks. After a good second he may be on his way back to the cell, however far round and through whatever rock
-        # that is: that is ended. But where he still stands in it, it is the server that is slow, and a hole on lava would never be shut.)
-        a = await body.attempt("place", at=list(c), what=FILL, from_=list(s), wait=1.2)
-        for _ in range(20):
-            if not a.get("running") or a.get("ticks", SLOW) >= SLOW or not on_it(a["pos"]) or "breaking" in str(a.get("doing")):
-                break
-            a = await body.attempt("wait", wait=0.3)
-        if a.get("running"):
-            await body.attempt("stop")
-
     async def shut(cells, i):
         """Shut what was opened on something, from the step before it. Whether it is shut."""
         near = {tuple(p + d for p, d in zip(c, s)) for c in cells for s in SIDES} | set(cells)
@@ -372,7 +352,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 todo.insert(0, over)
             for c in todo:
                 # (From where he stands or not at all: not told so, `place` looks for a better spot, and walks or digs its way to it.)
-                await put(c, i)
+                await put_from(body, c, FILL, steps[i])
             # (By what is there, not by what `place` says: gravel that slid in before the block shuts it as well. But where there is gravel
             # more may be on its way, and the gap over it opens only then: so that is looked at once more, a moment later.)
             there = {**{c: await settled(c) for c in cells}, **(await blocks([over]) if over else {})}
@@ -395,7 +375,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         """The gap over a step shut with a block, from that cell of the feet: lava or water that finds its way in there later runs down the
         stair after him. Whether there is none any more."""
         if await gap_over(i):
-            await put(over_step(i), stand)
+            await put_from(body, over_step(i), FILL, steps[stand])
             return firm(await settled(over_step(i)))
         return True
 
