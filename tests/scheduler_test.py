@@ -2184,6 +2184,30 @@ class Playing(unittest.TestCase):
         self.assertTrue(any(j.get("routine") == "scout" for j in fake.all.values()))
         self.assertFalse([j["goal"] for j in fake.all.values() if (j.get("note") or "").startswith("args")])
 
+    def test_barred_ground_by_the_chests_sends_no_more_scouts_than_open_ground(self):
+        """Two at once for each thing, each way once, and none where somebody has looked before; and in the end it is left alone."""
+        fake = Fake(16)
+        kinds, (x, _, z) = ["mod:thing%d@0" % i for i in range(3)], BASE
+        fake.unseen = set(kinds)
+        world = self.world(gather=[{"item": k, "what": k, "seconds": 5, "batch": 16} for k in kinds], avoid=[[x + 4, z - 11, x + 16, z + 3]])
+        for h in "north", "east":
+            world.searched(kinds[0], h + " 256")
+        for k in kinds:
+            self.goal(fake, {k: 8})
+        sched, most = self.sched(fake, world), Counter()
+        scouts = lambda: [j for j in fake.all.values() if j.get("routine") == "scout"]
+        for _ in range(720):
+            fake.now += 5
+            fake.work()
+            sched.tick()
+            most |= Counter(j["args"]["what"] for j in scouts() if j["status"] in ("open", "taken"))
+        self.assertEqual({k: 2 for k in kinds}, dict(most))
+        went = Counter((j["args"]["what"], j["args"]["heading"], j["args"]["far"]) for j in scouts())
+        self.assertEqual({1}, set(went.values()))
+        self.assertEqual({kinds[0]: 14, kinds[1]: 16, kinds[2]: 16}, dict(Counter(w[0] for w in went)))
+        self.assertFalse([w for w in went if w in ((kinds[0], "north", 256), (kinds[0], "east", 256))])
+        self.assertEqual({"blocked"}, {j["status"] for j in fake.all.values() if j.get("routine") == "gather"})
+
     def test_flint_is_there_to_mend_with(self):
         fake = Fake(4)
         agents = fake.do_agents
@@ -2458,6 +2482,29 @@ class Playing(unittest.TestCase):
                     fake.now += 60
                     s.tick()
                     self.assertEqual([one], [j["args"]["at"] for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"])
+
+    def test_a_machine_does_not_stay_with_somebody_who_is_gone(self):
+        """Whatever ends a job posted by hand, others come to the machine again: it fails, or nobody is at it any more."""
+        one = [9, 64, 9]
+        for end in "blocked", "dropped", "open", "he is gone", "he is at nothing":
+            with self.subTest(end):
+                fake = Fake(3, {"gt:copper@0": 3, "gt:tin@0": 1})
+                who = "Zoe" if end != "he is at nothing" else "Body02"
+                hand = fake("job", goal="machine", routine="machine", args={"machine": "alloysmelter", "at": one, "store": BASE}, data={"after": ["j999"]})["job"]["id"]
+                fake("job", id=hand, status="taken", who=who)
+                self.goal(fake, {"gt:bronze@0": 4})
+                s = self.sched(fake, self.world(levels={}, machines={"alloysmelter": {"at": [one]}}))
+                s.rules()
+                s.book.add_recipe({"out": {"gt:bronze@0": 4}, "in": {"gt:copper@0": 3, "gt:tin@0": 1}, "at": "alloysmelter", "ticks": 400})
+                loads = lambda: [j for i, j in fake.all.items() if i != hand and j.get("routine") == "machine"]
+                s.tick()
+                self.assertEqual([], loads())
+                if not end.startswith("he"):
+                    fake("job", id=hand, status=end, note="other: it is broken")
+                fake.now += 90
+                for _ in range(3):
+                    s.tick()
+                self.assertEqual(1, len(loads()))
 
     def collecting(self, fake, at, n=8, machine="furnace", makes="minecraft:coal@1", **more):
         """A job to bring what a machine has made, as the scheduler posts it."""
