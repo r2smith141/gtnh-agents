@@ -159,6 +159,17 @@ class Pictures(unittest.TestCase):
         self.assertGreater(east.spot(5, 1.62, 2.5)[0], 25)  # south is on the right of one who looks east
         self.assertLess(east.spot(5, 3, 0.5)[1], 25)
 
+    def test_named_after_lava_or_water(self):
+        """What is only named so is none; a name nobody foresaw is taken for the thing itself."""
+        for name in ("minecraft:lava@0", "minecraft:flowing_lava@3", "IC2:fluidPahoehoeLava@0", "some:newLava@0"):
+            self.assertTrue(picture.Kind(name).lava and picture.Kind(name).form == picture.LIQUID, name)
+        for name in ("minecraft:water@0", "hydroenergy:tile.water3@0", "GalaxySpace:unknowwater@0"):
+            self.assertTrue(picture.Kind(name).water and picture.Kind(name).form == picture.LIQUID, name)
+        for name in ("TConstruct:LavaTank@0", "TConstruct:LavaTankNether@1", "chisel:lavastone@0", "chisel:waterstone@1", "harvestcraft:watergarden@0"):
+            k = picture.Kind(name)
+            self.assertFalse(k.lava or k.water or k.form == picture.LIQUID, name)
+        self.assertEqual(picture.Kind("etfuturum:lava_cauldron@0").letter, "!")
+
     def test_words(self):
         t = "\n".join(self.lines)
         x, y, z = self.cave.o

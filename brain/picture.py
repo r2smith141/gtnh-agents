@@ -38,7 +38,7 @@ SIDES = {"south": (0, 0), "west": (90, 0), "north": (180, 0), "east": (-90, 0), 
 SOLID, LIQUID, GLASSY, SMALL = range(4)
 # (part of the name, colour, how it is drawn, its letter on the maps); the first that fits.
 LOOKS = (
-    ("lava", (255, 96, 0), LIQUID, "L"), ("water", (48, 104, 224), LIQUID, "W"),
+    ("lava_cauldron", (255, 96, 0), SMALL, "!"), ("lava", (255, 96, 0), LIQUID, "L"), ("water", (48, 104, 224), LIQUID, "W"),
     ("fire", (255, 170, 30), SMALL, "!"), ("cactus", (60, 140, 50), SOLID, "!"),
     ("torch", (255, 225, 110), SMALL, "t"), ("ladder", (170, 130, 80), SMALL, "H"), ("vine", (70, 130, 50), SMALL, "H"),
     ("glass", (200, 230, 235), GLASSY, ""), ("leaves", (62, 122, 48), SOLID, ""), ("ice", (160, 200, 250), GLASSY, ""),
@@ -59,17 +59,24 @@ LOOKS = (
 )
 
 
+# Blocks named after lava or water that are none, as the pack has them (Tinkers' tanks, Chisel's stones, plants, pumps). Any other name
+# with lava or water in it is taken for the thing itself: better a stone too many drawn as lava than lava drawn as stone.
+DRY = re.compile(r"tank|stone|steel|crop|garden|lily|pump|cauldron|obsidian")
+
+
 class Kind:
     def __init__(self, name):
         self.name = name
         bare, _, meta = name.rpartition("@")
         low, meta = bare.lower(), int(meta) if meta.lstrip("-").isdigit() else 0
         self.short = (bare.split(":")[-1] + ("@%d" % meta if meta else "")).replace("tile.", "")
-        self.lava, self.water = "lava" in low and "obsidian" not in low, "water" in low
+        last = low.split(":")[-1]
+        dry = bool(DRY.search(last))
+        self.lava, self.water = "lava" in last and not dry, "water" in last and not dry
         if low == "biomesoplenty:mud" and meta == 1:
             self.short, look = "quicksand", ((186, 160, 90), SOLID, "Q")
         else:
-            look = next((l[1:] for l in LOOKS if l[0] in low.split(":")[-1]), None)
+            look = next((l[1:] for l in LOOKS if l[0] in last and not (dry and l[2] == LIQUID)), None)
         if look is None:
             h = zlib.crc32(low.encode())
             look = ((90 + h % 110, 90 + (h >> 8) % 110, 90 + (h >> 16) % 110), SOLID, "")
