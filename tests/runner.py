@@ -261,6 +261,20 @@ async def side_by_side(w, line):
         ends = [await line.order("wait", run=r["run"], seconds=60) for r in runs]
         check("level_pick: four side by side, at least 8 blocks apart", all(r["state"] == "done" for r in ends) and len(cells) == 4 and all(max(abs(c[0] - d[0]), abs(c[2] - d[2])) >= 8 for c in cells.values() for d in cells.values() if c != d), (cells, ends))
         check("  none stands in another's place, nor takes another's stone", not refused and len(took) >= 160 and all(own for _, own in took), (refused, [t for t in took if not t[1]]))
+        # The home has grown over all that is near, and beside it is a lake: farther out, on dry ground.
+        mine.clear()
+        cells.clear()
+        w.homes, near = [[-26, 60, -26, 26, 68, 26]], dict(w.blocks)
+        w.blocks.update({(x, 63, z): "minecraft:planks@0" if x == 30 else "minecraft:water@0" for x in range(30, 36) for z in range(-6, 7)})
+        w.blocks.update({(x, 63, z): "minecraft:planks@0" for x in range(-46, -36) for z in range(-6, 7)})
+        w.chest["minecraft:cobblestone@0"] = 64
+        run = await line.order("start", body="Ada", routine="level_pick", args={"store": [0, 64, 0]})
+        r = await line.order("wait", run=run["run"], seconds=60)
+        c = cells.get("Ada") or [0, 0, 0]
+        check("  where the home is large and a lake is by it, farther out on dry ground", r["state"] == "done" and -46 <= c[0] <= -37, (c, r))
+        w.homes = []
+        w.blocks.clear()
+        w.blocks.update(near)
         # Somebody stands in the place for a while, and goes on.
         mine.clear()
         cells.clear()
@@ -351,6 +365,12 @@ async def main():
     r = await go("Ada", "smelt", what="minecraft:cobblestone", count=8, store=[0, 64, 0], leave=True)
     check("smelt and leave", r["state"] == "done" and r["result"]["ready_in"] == 85, r)
     r = await go("Bram", "collect", what="minecraft:stone", count=8, from_=[2, 64, 0], store=[0, 64, 0], **{})
+    w.chest["glass_dust@0"] = 2
+    glass = dict(at=[9, 64, 9], put=[{"what": "glass_dust@0", "count": 2}], store=[0, 64, 0], leave=True, steam=21600)
+    w.steam, w.boils = 3000, 3000
+    s = await go("Bram", "machine", **glass)
+    check("machine: loaded once there is steam for all of it", s["state"] == "done" and 2 * w.steam >= 21600 and not w.chest.get("glass_dust@0"), (s, w.steam))
+    w.smeltery.clear()
     check("collect by another", r["state"] == "done" and w.chest["minecraft:stone@0"] == 16, r)
     before = time.monotonic()
     r = await go("Bram", "collect", what="minecraft:stone", count=8, from_=[2, 64, 0], store=[0, 64, 0])
@@ -392,6 +412,12 @@ async def main():
     check("ensure: a chest out of what the store has", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 1, r)
     r = await go("Bram", "ensure", items={"minecraft:chest": 3}, store=[0, 64, 0])
     check("ensure: the logs for it gathered too", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:chest@0") == 3, r)
+    w.deaf = True
+    r = await go("Bram", "ensure", items={"minecraft:stick": 4}, store=[0, 64, 0])
+    check("ensure: says that the recipes could not be read", r["state"] == "failed" and "recipes" in r["why"], r)
+    w.deaf = False  # (And the next time it reads them.)
+    r = await go("Bram", "ensure", items={"minecraft:stick": 4}, store=[0, 64, 0])
+    check("ensure: of two ways the one that can be gone here, not the first", r["state"] == "done" and w.agents["Bram"]["carries"].get("minecraft:stick@0") == 4, r)
     r = await go("Bram", "ensure", items={"gregtech:gt.metatool.01@24": 1}, store=[0, 64, 0])
     check("ensure: says the raw thing it is short of", r.get("kind") == "missing" and r["lacks"] == {"minecraft:flint@0": 2}, r)
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:chest"])
@@ -651,6 +677,12 @@ async def main():
     w.chest.update({"minecraft:cobblestone@0": 400, "minecraft:flint@0": 8})
     r = await go("Ada", "level_pick", store=[0, 64, 0], seconds=90)
     check("  nor does a neighbour who picks up the block each time", r["state"] == "done" and w.agents["Dov"]["carries"]["minecraft:cobblestone@0"] >= 40, r)
+    w.chest["minecraft:coal@0"], had = 9, w.chest.get("minecraft:stone@0", 0)
+    r = await go("Ada", "smelt", what="minecraft:cobblestone", count=8, store=[0, 64, 0])
+    check("smelt: done, though another took half of it out with his", r["state"] == "done" and r["result"] == {"made": 4, "gained": {"minecraft:stone@0": 4}, "others_took": 4} and w.chest["minecraft:stone@0"] == had + 8, r)
+    w.furnace.clear()
+    r = await go("Ada", "collect", what="minecraft:stone", count=8, store=[0, 64, 0], **{"from": [2, 64, 0]})
+    check("collect: does not wait at furnaces that another has emptied", r["state"] == "done" and r["result"] == {"got": 0, "gained": {}, "empty": True, "gone": 8}, r)
     w.thief, w.learns = None, 1 << 30
     # (Two mend at the Tool Station again and again, while a third makes twelve pickaxes at it.)
     count = lambda: sum(w.has(b, "TConstruct:pickaxe") for b in [w.chest, w.station, *(a["carries"] for a in w.agents.values())])
@@ -679,6 +711,7 @@ async def main():
     w.do_mend = was
     w.learns = 100
 
+    w.chest.pop("minecraft:dirt@0", None)  # (Dirt there would do as well: what the runs before put away.)
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])
     check("whoever puts things away keeps four blocks for its own safety", r["state"] == "done" and w.agents["Bram"]["carries"] == {"minecraft:dirt@0": 1, "minecraft:cobblestone@0": 3} and w.chest["minecraft:cobblestone@0"] == 197, (r, w.agents["Bram"], w.chest))

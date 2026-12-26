@@ -105,6 +105,7 @@ public class AgentsMod {
             .register(new LabWorld.Client());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Inbox.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Built.INSTANCE);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Drops.INSTANCE);
         // (Agents hears the server's ticks on one bus and what hurts an agent on the other.)
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Agents.INSTANCE);
         FMLCommonHandler.instance()
@@ -135,6 +136,7 @@ public class AgentsMod {
         Agents.INSTANCE.serverStarted();
         Built.load();
         Board.load();
+        Bubbles.reset();
         Party.load();
         Claims.reset();
         Lab.INSTANCE.load();
@@ -142,6 +144,7 @@ public class AgentsMod {
         if (!httpEnabled) return;
         try {
             http = new Control(bindHost, port, token);
+            Lookup.begin();
             AgentLog.info("control API on " + bindHost + ":" + port + " (MCP at /mcp" + (token.trim().isEmpty() ? "" : ", token asked for") + ")");
         } catch (Exception e) {
             AgentLog.error("control API failed to start", e);

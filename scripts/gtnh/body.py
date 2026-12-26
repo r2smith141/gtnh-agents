@@ -44,6 +44,7 @@ LIGHT = 0.3           # (As hard as leaves are at most: a plant has 0, but `bopG
 BAD = re.compile(r"lava|water|fire|cactus|web|cauldron|hopper", re.I)
 PART = ("got", "gained", "lost", "took", "put", "made", "times")  # (What tells that an order was done in part: all of it again would be too much.)
 GOING = re.compile(r"^going to \S+ at (-?\d+) -?\d+ (-?\d+) ")
+EARTH = "minecraft:dirt"
 
 
 class Body:
@@ -587,9 +588,11 @@ class Body:
     async def pocket(self, store, radius=16, count=4, spare=128):
         """A few blocks to have on it, once the store has plenty: one of them gets a body out of oil, up a wall, or shuts off lava.
         Never a reason to fail."""
-        a = await self.attempt("count", what=[POCKET], store=list(store), radius=radius)
+        a = await self.attempt("count", what=[POCKET, EARTH], store=list(store), radius=radius)
         if a.get("ok") is not False and a["carried"][POCKET] < count and a["stored"][POCKET] >= spare:
-            await self.attempt("fetch", take=[{"what": POCKET, "count": count - a["carried"][POCKET]}], near=list(store), radius=radius)
+            # (Earth if there is any: the cobblestone may lie there for a roof, which would wait for it.)
+            what = EARTH if a["stored"][EARTH] >= count else POCKET
+            await self.attempt("fetch", take=[{"what": what, "count": count - a["carried"][POCKET]}], near=list(store), radius=radius)
 
     async def provide(self, store=None):
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""

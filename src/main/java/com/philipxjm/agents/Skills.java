@@ -592,6 +592,8 @@ final class Skills {
         private final boolean buried;
         /** Where to look about, if not about the agent: [x, y, z]. */
         double[] near;
+        /** Only logs left hanging in the air: the tops of trees cut from below. */
+        boolean hanging;
         /** The uses a wearing tool is left with: the getting ends there (enough to break a way home with). */
         int spare = 10;
 
@@ -623,12 +625,35 @@ final class Skills {
         }
 
         /** What a log costs that hangs too high over the ground (as far as that was seen) to be reached from it: a way has to be built or dug up to it. */
-        private static double high(World w, Scan.Hit c) {
+        private double high(World w, Scan.Hit c) {
             int up = 0;
             for (Block b; up < 32 && (b = Sight.block(w, c.x, c.y - up - 1, c.z)) != null; up++)
                 if (b.getMaterial()
                     .blocksMovement() && !b.isWood(w, c.x, c.y - up - 1, c.z) && !b.isLeaves(w, c.x, c.y - up - 1, c.z)) break;
+            // (The top of the tree it stands at costs little more: from in the trunk's place, or from a block or two put under the feet.)
+            if (Math.max(Math.abs(c.x + 0.5D - p().posX), Math.abs(c.z + 0.5D - p().posZ)) <= 3 && (up == 6 || Inv.count(p(), fill()) > up - 6)) return 0;
             return up <= 5 ? 0 : 20 + 10 * (up - 6);
+        }
+
+        /** Whether a log hangs: none of those it touches, on and on, stands on the ground (what is under them not known: it is not said to). */
+        private static boolean hangs(World w, int x, int y, int z) {
+            Set<Long> met = new HashSet<>();
+            java.util.ArrayDeque<int[]> next = new java.util.ArrayDeque<>();
+            next.add(new int[] { x, y, z });
+            met.add(Burrow.key(x, y, z));
+            while (!next.isEmpty()) {
+                int[] c = next.poll();
+                Block under = Sight.block(w, c[0], c[1] - 1, c[2]);
+                if (under == null || met.size() > 400) return false;
+                if (under.getMaterial()
+                    .blocksMovement() && !under.isWood(w, c[0], c[1] - 1, c[2]) && !under.isLeaves(w, c[0], c[1] - 1, c[2])) return false;
+                for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                    int a = c[0] + dx, b = c[1] + dy, d = c[2] + dz;
+                    Block o = Sight.block(w, a, b, d);
+                    if (o != null && o.isWood(w, a, b, d) && met.add(Burrow.key(a, b, d))) next.add(new int[] { a, b, d });
+                }
+            }
+            return true;
         }
 
         @Override
@@ -649,6 +674,7 @@ final class Skills {
             List<Scan.Hit> hits = new ArrayList<>();
             boolean fresh = false;
             String ended = null, lastWhy = null;
+            boolean treed = false;
             // What stands where somebody has built is left, unless the order says the player asked for it.
             int left = 0;
             String leftWhy = null;
@@ -691,6 +717,7 @@ final class Skills {
                         : Scan.find(w, near[0], near[1], near[2], block, radius, y0, y1, 200 + skip.size(), !buried);
                     for (Scan.Hit h : f.hits) {
                         if (skip.contains(Burrow.key(h.x, h.y, h.z))) continue;
+                        if (hanging && !hangs(w, h.x, h.y, h.z)) continue;
                         String kept = spared(h.x, h.y, h.z);
                         if (kept != null) {
                             skip.add(Burrow.key(h.x, h.y, h.z));
@@ -722,6 +749,9 @@ final class Skills {
                     }
                 }
                 hits.remove(h);
+                // (What was built up to get at a treetop is taken down before the next tree.)
+                if (!raised.isEmpty() && h.block.isWood(w, h.x, h.y, h.z) && Math.max(Math.abs(h.x + 0.5D - p.posX), Math.abs(h.z + 0.5D - p.posZ)) > 3) takeDown(0);
+                treed = h.block.isWood(w, h.x, h.y, h.z);
                 AFTER.put(a, new int[] { w.provider.dimensionId, h.x, h.y, h.z });
                 String id = Agent.blockName(h.block);
                 // (What nothing carried gets the drops of is not gone to: a pick worn out ends the getting here.)
@@ -737,7 +767,8 @@ final class Skills {
                     lastWhy = "lava lies against the " + id + " at " + h.x + " " + h.y + " " + h.z + " (left standing: broken, it would let the lava out)";
                     continue;
                 }
-                Inv.Tool tool = Inv.best(p, h.x, h.y, h.z);
+                worn = Math.max(Inv.WORN, spare);
+                Inv.Tool tool = Inv.fit(p, h.x, h.y, h.z, worn);
                 if (tool.slot >= 0 && spare > 0 && Inv.left(p.inventory.mainInventory[tool.slot]) <= spare) {
                     ItemStack worn = p.inventory.mainInventory[tool.slot];
                     ended = "the " + worn.getDisplayName() + " is all but worn out (" + Inv.left(worn) + " uses left in it): to be mended, or another brought";
@@ -753,6 +784,13 @@ final class Skills {
                     } catch (Failed e) {
                         r = e.answer;
                     }
+                    // (Come to a stand off the middle of its cell, a hair's breadth too far: to the middle, and once more.)
+                    String slid = String.valueOf(r.get("error"));
+                    if (!ok(r) && (slid.contains("is out of reach") || slid.contains("is both in sight and within")) && ok(reach(h.x, h.y, h.z, 200, 2000, !caught(w, h.x, h.y, h.z, 3)))) try {
+                            r = dig(h.x, h.y, h.z, true, 0);
+                        } catch (Failed e) {
+                            r = e.answer;
+                        }
                 }
                 if (!ok(r)) {
                     skip.add(Burrow.key(h.x, h.y, h.z));
@@ -763,6 +801,7 @@ final class Skills {
                 fresh = false;
                 collect(h.x + 0.5D, h.y + 0.5D, h.z + 0.5D, 4.5D, null, 200);
             }
+            if (treed) takeDown(0);
             if (left > 0 && ended != null) ended += "; " + left + " more were left standing where somebody has built (" + leftWhy + "): taken only with \"built\": true, when the player asked for those";
             Map<String, Object> m = ended == null ? Agent.yes() : Agent.no(ended);
             m.put("got", got);

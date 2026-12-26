@@ -13,6 +13,8 @@ LABELS = {"minecraft:log": "Oak Wood"}
 ORES = {"ore:logWood": ("minecraft:log",), "ore:plankWood": ("minecraft:planks",), "minecraft:coal": ("minecraft:coal",), "any:food": ("minecraft:bread",)}
 RECIPES = {"minecraft:planks@0": (2, {"minecraft:log@0": 1}), "minecraft:chest@0": (1, {"minecraft:planks@0": 8}),
            "gregtech:gt.metatool.01@24": (1, {"minecraft:flint@0": 2, "minecraft:stone@0": 5}), "minecraft:string@0": (1, {"Natura:barleyFood@3": 3})}
+# (As in the pack: what is told to be lacking is of the first way, and no twig ever grew here; planks do as well.)
+WAYS = {"minecraft:stick@0": [*((2, {f"StevesCarts:twig@{i}": 1}) for i in range(12)), (4, {"minecraft:planks@0": 2})]}
 
 
 def match(spec, kind):
@@ -42,6 +44,7 @@ class World:
         self.seen |= {(8, 65, 0), (9, 65, 0)}
         self.thief = None
         self.station = {}  # (What lies in the Tool Station: everybody's to take.)
+        self.deaf = False  # (Asked for recipes it gives none, only an error.)
         self.log, self.dug, self.wear, self.learns, self.homes, self.mends, self.shut = [], 0, 0, 100, [], True, set()
 
     def spawn(self, name):
@@ -186,9 +189,10 @@ class World:
 
     async def do_craft(self, a, q):
         kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
-        if kind not in RECIPES:
+        ways = WAYS.get(kind) or [RECIPES[kind]] if kind in WAYS or kind in RECIPES else []
+        if not ways:
             return {"ok": False, "error": f"no crafting recipe makes {q['what']} (see 'recipes' for what does)"}
-        makes, needs = RECIPES[kind]
+        makes, needs = next((w for w in ways if all(a["carries"].get(k, 0) >= n * -(-q["count"] // w[0]) for k, n in w[1].items())), ways[0])
         rounds = -(-q["count"] // makes)
         lack = {k: n * rounds - a["carries"].get(k, 0) for k, n in needs.items() if a["carries"].get(k, 0) < n * rounds}
         if lack:
@@ -231,6 +235,11 @@ class World:
         self.shift(a["carries"], {}, q["fuel"], -(-n // 8))
         if q.get("stay"):
             await self.spend(10 * n)
+            if self.thief:  # (Another who smelts the same takes half of it out with his.)
+                self.chest["minecraft:stone@0"] = self.chest.get("minecraft:stone@0", 0) + n // 2
+                n -= n // 2
+                a["carries"]["minecraft:stone@0"] = a["carries"].get("minecraft:stone@0", 0) + n
+                return {"loaded": q["count"], "furnaces": 1, "took": {"minecraft:stone@0": n}}
             a["carries"]["minecraft:stone@0"] = a["carries"].get("minecraft:stone@0", 0) + n
             return {"loaded": n, "furnaces": 1, "took": {"minecraft:stone@0": n}}
         self.furnace["minecraft:stone@0"], self.lit = n, asyncio.get_running_loop().time()
@@ -380,12 +389,21 @@ class World:
             if at == [6, 64, 0]:
                 n = self.table["metal"]
                 return {"seen": True, "id": "TConstruct:SearedBlock", "meta": 0, "air": False, "tanks": [{"fluid": "iron.molten" if n else None, "amount": n or 0, "capacity": 288}]}
+            if at == [9, 64, 9]:
+                # (A steam machine, its boilers at work. The mod gives GregTech's count, of two litres each.)
+                self.steam = min(16000, self.steam + self.boils)
+                if max(abs(a["pos"][0] - at[0]), abs(a["pos"][2] - at[2])) > 5:
+                    return {"seen": True, "id": "gregtech:gt.blockmachines", "meta": 118, "air": False, "inSight": False}
+                return {"seen": True, "id": "gregtech:gt.blockmachines", "meta": 118, "air": False, "gregtech": {"isActive": False, "getStoredSteam": self.steam, "getSteamCapacity": 16000}}
             if at == [2, 64, 0]:
                 return {"seen": True, "id": "minecraft:lit_furnace", "meta": 2, "air": False}
             return {"seen": True, "id": k.split("@")[0] if k else "minecraft:air", "meta": int(k.split("@")[1]) if k else 0, "air": not k}
         if order == "find":
             h = self.found(a, q["what"], q.get("radius") or 32)
             return {"count": len(h), "nearest": h[:q.get("limit") or 16]}
+        if order == "ground":
+            n = 2 * q.get("radius", 8) + 1  # (Flat all over: the blocks here stand on it, and none is told of.)
+            return {"west": q["at"][0] - n // 2, "north": q["at"][-1] - n // 2, "low": 63, "high": 63, "rows": ["0" * n] * n}
         if order == "count":
             r = {"carried": {w: self.has(a["carries"], w) for w in q["what"]}}
             if q.get("store"):
@@ -393,9 +411,12 @@ class World:
             return r
         if order == "recipes" and "of" in q:
             return {"crafting": [], "machines": [{"machine": "smeltery", "makes": ["144 mB iron.molten"], "takes": ["1 Iron Ingot [minecraft:iron_ingot@0]"]}] if "iron" in q["of"] else []}
+        if order == "recipes" and self.deaf:
+            return {"ok": False, "error": "no answer in 30 s"}
         if order == "recipes":
-            r = RECIPES.get(q["what"] if "@" in q["what"] else q["what"] + "@0")
-            return {"crafting": [{"makes": {"count": r[0]}, "takes": [f"Some Thing [{k}]" for k, n in r[1].items() for _ in range(n)]}] if r else []}
+            kind = q["what"] if "@" in q["what"] else q["what"] + "@0"
+            ways = WAYS.get(kind) or [RECIPES[k] for k in (kind,) if k in RECIPES]
+            return {"crafting": [{"makes": {"count": r[0]}, "takes": [f"Some Thing [{k}]" for k, n in r[1].items() for _ in range(n)]} for r in ways]}
         return None
 
     async def order(self, order, q):

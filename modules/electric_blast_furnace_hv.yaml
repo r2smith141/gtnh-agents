@@ -1,0 +1,159 @@
+name: electric_blast_furnace_hv
+about: The Electric Blast Furnace for recipes of 480 EU, as stainless steel and kanthal are. Four steam turbines of MV send their power through two blocks of thick cable into two energy hatches, and an LV electrolyzer pumps oxygen in.
+status: untested
+size: [6, 5, 7]
+
+legend:
+  F: {is: heatproof_casing}
+  K: {is: cupronickel_coil}
+  C: {is: electric_blast_furnace, facing: north}
+  I: {is: input_bus, facing: north}
+  O: {is: output_bus, facing: north}
+  m: {is: maintenance_hatch, facing: west}
+  g: {is: output_hatch, facing: west}
+  q: {is: input_hatch, facing: east}
+  e: {is: mv_energy_hatch, facing: south}
+  U: {is: muffler_hatch, facing: up}
+  k: {is: copper_cable_4, joins: [e, a, b, c]}
+  a: {is: mv_steam_turbine, facing: east}
+  b: {is: mv_steam_turbine, facing: west}
+  c: {is: mv_steam_turbine, facing: north}
+  p: {is: huge_bronze_pipe, joins: [b]}
+  d: {is: huge_bronze_pipe, joins: [c]}
+  n: {is: huge_bronze_pipe, joins: [c]}
+  r: {is: huge_bronze_pipe, joins: [a]}
+  E: {is: electrolyzer, facing: east, gives: west}
+  w: {is: tin_cable_4, joins: [E]}
+
+layers:
+  - - "......"
+    - ".ICO.."
+    - ".mFqE."
+    - ".gee.."
+    - ".akkb."
+    - "..ccp."
+    - "...dp."
+  - - "......"
+    - ".KKK.."
+    - ".K.Kw."
+    - ".KKK.."
+    - ".r...."
+    - ".rn..."
+    - ".rn..."
+  - - "......"
+    - ".KKK.."
+    - ".K.Kw."
+    - ".KKKw."
+    - "....w."
+    - "....w."
+    - "....w."
+  - - "......"
+    - ".FFF.."
+    - ".FUF.."
+    - ".FFF.."
+    - "......"
+    - "......"
+    - "......"
+  - - "......"
+    - "......"
+    - "......"
+    - "......"
+    - "......"
+    - "......"
+    - "......"
+
+roof: {is: cobblestone, at: 2}      # against the rain; modules.py reckons which cells
+
+ports:
+  # a line for each turbine, since a huge bronze pipe carries 480 L a tick and one turbine drinks 341
+  - {name: steam_a, type: steam, way: in, at: [1, 1, 6], face: south, by: pipe, high: true, rate: 341.3333333333333}
+  - {name: steam_b, type: steam, way: in, at: [2, 1, 6], face: south, by: pipe, high: true, rate: 341.3333333333333}
+  - {name: steam_c, type: steam, way: in, at: [3, 0, 6], face: south, by: pipe, rate: 341.3333333333333}
+  - {name: steam_d, type: steam, way: in, at: [4, 0, 6], face: south, by: pipe, rate: 341.3333333333333}
+  - {name: power, type: power, way: in, at: [4, 2, 6], face: south, by: pipe, rate: 3}
+  - {name: load, type: item, way: in, at: [1, 0, 1], face: north, by: hand, takes: "the dust, and an integrated circuit set to 11"}
+  - {name: metal, type: item, way: out, at: [3, 0, 1], face: north, by: hand}
+  - {name: ore, type: item, way: both, at: [4, 0, 2], face: east, by: hand, takes: cassiterite sand dust, gives: tin dust}
+  - {name: gas, type: fluid, way: out, at: [1, 0, 3], face: west, by: hand, gives: carbon dioxide in cells}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [5, 1, 0], why: a body stands here to load it}
+  - {at: [0, 0, 1], to: [0, 1, 3], why: "the maintenance hatch and the gas are got at from here"}
+  - {at: [5, 0, 1], to: [5, 1, 3], why: "the electrolyzer is used from here"}
+  - {at: [2, 4, 2], why: the smoke goes out here}
+
+runs:                   # an ingot of kanthal takes 1000 L of oxygen in 900 ticks, and the electrolyzer makes 13636
+  - {at: [2, 0, 1], recipe: kanthal, duty: 1}
+  - {at: [2, 0, 1], recipe: stainless, duty: 0}
+  - {at: [2, 0, 1], recipe: steel_iron, duty: 0}
+  - {at: [1, 0, 4], recipe: spin_mv, duty: 1}
+  - {at: [4, 0, 4], recipe: spin_mv, duty: 1}
+  - {at: [2, 0, 5], recipe: spin_mv, duty: 1}
+  - {at: [3, 0, 5], recipe: spin_mv, duty: 1}
+  - {at: [4, 0, 2], recipe: split_tin, duty: 0.1}
+
+setup:                  # an LV pump as a cover, which gives into the input hatch
+  - {use: "gregtech:gt.metaitem.01@32610", side: west, sneak: true, at: [4, 0, 2]}
+
+finish:                 # by the builder, straight after the last block. It is no part of what a saved build keeps
+  - &tape {use: "gregtech:gt.metaitem.01@32764", side: west, at: [1, 0, 2]}
+
+steps:
+  - The pump goes on the electrolyzer's west side, which the furnace's input hatch hides. So set the electrolyzer and its pump before that hatch.
+  - Place the controller last and mend it at once.
+
+tend:
+  - NEVER join the tin cable to the copper one. 128 volts blow up the electrolyzer.
+  - Of the turbines' 512 EU 504 come through the cable, and the furnace draws 480 when fully mended, 534 with one repair left out. So it needs all six, or the duct tape.
+  - Load it only once all four turbines are full. Short of steam in the middle of a recipe it loses the recipe and turns itself off, until a soft mallet turns it on again.
+  - It drinks 1365 L of steam a tick, which is 91 high pressure boilers. Thirty of them and one large bronze boiler make 1410, and the pump for the boiler's water wants 75 of it, so that falls short. Give it two large bronze boilers, each on two of its four lines.
+  - Kanthal wants 1800 degrees and cupronickel coils give 1801. It comes out hot, 45 s an ingot, and must be cooled in a chemical bath. Touching it burns.
+  - Stainless steel takes 60 s an ingot. Each ingot of either takes 1000 L of oxygen, which is one and a half cassiterite sand dust.
+  - A recipe of 120 EU goes at twice the speed here, for four times the power.
+  - The circuit in the input bus is not used up.
+
+tests:
+  - name: stainless_steel
+    about: Mended, on 1368 L of steam a tick and the electrolyzer's oxygen, it makes a stainless steel ingot in 1200 ticks.
+    ticks: 2800
+    steps:
+      - *tape
+      - &one {fluid: steam, count: 342, at: [1, 1, 6], every: 1}
+      - &two {fluid: steam, count: 342, at: [2, 1, 6], every: 1}
+      - &three {fluid: steam, count: 342, at: [3, 0, 6], every: 1}
+      - &four {fluid: steam, count: 342, at: [4, 0, 6], every: 1}
+      - &feed {eu: 32, amps: 2, at: [4, 2, 6], every: 1}
+      - &ore {put: "gregtech:gt.metaitem.01@2937", count: 3, slot: 5, at: [4, 0, 2], tick: 200}
+      - &circuit {put: "gregtech:gt.integrated_circuit@11", at: [1, 0, 1], tick: 1000}
+      - {put: "gregtech:gt.metaitem.01@2306", count: 1, at: [1, 0, 1], tick: 1000}
+    expect:
+      - {field: mMachine, at: [2, 0, 1]}
+      - {item: "ore:ingotStainlessSteel", min: 1, max: 1, at: [3, 0, 1]}
+  - name: kanthal
+    about: The coils are hot enough for kanthal, and two come out hot in 900 ticks each.
+    ticks: 3300
+    steps:
+      - *tape
+      - *one
+      - *two
+      - *three
+      - *four
+      - *feed
+      - *ore
+      - *circuit
+      - {put: "gregtech:gt.metaitem.01@2312", count: 2, at: [1, 0, 1], tick: 1000}
+    expect:
+      - {item: "ore:ingotHotKanthal", min: 2, max: 2, at: [3, 0, 1]}
+  - name: half_the_steam
+    about: With steam on two of its lines only it cannot do it, and loses the ingot. This is why it has two boilers.
+    ticks: 2800
+    steps:
+      - *tape
+      - *one
+      - *two
+      - *feed
+      - *ore
+      - *circuit
+      - {put: "gregtech:gt.metaitem.01@2306", count: 1, at: [1, 0, 1], tick: 1000}
+    expect:
+      - {item: "ore:ingotStainlessSteel", max: 0, at: [3, 0, 1]}

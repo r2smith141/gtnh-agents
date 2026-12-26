@@ -145,7 +145,22 @@ console("setblock %d %d %d minecraft:stone" % (X + 1, Y + 2, Z), "setblock %d %d
 time.sleep(2)
 check("region: it is remembered as it was seen", cell(*ore).startswith(ORE), cell(*ore))
 check("find: the change is not known", near(TREASURE) == 0)
-console("setblock %d %d %d %s" % (*ore, ORE))
+# (Lapis has another number in a hand than among what falls out of it. An answer that was another one now would tell of the change.)
+LAPIS = "minecraft:lapis_ore"
+told = lambda: [me("block", at=list(ore)), [{k: v for k, v in h.items() if k != "distance"} for h in me("find", what=LAPIS, radius=12, y=[Y - 6, Y + 12]).get("nearest", ())]]
+console("setblock %d %d %d %s" % (*ore, LAPIS), "setblock %d %d %d minecraft:air" % (X + 1, Y + 2, Z))
+time.sleep(2)
+before = told()
+console("setblock %d %d %d minecraft:stone" % (X + 1, Y + 2, Z))
+time.sleep(2)
+console("setblock %d %d %d minecraft:gold_block" % ore)
+time.sleep(2)
+check("block and find: they answer as before the change, to the last number", before[0].get("id") == LAPIS and len(before[1]) == 1 and told() == before, [before, told()])
+# (The ore again, and seen once more: it is remembered below.)
+console("setblock %d %d %d %s" % (*ore, ORE), "setblock %d %d %d minecraft:air" % (X + 1, Y + 2, Z))
+time.sleep(2)
+console("setblock %d %d %d minecraft:stone" % (X + 1, Y + 2, Z))
+time.sleep(2)
 
 print("-- a way dug on through what is not seen")
 # (A Tinkers one: no other digs in this pack.)
@@ -317,6 +332,98 @@ r = me("wait", wait=40)
 check("collect: the far one fell before it was gone for", at < 8.5, at)
 check("collect: it goes to where the thing was seen last", abs(me("state")["pos"][0] - FALL - 0.5) < 2, [me("state")["pos"], FALL])
 check("collect: and does not know where it went", r.get("pickedUp") == 1 and cell(FALL, Y + 1, Z) == "unseen", [r, cell(FALL, Y + 1, Z)])
+me("despawn")
+
+print("-- a dropped thing that comes to its end out of sight")
+X, Y, Z = fresh_place()
+FALL = X + 13
+lines = []
+for x in range(-2, 17):
+    for y in range(-1, 8):
+        for z in range(-2, 3):
+            hall, shaft = 0 <= x <= 13 and y in (4, 5) and z == 0, x == 13 and y in (0, 1, 2) and z == 0
+            lines.append("setblock %d %d %d minecraft:%s" % (X + x, Y + y, Z + z, "lava" if shaft and y == 0 else "air" if hall or shaft else "stone"))
+console(*lines)
+time.sleep(4)
+me("spawn")
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 4, Z + 0.5))
+time.sleep(2)
+console(*["summon Item %.1f %.1f %.1f {Item:{id:264,Count:1,Damage:0}}" % (x + 0.5, Y + 4.2, Z + 0.5) for x in (X + 7, FALL)])
+time.sleep(1.5)
+me("collect", range=16, what="minecraft:diamond", wait=0)
+time.sleep(0.4)
+console("setblock %d %d %d minecraft:air" % (FALL, Y + 3, Z))
+time.sleep(1)
+console("setblock %d %d %d minecraft:stone" % (FALL, Y + 3, Z))
+r = me("wait", wait=40)
+check("collect: it goes there though the thing has burnt", abs(me("state")["pos"][0] - FALL - 0.5) < 2.6 and r.get("pickedUp") == 1, [me("state")["pos"], FALL, r])
+me("despawn")
+
+print("-- a place to touch a block from, and what lies between")
+X, Y, Z = fresh_place()
+# Two halls with rock between, and in it, behind a niche of the near hall, a block that is seen from the far one only.
+lines = []
+for x in range(-2, 13):
+    for y in range(-1, 5):
+        for z in range(-2, 8):
+            hall = 0 <= x <= 10 and y in (1, 2) and z in (0, 4)
+            niche = x == 7 and y in (1, 2) and z in (1, 2)
+            lines.append("setblock %d %d %d minecraft:%s" % (X + x, Y + y, Z + z, "air" if hall or niche else "gold_block" if (x, z) == (7, 3) and y in (1, 2) else "stone"))
+console(*lines)
+time.sleep(4)
+me("spawn")
+console("gamemode 0 " + NAME, "tp %s %.1f %d %.1f" % (NAME, X + 7.5, Y + 1, Z + 4.5))
+time.sleep(2)
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 0.5))
+time.sleep(2)
+gold = [X + 7, Y + 2, Z + 3]
+check("the block is known, what is before it is not", cell(*gold).startswith("minecraft:gold") and cell(X + 7, Y + 2, Z + 2) == "unseen", [cell(*gold), cell(X + 7, Y + 2, Z + 2)])
+r = me("goto", block=gold, walk=True, wait=20)
+# (It may walk nearer and look, and know one then: known from the start, it would be one search.)
+check("goto: a place to touch it from is found by looking only", r.get("arrived") is not True or r["searches"] > 1, r)
+console("tp %s %.1f %d %.1f" % (NAME, X + 7.5, Y + 1, Z + 0.5))
+time.sleep(2)
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 0.5))
+time.sleep(1)
+r = me("goto", block=gold, walk=True, wait=20)
+check("goto: and one is, once the niche was looked into", r.get("arrived") is True, r)
+
+print("-- a way over what was seen and has changed since")
+me("despawn")
+X, Y, Z = fresh_place()
+# A hall three high with a slab across it (stepped over; a whole block there would shut the way), and a side room to be out of sight in.
+lines = []
+for x in range(-2, 13):
+    for y in range(-1, 6):
+        for z in range(-2, 7):
+            hall, side = 0 <= x <= 10 and 1 <= y <= 3 and z == 0, x == 0 and 1 <= y <= 3 and 0 < z <= 4
+            lines.append("setblock %d %d %d minecraft:%s" % (X + x, Y + y, Z + z, "stone_slab" if (x, y, z) == (5, 1, 0) else "air" if hall or side else "stone"))
+console(*lines)
+time.sleep(4)
+me("spawn")
+console("gamemode 0 " + NAME, "tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 0.5))
+time.sleep(2)
+r = me("goto", to=[X + 9.5, Y + 1, Z + 0.5], walk=True, wait=20)
+check("goto: over the slab", r.get("arrived") is True, r)
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 4.5))
+time.sleep(1.5)
+console("setblock %d %d %d minecraft:wooden_slab" % (X + 5, Y + 1, Z))
+time.sleep(1)
+seen = cell(X + 5, Y + 1, Z)
+r = me("goto", to=[X + 9.5, Y + 1, Z + 0.5], walk=True, wait=20)
+check("goto: that it is another slab by now changes nothing before it is seen", seen.startswith("minecraft:stone_slab") and r.get("arrived") is True and r["searches"] == 1, [seen, r])
+console("tp %s %.1f %d %.1f" % (NAME, X + 0.5, Y + 1, Z + 4.5))
+time.sleep(1.5)
+console("setblock %d %d %d minecraft:air" % (X + 5, Y + 1, Z))
+time.sleep(1)
+r = me("goto", to=[X + 9.5, Y + 1, Z + 0.5], walk=True, wait=20)
+check("goto: that it is gone is found out on the way, and gone on from", r.get("arrived") is True and r["ticks"] < 110, r)
+
+print("-- orders about a cell nobody has seen")
+hid = [X + 3, Y + 1, Z + 6]
+for order, q in (("through", {}), ("cast", {}), ("portal", {})):
+    r = me(order, at=hid, wait=20, **q)
+    check(order + ": says only that nobody has seen it", not r["ok"] and "nobody has seen" in r["error"], r)
 me("despawn")
 print("%d failed" % len(failed) if failed else "all passed")
 sys.exit(bool(failed))

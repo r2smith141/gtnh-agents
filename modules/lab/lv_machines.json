@@ -1,4 +1,4 @@
-{"name": "lv_machines", "status": "passed", "corner": [13, 0, 14],
+{"name": "lv_machines", "status": "untested", "corner": [13, 0, 14],
  "about": "An assembler, an electrolyzer, a fluid extractor, a bender and a wiremill on one cable. They make what the electric blast furnace is built of, and its oxygen.",
  "do": [
   {"place": "gregtech:gt.blockmachines@211", "facing": "north", "output": "up", "at": [13, 0, 15]},
@@ -12,7 +12,19 @@
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["north", "west", "east"], "at": [16, 0, 16]},
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["north", "west"], "at": [17, 0, 16]},
   {"place": "gregtech:gt.blockmachines@1248", "connect": ["down", "up"], "at": [13, 1, 16]},
-  {"place": "gregtech:gt.blockmachines@1248", "connect": ["down"], "at": [13, 2, 16]}],
+  {"place": "gregtech:gt.blockmachines@1248", "connect": ["down"], "at": [13, 2, 16]},
+  {"place": "minecraft:cobblestone", "at": [13, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [15, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [17, 2, 14]},
+  {"place": "minecraft:cobblestone", "at": [12, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [13, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [14, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [15, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [16, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [17, 2, 15]},
+  {"place": "minecraft:cobblestone", "at": [18, 2, 15]}],
  "tests": [
   {"name": "each_does_its_work", "about": "On 4 amps at the port all five make their first thing.", "ticks": 2600,
    "steps": [
@@ -56,4 +68,13 @@
     {"put": "gregtech:gt.blockframes@302", "slot": 6, "at": [13, 0, 15]}],
    "expect": [
     {"item": "gregtech:gt.metaitem.01@30013", "min": 1, "at": [14, 0, 15]},
-    {"item": "ore:plateIron", "max": 0, "at": [16, 0, 15]}]}]}
+    {"item": "ore:plateIron", "max": 0, "at": [16, 0, 15]}]},
+  {"name": "in_the_rain", "about": "Ten minutes of rain, in which each machine that it reached would take fire or burst about twelve times. All stand.", "ticks": 12000,
+   "steps": [
+    {"rain": true}],
+   "expect": [
+    {"block": "gregtech:gt.blockmachines@211", "at": [13, 0, 15]},
+    {"block": "gregtech:gt.blockmachines@371", "at": [14, 0, 15]},
+    {"block": "gregtech:gt.blockmachines@511", "at": [15, 0, 15]},
+    {"block": "gregtech:gt.blockmachines@221", "at": [16, 0, 15]},
+    {"block": "gregtech:gt.blockmachines@351", "at": [17, 0, 15]}]}]}
