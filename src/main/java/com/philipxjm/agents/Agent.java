@@ -929,9 +929,9 @@ final class Agent {
             m.put("name", e.getCommandSenderName());
             m.put("pos", new double[] { r(e.posX), r(e.posY), r(e.posZ) });
             m.put("distance", r(p.getDistanceToEntity(e)));
-            if (e instanceof EntityLivingBase) m.put("health", r(((EntityLivingBase) e).getHealth()));
-            // (No more than is told already: what is not seen is heard, or it would not be here.)
+            // (What is not seen is heard, or it would not be here. How hurt it is, nobody hears.)
             m.put("seen", seen);
+            if (seen && e instanceof EntityLivingBase) m.put("health", r(((EntityLivingBase) e).getHealth()));
             if (e instanceof IMob) m.put("monster", true);
             if (e instanceof EntityItem) m.put("item", stack(((EntityItem) e).getEntityItem()));
             out.add(m);
