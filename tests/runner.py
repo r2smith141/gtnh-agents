@@ -358,13 +358,15 @@ async def main():
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
     check("gather: no tool for it", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"axe@0": 1}, r)
     w.chest["axe@0"] = 1
+    began = len(w.log)      # (By the run itself, not by the last dozen orders: a slower machine looks after him more often in between.)
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
-    check("gather: the tool fetched, and brought back", r["state"] == "done" and w.chest.get("axe@0") == 1 and ("fetch" in [o for o, _ in w.log[-12:]]), (r, w.chest))
+    check("gather: the tool fetched, and brought back", r["state"] == "done" and w.chest.get("axe@0") == 1 and ("fetch" in [o for o, _ in w.log[began:]]), (r, w.chest, [o for o, _ in w.log[began:]]))
     del w.chest["axe@0"]
     w.chest.update({"minecraft:axe@50": 1, "minecraft:axe@7": 1})
     w.agents["Bram"]["carries"]["minecraft:axe@55"] = 1
+    began = len(w.log)
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["minecraft:axe"], worn={"minecraft:axe": ["minecraft:axe@50", "minecraft:axe@55"]}, fresh={"minecraft:axe": "minecraft:axe@7"})
-    check("gather: a worn tool in the hand counts for none, and the fresh one is fetched", r["state"] == "done" and ["minecraft:axe@7"] in [[t["what"] for t in q["take"]] for o, q in w.log[-20:] if o == "fetch"], (r, w.log[-20:]))
+    check("gather: a worn tool in the hand counts for none, and the fresh one is fetched", r["state"] == "done" and ["minecraft:axe@7"] in [[t["what"] for t in q["take"]] for o, q in w.log[began:] if o == "fetch"], (r, w.log[began:]))
     w.agents["Bram"]["carries"].clear()
     for k in [k for k in w.chest if "axe" in k]:
         del w.chest[k]
