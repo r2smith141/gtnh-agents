@@ -106,19 +106,19 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Material | To MV | To HV |
 |---|---|---|
 | Clay | 23,572 | 29,468 |
-| Raw Coal Ore | 2,070 | 12,894 |
-| Raw Chalcopyrite Ore | 3,717 | 7,191 |
-| Raw Brown Limonite Ore | 3,662 | 4,505 |
-| Sand | 2,728 | 3,864 |
-| Cobblestone | 2,360 | 2,396 |
-| Sticky Resin | 1,086 | 2,007 |
-| Logs | 791 | 1,467 |
+| Raw Coal Ore | 2,086 | 12,908 |
+| Raw Chalcopyrite Ore | 3,768 | 7,242 |
+| Raw Brown Limonite Ore | 3,668 | 4,511 |
+| Sand | 2,730 | 3,866 |
+| Cobblestone | 2,315 | 2,351 |
+| Sticky Resin | 1,102 | 2,023 |
+| Logs | 803 | 1,479 |
 | Raw Gypsum Ore | 1,440 | 1,440 |
 | Raw Calcite Ore | 1,440 | 1,440 |
-| Gravel | 1,052 | 1,368 |
+| Gravel | 1,054 | 1,370 |
 | Raw Cassiterite Sand Ore | 563 | 1,004 |
-| Raw Redstone Ore | 496 | 1,009 |
-| Raw Sulfur Ore | 558 | 672 |
+| Raw Redstone Ore | 502 | 1,015 |
+| Raw Sulfur Ore | 564 | 678 |
 | Raw Ruby Ore | 0 | 282 |
 | Raw Gold Ore | 26 | 201 |
 | Raw Garnierite Ore | 134 | 192 |
@@ -145,7 +145,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Ender Pearl | 0 | 1 |
 | Raw Cobaltite Ore | 0 | 1 |
 | Dirt | 0 | 1 |
-| Steel Ingot | 961 | 1,555 |
+| Steel Ingot | 967 | 1,561 |
 
 Four fifths of the added coal is for the boilers. The electricity from the first MV turbine on comes to 128 million EU, two
 fifths of it for kanthal in the furnace, and that burns some 7,000 coal. The goals ask for a third more. Charcoal does as well.

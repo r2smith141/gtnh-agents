@@ -49,7 +49,7 @@ Builder, 10 to 13 a Stencil Table. Then in this order, leaving out what does not
 ## The goal
 
 1. A Basic Steam Turbine, the first LV machine: 32 steel.
-2. A Basic Wiremill, then a Basic Bending Machine, which the quest book advises first: 69 steel more.
+2. A Basic Wiremill, then a Basic Bending Machine, which the quest book advises first: 76 steel more.
 
 ## What decides the time
 
@@ -112,22 +112,22 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
 | Clay | 2,232 | 5,648 |
-| Raw Chalcopyrite Ore | 429 | 845 |
-| Raw Brown Limonite Ore | 516 | 1,011 |
-| Sand | 576 | 704 |
-| Cobblestone | 357 | 727 |
-| Gravel | 225 | 357 |
+| Raw Chalcopyrite Ore | 429 | 896 |
+| Raw Brown Limonite Ore | 516 | 1,018 |
+| Sand | 576 | 706 |
+| Cobblestone | 342 | 682 |
+| Gravel | 225 | 359 |
 | Raw Cassiterite Sand Ore | 74 | 125 |
 | Raw Gypsum Ore | 120 | 360 |
 | Raw Calcite Ore | 120 | 360 |
-| Raw Coal Ore | 66 | 212 |
+| Raw Coal Ore | 66 | 228 |
 | Logs | 151 | 273 |
-| Sticky Resin | 30 | 130 |
-| Raw Sulfur Ore | 98 | 98 |
-| Raw Redstone Ore | 24 | 56 |
+| Sticky Resin | 30 | 140 |
+| Raw Sulfur Ore | 20 | 104 |
+| Raw Redstone Ore | 24 | 61 |
 | Diamond | 2 | 4 |
 | Zinc Gravel Ore | 1 | 1 |
-| Steel Ingot | 32 | 101 |
+| Steel Ingot | 32 | 108 |
 
 Also two blank patterns for the brick forms (five from nothing, with the three for the flint pickaxe) and about 113 buckets of water (173 for all), not counting the 16 that fill
 each boiler. Water in the open is finite, so work by a large lake.
