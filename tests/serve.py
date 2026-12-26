@@ -40,5 +40,17 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             out.close()
             seen = pathlib.Path(tmp, "seen").read_text(encoding="utf-8", errors="replace")
             check("  the window shows the last line too", seen.rstrip().endswith("is off"), seen[-200:])
+    # The runner is not started again: what it ended with is passed on, whether the window takes anything or not.
+    for window, code in ("one that takes nothing", 3), ("a usual one", 3), ("a usual one", 0):
+        log = run / "logs" / "runner.log"
+        log.unlink(missing_ok=True)
+        go = "import sys; sys.path.insert(0, r'%s'); import serve; serve.WHAT = {'runner': ['-c', %r]}; serve.serve('runner')" % (run, "for i in range(4000): print(f'line {i} ' + 'x' * 80)\nraise SystemExit(%d)" % code)
+        p = subprocess.Popen([sys.executable, "-B", "-c", go], stdout=subprocess.PIPE if "nothing" in window else subprocess.DEVNULL)
+        try:
+            check(f"{window}: the runner ends with {code}, and so does this", p.wait(15) == code, p.returncode)
+        except subprocess.TimeoutExpired:
+            check(f"{window}: the runner ends with {code}, and so does this", False)
+            p.kill()
+        check("  with all its lines in the log", log.read_text(encoding="utf-8").count(" line ") == 4000)
 print("bad:", bad)
 sys.exit(bad > 0)

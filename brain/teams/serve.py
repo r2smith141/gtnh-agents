@@ -4,7 +4,8 @@
 
 --check only says whether the play server answers. Ctrl+C ends it, and so does stop-scheduler.cmd for the scheduler. A scheduler that
 ends by itself is started again after 5 seconds; when and how it ended is in logs/scheduler.log. A click in its window, which selects text
-there and stops all that writes to it, stops neither: what the window does not take in time is only in the log."""
+there and stops all that writes to it, stops neither: what the window does not take in time is only in the log. Its own exit code is that
+of what ended by itself, and 0 when it was told to end."""
 import json, os, queue, subprocess, sys, threading, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -34,13 +35,13 @@ def window():
         except queue.Full:
             pass
 
-    def rest(seconds):
+    def rest(seconds, code):
         """At the end: the last lines too, if the window takes them."""
         end = time.monotonic() + seconds
         while lines.unfinished_tasks and time.monotonic() < end:
             time.sleep(0.02)
         if lines.unfinished_tasks:
-            os._exit(0)     # (Else Python would wait for the one that waits for the window.)
+            os._exit(code)     # (Else Python would wait for the one that waits for the window.)
 
     threading.Thread(target=show, daemon=True).start()
     return put, rest
@@ -77,9 +78,12 @@ def serve(name):
         while not stopped.is_set():
             if os.path.exists(halt):
                 stopped.set()
-                os.remove(halt)
                 for p in child:
                     p.terminate()
+                try:
+                    os.remove(halt)
+                except OSError:
+                    pass            # (Whoever wrote it has it open still: it goes at the next start.)
             time.sleep(0.5)
 
     threading.Thread(target=watch, daemon=True).start()
@@ -93,6 +97,8 @@ def serve(name):
         while not stopped.is_set():
             p = subprocess.Popen([sys.executable, "-u", *WHAT[name]], cwd=CLONE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
             child[:] = [p]
+            if stopped.is_set():
+                p.terminate()       # (told to end just as this one was started)
             say("-- %s started" % name)
             while True:
                 try:
@@ -111,7 +117,10 @@ def serve(name):
             except KeyboardInterrupt:
                 stopped.set()
         say("-- %s is off" % name)
-    rest(1)
+    # (Told to end, it ended well, whatever the code of what was ended. A crash has a number on Windows that is too large to pass on.)
+    code = 0 if stopped.is_set() else code if 0 <= code < 256 else 1
+    rest(1, code)
+    sys.exit(code)
 
 
 if __name__ == "__main__":
