@@ -33,6 +33,7 @@ LOOSE = re.compile(r"gravel|sand(?!stone)|falling", re.I)
 RUBBLE = re.compile(r"cobble|:(?:dirt|stone|gravel|sand|flint|netherrack|end_stone)(?:@|$)|blockstones|blockgranites", re.I)  # (No ore's drop. A diamond is not GregTech's own.)
 STAYS = ("a cave", "a cave under the floor", "ore all over the way", "loose ground that keeps coming down")  # with 'stay' he waits at these
 LANDS = 8    # tenths of a second that loose ground is given to come down
+SLOW = 40    # ticks that a block may take from his own cell, two seconds where the server keeps up
 FALLS = 24   # so much gravel may come down into one cell
 
 
@@ -334,13 +335,19 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         """A block put there from that cell of the way, if he stands in it. Not in it any more (a current took him along), he may walk back,
         one short try; else there is no order: `place` told of a cell he is not in walks and digs its way to it."""
         s = steps[i]
-        on_it = lambda pos: [int(v // 1) for v in pos] == list(s)
+        # (By the mod's own measure of the feet's cell: on farmland, mud or soul sand they are a little under the height of the cell.)
+        on_it = lambda pos: [int(v // 1) for v in (pos[0], pos[1] + 0.2, pos[2])] == list(s)
         if not on_it((await body.pulse())["pos"]):
             await body.attempt("goto", to=[s[0] + 0.5, s[1], s[2] + 0.5], range=0.4, walk=True, maxFall=1, ticks=40)
             if not on_it((await body.pulse())["pos"]):
                 return
-        # (A block takes half a second. Longer, and he is on his way back to the cell, however far round and through whatever rock that is.)
+        # (A block takes seven ticks. After a good second he may be on his way back to the cell, however far round and through whatever rock
+        # that is: that is ended. But where he still stands in it, it is the server that is slow, and a hole on lava would never be shut.)
         a = await body.attempt("place", at=list(c), what=FILL, from_=list(s), wait=1.2)
+        for _ in range(20):
+            if not a.get("running") or a.get("ticks", SLOW) >= SLOW or not on_it(a["pos"]) or "breaking" in str(a.get("doing")):
+                break
+            a = await body.attempt("wait", wait=0.3)
         if a.get("running"):
             await body.attempt("stop")
 
