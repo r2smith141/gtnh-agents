@@ -615,8 +615,9 @@ class Scheduler:
                         s.chest.take(k, takes[k])
                 for k in d.get("tools") or ():
                     # (One borrowed is out of the chest while the job lasts; till it is, it is spoken for.)
+                    # (One that wears by its number is the very one he was told of: else the next was sent for the same.)
                     if not (mine.have(k) or s.tools[who].have(k)):
-                        s.chest.take(k, 1)
+                        s.chest.take(next((i for i in d.get("lent") or () if s.chest[i] > 0 and self.book.kinds.match(k, i)), k), 1)
                 for item in list(mine):
                     if any(self.book.kinds.match(k, item) for k in (*takes, *(d.get("makes") or {}))):
                         del mine[item]
@@ -1437,6 +1438,8 @@ class Scheduler:
             d["spill"] = r.spill
         if tools:
             d["tools"] = list(tools)
+            if lent := [i for k in tools if uses(k) is not None and (i := self.fit_tool(s, r, k, runs))]:
+                d["lent"] = lent
         item, fills = next(iter(makes)), 0
         base = s.config["base"]
         if s.room is not None:

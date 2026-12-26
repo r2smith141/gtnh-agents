@@ -35,10 +35,12 @@ async def resin(body, what, count, near, radius, store, avoid):
     try:
         return await body.run.routines.bind("tap", {"count": count, "near": near, "radius": min(radius, 48), "store": store, "avoid": list(avoid)})(body)
     except Failed as f:
+        # (Worn out on the way, the treetap ends it as the last wet spot does: what came till then is in the store.)
+        got = body.result.get("got")
+        if got and (f.kind == "unseen" and near or f.kind == "missing"):
+            return {"got": got}
         if f.kind != "unseen" or not near:
             raise
-        if got := body.result.get("got"):
-            return {"got": got}
         if near == store or not (await body.attempt("find", what=what, radius=min(radius, 48) + 16, limit=1)).get("nearest"):
             raise
         # (There are trees, tapped out: nobody need look for the first one. In these words the next is sent to others.)
