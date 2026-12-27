@@ -661,5 +661,26 @@ async def wet(o, **a):
 w.attempt, w.drowns = wet, 25
 r = go(w)
 check("short of air under water: the dig is left at once, and he goes up by the stair", (r["stopped"] or {}).get("why", "").startswith("water: he was short of air") and w.breath >= 160 and r["walked_up"] is True and 5 < r["steps"] < 15 and w.pos == tuple(STORE), (r, w.breath, w.pos))
+
+
+class LateTop(World):
+    """The cell over the one just dug is told as gravel for some looks yet, and one side of the cell under it lies behind the gravel that came down."""
+    lags = 6
+
+    async def block(self, at):
+        if tuple(at) == (6, 61, 4) and not self.open((5, 61, 4)):
+            return {"ok": True, "seen": False}
+        if tuple(at) == (5, 62, 4) and self.get((5, 62, 4)) == "air" and self.lags:
+            self.lags -= 1
+            return {"ok": True, "seen": True, "id": "minecraft:gravel", "air": False, "hardness": 1}
+        return await super().block(at)
+
+
+for what in "lava", "flowing_water":
+    w = LateTop()
+    w.cells.update({(5, y, 4): "minecraft:gravel" for y in (60, 61, 62)})
+    w.put((5, 62, 5), what)
+    r = go(w)
+    check(f"gravel slides down inside the step and leaves its top cell open, {what} beside that: that one is shut as well", r["stopped"] and r["stopped"]["shut"] is True and r["stopped"]["step"] == 5 and not any(w.open((5, y, 4)) for y in (60, 61, 62)), (r, [w.get((5, y, 4)) for y in (60, 61, 62)]))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
 sys.exit(bool(FAILS))
