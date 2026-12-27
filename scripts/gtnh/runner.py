@@ -7,6 +7,7 @@ import inspect
 import json
 import os
 import pathlib
+import sys
 import threading
 import time
 import traceback
@@ -23,6 +24,25 @@ OVER = ("done", "failed", "stuck", "stopped")
 
 class Hogging(Exception):
     """Raised inside a script that kept every other one waiting."""
+
+
+def lasting(main):
+    """asyncio.run; but a Hogging that hits the loop itself, and nobody's script, does not end it."""
+    with asyncio.Runner() as loop:
+        whole = None
+
+        async def go():
+            nonlocal whole
+            whole = whole or asyncio.ensure_future(main)
+            return await whole
+
+        while True:
+            try:
+                return loop.run(go())
+            except Hogging:
+                if whole is None or whole.done():
+                    raise
+                print("a Hogging hit no script: on it goes", flush=True)
 
 
 class No(Exception):
@@ -488,13 +508,35 @@ class Runner:
             self.beat = time.monotonic()
             await asyncio.sleep(0.5)
 
+    async def always(self, what):
+        """What the runner cannot be without, begun again when a Hogging hit it."""
+        while True:
+            try:
+                return await what()
+            except Hogging:
+                print(f"a Hogging hit {what.__name__}: begun again", flush=True)
+
+    def at_script(self, thread):
+        """Is a script what this thread is at now, or what scripts work with? (What a script sends off beside itself, `gather(body.block(..))`, is
+        begun by the loop: of the script itself nothing is to be seen there, only of body.py. So all counts but the runner's own files.)"""
+        f, name = sys._current_frames().get(thread), lambda path: os.path.normcase(str(path))
+        there, own = (name(self.routines.where) + os.sep, name(HERE) + os.sep), {name(HERE / "run.py"), name(__file__), name(HERE / "gtnh" / "line.py")}
+        while f and (name(f.f_code.co_filename) in own or not name(f.f_code.co_filename).startswith(there)):
+            f = f.f_back
+        return f is not None
+
     def guard(self, main):
-        """A script that never waits for anything would hold up all the bodies: it is thrown out of its loop."""
+        """A script that never waits for anything would hold up all the bodies: it is thrown out of its loop. The seconds are counted here and
+        not read off the clock: when the whole process stood still (the PC froze or slept), that was nobody's script, and is one second."""
+        beat, still = self.beat, 0
         while not self.done:
             time.sleep(1)
-            if time.monotonic() - self.beat > self.HOG:
+            beat, still = self.beat, still + 1 if self.beat == beat else 0
+            if still > self.HOG and self.at_script(main):
                 ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(main), ctypes.py_object(Hogging))
-                time.sleep(self.HOG)
+                still = 0
+            elif still > self.HOG and still % 60 == self.HOG + 1:
+                print(f"nothing has gone on for {still} s, and no script is what holds it up", flush=True)
 
     async def serve(self, ready=None):
         # (The port is the lock: a second runner for the same server does not start.)
@@ -502,7 +544,7 @@ class Runner:
         self.done = False
         threading.Thread(target=self.guard, args=(threading.get_ident(),), daemon=True).start()
         print(f"the runner is on 127.0.0.1:{self.port}, for the server on {self.control}", flush=True)
-        beats, keep = asyncio.create_task(self.beats()), asyncio.create_task(self.keep_line())
+        beats, keep = asyncio.create_task(self.always(self.beats)), asyncio.create_task(self.always(self.keep_line))
         try:
             if ready:
                 ready.set()
