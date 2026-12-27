@@ -19,7 +19,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 from fakemod import World  # noqa: E402
-from gtnh import runner as runner_module  # noqa: E402
+from gtnh import body as body_module, runner as runner_module  # noqa: E402
 from gtnh.line import Broken, Line  # noqa: E402
 
 PORT, HOG = 25798, 2
@@ -35,6 +35,11 @@ def check(what, ok, more=""):
 # ---- the process that is halted
 
 def child(here):
+    # (A fault in the body's own code: an endless loop under its file's name.)
+    made = {}
+    exec(compile("async def spin(self):\n    while True: pass\n", body_module.__file__, "exec"), made)
+    body_module.Body.spin = made["spin"]
+
     async def main():
         w = World(speed=200)
         for n in ("Ada", "Bram"):
@@ -88,6 +93,7 @@ async def main():
     (here / "quick.py").write_text("async def run(body):\n    return {'v': 1}\n")
     (here / "hog.py").write_text("async def run(body):\n    while True: pass\n")
     (here / "deep.py").write_text("import json\nasync def run(body):\n    while True: json.loads(json.dumps(list(range(500))))\n")
+    (here / "beside.py").write_text("import asyncio\nasync def run(body):\n    await asyncio.gather(body.spin(), asyncio.sleep(1))\n")
     out = open(here / "out.txt", "w+", encoding="utf-8")
     p = subprocess.Popen([sys.executable, "-u", __file__, "child", str(here)], stdout=out, stderr=subprocess.STDOUT)
     says = lambda: (here / "out.txt").read_text(encoding="utf-8")  # noqa: E731
@@ -118,7 +124,7 @@ async def main():
         r = await go("Ada", "quick")
         check("  and others are begun", r.get("state") == "done", r)
 
-        for name in ("hog", "deep"):
+        for name in ("hog", "deep", "beside"):
             t = time.monotonic()
             r = await go("Ada", name)
             check(f"a script that hogs is thrown out ({name})", r["state"] == "stuck" and r["kind"] == "bug" and time.monotonic() - t < HOG + 4, (r, time.monotonic() - t))
