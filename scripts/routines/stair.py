@@ -29,7 +29,7 @@ LIQUID = re.compile(r"lava|water|oil|fluid|quicksand|poison|sludge|acid|honey|bl
 PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|double_plant|snow_layer", re.I)
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
 MADE = re.compile(r"chest|spawner|web|torch|plank|fence|rail(?!s?tone)|brick|mossy|door|barrel|crate|coffin|urn|table|loot", re.I)  # seen in a hollow: no plain cave
-WALLS, SPARE = 40, 8    # so many hollows beside one stair or tunnel are shut; with fewer blocks than so many left none is
+WALLS, SPARE = 40, 8    # so many blocks go into the mouths of hollows beside one stair or tunnel; with fewer blocks than so many left none is
 LAVA = 6     # nearer than so many blocks to lava no ore is taken out of a wall
 CLAIM, FULL = 180, 32  # seconds an ore, and what is about it, is one miner's; stacks carried with which he goes home first
 GASP, SHORT = 3, 200    # so often it is looked at how much breath he has; with fewer than so many ticks of his 300 he goes up
@@ -135,6 +135,7 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
     mine = set(cells(0))
     ahead = {c for i in range(len(steps)) for c in cells(i)}
     walled, seen_in = [], {}    # (Hollows shut at their mouths, and what was in sight in one that was not.)
+    rooms, mouths = [], set()   # (The cells of each of those hollows, as far as seen; and every block put in to shut one.)
     body.got(top=top, box=box, start=[x0, z0], steps=0, of=len(steps) - 1)
 
     async def blocks(cells):
@@ -203,8 +204,8 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
         return False
 
     async def inside(c, cells):
-        """What has been seen of a hollow from its mouth on: how many cells (64 at the most), and the kinds of blocks about them, plain rock
-        left out."""
+        """What has been seen of a hollow from its mouth on: its cells (64 or a few more at the most), and the kinds of blocks about them,
+        plain rock and what he shut it with himself left out."""
         hollow, todo, kinds = {c}, [c], set()
         while todo and len(hollow) < 64:
             near, todo = {tuple(p + d for p, d in zip(q, s)) for q in todo for s in SIDES} - mine - set(cells) - hollow, []
@@ -212,22 +213,22 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 if b.get("air"):
                     hollow.add(n)
                     todo.append(n)
-                elif "id" in b and ("cobble" in b["id"] or not RUBBLE.search(b["id"])):   # (Cobblestone is no rock of itself.)
+                elif "id" in b and n not in mouths and ("cobble" in b["id"] or not RUBBLE.search(b["id"])):   # (Cobblestone is no rock of itself.)
                     kinds.add(b["id"])
-        return len(hollow), sorted(kinds)
+        return hollow, sorted(kinds)
 
     async def wall_up(c, cells, there):
         """The mouth of a hollow beside the way shut with a block, whatever lies in there: the rock is whole again, as if it had not been
         opened. Not where the way goes. Whether it is shut, or will be once he has come to it."""
-        if not pocket or c in ahead or len(walled) >= WALLS or await body.count(FILL) < SPARE:
+        if not pocket or c in ahead or len(mouths) >= WALLS or await body.count(FILL) < SPARE:
             return False
         if not any(there[q].get("air") for q in {tuple(p + d for p, d in zip(c, s)) for s in SIDES} & set(cells)):
             return True     # (Seen from elsewhere, with rock between yet: looked at again when that is out.)
         for left in range(5, -1, -1):
             # (The eyes get half a second for what is in it. No more: lava that nobody sees yet may be on its way.)
-            size, sight = await inside(c, cells)
+            hollow, sight = await inside(c, cells)
             if any(MADE.search(k) or LIQUID.search(k) for k in sight):
-                seen_in[c] = {"cells": size, "sight": sight}
+                seen_in[c] = {"cells": len(hollow), "sight": sight}
                 return False    # (Somebody built there, or it is a dungeon: for others to look into, not to be shut away.)
             if left:
                 await asyncio.sleep(0.1)
@@ -245,7 +246,15 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
             await body.attempt("place", at=list(c), what=FILL, **{"from": [x, y, z]})
             if not firm(await settled(c)):
                 return False
-        walled[:] = [w for w in walled if w["at"] != list(c)] + [{"at": list(c), "cells": size, "sight": sight}]
+        mouths.add(c)
+        # (One hollow along the way has a mouth at every step: it is told once, by the first of them.)
+        k = next((k for k, room in enumerate(rooms) if room & hollow), None)
+        if k is None:
+            rooms.append(hollow)
+            walled.append({"at": list(c), "cells": len(hollow), "sight": sight})
+        else:
+            rooms[k] |= hollow
+            walled[k].update(cells=len(rooms[k]), sight=sorted({*walled[k]["sight"], *sight}))
         body.got(walled=walled)
         return True
 

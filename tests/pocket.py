@@ -132,4 +132,12 @@ w = dug()
 w.__class__ = Bits
 r = bore(w, pocket=3)
 check("a hollow that opens cell by cell over a tunnel: three are gone past, the next is shut as part of a greater one", r["stopped"] is None and len(r.get("walled", [])) >= 1 and r["walled"][0]["at"][0] == 15, (r.get("pockets"), r.get("walled"), r["stopped"]))
+w = dug()
+[w.put((x, y, z), "air") for x in range(12, 17) for y in (52, 53) for z in (0, 1, 2)]
+r = bore(w, pocket=3)
+check("a wide cave along a tunnel, shut at every step: told once, by its first mouth, and what he shut it with is no find", r["stopped"] is None and len(r["walled"]) == 1 and r["walled"][0]["cells"] == 30 and r["walled"][0]["sight"] == [] and not any(w.open((x, y, 0)) for x in range(12, 17) for y in (52, 53)), (r.get("walled"), r["stopped"]))
+w = dug()
+[w.put((x, 53, z), "air") for x in (10, 16) for z in (0, 1, 2, 3)]
+r = bore(w, pocket=3)
+check("two hollows: told as two", r["stopped"] is None and [q["at"] for q in r["walled"]] == [[10, 53, 0], [16, 53, 0]] and [q["cells"] for q in r["walled"]] == [4, 4], (r.get("walled"), r["stopped"]))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
