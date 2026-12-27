@@ -553,6 +553,26 @@ for pushed in False, True:
     check(f"water that comes by the hole only later, {'he is pushed off: the open hole is told' if pushed else 'the hole is shut'}", f and "its drop is left" in f.why and (r["stopped"]["shut"] is False and "water" in r["stopped"]["why"] if pushed else r["shut"] and not r.get("stopped") and w.get(ROOF) != "air"), (r, f, w.times, w.get(ROOF)))
 
 
+class Brought:
+    """The current brings him the drop as he shuts the hole or on his way back, wherever it lay."""
+    async def attempt(self, o, **q):
+        a = await super().attempt(o, **q)
+        if o in ("goto", "place") and a.get("ok") and self.drops:
+            for k in self.drops.values():
+                self.raw[k] = self.raw.get(k, 0) + 1
+            self.drops.clear()
+        return a
+
+
+for name, kind, misses, home in ("the hole shut with the second block: no failure", Cave, 1, True), ("the hole stands open: still told", Pushed, 0, False), ("he does not get home: still told", Held, 0, False):
+    w = type("Got", (Brought, kind), {})()
+    w.misses = misses
+    w.put(ROOF, "Limonite Ore")
+    w.after = {(10, 57, 0): "flowing_water", **({(x, 52, z): "flowing_water" for x in range(7, 14) for z in range(-3, 4)} if kind is Held else {})}
+    r, f, changed = take(w, ROOF, pos=(7, 52, 0))
+    check(f"the drop comes into the bag by itself, {name}", sum(r.get("got", {}).values()) == 1 and (f is None and r["shut"] is True if home else f and "he has its drop" in f.why and "is left at" not in f.why and r["stopped"]["shut"] is False), (r, f))
+
+
 class Drifts:
     """He is in his cell as `place` begins; then a current takes him along, and the mod would walk and dig its way back."""
     def __init__(self, drift=True, slow=0, at=(5.5, 52.0, 5.5)):
