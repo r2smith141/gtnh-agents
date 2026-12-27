@@ -140,4 +140,26 @@ w = dug()
 [w.put((x, 53, z), "air") for x in (10, 16) for z in (0, 1, 2, 3)]
 r = bore(w, pocket=3)
 check("two hollows: told as two", r["stopped"] is None and [q["at"] for q in r["walled"]] == [[10, 53, 0], [16, 53, 0]] and [q["cells"] for q in r["walled"]] == [4, 4], (r.get("walled"), r["stopped"]))
+async def called_off(w, open_):
+    """The run called off once just these cells of the step at 4 60 4 are open; what came of it."""
+    t, look = asyncio.ensure_future(stair.run(w, at=[4, 2], bottom=44, store=STORE, pocket=3)), w.block
+
+    async def block(at):
+        if {c for c in ((4, 62, 4), (4, 61, 4), (4, 60, 4)) if w.open(c)} >= open_:
+            t.cancel()
+            w.block = look
+        return await look(at)
+    w.block = block
+    try:
+        await t
+    except asyncio.CancelledError:
+        return "called off"
+    except Exception as e:
+        return repr(e)
+
+for y, open_ in (62, {(4, 62, 4)}), (61, {(4, 61, 4)}), (62, {(4, 62, 4), (4, 61, 4)}):
+    w = World()
+    [w.put((4, y, z), "air") for z in (5, 6, 7, 8)]
+    r = asyncio.run(called_off(w, open_))
+    check(f"called off beside a hollow at height {y}, {len(open_)} of the step open: it ends as called off, and nothing is open to the hollow", r == "called off" and not (w.open((4, y, 4)) and w.open((4, y, 5))), (r, w.log[-4:]))
 print(f"{len(FAILS)} failed" if FAILS else "all well")

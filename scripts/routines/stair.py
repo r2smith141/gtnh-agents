@@ -232,18 +232,19 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
                 return False    # (Somebody built there, or it is a dungeon: for others to look into, not to be shut away.)
             if left:
                 await asyncio.sleep(0.1)
+        i = next((i for i in range(1, len(steps)) if steps[i] == cells[-1]), None)
+        if i is None:
+            return False    # (No whole step, as when he is called off in the midst of one: what he opened is shut instead.)
         body.say(f"shutting a hollow at {list(c)}")
-        # (Told where to stand, `place` clicks from there or not at all. Else it digs its way to where it can, into rock nobody has looked at.)
-        i = next(i for i in range(1, len(steps)) if steps[i] == cells[-1])
-        a = await body.attempt("place", at=list(c), what=FILL, **{"from": list(steps[i - 1])})
+        await put(c, i - 1)
         if not firm(await settled(c)):
             if not all(there[q].get("air") for q in cells):
                 return True     # (Out of sight from the step before. The rest of the step first: danger is looked for all the while.)
             x, y, z = steps[i]
-            if a.get("kind") == "busy" or not firm(await settled((x, y - 1, z))):
+            if not firm(await settled((x, y - 1, z))):
                 return False
             # (All of the step is open, and no lava or water in sight of it: from in there, right by the mouth.)
-            await body.attempt("place", at=list(c), what=FILL, **{"from": [x, y, z]})
+            await put(c, i)
             if not firm(await settled(c)):
                 return False
         mouths.add(c)
