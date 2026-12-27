@@ -517,9 +517,11 @@ class Runner:
                 print(f"a Hogging hit {what.__name__}: begun again", flush=True)
 
     def at_script(self, thread):
-        """Is a script what this thread is at now?"""
-        f, here = sys._current_frames().get(thread), os.path.normcase(str(self.routines.where)) + os.sep
-        while f and not os.path.normcase(f.f_code.co_filename).startswith(here):
+        """Is a script what this thread is at now, or what scripts work with? (What a script sends off beside itself, `gather(body.block(..))`, is
+        begun by the loop: of the script itself nothing is to be seen there, only of body.py. So all counts but the runner's own files.)"""
+        f, name = sys._current_frames().get(thread), lambda path: os.path.normcase(str(path))
+        there, own = (name(self.routines.where) + os.sep, name(HERE) + os.sep), {name(HERE / "run.py"), name(__file__), name(HERE / "gtnh" / "line.py")}
+        while f and (name(f.f_code.co_filename) in own or not name(f.f_code.co_filename).startswith(there)):
             f = f.f_back
         return f is not None
 
