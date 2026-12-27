@@ -378,13 +378,15 @@ async def main():
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
     check("gather: no tool for it", r["state"] == "failed" and r["kind"] == "missing" and r["lacks"] == {"axe@0": 1}, r)
     w.chest["axe@0"] = 1
+    began = len(w.log)      # (By the run itself, not by the last dozen orders: a slower machine looks after him more often in between.)
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["axe@0"])
-    check("gather: the tool fetched, and brought back", r["state"] == "done" and w.chest.get("axe@0") == 1 and ("fetch" in [o for o, _ in w.log if o != "pulse"][-10:]), (r, w.chest))
+    check("gather: the tool fetched, and brought back", r["state"] == "done" and w.chest.get("axe@0") == 1 and ("fetch" in [o for o, _ in w.log[began:]]), (r, w.chest, [o for o, _ in w.log[began:]]))
     del w.chest["axe@0"]
     w.chest.update({"minecraft:axe@50": 1, "minecraft:axe@7": 1})
     w.agents["Bram"]["carries"]["minecraft:axe@55"] = 1
+    began = len(w.log)
     r = await go("Bram", "gather", what="ore:logWood", count=1, store=[0, 64, 0], tools=["minecraft:axe"], worn={"minecraft:axe": ["minecraft:axe@50", "minecraft:axe@55"]}, fresh={"minecraft:axe": "minecraft:axe@7"})
-    check("gather: a worn tool in the hand counts for none, and the fresh one is fetched", r["state"] == "done" and ["minecraft:axe@7"] in [[t["what"] for t in q["take"]] for o, q in w.log[-20:] if o == "fetch"], (r, w.log[-20:]))
+    check("gather: a worn tool in the hand counts for none, and the fresh one is fetched", r["state"] == "done" and ["minecraft:axe@7"] in [[t["what"] for t in q["take"]] for o, q in w.log[began:] if o == "fetch"], (r, w.log[began:]))
     w.agents["Bram"]["carries"].clear()
     for k in [k for k in w.chest if "axe" in k]:
         del w.chest[k]
@@ -464,6 +466,15 @@ async def main():
     check("a job taken is told on the board", w.jobs[j]["status"] == "taken" and w.jobs[j]["who"] == "Ada", w.jobs[j])
     r = await line.order("wait", run=r["run"], seconds=10)
     check("a job done is told on the board", r["state"] == "done" and w.jobs[j]["status"] == "done", (r, w.jobs[j]))
+    (here / "digs.py").write_text("from gtnh import Failed\nasync def run(body, shut=None, how=''):\n"
+                                  "    body.got(stopped=None if shut is None else {'why': 'lava', 'at': [1, 2, 3], 'feet': [1, 3, 4], 'shut': shut})\n"
+                                  "    if how:\n        raise Failed('no way to the chests', 'unreachable')\n")
+    for shut, how, ends in (False, "", "hole: LEFT OPEN at 1 2 3, dug from 1 3 4: lava"), (False, "fails", "no way to the chests"), (True, "", None), (None, "", None):
+        d = w.order_job(goal="a hole", routine="digs", args={"shut": shut, "how": how})
+        q = await line.order("start", body="Ada", job=d)
+        await line.order("wait", run=q["run"], seconds=20)
+        note = w.jobs[d].get("note") or ""
+        check(f"a hole left open is told on the board (shut: {shut}, {how or 'ends well'})", w.jobs[d]["status"] == ("blocked" if ends else "done") and (not ends or note.startswith("hole: LEFT OPEN") and ends in note), w.jobs[d])
     check("the changes were told as events", any(e["event"] == "run" and e.get("job") == j and e["state"] == "done" for e in told), told[-3:])
 
     r = await go("Ada", "bad")
@@ -702,6 +713,7 @@ async def main():
     w.do_mend = was
     w.learns = 100
 
+    w.chest.pop("minecraft:dirt@0", None)  # (Dirt there would do as well: what the runs before put away.)
     w.chest["minecraft:cobblestone@0"], w.agents["Bram"]["carries"] = 200, {"minecraft:dirt@0": 1, "minecraft:log@0": 5}
     r = await go("Bram", "bring_home", store=[0, 64, 0], keep=["minecraft:dirt"])
     check("whoever puts things away keeps four blocks for its own safety", r["state"] == "done" and w.agents["Bram"]["carries"] == {"minecraft:dirt@0": 1, "minecraft:cobblestone@0": 3} and w.chest["minecraft:cobblestone@0"] == 197, (r, w.agents["Bram"], w.chest))
