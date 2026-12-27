@@ -163,7 +163,9 @@ for what in "lava", "flowing_water", "air":
         w = over()
         w.put(c, what); w.seen.discard(c)
         r, f, changed = take(w, OVER, pos=(9, 52, -1))
-        check(f"  {what} by {where}, unseen before: the block under it is shut, nothing stays open to him, and the drop is told as had if it is in the bag", (r["got"] if what == "air" and where == "the ore" else f) and w.get(UNDER) != "air" and r["shut"] is True and not r.get("stopped") and (where == "the ore" or w.get(OVER) == "Limonite Ore"), (r, f, changed))
+        check(f"  {what} by {where}, unseen before: the block under it is shut, nothing stays open to him, and the drop is told as had if it is in the bag", (r["got"] if where == "the ore" else f) and w.get(UNDER) != "air" and r["shut"] is True and not r.get("stopped") and (where == "the ore" or w.get(OVER) == "Limonite Ore"), (r, f, changed))
+        if where == "the ore":
+            check("    the drop is in the bag and the hole shut: that is no failure", sum(r["got"].values()) == 1 and f is None, (r, f))
 w = over("Iron Ore")
 r, f, changed = take(w, OVER, pos=(9, 52, -1))
 check("  too weak a pickaxe: the ore stands, and the block is put back", f and f.kind == "tool" and w.get(OVER) == "Iron Ore" and w.get(UNDER) != "air", (r, f, changed))
@@ -187,7 +189,7 @@ for when in "at once", "after a moment":
     w.attempt = attempt
     r, f, changed = take(w, OVER, pos=(9, 52, -1))
     check(f"  gravel that nobody knew of comes down after the ore, {when}: it fills the hole, or that is shut", not w.open(UNDER) and r["shut"] is True and not r.get("stopped"), (r, f, changed))
-    check("    the drop is in the bag, so nothing is said to be left behind", sum(r["got"].values()) == 1 and (f is None or "left" not in f.why), (r, f))
+    check("    the drop is in the bag, so it is no failure, and nothing is said to be left behind", sum(r["got"].values()) == 1 and f is None, (r, f))
 w = over()
 was, fails = w.attempt, [0]
 

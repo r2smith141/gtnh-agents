@@ -515,6 +515,10 @@ async def one_over(body, at, there, c, home, spare, near=NEAR):
         await put_from(body, v, FILL, c, back=not await lava_by(body, v))
         await asyncio.sleep(0.2)
     body.got(shut=firm(await body.block(list(v))))      # (Nothing flows in: if it stands open, that is a niche, no more.)
+    if not new and not why:     # (It may have come in while the hole was seen to, or after gravel had filled it.)
+        new = {k: n - had.get(k, 0) for k, n in (await body.pulse())["carries"].items() if n > had.get(k, 0) and not RUBBLE.search(k)}
+        if new:
+            body.got(got=new)
     return why or (None if new else "it is out, and nothing of it came to hand"), True
 
 
