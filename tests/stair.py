@@ -2,7 +2,7 @@
 """scripts/routines/stair.py and tunnel.py in a pretend world of cells, with no server: python tests/stair.py
 
 The body sees what lies open to a cell it has been in or has opened. Nothing here is shown to work in the game."""
-import asyncio, contextlib, importlib.util, math, pathlib, sys, time, types
+import asyncio, contextlib, importlib.util, math, pathlib, re, sys, time, types
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -144,7 +144,8 @@ class World:
         if self.stale.get(c, (0,))[0]:
             n, k = self.stale[c]
             self.stale[c] = n - 1, k
-        return {"ok": True, "seen": True, "id": "minecraft:" + k if ":" not in k else k, "air": k == "air", "hardness": 1}
+        k, _, meta = k.partition("@")
+        return {"ok": True, "seen": True, "id": "minecraft:" + k if ":" not in k else k, "meta": int(meta or 0), "air": k == "air", "hardness": 1}
 
     async def find(self, what, **k):
         if what == stair.STATION:
@@ -551,6 +552,25 @@ check("  two high, and nothing else is opened", opens(w, was) == TWO and "gaps" 
 n = len(w.log)
 r = bore(w)
 check("  given again there is nothing left to dig", r["dug"] == 0 and r["walked_up"] and not [o for o, c in w.log[n:] if o in ("break", "dig")], r)
+# (Plants come up on an old ramp under the sky, and he walks through them: not through those that hurt or hold him.)
+spot = next(c for c, k in sorted(w.cells.items(), key=lambda e: -e[0][1]) if k == "air" and w.high - 4 < c[1] < w.high and c in w.seen)
+bare = w.open
+for what, goes in (("minecraft:tallgrass@1", True), ("minecraft:snow_layer@0", True), ("BiomesOPlenty:foliage@1", True), ("BiomesOPlenty:foliage@7", False),
+                   ("BiomesOPlenty:flowers@2", False), ("BiomesOPlenty:flowers2@2", False), ("minecraft:snow_layer@3", False), ("minecraft:fire@0", False),
+                   ("minecraft:web@0", False), ("minecraft:cactus@0", False), ("minecraft:vine@1", False), ("minecraft:brown_mushroom_block@0", False),
+                   ("minecraft:gravel@0", False)):
+    w.cells[spot] = what
+    w.open = lambda c: bare(c) or c == spot and not re.search("layer@3|cactus|block|gravel", what)     # (The rest lets a body in, to its harm.)
+    n, r, why = len(w.log), None, None
+    try:
+        r = bore(w)
+    except Failed as f:
+        why = str(f)
+    dug_there = [o for o, c in w.log[n:] if o in ("break", "dig")]
+    if goes:
+        check(f"  {what} on the old way: he goes through it, and digs nothing", r and r["dug"] == 0 and r["walked_up"] and not dug_there, (r, why, spot))
+    else:
+        check(f"  {what} on the old way: refused before anything is dug, and the words name it", why and f"({what.removesuffix('@0')} at {list(spot)})" in why and not dug_there, (r, why))
 for what, block, why in (("lava", "lava", "lava"), ("water", "flowing_water", "water"), ("a cave", "air", "a cave")):
     for where, c in (("beside", (12, 53, 0)), ("over", (12, 54, -1)), ("under the floor", (12, 50, -1)), ("in the floor", (12, 51, -1)), ("in", (12, 52, -1))):
         w = dug()

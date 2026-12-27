@@ -27,6 +27,11 @@ PICK, FLINT, STATION = "TConstruct:pickaxe", "minecraft:flint", "TConstruct:Tool
 FILL = "minecraft:cobblestone|minecraft:dirt"
 LIQUID = re.compile(r"lava|water|oil|fluid|quicksand|poison|sludge|acid|honey|blood", re.I)
 PLANT = re.compile(r"tallgrass|foliage|flower|mushroom|sapling|vine|deadbush|double_plant|snow_layer", re.I)
+# What may have come up on a way under the sky since it was dug, and he walks through unhurt and unheld; of some, not every sort (by meta):
+# poison ivy, a deathbloom (it withers) and a burning blossom look like the rest, and more than one layer of snow is a step up.
+GROWN = {**{f"minecraft:{k}": range(16) for k in ("tallgrass", "deadbush", "double_plant", "yellow_flower", "red_flower", "brown_mushroom", "red_mushroom", "sapling")},
+         "minecraft:snow_layer": {0}, "BiomesOPlenty:foliage": {*range(1, 16)} - {7}, "BiomesOPlenty:flowers": {*range(16)} - {2},
+         "BiomesOPlenty:flowers2": {*range(16)} - {2}}
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
 MADE = re.compile(r"chest|spawner|web|torch|plank|fence|rail(?!s?tone)|brick|mossy|door|barrel|crate|coffin|urn|table|loot", re.I)  # seen in a hollow: no plain cave
 WALLS, SPARE = 40, 8    # so many blocks go into the mouths of hollows beside one stair or tunnel; with fewer blocks than so many left none is
@@ -340,14 +345,17 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     known = await blocks({c for i, s in enumerate(steps) if i for c in (*cells(i), (s[0], s[1] - 1, s[2]))})
     done = 0
+    clear = lambda b: b.get("air") or b.get("meta") in GROWN.get(b.get("id"), ())
     while done < len(steps) - 1:
         s = steps[done + 1]
-        if not all(known[c].get("air") for c in cells(done + 1)) or not firm(known[s[0], s[1] - 1, s[2]]):
+        if not all(clear(known[c]) for c in cells(done + 1)) or not firm(known[s[0], s[1] - 1, s[2]]):
             break
         done += 1
         mine.update(cells(done))
     if done < given:
-        raise Failed(f"the way down that was dug before is not open at {list(steps[done + 1])}, or nobody has seen that it is: 'stairs' as they were given to `stair`?", "unreachable")
+        x, y, z = steps[done + 1]
+        q = next((c for c in cells(done + 1) if not clear(known[c])), (x, y - 1, z))
+        raise Failed(f"the way down that was dug before is not open at {[x, y, z]} ({known[q].get('id') or 'unseen'}{'@%d' % known[q]['meta'] if known[q].get('meta') else ''} at {list(q)}), or nobody has seen that it is: 'stairs' as they were given to `stair`?", "unreachable")
     body.say("going to the head of the stair")
     x, y, z = steps[0]
     await body.goto([x + 0.5, y, z + 0.5], range=0.8)
