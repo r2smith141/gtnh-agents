@@ -247,8 +247,22 @@ async def from_afar(body, at, there, home, spare, near=NEAR):
                     body.got(shut=False, stopped={"why": "called off before the hole was shut", "at": list(at), "feet": list(c), "shut": False})
             raise
         body.got(**{"from": list(c)})
-        return await afterwards(body, at, there, land, c, had, home)
+        return await in_the_bag(body, had, await afterwards(body, at, there, land, c, had, home))
     return why
+
+
+async def in_the_bag(body, had, why):
+    """The last thing before the answer: whether what the ore dropped has come into the bag after all, a current may have brought it. Then it is
+    told as had. None if that is all there is to say: the hole is shut, and he is where he came from; else why, with that in it."""
+    if not why or " is out, and " not in why:
+        return why
+    new = {k: n - had.get(k, 0) for k, n in (await body.pulse())["carries"].items() if n > had.get(k, 0) and not RUBBLE.search(k)}
+    if not new:
+        return why
+    body.got(got=new)
+    if body.result.get("shut") and not body.result.get("stopped") and "; and " not in why:
+        return None
+    return re.sub(r"its drop is left (at \[[^]]*\]|behind it)|nothing of it came to hand", "he has its drop", why)
 
 
 def between(a, b):
@@ -510,16 +524,12 @@ async def one_over(body, at, there, c, home, spare, near=NEAR):
             # (As with any hole that something comes out of: shut, or told as open, and he goes.)
             flows = await afterwards(body, v, there, None, c, had, home, more=(at,))
             if flows and not (new and firm(await body.block(list(v)))):     # (With the drop in the bag and the hole shut, all is well.)
-                return (why + "; " if why else "") + flows, True
+                return (why + "; " + flows if why else await in_the_bag(body, had, flows)), True
             break
         await put_from(body, v, FILL, c, back=not await lava_by(body, v))
         await asyncio.sleep(0.2)
     body.got(shut=firm(await body.block(list(v))))      # (Nothing flows in: if it stands open, that is a niche, no more.)
-    if not new and not why:     # (It may have come in while the hole was seen to, or after gravel had filled it.)
-        new = {k: n - had.get(k, 0) for k, n in (await body.pulse())["carries"].items() if n > had.get(k, 0) and not RUBBLE.search(k)}
-        if new:
-            body.got(got=new)
-    return why or (None if new else "it is out, and nothing of it came to hand"), True
+    return why or (None if new else await in_the_bag(body, had, "it is out, and nothing of it came to hand")), True
 
 
 async def afterwards(body, at, there, land, c, had, home, more=()):
