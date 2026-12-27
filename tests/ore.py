@@ -254,6 +254,7 @@ check("another ore over it: that one first, both had, all filled", f is None and
 class Cave(Mine):
     """A room, feet at 52, with its roof from `roof` on. He digs what he sees within reach, and what drops comes down to the floor."""
     misses = 0
+    waited = None       # (ticks since the ore went, as he spends them)
 
     def __init__(self, roof=56, skew=(0, 0)):
         super().__init__()
@@ -272,8 +273,19 @@ class Cave(Mine):
     async def attempt(self, o, **q):
         if o == "goto" and q.get("walk"):
             self.went.append(tuple(int(v // 1) for v in q["to"]))
+        if o == "hold":
+            assert not q.get("forward") and not q.get("strafe") and not q.get("jump"), "he would walk"
+            self.waited = (self.waited or 0) + q["ticks"]
+            return {"ok": True}
         if o == "place":
             assert tuple(q["from_"]) == self.pos, "he would walk for it"
+            if self.waited is not None:
+                # (In the game the block is in after eight or nine ticks. The drop is out of the hole after thirteen at the latest, else it is
+                # pushed up into the rock; and after twenty water spreads on the floor.)
+                self.shut_at, self.waited = self.waited + 8, None
+                assert self.shut_at < 20, "water is at his feet"
+                if self.shut_at < 13:
+                    self.drops.clear()
             if self.misses:     # (The block doesn't go in at once: what he does then is what he did before it was tried at once.)
                 self.misses -= 1
                 return {"ok": False, "error": "the block did not go down", "kind": "other"}
@@ -293,6 +305,7 @@ class Cave(Mine):
         while self.open((x, y - 1, z)):
             y -= 1
         self.drops[x, y, z] = "gregtech:raw " + k
+        self.waited = 0
         self.sights()
         return {"ok": True}
 
@@ -324,6 +337,25 @@ w = cave()
 w.misses, w.after = 1, {(10, 57, 0): "air"}
 r, f, changed = take(w, ROOF, pos=(7, 52, 0))
 check("  a cave behind it, and the first block does not go in: shut with the next, and nobody goes for the drop", f and "a cave" in f.why and "is shut" in f.why and w.get(ROOF) == COBBLE and (10, 52, 0) not in w.went, (r, f))
+
+
+class CalledOff(Cave):
+    """He is called off while the drop falls out of the hole."""
+    async def attempt(self, o, **q):
+        if o == "hold":
+            raise asyncio.CancelledError
+        return await super().attempt(o, **q)
+
+
+w = CalledOff()
+w.put(ROOF, "Limonite Ore")
+w.after = {(10, 57, 0): "lava"}
+try:
+    take(w, ROOF, pos=(7, 52, 0))
+    off = False
+except asyncio.CancelledError:
+    off = True
+check("  called off while the drop falls: the hole is shut before he goes", off and w.get(ROOF) == COBBLE, w.get(ROOF))
 
 
 class Open(Cave):

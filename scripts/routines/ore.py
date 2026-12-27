@@ -35,6 +35,7 @@ VAIN = 5            # so many of them that bring him no nearer, and he is held b
 HASTE = 2           # with lava coming there are but so many of them at all
 AGAIN = 3           # so often a hole that he left open is tried again from his own cell, if he comes by it
 STUCK = "HE STANDS IN IT"   # (In what flows: somebody has to help him.)
+FALLS = 5           # ticks that he waits before he shuts a hole in a roof (the block takes eight or nine itself): its drop is out of it after thirteen at the latest
 DEEP = 6            # the drop comes down so far at the most
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0))
 ROUND = SIDES[:4]
@@ -231,8 +232,20 @@ async def from_afar(body, at, there, home, spare, near=NEAR):
             if not (await body.block(list(at))).get("air"):
                 continue    # (Not in sight from there: from the next one.)
         # (Shut again before anybody looks what it held back: his eyes come to a new hole only twice a second, a block takes seven ticks, and a
-        # current has taken him along by then. The drop is on its way down.)
-        await put_from(body, at, FILL, c, back=False)
+        # current has taken him along by then. But not before the drop is out of the hole: it hops up first, and is out after eight to thirteen
+        # ticks. A block that closes round it sends it up into the rock, and it is lost. Shut at about the fourteenth, nothing has come to
+        # his feet: water takes five ticks a cell, so it is one cell under the hole by then and dries up, and lava is slower. The mod counts the ticks, not a clock here: a
+        # slow server is slow with the drop too.)
+        try:
+            await body.attempt("hold", ticks=FALLS)
+            await put_from(body, at, FILL, c, back=False)
+        except asyncio.CancelledError:
+            await body.attempt("stop")
+            if not firm(await body.block(list(at))):
+                await put_from(body, at, FILL, c, back=False)
+                if not firm(await body.block(list(at))):
+                    body.got(shut=False, stopped={"why": "called off before the hole was shut", "at": list(at), "feet": list(c), "shut": False})
+            raise
         body.got(**{"from": list(c)})
         return await afterwards(body, at, there, land, c, had, home)
     return why
