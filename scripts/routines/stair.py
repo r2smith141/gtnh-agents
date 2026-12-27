@@ -387,7 +387,10 @@ async def run(body, bottom=None, at=None, top=None, box=None, start=None, store=
 
     async def stop_at(found, i):
         body.say(f"{found[0]} at {found[1]}")
-        return {"why": found[0], "at": list(found[1]), "step": i, "feet": list(steps[i - 1]), "shut": await shut(open_now, i - 1)}
+        # (Gravel that slid down inside the step has filled the cell he dug and left the one over it open, which he never dug: that is shut too,
+        # and first. Else the hole passes for shut, and lava comes over the gravel into the stair.)
+        left = [c for c in cells(i) if c not in open_now and not known[c].get("air") and ((b := await body.block(list(c))).get("air") or LIQUID.search(b.get("id") or ""))] if open_now else []
+        return {"why": found[0], "at": list(found[1]), "step": i, "feet": list(steps[i - 1]), "shut": await shut([*open_now, *left], i - 1)}
 
     async def under(i):
         """What is known to lie under the floor of a level step: a floor one block thick over a hollow is not walked on."""
