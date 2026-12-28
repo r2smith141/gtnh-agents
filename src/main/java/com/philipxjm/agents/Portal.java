@@ -527,13 +527,16 @@ final class Portal {
             boolean beside = false;
             for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int dy = -1; dy <= 1; dy++) {
                 Block b = Sight.block(w, to[0] + dx, to[1] + dy, to[2] + dz);
-                if (b == null) continue;
+                if (b == null) {
+                    // (What nobody has seen may be lava: beside the feet, and what the nine stand on.)
+                    if (dy <= 0 && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) return "nobody has seen what is at " + (to[0] + dx) + " " + (to[1] + dy) + " " + (to[2] + dz) + ", beside it";
+                    continue;
+                }
                 if (b == Blocks.portal) beside = true;
                 if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && b.getMaterial() == Material.lava) return "lava is beside it, at " + (to[0] + dx) + " " + (to[1] + dy) + " " + (to[2] + dz);
             }
             if (!beside) return "it is not beside the portal (3 blocks at the most)";
             Block under = Sight.block(w, to[0], to[1] - 1, to[2]);
-            if (under == null) return "what is under it has not been seen";
             return under.getMaterial().blocksMovement() ? null : "there is nothing to stand on (" + Agent.blockName(under) + ")";
         }
 
@@ -593,6 +596,9 @@ final class Portal {
             if (to != null) {
                 // (No other place will do: what lies round the portal may be a drop or lava, and whoever named the cell knows it.)
                 say("stepping out of the portal to " + to[0] + " " + to[1] + " " + to[2]);
+                // (A look at it first, as anybody takes who steps out of a portal over there.)
+                a.look(to[0] + 0.5D, to[1], to[2] + 0.5D);
+                pause(20);
                 String no = unfit();
                 if (no != null) o = Agent.no(no);
                 else {
