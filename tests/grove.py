@@ -101,7 +101,7 @@ async def main():
     check("few saplings: the tops too, and what falls with the leaves comes home", not f and b.result["saplings_back"] == 12 and b.chest[SAP] == 12 and b.chest[LOG] == 144, (f, b.result, b.chest))
     b = Him({**rich, HAT: 3}, grown=SQ, uses=40)
     f = await go(b, tops=False)
-    check("the hatchet worn out at the second tree: what stands is told, he goes on with the next hatchet", not f and len(b.result["felled"]) == 2 and len(b.result["trouble"]) == 1 and "209 375" in b.result["trouble"][0], (f, b.result))
+    check("the hatchet worn out in the middle of a tree: he goes on with the next", not f and len(b.result["felled"]) == 3 and not b.result["trouble"], (f, b.result))
     b = Him({SAP: 136}, grown=SQ)
     f = await go(b)
     check("nothing to fell with: he does not set out", isinstance(f, Failed) and f.kind == "missing" and not b.asked, f)

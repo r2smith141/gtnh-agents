@@ -72,9 +72,12 @@ async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="mi
                 await body.fetch(store, {tool: 1})
             body.say(f"felling the tree at {name(s)}")
             middle = [s[0] + 1, y, s[1] + 1]
-            a = await body.attempt("gather", what=log, count=TREE, near=middle, radius=HAND, built=True, spare=0, ticks=20 * LOW)
-            if a.get("kind") in ("died", "busy"):
-                raise Failed(a["error"], a["kind"], answer=a)
+            for again in (True, False):     # (Once more with the next hatchet, if the first wore out in the middle of it.)
+                a = await body.attempt("gather", what=log, count=TREE, near=middle, radius=HAND, built=True, spare=0, ticks=20 * LOW)
+                if a.get("kind") in ("died", "busy"):
+                    raise Failed(a["error"], a["kind"], answer=a)
+                if not again or not any(is_log(i) for i in await stands(s)) or not await body.count(tool):
+                    break
             if tops:
                 await body.attempt("gather", what=log, count=TREE, near=middle, radius=TOP, built=True, hanging=True, spare=0, ticks=20 * HIGH)
             await body.attempt("collect", range=TOP + 2, ticks=300)
