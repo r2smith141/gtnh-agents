@@ -2,6 +2,7 @@
 'squares': [[x, z], ...], the northwest corner of each 2x2 of saplings, all with their feet at 'y'. Nothing but these is touched: a planted tree
 counts as the agents' own home and `gather` leaves it alone, so it is told `built` here, and looks no farther than 3 blocks from the
 middle of the square (4 for the tops), or it would take from the next tree.
+'spare': [[x0, z0, x1, z1], ...], where other trees have their wood: by these he looks less far, so that none of it is taken.
 'tops': the logs too high to be had from the ground as well. They are a fifth of the wood and three quarters of the time, but only a tree
 without any log lets its leaves fall, and with them the saplings. Unless told, they are taken when fewer than 'few' saplings are left.
 What is left up there is no loss: the next tree grows into it.
@@ -21,12 +22,20 @@ CLIMB = 8
 EARTH = ("minecraft:grass", "minecraft:dirt")
 
 
-async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="minecraft:log2", tool="TConstruct:hatchet", tops=None, few=32, wait=FALL):
+async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="minecraft:log2", tool="TConstruct:hatchet", tops=None, few=32, wait=FALL, spare=()):
     if not squares or any(len(s) != 2 for s in squares):
         raise Failed("squares: [[x, z], ...], the northwest corner of each", "args")
     squares, planted = [tuple(s) for s in squares], body.memory("grove")
     cells = lambda s: [(s[0] + a, y, s[1] + b) for a in (0, 1) for b in (0, 1)]
     name = lambda s: "%d %d" % s
+
+    def far(s, most):
+        """So far he may look about the middle of a square without coming to what is spared."""
+        x, z = s[0] + 1, s[1] + 1
+        return min([most] + [max(b[0] - x, x - b[2], b[1] - z, z - b[3]) - 1 for b in spare])
+
+    if any(len(b) != 4 or b[0] > b[2] or b[1] > b[3] for b in spare):
+        raise Failed("spare: [[x0, z0, x1, z1], ...], the lower corner first", "args")
     has, there, _ = await body.stock(store, sapling, tool, "minecraft:dirt")
     if tops is None:
         tops = has[sapling] + there[sapling] < few
@@ -53,6 +62,9 @@ async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="mi
     is_young = lambda i: bool(i) and i.split("@")[0] == sapling.split("@")[0]
 
     for s in squares:
+        if far(s, HAND) < 1:
+            trouble.append(f"{name(s)}: what is to be spared stands too near")
+            continue
         if (await body.pulse())["food"] <= HUNGRY:
             await body.provide(store)
         a = await body.attempt("goto", to=[s[0] + 2.5, y, s[1] + 2.5], range=2)
@@ -73,13 +85,13 @@ async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="mi
             body.say(f"felling the tree at {name(s)}")
             middle = [s[0] + 1, y, s[1] + 1]
             for again in (True, False):     # (Once more with the next hatchet, if the first wore out in the middle of it.)
-                a = await body.attempt("gather", what=log, count=TREE, near=middle, radius=HAND, built=True, spare=0, ticks=20 * LOW)
+                a = await body.attempt("gather", what=log, count=TREE, near=middle, radius=far(s, HAND), built=True, spare=0, ticks=20 * LOW)
                 if a.get("kind") in ("died", "busy"):
                     raise Failed(a["error"], a["kind"], answer=a)
                 if not again or not any(is_log(i) for i in await stands(s)) or not await body.count(tool):
                     break
             if tops:
-                await body.attempt("gather", what=log, count=TREE, near=middle, radius=TOP, built=True, hanging=True, spare=0, ticks=20 * HIGH)
+                await body.attempt("gather", what=log, count=TREE, near=middle, radius=far(s, TOP), built=True, hanging=True, spare=0, ticks=20 * HIGH)
             await body.attempt("collect", range=TOP + 2, ticks=300)
             last, logs = time.time(), await body.count(log)
             now = await stands(s)

@@ -102,6 +102,11 @@ async def main():
     b = Him({**rich, HAT: 3}, grown=SQ, uses=40)
     f = await go(b, tops=False)
     check("the hatchet worn out in the middle of a tree: he goes on with the next", not f and len(b.result["felled"]) == 3 and not b.result["trouble"], (f, b.result))
+    b = Him(rich, grown=[[215, 370], [221, 375], [209, 369], [217, 372]], uses=999)
+    f = await go(b, [[215, 370], [221, 375], [209, 369], [217, 372]], tops=True, spare=[[217, 374, 219, 377]])
+    wide = [(a["near"][0] - 1, a["near"][2] - 1, a["radius"]) for o, a in b.asked if o == "gather"]
+    check("the oak that leans over between them is spared: he looks less far beside it, and not at all where it stands too near",
+          not f and wide == [(215, 370, 2), (215, 370, 2), (221, 375, 2), (221, 375, 2), (209, 369, 3), (209, 369, 4)] and "217 372" in b.result["trouble"][0], (f, wide, b.result))
     b = Him({SAP: 136}, grown=SQ)
     f = await go(b)
     check("nothing to fell with: he does not set out", isinstance(f, Failed) and f.kind == "missing" and not b.asked, f)
