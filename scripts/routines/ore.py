@@ -15,7 +15,8 @@ drop, one block, and out again before the hole is filled, only if all of that ha
 'at': [x, y, z] of the ore; 'stand': the cell of the feet to take it from, beside it with the ore at the height of the head, the feet or
 one lower, or right under it (two over the feet); unless told, the nearest such cell he can walk to. 'store': where to mend the pickaxe
 and put things away, if it comes to that. 'spare': the uses the pickaxe is left with. With water or lava known within ten blocks of it, it is
-left; 'near' is that distance, and only trials on a test server set it lower."""
+left; 'near' is that distance, and only trials on a test server set it lower.
+'plain': nothing is opened but the ore itself: no step, no block under it, and no other ore that covers it. Then it is left instead."""
 import asyncio
 import math
 import re
@@ -97,11 +98,11 @@ async def flows_by(body, c, near):
     return None
 
 
-async def by_stair(body, way, at, old, store, spare):
+async def by_stair(body, way, at, old, store, spare, plain=False):
     """The ore taken from the last cell of the way by the rules of the stair, and what covers it before it: None, or why it was left. True
     as the second: something was dug or shut there, and nothing else is to be tried."""
     take, had, r = [list(at)], {}, {}
-    for turn in range(3):
+    for turn in range(1 if plain else 3):
         if turn:    # (He may have been at the store meanwhile. On foot: the stair itself would come back by any way, and break through.)
             a = await body.attempt("goto", to=[way[0][0] + 0.5, way[0][1], way[0][2] + 0.5], range=0.4, walk=True)
             if a.get("ok") is False:
@@ -713,7 +714,7 @@ async def afterwards(body, at, there, land, c, had, home, more=()):
     return "it is out, and nothing of it came to hand"
 
 
-async def run(body, at, stand=None, store=None, spare=12, near=NEAR):
+async def run(body, at, stand=None, store=None, spare=12, near=NEAR, plain=False):
     if len(at) != 3 or stand and tuple(s - a for s, a in zip(stand, at)) not in REACH:
         raise Failed("at: [x, y, z] of the ore; stand: a cell of the feet beside it, or two under it", "args")
     x, y, z = at = tuple(at)
@@ -769,11 +770,11 @@ async def run(body, at, stand=None, store=None, spare=12, near=NEAR):
             why = f"the ore at {list(at)} is left: {no}"
             continue
         # (What is open there now is no cave to stop at: he stands in it. What opens behind the ore is.)
-        no, _ = await by_stair(body, [c], at, [[*q, *q] for q in sorted(air)], store, spare)
+        no, _ = await by_stair(body, [c], at, [[*q, *q] for q in sorted(air)], store, spare, plain)
         if no:
             raise Failed(f"the ore at {list(at)} is left: {no}", kind(no))
         return {}
-    if stand:
+    if stand or plain:
         raise Failed(why, "unreachable")
     for c in sorted((add(at, (a, -2, b)) for a, _, b in ROUND), key=off):
         if not stands(c) or there[add(at, (0, -1, 0))].get("air") or await lava_by(body, c):

@@ -804,4 +804,16 @@ for had in True, False:
     w.attempt = attempt
     r, f, changed = take(w, LOW, stand=list(S))
     check(f"no way into the hole, {'but the drop came' if had else 'and no drop'}: told as it is, and filled", f and " is out, " in f.why and ("he has its drop" in f.why) == had and "is shut" in f.why and r["shut"] and bool(r.get("got")) == had and not changed, (r, f, changed))
+# 'plain': nothing but the ore is opened, whatever else would do.
+for name, w, c in (("a block behind the wall, where a step would do", place(STEP), STEP), ("over his head behind the wall", over(), OVER), ("in a cave's roof", cave(), ROOF)):
+    r, f, changed = take(w, c, plain=True, **({"pos": (7, 52, 0)} if c == ROOF else {}))
+    check(f"plain, {name}: left, and nothing opened", f and f.kind == "unreachable" and w.get(c) == "Limonite Ore" and not changed and not DIGS(w), (r, f, changed))
+w = place((11, 52, 0))
+r, f, changed = take(w, (11, 52, 0), plain=True, pos=(9, 52, -1))
+check("plain, and beside a cell he can stand in: had, and filled", f is None and sum(r["got"].values()) == 1 and not changed, (r, f, changed))
+for plain in False, True:
+    w = place((11, 51, 0))
+    w.put((11, 52, 0), "Limonite Ore"), w.seen.add((11, 52, 0))
+    r, f, changed = take(w, (11, 51, 0), stand=list(S), plain=plain)
+    check(f"covered by another ore, plain={plain}: that one is {'left, and so is this' if plain else 'taken first'}", (w.get((11, 52, 0)) == w.get((11, 51, 0)) == "Limonite Ore" and f and "another ore is in the way" in f.why and not changed) if plain else f is None and sum(r["got"].values()) == 2, (r, f, changed))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
