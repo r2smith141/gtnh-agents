@@ -16,7 +16,7 @@ bad = 0
 
 
 class Him:
-    climbs, name = False, "Dov"
+    climbs, name, leaves = False, "Dov", []
 
     def __init__(self, chest, grown=(), young=(), bare=(), uses=113):
         self.chest, self.bag, self.result, self.notes, self.food, self.uses, self.asked, self.short = dict(chest), {}, {}, {}, 20, uses, [], False
@@ -52,6 +52,11 @@ class Him:
     async def attempt(self, order, /, **a):
         self.asked.append((order, a))
         if order == "gather":
+            if a["what"] == "minecraft:leaves2":
+                assert a["built"] and a["want"] == SAP and a["radius"] <= 4 and a["y"] == [65, 70] and self.high[a["near"][0] - 1, a["near"][2] - 1][0] == 0, a
+                got, n = self.leaves.pop(0) if self.leaves else (0, 0)
+                self.bag[SAP] = self.bag.get(SAP, 0) + min(got, a["count"])
+                return {"ok": got >= a["count"], "error": "no more", "got": got, "broken": n}
             assert a["built"] and a["radius"] <= 4 and (a.get("hanging") or a["y"] == [65, 70]), a
             self.up = self.climbs
             s = (a["near"][0] - 1, a["near"][2] - 1)
@@ -113,8 +118,8 @@ async def main():
     f = await go(b, SQ[:1])
     check("  not with little health: he says where he stands", isinstance(f, Failed) and f.kind == "unreachable" and not b.fell, f)
     b = Him({SAP: 12, HAT: 3, DIRT: 64}, grown=SQ)
-    f = await go(b)
-    check("few saplings: the tops too, and what falls with the leaves comes home", not f and b.result["saplings_back"] == 12 and b.chest[SAP] == 12 and b.chest[LOG] == 144, (f, b.result, b.chest))
+    f = await go(b, tops=True, leaves=False)
+    check("told to: the tops too, and what falls with the leaves comes home", not f and b.result["saplings_back"] == 12 and b.chest[SAP] == 12 and b.chest[LOG] == 144, (f, b.result, b.chest))
     b = Him({**rich, HAT: 3}, grown=SQ, uses=40)
     f = await go(b, tops=False)
     check("the hatchet worn out in the middle of a tree: he goes on with the next", not f and len(b.result["felled"]) == 3 and not b.result["trouble"], (f, b.result))
@@ -156,8 +161,14 @@ async def main():
     f = await go(b)
     check("  unless that was an hour ago; and he strikes himself off at the end", not f and len(b.result["felled"]) == 3 and "Dov" not in b.notes["in the grove"], (f, b.notes))
     b = Him({SAP: 12, HAT: 3, DIRT: 64}, grown=SQ)
-    f = await go(b, crowns=1)
-    check("few saplings: no more tops than told", not f and sum(bool(a.get("hanging")) for _, a in b.asked) == 1 and b.result["saplings_back"] == 4 and len(b.result["felled"]) == 3, (f, b.result))
+    b.leaves = [(0, 24), (4, 40), (2, 30), (0, 9), (4, 11)]
+    f = await go(b)
+    cut = [a["count"] for _, a in b.asked if a.get("what") == "minecraft:leaves2"]
+    check("few saplings: leaves are cut, again after two dozen in vain, for no more than are short, and nobody climbs",
+          not f and cut == [4, 4, 4, 2, 4] and b.result["leaves"] == 114 and b.result["saplings_back"] == 10 and b.result["planted"] == 12 and b.chest[SAP] == 10 and not any(a.get("hanging") for _, a in b.asked), (f, cut, b.result, b.chest))
+    b = Him({SAP: 80, HAT: 3, DIRT: 64}, grown=SQ)
+    f = await go(b)
+    check("  with saplings enough none is cut", not f and "leaves" not in b.result and not any(a.get("what") == "minecraft:leaves2" for _, a in b.asked), b.result)
     print("bad:", bad)
     return bad
 

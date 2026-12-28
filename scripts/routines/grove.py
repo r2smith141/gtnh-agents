@@ -4,8 +4,10 @@ counts as the agents' own home and `gather` leaves it alone, so it is told `buil
 middle of the square (4 for the tops), or it would take from the next tree.
 'spare': [[x0, z0, x1, z1], ...], where other trees have their wood: by these he looks less far, so that none of it is taken.
 'tops': the logs too high to be had from the ground as well. They are a fifth of the wood and three quarters of the time, but only a tree
-without any log lets its leaves fall, and with them the saplings. Unless told, they are taken when fewer than 'few' saplings are left, and
-then of 'crowns' trees at the most. What is left up there is no loss: the next tree grows into it.
+without any log lets its leaves fall. Two trees gave 79 logs in nine minutes that way, and two saplings each. What is left up there is no loss:
+the next tree grows into it.
+'leaves': the low leaves round each felled tree cut from the ground, for the saplings in them, till there are four or 'cut' seconds are over. One leaf in
+twenty has one, and it takes about a second with a hatchet, which does not wear. Unless told, that is done while fewer than 'few' saplings are left.
 'least': with fewer squares than that to fell or to plant, by what has been seen, he does not set out, and that is no failure.
 There is never more than one at it: a second one is told who is.
 'tool': what to fell with, out of the 'store' if none is carried; a flint hatchet lasts for two trees."""
@@ -28,7 +30,7 @@ DROP = 7            # he lets himself fall so far at the most, and only with the
 EARTH = ("minecraft:grass", "minecraft:dirt")
 
 
-async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="minecraft:log2", tool="TConstruct:hatchet", tops=None, few=32, wait=FALL, spare=(), least=0, crowns=3):
+async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="minecraft:log2", tool="TConstruct:hatchet", tops=False, few=72, wait=FALL, spare=(), least=0, leaves=None, leaf="minecraft:leaves2", cut=100):
     if not squares or any(len(s) != 2 for s in squares):
         raise Failed("squares: [[x, z], ...], the northwest corner of each", "args")
     squares, planted = [tuple(s) for s in squares], body.memory("grove")
@@ -65,18 +67,17 @@ async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="mi
         raise Failed(f"{other} is at the trees", "other")
     at_it[body.name] = time.time()
     try:
-        await round_(body, squares, store, y, sapling, log, tool, tops, few, wait, spare, crowns, planted, cells, name, far, stands, is_log, is_young)
+        await round_(body, squares, store, y, sapling, log, tool, tops, few, wait, leaves, leaf, cut, planted, cells, name, far, stands, is_log, is_young)
     finally:
         at_it.pop(body.name, None)
 
 
-async def round_(body, squares, store, y, sapling, log, tool, tops, few, wait, spare, crowns, planted, cells, name, far, stands, is_log, is_young):
+async def round_(body, squares, store, y, sapling, log, tool, tops, few, wait, leaves, leaf, cut, planted, cells, name, far, stands, is_log, is_young):
     at_it = body.memory("in the grove")
     has, there, _ = await body.stock(store, sapling, tool, "minecraft:dirt")
-    if tops is None:
-        tops = has[sapling] + there[sapling] < few
-    else:
-        crowns = len(squares)
+    if leaves is None:
+        leaves = has[sapling] + there[sapling] < few
+    broken = back = 0
     want = {sapling: 4 * len(squares) - has[sapling], tool: 1 + len(squares) * WOOD // USES - has[tool], "minecraft:dirt": CLIMB - has["minecraft:dirt"]}
     want = {k: min(n, there[k]) for k, n in want.items() if n > 0 and there[k]}
     if want:
@@ -89,6 +90,8 @@ async def round_(body, squares, store, y, sapling, log, tool, tops, few, wait, s
     begun = logs
 
     def told():
+        if leaves or tops:
+            body.got(leaves=broken, saplings_back=back)
         body.got(logs=logs - begun, felled=[name(s) for s in felled], young=[name(s) for s in young], planted=plants, stuck=stuck, trouble=trouble)
 
     async def down(s):
@@ -132,8 +135,20 @@ async def round_(body, squares, store, y, sapling, log, tool, tops, few, wait, s
                     raise Failed(a["error"], a["kind"], answer=a)
                 if not again or not any(is_log(i) for i in await stands(s)) or not await body.count(tool):
                     break
-            if tops and len(felled) < crowns:
+            if tops:
                 await body.attempt("gather", what=log, count=TREE, near=middle, radius=far(s, TOP), built=True, hanging=True, spare=0, ticks=20 * HIGH)
+            if leaves:
+                body.say(f"cutting leaves for saplings at {name(s)}")
+                had, till = await body.count(sapling), time.time() + cut
+                # (After two dozen without one the order ends by itself: bad luck, so it is given again.)
+                while (short := 4 - (await body.count(sapling) - had)) > 0 and (left := till - time.time()) > 3:
+                    a = await body.attempt("gather", what=leaf, want=sapling, count=short, near=middle, radius=far(s, TOP), y=[y, y + ARM], built=True, spare=0, ticks=int(20 * left))
+                    if a.get("kind") in ("died", "busy"):
+                        raise Failed(a["error"], a["kind"], answer=a)
+                    broken += a.get("broken") or 0
+                    if (a.get("broken") or 0) < 24:
+                        break
+                back += await body.count(sapling) - had
             await down(s)
             await body.attempt("collect", range=TOP + 2, ticks=300)
             last, logs = time.time(), await body.count(log)
@@ -169,10 +184,10 @@ async def round_(body, squares, store, y, sapling, log, tool, tops, few, wait, s
             body.say("waiting for the leaves to fall")
             await body.sleep(left, "the leaves to fall")
         before = await body.count(sapling)
-        for s in felled[:crowns]:
+        for s in felled:
             await body.attempt("goto", to=[s[0] + 2.5, y, s[1] + 2.5], range=2)
             await body.attempt("collect", range=TOP + 2, ticks=300)
-        body.got(saplings_back=await body.count(sapling) - before)
+        back += await body.count(sapling) - before
     told()
     body.say("bringing home the wood")
     await body.come_to(store)
