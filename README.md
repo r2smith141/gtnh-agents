@@ -106,9 +106,7 @@ A player has a house, chests, furnaces, a field; an agent works there as a guest
   still for the taking, and `"built": true` alters it.
 - **The chests are used as a player uses them**: `/store`, `/fetch`, `/stow` (like to like;
   a chest carried is put down beside full ones) and `/tend` for the
-  one chest meant; chests of every sort count, and drawers (Storage Drawers, `Drawers.java`): taken from by left
-  clicks on the front, put into by right clicks, known once their window was looked into. A drawer known to be for a
-  kind gets it before any chest; an empty one is begun only by a `stow` whose `in` names the drawers. The asker's eye says which: an ask carries the block they were
+  one chest meant; chests of every sort count. The asker's eye says which: an ask carries the block they were
   looking at (`looking`), which is what "this chest" and "that tree" mean.
 - **Manners of the body**: it does not swing at a crop or at grass past somebody (this pack turns that into a blow
   at them), does not stand about in a doorway (it steps aside of itself), and treads no field out.

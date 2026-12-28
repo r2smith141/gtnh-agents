@@ -62,9 +62,10 @@ final class Craft extends Skill {
                     plan = plan(want, left, using);
                 } catch (Failed f) {
                     // (What went wrong at the bench is the news, not what the count comes to after it.)
-                    // (A tool that wore out in the middle of a step is what that step ran out of.)
-                    if (!broke.isEmpty()) throw new Failed(f.answer.get("error") + " (worn out in the making: " + String.join(", ", broke.keySet()) + (why == null ? "" : "; " + why) + ")");
-                    if (why == null) throw f;
+                    if (why == null) {
+                        if (broke.isEmpty()) throw f;
+                        throw new Failed(f.answer.get("error") + " (worn out in the making: " + String.join(", ", broke.keySet()) + ")");
+                    }
                     throw new Failed(f.answer.get("error") + " (after a step went wrong: " + why + ")");
                 }
                 why = null;

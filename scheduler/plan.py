@@ -170,13 +170,11 @@ class Planner:
 
     def pinned(self, kind, r):
         """Whether a recipe is the one that a kind is pinned to, if it is; asked for by another name, a thing is pinned all the same."""
-        # (Several with | between: any of them. So what a hammer and a bender make is made in the one that stands, and never by hand.)
-        fits = lambda pin: any(p in r.id for p in pin.split("|"))
         pin = self.pins.get(kind)
         if pin:
-            return fits(pin) and not r.sorts
+            return pin in r.id and not r.sorts
         pin = self.pins.get(next(iter(r.out)))
-        return not pin or fits(pin)
+        return not pin or pin in r.id
 
     @staticmethod
     def work(recipe, runs):

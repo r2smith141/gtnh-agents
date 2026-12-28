@@ -18,6 +18,7 @@ BARE, OVER = 45, 5  # (Seconds without a log for one who has no blocks to climb 
 ABOUT = 32  # (So far about the place he is told of he looks for logs: from a poor one they strayed 60 blocks, to the edge of the oil.)
 
 DRY = [62, 255]
+HUNGRY = 6  # (From so little food on he eats before he goes on, or goes home.)
 
 
 NARROW = 8  # (No nearer than that to what is to be kept away from.)
@@ -136,6 +137,16 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
 
     try:
         while got < count:
+            if (await body.pulse()).get("food", 20) <= HUNGRY:
+                # (Fed before he set out, but that may be long ago.)
+                try:
+                    await body.provide(store)
+                except Failed as f:
+                    if f.kind in ("died", "busy"):
+                        raise
+                if got and store and (await body.pulse()).get("food", 20) <= HUNGRY:
+                    body.say("hungry, and nothing to eat along: home with what there is")
+                    break
             body.say(f"gathering {want or what}: {got} of {count}")
             # (By the half hundred, so that full hands are emptied in time.)
             low = y
