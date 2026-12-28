@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Whether the idle go out of the way, against the stand-in for the mod: python tests/aside.py   Nothing here is shown to work in the game."""
-import asyncio, pathlib, sys, tempfile, time
+import asyncio, pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
@@ -62,29 +62,7 @@ async def main():
     check("two who are idle by the store go out of the way", far("Ada") > 10 and far("Bram") > 10, (here("Ada"), here("Bram")))
     check("  each to a place of his own, on free level ground", max(abs(here("Ada")[i] - here("Bram")[i]) for i in (0, 2)) >= 1.5 and all(here(n)[0] >= -10 and here(n)[2] <= 10 for n in ("Ada", "Bram")), (here("Ada"), here("Bram")))
     check("who is deep down stays", here("Cleo")[2] == 2.5, here("Cleo"))
-    check("whom a team has for itself is left alone", here("Dov")[2] == 2.5, here("Dov"))
-    # (However long it is: Hana was walked off from the portal so, five minutes after her last order.)
-    runner.aside.since["Dov"] = runner.aside.hand["Dov"] = time.monotonic() - 100000
-    await asyncio.sleep(1)
-    check("  hours later too", here("Dov")[2] == 2.5, here("Dov"))
-    kept = runner.aside.kept
-    runner.aside.kept = lambda: None
-    await asyncio.sleep(1)
-    check("nobody is walked while it cannot be told who is reserved", here("Dov")[2] == 2.5, here("Dov"))
-    # (Reserved between the look and the walk.)
-    asks = iter([set()])
-    runner.aside.kept = lambda: next(asks, {"Dov"})
-    await asyncio.sleep(1.5)
-    check("nor who is reserved while a spot is looked for", here("Dov")[2] == 2.5 and "Dov" not in runner.aside.spots and next(asks, None) is None, here("Dov"))
-    runner.aside.kept = kept
-    with tempfile.TemporaryDirectory() as d:
-        a = aside.Aside(runner)
-        a.scheduler = pathlib.Path(d) / "scheduler.json"
-        got = [a.kept()]
-        for told in ('{"reserved": ["Hana"]}', '{"reserved": ["Ha', '{}', ''):
-            a.scheduler.write_text(told, encoding="utf-8")
-            got.append(a.kept())
-        check("who is reserved is read from the scheduler's file, and half a file tells nothing", got == [set(), {"Hana"}, None, set(), None], got)
+    check("whom a team has for itself is left alone for longer", here("Dov")[2] == 2.5, here("Dov"))
     was, n = [list(here(k)) for k in names], len(w.log)
     await asyncio.sleep(1.5)
     check("who stands there stays there", [here(k) for k in names] == was, was)

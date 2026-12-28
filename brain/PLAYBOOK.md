@@ -47,9 +47,6 @@ The player lives somewhere: a house, chests, furnaces, a field. You are a guest 
   the chests (`fetch`, or `tend` for one chest named) instead of mining or making it again, and say in your report
   what you took. Bring back what is left over. Do not take their tools, food or valuables for your own use
   without asking; an agent that needs a pickaxe or food says so.
-- **Drawers** hold one kind each, many stacks of it, and belong to the store: `fetch` and `stow` use them like chests,
-  `store` tells each one's kind, number and room (never among the free slots). A new one is given its kind by
-  `stow {what, near, radius: 1, in: "StorageDrawers:fullDrawers1"}`; emptied, it forgets its kind.
 - **Putting things away**: `stow` puts like with like in the chests about a place. "In this chest" is the one
   they looked at: `tend {at: that chest, put: [...]}`. If they keep their chests sorted, keep them sorted.
 - **Use what stands there**: their crafting table, their furnaces (`smelt` takes out only what it put in), their

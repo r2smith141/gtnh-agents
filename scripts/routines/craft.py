@@ -29,7 +29,6 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
                 await body.stow(store, put)
 
     made, e, benched, crafting = {}, None, {}, body.memory("crafting")  # {who is at it now: since when}
-    had = None
     try:
         if store:
             await body.come_to(store)
@@ -70,8 +69,7 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
                 body.got(made=done + a["made"])
                 return {"made": done + a["made"], "gained": made}
             e = Failed(a["error"], a["kind"], a["lacks"], a)
-            # (A tool that wore out in the making is told as "tool", and what it takes as ever: the next one, for what is left to be made.)
-            if e.kind not in ("missing", "tool") or not e.lacks or not store:
+            if e.kind != "missing" or not e.lacks or not store:
                 raise e
             # (A tool that broke on the way: what was made till then counts.)
             done = max(0, min(count - 1, await body.count(what) - had))
@@ -107,13 +105,6 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
                             raise
                         raise Failed(f"{e.why}; {f.why}", "missing", f.lacks or e.lacks) from f
         raise Failed(f"8 times fetched, and still lacking for {what}", "missing", e.lacks)
-    except Failed as f:
-        # (What was made till then is brought home, and told, so that nobody makes it a second time: 54 rods were asked for, a file broke after
-        # 43, and the next try made 54 more. By these words the scheduler asks for the rest only.)
-        if had is None or f.kind in ("died", "busy") or (n := min(count, await body.count(what) - had)) < 1:
-            raise
-        body.got(made=n)
-        raise Failed(f"{n} of {count} were made: {f.why}", f.kind, f.lacks, f.answer) from f
     finally:
         body.say("putting back what is left")
         if not (body.run and body.run.ending):

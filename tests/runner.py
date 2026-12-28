@@ -140,14 +140,6 @@ async def worn_and_sorted(w, line, go):
         left = q["count"] - n
         return {"made": n, "gained": {DUST: n}} if not left else {"ok": False, "error": f"cannot make {left} {DUST} from what is carried: missing {left} {KIND} (Flint Mortar [{MORTAR}] or 80 more)"}
 
-    broke = [False]
-
-    async def worn_out(a, q):
-        r = await do_craft(a, q)
-        if r.get("ok", True) or q["what"] != DUST:
-            return r
-        return {**r, "error": "the window shut" if broke[0] else r["error"] + " (worn out in the making: Mortar; ran out of what Clay Dust takes)"}
-
     async def do_tend(a, q):
         await w.walk(a, q["at"])
         put, short, took = {}, [], {}
@@ -200,16 +192,6 @@ async def worn_and_sorted(w, line, go):
         w.chest = {CLAY: 40}
         r = await go("Ada", "craft", what=DUST, count=40, store=[0, 64, 0], parts={CLAY: 40, KIND: 1})
         check("  with none at all one is missing, not forty", r["state"] == "failed" and r["lacks"] == {KIND: 1} and w.chest == {CLAY: 40}, (r, w.chest))
-        # (In the mod's words since it tells of the wear; and one way made by hand, with no parts told.)
-        plain, w.do_craft = w.do_craft, worn_out
-        w.chest = {CLAY: 40, MORTAR: 2}
-        r = await go("Ada", "craft", what=DUST, count=40, store=[0, 64, 0], parts={CLAY: 40, KIND: 1})
-        check("one worn out in the making: the next is fetched, and only the rest is made", r["state"] == "done" and r["result"]["made"] == 40 and w.chest == {DUST: 40, MORTAR: 1}, (r, w.chest))
-        w.chest, broke[0], uses[0] = {CLAY: 40, MORTAR: 1}, True, 32
-        r = await go("Ada", "craft", what=DUST, count=40, store=[0, 64, 0], parts={CLAY: 40, KIND: 1})
-        check("  it breaks off for another reason: how many were made is told, first of all", r["state"] == "failed" and r["why"].startswith("32 of 40 were made: ") and r["result"]["made"] == 32 and w.chest == {CLAY: 8, DUST: 32}, (r, w.chest))
-        w.do_craft = plain
-        w.agents["Ada"]["carries"].clear()
         load = dict(at=[4, 64, 0], machine="cokeoven", store=[0, 64, 0], leave=True)
         w.chest = {OAK: 17, BIRCH: 70}
         r = await go("Ada", "machine", put=[{"what": "ore:logWood", "count": 64}], **load)

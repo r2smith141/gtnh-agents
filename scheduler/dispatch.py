@@ -18,7 +18,6 @@ AGAIN = {"still", "missing", "unreachable", "tool", "full", "died", "hungry", "t
 TRIES = 3
 KEPT, SLOW = 1000, 20   # so many answers of the recipe book kept from last time are most of it; a round of so many seconds is told of in the log
 SOME = re.compile(r"\b(\d+) of \d+ .* were done after")    # what `collect` says when not all of it was there
-MADE = re.compile(r"\b(\d+) of \d+ were made: ")     # what `craft` says when it broke off half way
 PATIENCE = 600          # seconds till what failed so often is tried once more; each time so much later, up to half an hour
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
@@ -352,17 +351,10 @@ class Scheduler:
                 s.lasts[None][whole(item)] = left(item)
             else:
                 s.spent.add(whole(item))
-        # What of it lies in drawers, and how much more of each they take: that is in no slot of a chest, and the room is for that kind alone.
-        s.drawn, s.gap = Counter(), Counter()
-        for e in store.get("each") or ():
-            for d in e.get("drawers") or ():
-                if d.get("kind") and d.get("count"):
-                    s.drawn[whole(d["kind"])] += d["count"]
-                    s.gap[whole(d["kind"])] += d.get("room") or 0
         s.room = store.get("freeSlots")     # (None: a mod that does not say)
         # The slots kept free: from what is laid in for the stock, from what is not the most pressing, from what is. (Less of
         # them where there is but a chest or two, or nothing would be brought there at all.)
-        size = (s.room or 0) + sum(math.ceil(max(0, n - s.drawn[k]) / 64) for k, n in s.chest.items())
+        size = (s.room or 0) + sum(math.ceil(n / 64) for n in s.chest.values())
         s.size, s.slots = size, s.room      # (`room` will count what is promised too; `slots` is what is free now)
         s.spare = min(max(27, 2 * len(bodies)), size // 3), min(27, size // 5), min(9, size // 9)
         s.owns, s.worn = {}, {}     # all he has, for whether he needs one more; {who: the names of his tools that want mending}
@@ -542,8 +534,7 @@ class Scheduler:
                         count[labels[label]] = max(count[labels[label]], st["count"])
             if found:
                 count[FURNACE] = len(places.get(FURNACE, ()))
-        # (One that is switched off, for want of power say, does not stand for now. Where it stands is not forgotten.)
-        return {k: n for k, n in count.items() if n and not listed.get(k, {}).get("off")}, places
+        return {k: n for k, n in count.items() if n}, places
 
     def paces(self, s):
         """{gather job: the seconds that a piece really takes}, where that is much slower than was told: by what the others at the same
@@ -886,12 +877,6 @@ class Scheduler:
                 # of them stood before an empty oven.)
                 more["args"] = {**j["args"], "count": j["args"]["count"] - int(some.group(1))}
                 d["makes"] = {k: n - int(some.group(1)) for k, n in d["makes"].items()}
-        elif j.get("routine") == "craft" and (some := MADE.search(note)) and 0 < int(some.group(1)) < (n := j["args"].get("count", 1)):
-            # (The rest only, of what the rest takes. A tool is one, however much is made with it.)
-            left = n - int(some.group(1))
-            rest = lambda of: {k: m if "craftingTool" in k or "metatool" in k else -(-m * left // n) for k, m in of.items()}
-            more["args"] = {**j["args"], "count": left, **({"parts": rest(j["args"]["parts"])} if j["args"].get("parts") else {})}
-            d.update({k: rest(d[k]) for k in ("takes", "makes", "needs") if isinstance(d.get(k), dict)})
         self.log("%s again (%d): %s" % (j["id"], d["tries"], note))
         self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d, **more)
 
@@ -1302,7 +1287,7 @@ class Scheduler:
             most = s.machines[r.at] - s.using[r.at]
             # (No more in one than its share of all that is to come: the others will be empty again before it is done.)
             # Nor more than twenty minutes' work: others may stand by then.
-            size = min(r.batch, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
+            size = min(64, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
             if r.steam:
                 # (Whoever loads it stands there and feeds it as the steam comes: ten minutes at most.)
                 size = min(size, max(1, int(600 / max(each, r.steam / BOILER))))
@@ -1440,10 +1425,8 @@ class Scheduler:
 
     @staticmethod
     def slots(s, makes):
-        """How many slots of the chests goods will fill that are free now. (Stacks of 64: tools and the like take more. What a
-        drawer is for goes there first, as long as it has room.)"""
-        lies = lambda k: max(0, s.chest[k] - s.drawn[k]) % 64
-        return sum(math.ceil((lies(k) + max(0, n - s.gap[k])) / 64) - (lies(k) > 0) for k, n in makes.items())
+        """How many slots of the chests goods will fill that are free now. (Stacks of 64: tools and the like take more.)"""
+        return sum(math.ceil((s.chest[k] % 64 + n) / 64) - (s.chest[k] % 64 > 0) for k, n in makes.items())
 
     def fouled(self, s, r):
         """Whether another metal is left in the smeltery that there is still use for. The lowest runs out first, whatever is
@@ -1492,9 +1475,7 @@ class Scheduler:
             fills = self.slots(s, makes)
             if r.at == HAND:
                 # (Its things are taken out first: the last planks of a stack make place for the chest made of them.)
-                # (Out of a drawer it makes none, and which of them he goes to is not known here.)
-                lies = {k: max(0, s.chest[k] - s.drawn[k]) for k in takes}
-                fills -= sum(math.ceil(lies[k] / 64) - math.ceil(min(lies[k], s.chest[k] - n) / 64) for k, n in takes.items() if s.chest[k] >= n)
+                fills -= sum(math.ceil(s.chest[k] / 64) - math.ceil((s.chest[k] - n) / 64) for k, n in takes.items() if s.chest[k] >= n)
             if s.room - fills < (0 if r.at != GATHER else s.spare[0] if step.idle else s.spare[2] if rank >= 0.9 * s.top else s.spare[1]):
                 return False
         if r.at == GATHER:

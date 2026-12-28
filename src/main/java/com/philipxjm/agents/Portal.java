@@ -12,8 +12,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
-import com.philipxjm.agents.sight.Sight;
-
 import cpw.mods.fml.relauncher.ReflectionHelper;
 
 /**
@@ -219,7 +217,6 @@ final class Portal {
 
         @Override
         Map<String, Object> run() {
-            mustHaveSeen(x, y, z);
             Map<String, Integer> before = Inv.totals(p());
             boolean was = w().getBlock(x, y, z) == Blocks.obsidian;
             cast(x, y, z, from);
@@ -412,10 +409,6 @@ final class Portal {
             for (int i = -1; i <= 4; i++) {
                 int[] c = at(i, 0);
                 if (!w.blockExists(c[0], c[1], c[2])) return "it is not loaded (come nearer)";
-                for (int j = -1; j <= 5; j++) {
-                    int[] d = at(i, j);
-                    if (!Sight.known(w, d[0], d[1], d[2])) return Agent.unseen(d[0], d[1], d[2]);
-                }
                 if (!firm(c[0], c[1] - 1, c[2])) return "the ground under " + c[0] + " " + c[1] + " " + c[2] + " is not firm (level ground six blocks long is wanted, the frame's four and one beyond each end)";
                 for (int j = 0; j <= 5; j++) {
                     int[] d = at(i, j);
@@ -445,7 +438,7 @@ final class Portal {
         if (f.hits.isEmpty()) return null;
         Scan.Hit h = f.hits.get(0);
         int y = h.y;
-        while (y > 1 && Sight.block(p.worldObj, h.x, y - 1, h.z) == Blocks.portal) y--;
+        while (y > 1 && p.worldObj.getBlock(h.x, y - 1, h.z) == Blocks.portal) y--;
         return new int[] { h.x, y, h.z };
     }
 
@@ -458,10 +451,6 @@ final class Portal {
 
         private final int[] at;
         private final int radius, ticks;
-        /** Where to step out to on the far side, its feet; null: anywhere clear of the portal, the nearest. */
-        int[] to;
-        /** Not a step on the far side: it stays standing in the portal, which does nothing to one who has not left it. */
-        boolean stay;
 
         Through(int[] at, int radius, int ticks) {
             super("through");
@@ -481,12 +470,9 @@ final class Portal {
                     // (Nor where another stands: several come through one portal, and each steps out to a place of its own.)
                     for (Object o : w.playerEntities) {
                         EntityPlayerMP q = (EntityPlayerMP) o;
-                        if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p(), q)) return false;
+                        if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
                     }
-                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) {
-                        Block b = Sight.block(w, n.x + dx, n.y + dy, n.z + dz); // (one that was never seen keeps nobody away)
-                        if (b != null && b.getMaterial() == Material.portal) return false;
-                    }
+                    for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) if (w.getBlock(n.x + dx, n.y + dy, n.z + dz).getMaterial() == Material.portal) return false;
                     return true;
                 }
 
@@ -521,28 +507,6 @@ final class Portal {
             return r;
         }
 
-        /** Why the cell to step out to will not do, by what is seen of it from the portal; null: it will. */
-        private String unfit() {
-            World w = w();
-            boolean beside = false;
-            for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int dy = -1; dy <= 1; dy++) {
-                Block b = Sight.block(w, to[0] + dx, to[1] + dy, to[2] + dz);
-                if (b == null) {
-                    // (What nobody has seen may be lava: beside the feet, and what the nine stand on. Not what lies under a whole block that has been
-                    // seen, a wall of cobblestone say: nobody steps down there, and from inside the portal it is never to be seen.)
-                    Block over = dy == -1 && (dx != 0 || dz != 0) ? Sight.block(w, to[0] + dx, to[1], to[2] + dz) : null;
-                    boolean shut = over != null && over.isOpaqueCube() && over.getMaterial().blocksMovement();
-                    if (dy <= 0 && Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && !shut) return "nobody has seen what is at " + (to[0] + dx) + " " + (to[1] + dy) + " " + (to[2] + dz) + ", beside it";
-                    continue;
-                }
-                if (b == Blocks.portal) beside = true;
-                if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && b.getMaterial() == Material.lava) return "lava is beside it, at " + (to[0] + dx) + " " + (to[1] + dy) + " " + (to[2] + dz);
-            }
-            if (!beside) return "it is not beside the portal (3 blocks at the most)";
-            Block under = Sight.block(w, to[0], to[1] - 1, to[2]);
-            return under.getMaterial().blocksMovement() ? null : "there is nothing to stand on (" + Agent.blockName(under) + ")";
-        }
-
         private Map<String, Object> out() {
             Navigate n = new Navigate(clear(), "clear of the portal", 3D, false, 200);
             n.nodes = 3000;
@@ -557,10 +521,8 @@ final class Portal {
             int[] c = at != null ? at : nearest(p(), radius);
             if (c == null) throw new Failed("no portal within " + radius + " blocks (in what is loaded round the agent)");
             World w = w();
-            mustHaveSeen(c[0], c[1], c[2]);
-            Block seen = Sight.block(w, c[0], c[1], c[2]);
-            if (seen != Blocks.portal) throw new Failed("there is no portal at " + c[0] + " " + c[1] + " " + c[2] + " (" + Agent.blockName(seen) + ": a frame not lit?)");
-            while (c[1] > 1 && Sight.block(w, c[0], c[1] - 1, c[2]) == Blocks.portal) c[1]--;
+            if (w.getBlock(c[0], c[1], c[2]) != Blocks.portal) throw new Failed("there is no portal at " + c[0] + " " + c[1] + " " + c[2] + " (" + Agent.blockName(w.getBlock(c[0], c[1], c[2])) + ": a frame not lit?)");
+            while (c[1] > 1 && w.getBlock(c[0], c[1] - 1, c[2]) == Blocks.portal) c[1]--;
             String words = "the portal at " + c[0] + " " + c[1] + " " + c[2];
             Map<String, Object> r = null;
             for (int tries = 0; tries < 3 && p().dimension == dim && age < end; tries++) {
@@ -581,8 +543,6 @@ final class Portal {
                         if (!ok(r) && dx * dx + dy * dy + dz * dz > 25D) return r;
                     }
                     if (p().dimension != dim) break;
-                    // (Come to it: whether it still burns is seen from here.)
-                    if (Sight.inView(p(), c[0], c[1], c[2]) && w.getBlock(c[0], c[1], c[2]) != Blocks.portal) throw new Failed(words + " is gone");
                     r = into(c, words, dim, Math.max(100, end - age));
                     if (p().dimension != dim) break;
                     if (!ok(r) && !Terrain.inPortal(p())) return r;
@@ -595,24 +555,8 @@ final class Portal {
             for (int i = 0; i < 60 && !(p().onGround && w().blockExists(Terrain.floor(p().posX), 64, Terrain.floor(p().posZ))); i++) pause();
             pause(5);
             int[] here = nearest(p(), 8);
-            Map<String, Object> o = null;
-            if (to != null) {
-                // (No other place will do: what lies round the portal may be a drop or lava, and whoever named the cell knows it.)
-                say("stepping out of the portal to " + to[0] + " " + to[1] + " " + to[2]);
-                // (A look at it first, as anybody takes who steps out of a portal over there.)
-                a.look(to[0] + 0.5D, to[1], to[2] + 0.5D);
-                pause(20);
-                String no = unfit();
-                if (no != null) o = Agent.no(no);
-                else {
-                    Navigate n = new Navigate(Pathfinder.near(to[0] + 0.5D, (double) to[1], to[2] + 0.5D, 0.6D), "the place to step out to", 3D, false, 200);
-                    n.nodes = 400; // (A step or two, and no way round about.)
-                    o = sub(n);
-                }
-            } else if (!stay) {
-                say("stepping out of the portal");
-                o = out();
-            }
+            say("stepping out of the portal");
+            Map<String, Object> o = out();
             Map<String, Object> m = Agent.yes();
             m.put("dimension", p().dimension);
             m.put("pos", new double[] { Agent.r(p().posX), Agent.r(p().posY), Agent.r(p().posZ) });
@@ -620,9 +564,7 @@ final class Portal {
             m.put("fromDimension", dim);
             m.put("through", c);
             if (here != null) m.put("portal", here);
-            if (o != null && !ok(o)) m.put("note", to == null ? "arrived, but found no place to stand clear of the portal: " + o.get("error")
-                : "arrived, but did not come to " + to[0] + " " + to[1] + " " + to[2] + ": " + o.get("error"));
-            if (Terrain.inPortal(p())) m.put("inPortal", true);
+            if (!ok(o)) m.put("note", "arrived, but found no place to stand clear of the portal: " + o.get("error"));
             return m;
         }
     }

@@ -118,7 +118,7 @@ final class Pathfinder {
                 // (Nor where another stands: two bodies do not come to rest in one place.)
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
-                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D && Agent.aware(p, q)) return false;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
                 }
                 // In sight from the middle of the place and from a little off it each way: a body does not come to
                 // rest on the very middle, and a sight had by a hair there is none.
@@ -431,12 +431,7 @@ final class Pathfinder {
         double bx = Math.max(n.x, m.x) + 0.5D + Terrain.HALF, bz = Math.max(n.z, m.z) + 0.5D + Terrain.HALF;
         t.sawDoor = false;
         if (rise > 0.5D + EPS && !t.free(n.x + 0.5D - Terrain.HALF, f, n.z + 0.5D - Terrain.HALF, n.x + 0.5D + Terrain.HALF, f2 + Terrain.HEIGHT, n.z + 0.5D + Terrain.HALF)) return false;
-        if (!t.free(ax, top, az, bx, top + Terrain.HEIGHT, bz)) {
-            // (Under a bank that hangs over the water a body floats lower: with its head against it, it still swims out.)
-            double low = Math.max(n.kind == FLOAT ? n.y : f, m.kind == FLOAT ? m.y : f2);
-            if (kind != SWIM || rise > 0.5D + EPS || low >= top || !t.free(ax, low, az, bx, low + Terrain.HEIGHT, bz)) return false;
-            top = low;
-        }
+        if (!t.free(ax, top, az, bx, top + Terrain.HEIGHT, bz)) return false;
         if (t.any(Terrain.HAZARD, ax, top, az, bx, top + Terrain.HEIGHT, bz)) return false;
         boolean door = t.sawDoor;
         if (kind == DROP) {

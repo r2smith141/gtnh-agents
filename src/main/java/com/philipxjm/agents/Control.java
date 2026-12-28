@@ -388,9 +388,7 @@ final class Control {
         route("/hold", q -> order(q, new Tasks.Hold(num(q, "forward", 0).floatValue(), num(q, "strafe", 0).floatValue(), flag(q, "jump"), flag(q, "sneak"), flag(q, "sprint"), ticks(q, "ticks", 20))));
         route("/walk", q -> {
             double[] to = doubles(q, "to", 2);
-            Tasks.Walk walk = new Tasks.Walk(to[0], to[1], num(q, "range", 0.3).doubleValue(), flag(q, "sprint"), ticks(q, "ticks", 600));
-            walk.wary = true;
-            return order(q, walk);
+            return order(q, new Tasks.Walk(to[0], to[1], num(q, "range", 0.3).doubleValue(), flag(q, "sprint"), ticks(q, "ticks", 600)));
         });
         route("/goto", q -> {
             // to: [x, y, z] or [x, z]; or block: [x, y, z], to come to where the block can be touched.
@@ -437,11 +435,9 @@ final class Control {
             Spec what = new Spec(str(q, "what"));
             int radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue())), limit = Math.max(1, Math.min(200, num(q, "limit", 16).intValue()));
             int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };
-            int apart = Math.max(0, Math.min(96, num(q, "apart", 0).intValue()));
-            Scan.Found f = Scan.find(a.player, what, radius, y[0], y[1], limit, flag(q, "exposed"), apart);
+            Scan.Found f = Scan.find(a.player, what, radius, y[0], y[1], limit, flag(q, "exposed"));
             Map<String, Object> m = Agent.yes();
             m.put("count", f.count);
-            if (apart > 0) m.put("apart", apart);
             List<Object> hits = new ArrayList<>();
             for (Scan.Hit h : f.hits) hits.add(h.json(a.player.worldObj));
             m.put("nearest", hits);
@@ -467,7 +463,7 @@ final class Control {
             int[] at = ints(q, "at", 3);
             int side = num(q, "side", -1).intValue();
             if (side < -1 || side > 5) throw new IllegalArgumentException("side must be 0 to 5");
-            Skills.Place pl = new Skills.Place(at[0], at[1], at[2], new Spec(str(q, "what")), side, flag(q, "stay"));
+            Skills.Place pl = new Skills.Place(at[0], at[1], at[2], new Spec(str(q, "what")), side);
             if (q.has("from")) pl.from = ints(q, "from", 3);
             return skill(q, pl, 2400);
         });
@@ -483,20 +479,13 @@ final class Control {
             if (!axis.equals("x") && !axis.equals("z")) throw new IllegalArgumentException("axis: \"x\" or \"z\" (the way the frame's four blocks run from 'at')");
             return skill(q, new Portal.Frame(at[0], at[1], at[2], axis.equals("x"), !q.has("light") || flag(q, "light")), 6000);
         });
-        route("/through", q -> {
-            Portal.Through t = new Portal.Through(q.has("at") ? ints(q, "at", 3) : null, Math.max(2, Math.min(96, num(q, "radius", 32).intValue())), span(q, 2400));
-            t.to = q.has("to") ? ints(q, "to", 3) : null;
-            t.stay = flag(q, "stay");
-            if (t.stay && t.to != null) throw new IllegalArgumentException("'to' or 'stay', not both");
-            return skill(q, t, 2400);
-        });
+        route("/through", q -> skill(q, new Portal.Through(q.has("at") ? ints(q, "at", 3) : null, Math.max(2, Math.min(96, num(q, "radius", 32).intValue())), span(q, 2400)), 2400));
         route("/gather", q -> {
             Spec what = new Spec(str(q, "what"));
             int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };
             int n = Math.max(1, num(q, "count", 1).intValue()), radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
             Skills.Gather g = new Skills.Gather(what, q.has("want") ? new Spec(str(q, "want")) : null, n, radius, y[0], y[1], !flag(q, "exposed"), span(q, 12000));
             if (q.has("near")) g.near = doubles(q, "near", 3);
-            g.hanging = flag(q, "hanging");
             if (q.has("spare")) g.spare = Math.max(0, num(q, "spare", 10).intValue());
             return skill(q, g, 12000);
         });
@@ -516,14 +505,14 @@ final class Control {
         route("/handin", q -> now(() -> Claims.handIn(living(q), str(q, "id"))));
         route("/claim", q -> now(() -> Claims.claim(living(q), str(q, "id"), q.has("choice") ? num(q, "choice", -1).intValue() : null)));
         route("/party", q -> now(() -> Party.told(agent(q), q.has("accept") ? num(q, "accept", -1).intValue() : null)));
-        route("/items", q -> looked(() -> {
+        route("/items", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
             // 'what': every kind the words stand for (all that goes by an ore name), for a planner that counts stock.
             if (q.has("what")) m.put("items", Machines.matching(new Spec(str(q, "what")), Math.max(1, Math.min(2000, num(q, "limit", 200).intValue()))));
             else m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
             return m;
         }));
-        route("/recipes", q -> looked(() -> {
+        route("/recipes", q -> now(() -> {
             // 'of': what is made of a thing, instead of what makes it.
             boolean of = q.has("of");
             Spec what = new Spec(str(q, of ? "of" : "what"));
@@ -541,7 +530,16 @@ final class Control {
                 }
                 m.put("count", taking.size());
                 m.put("crafting", list);
-                net.minecraft.item.ItemStack burnt = Recipes.burnt(what);
+                net.minecraft.item.ItemStack burnt = null;
+                for (Object o : net.minecraft.item.crafting.FurnaceRecipes.smelting()
+                    .getSmeltingList()
+                    .entrySet()) {
+                    Map.Entry<?, ?> e = (Map.Entry<?, ?>) o;
+                    if (e.getKey() instanceof net.minecraft.item.ItemStack && what.matches((net.minecraft.item.ItemStack) e.getKey()) && e.getValue() instanceof net.minecraft.item.ItemStack) {
+                        burnt = (net.minecraft.item.ItemStack) e.getValue();
+                        break;
+                    }
+                }
                 if (burnt != null) m.put("furnace", Agent.stack(burnt));
                 if (!machines.isEmpty()) m.put("machines", machines);
                 else if (Machines.failed() != null) m.put("note", Machines.failed());
@@ -587,7 +585,7 @@ final class Control {
                 if (q.get("what").isJsonArray()) for (JsonElement e : q.getAsJsonArray("what")) what.add(new Spec(e.getAsString()));
                 else what.add(new Spec(str(q, "what")));
             }
-            return skill(q, new Store.Stow(what, q.has("except") ? new Spec(str(q, "except")) : null, q.has("near") ? doubles(q, "near", 3) : null, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests(), q.has("in")), 2400);
+            return skill(q, new Store.Stow(what, q.has("except") ? new Spec(str(q, "except")) : null, q.has("near") ? doubles(q, "near", 3) : null, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests()), 2400);
         });
         route("/tend", q -> {
             int[] at = ints(q, "at", 3);
@@ -699,7 +697,6 @@ final class Control {
             Agent a = living(q);
             int slot = num(q, "slot", -999).intValue();
             if (slot != -999 && (slot < 0 || slot >= a.player.openContainer.inventorySlots.size())) throw new IllegalArgumentException("the window has slots 0 to " + (a.player.openContainer.inventorySlots.size() - 1) + " (-999: outside it)");
-            if (slot != -999 && Drawers.shows((net.minecraft.inventory.Slot) a.player.openContainer.inventorySlots.get(slot))) throw new IllegalArgumentException(Drawers.SHOWS);
             Packets.click(a.handler, slot, num(q, "button", 0).intValue(), num(q, "mode", 0).intValue(), a.nextAction());
             Map<String, Object> m = Agent.yes();
             m.put("cursor", Agent.stack(a.player.inventory.getItemStack()));
@@ -819,12 +816,6 @@ final class Control {
         // (Asked from the server's thread, by a queue making its next order ready: done where it stands.)
         if (BUILDING.get() != null) return job.call();
         return Agents.call(job, 30);
-    }
-
-    /** As `now`, for what looks things up in the recipes: these are read in first, a little each tick. */
-    private static <T> T looked(Callable<T> job) throws Exception {
-        if (BUILDING.get() == null) Lookup.await();
-        return now(job);
     }
 
     /** Set while an order is made ready for a queue and not run: the task it would start is left here. */
