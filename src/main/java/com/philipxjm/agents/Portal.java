@@ -539,6 +539,12 @@ final class Portal {
                 if (Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && b.getMaterial() == Material.lava) return "lava is beside it, at " + (to[0] + dx) + " " + (to[1] + dy) + " " + (to[2] + dz);
             }
             if (!beside) return "it is not beside the portal (3 blocks at the most)";
+            // (Room for the feet and the head: a block in it was climbed onto.)
+            for (int dy = 0; dy <= 1; dy++) {
+                Block b = Sight.block(w, to[0], to[1] + dy, to[2]);
+                if (b == null) return "nobody has seen what is at the height of the head there";
+                if (b.getMaterial().blocksMovement()) return Agent.blockName(b) + " is in the way, at " + to[0] + " " + (to[1] + dy) + " " + to[2];
+            }
             Block under = Sight.block(w, to[0], to[1] - 1, to[2]);
             return under.getMaterial().blocksMovement() ? null : "there is nothing to stand on (" + Agent.blockName(under) + ")";
         }
@@ -607,6 +613,7 @@ final class Portal {
                 else {
                     Navigate n = new Navigate(Pathfinder.near(to[0] + 0.5D, (double) to[1], to[2] + 0.5D, 0.6D), "the place to step out to", 3D, false, 200);
                     n.nodes = 400; // (A step or two, and no way round about.)
+                    n.whole = true;
                     o = sub(n);
                 }
             } else if (!stay) {
