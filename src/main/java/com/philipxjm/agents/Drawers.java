@@ -198,9 +198,13 @@ final class Drawers {
             TileEntity te = tile(w, x, y, z);
             if (te == null) throw new Failed("there are no drawers at " + x + " " + y + " " + z);
             int f = (Integer) call(side, te);
-            Map<String, Object> r = approachFace(x, y, z, f, -1, 1200);
-            if (!ok(r)) r = travel(Pathfinder.reach(p(), x, y, z, false, f, -1), x + 0.5D, (double) y, z + 0.5D, "the front of " + name(x, y, z), 2400);
-            if (!ok(r)) throw new Failed(r);
+            Map<String, Object> r = approachFace(x, y, z, f, -1, noWay < 2 ? 1200 : 600);
+            if (!ok(r) && noWay < 2) r = travel(Pathfinder.reach(p(), x, y, z, false, f, -1), x + 0.5D, (double) y, z + 0.5D, "the front of " + name(x, y, z), 2400);
+            if (!ok(r)) {
+                noWay++;
+                throw new Failed(r);
+            }
+            noWay = 0;
             land();
         }
 
