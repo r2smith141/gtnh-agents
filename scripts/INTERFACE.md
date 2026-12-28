@@ -66,8 +66,8 @@ A run, as `wait` and `runs` tell it and as the event `run` brings it when it sta
 | `stopped` | somebody called it off | nothing, or start it later |
 
 Who has had nothing to do for 5 seconds and stands within 20 blocks of the store, no deeper than 3 under it, is sent by the runner
-to a free spot of his own a few blocks off (`scripts/gtnh/aside.py`); one whom a team has reserved after a minute, one who had an order
-from outside a run after five. He counts as free on the way, and a run given him ends the walk.
+to a free spot of his own a few blocks off (`scripts/gtnh/aside.py`); one who had an order from outside a run after
+five minutes, one whom a team has reserved never. He counts as free on the way, and a run given him ends the walk.
 
 | `kind` of a failure | Means | Helps |
 |---|---|---|
