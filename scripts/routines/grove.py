@@ -1,0 +1,124 @@
+"""One round through the planted dark oaks: every tree that has grown is felled and planted again, those still young are left.
+'squares': [[x, z], ...], the northwest corner of each 2x2 of saplings, all with their feet at 'y'. Nothing but these is touched: a planted tree
+counts as the agents' own home and `gather` leaves it alone, so it is told `built` here, and looks no farther than 3 blocks from the
+middle of the square (4 for the tops), or it would take from the next tree.
+'tops': the logs too high to be had from the ground as well. They are a fifth of the wood and three quarters of the time, but only a tree
+without any log lets its leaves fall, and with them the saplings. Unless told, they are taken when fewer than 'few' saplings are left.
+What is left up there is no loss: the next tree grows into it.
+'tool': what to fell with, out of the 'store' if none is carried; a flint hatchet lasts for two trees."""
+import time
+
+from gtnh import Failed
+
+LONG = True         # (Fed first, and with food along.)
+HAND, TOP = 3, 4    # so far from the middle of a square, sideways
+LOW, HIGH = 170, 300    # seconds for a trunk and for a top
+FALL = 75           # seconds till the leaves of a felled tree are down
+GROWS = 30 * 60     # a square that has stood so long is not growing: something is beside or above it
+TREE, HUNGRY = 60, 6
+WOOD, USES = 48, 113     # logs of a tree with its top; uses of a flint hatchet
+CLIMB = 8
+EARTH = ("minecraft:grass", "minecraft:dirt")
+
+
+async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="minecraft:log2", tool="TConstruct:hatchet", tops=None, few=32, wait=FALL):
+    if not squares or any(len(s) != 2 for s in squares):
+        raise Failed("squares: [[x, z], ...], the northwest corner of each", "args")
+    squares, planted = [tuple(s) for s in squares], body.memory("grove")
+    cells = lambda s: [(s[0] + a, y, s[1] + b) for a in (0, 1) for b in (0, 1)]
+    name = lambda s: "%d %d" % s
+    has, there, _ = await body.stock(store, sapling, tool, "minecraft:dirt")
+    if tops is None:
+        tops = has[sapling] + there[sapling] < few
+    want = {sapling: 4 * len(squares) - has[sapling], tool: 1 + len(squares) * WOOD // USES - has[tool], **({"minecraft:dirt": CLIMB - has["minecraft:dirt"]} if tops else {})}
+    want = {k: min(n, there[k]) for k, n in want.items() if n > 0 and there[k]}
+    if want:
+        body.say("fetching what the round takes")
+        await body.come_to(store)
+        await body.fetch(store, want)
+    if not await body.count(tool):
+        raise Failed(f"nothing to fell with: no {tool} is carried or in the chests", "missing", {tool: 1})
+    logs, felled, young, stuck, trouble, plants, last = await body.count(log), [], [], [], [], 0, 0
+    begun = logs
+
+    async def stands(s):
+        """What the four cells of a square hold, by their ids; None for one that nobody has seen."""
+        there = [await body.block(list(c)) for c in cells(s)]
+        return ["air" if b.get("air") else b.get("id") for b in there]
+
+    def told():
+        body.got(logs=logs - begun, felled=[name(s) for s in felled], young=[name(s) for s in young], planted=plants, stuck=stuck, trouble=trouble)
+
+    is_log = lambda i: bool(i) and i.split("@")[0] == log.split("@")[0]
+    is_young = lambda i: bool(i) and i.split("@")[0] == sapling.split("@")[0]
+
+    for s in squares:
+        if (await body.pulse())["food"] <= HUNGRY:
+            await body.provide(store)
+        a = await body.attempt("goto", to=[s[0] + 2.5, y, s[1] + 2.5], range=2)
+        if a.get("ok") is False:
+            if a["kind"] in ("died", "busy"):
+                raise Failed(a["error"], a["kind"], answer=a)
+            trouble.append(f"{name(s)}: {a['error']}")
+            continue
+        now = await stands(s)
+        if any(is_log(i) for i in now):
+            if not await body.count(tool):
+                # (Worn out at the last tree: what is felled till here is brought home, and the next comes with a new one.)
+                if not (await body.stock(store, tool))[1][tool]:
+                    trouble.append(f"{name(s)}: nothing left to fell with")
+                    break
+                await body.come_to(store)
+                await body.fetch(store, {tool: 1})
+            body.say(f"felling the tree at {name(s)}")
+            middle = [s[0] + 1, y, s[1] + 1]
+            a = await body.attempt("gather", what=log, count=TREE, near=middle, radius=HAND, built=True, spare=0, ticks=20 * LOW)
+            if a.get("kind") in ("died", "busy"):
+                raise Failed(a["error"], a["kind"], answer=a)
+            if tops:
+                await body.attempt("gather", what=log, count=TREE, near=middle, radius=TOP, built=True, hanging=True, spare=0, ticks=20 * HIGH)
+            await body.attempt("collect", range=TOP + 2, ticks=300)
+            last, logs = time.time(), await body.count(log)
+            now = await stands(s)
+            if any(is_log(i) for i in now):
+                trouble.append(f"{name(s)}: the foot of the tree still stands ({a.get('error', 'no more to be had')})")
+            else:
+                felled.append(s)
+        elif all(is_young(i) for i in now):
+            young.append(s)
+            if (since := planted.get(name(s))) and time.time() - since > GROWS:
+                stuck.append(f"{name(s)}: planted {round((time.time() - since) / 60)} min ago and not grown; something beside or above it is in the way")
+        set_ = 0
+        for c, i in zip(cells(s), now):
+            if is_log(i) or is_young(i):
+                continue
+            soil = (await body.block([c[0], y - 1, c[2]])).get("id")
+            if i != "air" or soil not in EARTH:
+                trouble.append(f"{name(s)}: nothing planted at {c[0]} {c[2]}: {i or 'not seen'} stands there on {soil or 'nothing seen'}")
+            elif not await body.count(sapling):
+                trouble.append(f"{name(s)}: no sapling left for {c[0]} {c[2]}")
+            else:
+                a = await body.attempt("place", at=list(c), what=sapling)
+                if a.get("ok") is False:
+                    trouble.append(f"{name(s)}: {a['error']}")
+                else:
+                    set_ += 1
+        if set_:
+            plants, planted[name(s)] = plants + set_, time.time()
+        told()
+    if tops and felled:
+        if (left := wait - (time.time() - last)) > 0:
+            body.say("waiting for the leaves to fall")
+            await body.sleep(left, "the leaves to fall")
+        before = await body.count(sapling)
+        for s in felled:
+            await body.attempt("goto", to=[s[0] + 2.5, y, s[1] + 2.5], range=2)
+            await body.attempt("collect", range=TOP + 2, ticks=300)
+        body.got(saplings_back=await body.count(sapling) - before)
+    told()
+    body.say("bringing home the wood")
+    await body.come_to(store)
+    if put := [k for k in (log, sapling, "minecraft:sapling", "minecraft:dirt", "minecraft:stick", "minecraft:apple") if await body.count(k)]:
+        await body.stow(store, put)
+    if trouble and not felled and not plants:
+        raise Failed("; ".join(trouble)[:400], "other")
