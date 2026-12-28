@@ -166,6 +166,8 @@ final class Burrow {
         /** How many blocks of somebody's building stood round the nearest the search came to the goal (and were not broken). */
         int spared;
         int looked;
+        /** How many blocks its steps break, once told. */
+        int digs;
         float cost;
         /** How far the nearest the search came is from the goal (by the goal's own count). */
         double left;

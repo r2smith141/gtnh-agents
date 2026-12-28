@@ -147,7 +147,7 @@ final class Craft extends Skill {
                 if (far.hits.isEmpty()) throw e;
                 Scan.Hit h = far.hits.get(0);
                 say("going to the crafting table at " + h.x + " " + h.y + " " + h.z);
-                Map<String, Object> r = travel(Pathfinder.reach(p(), h.x, h.y, h.z), h.x + 0.5D, (double) h.y, h.z + 0.5D, "the crafting table at " + h.x + " " + h.y + " " + h.z, 2400);
+                Map<String, Object> r = visit(Pathfinder.reach(p(), h.x, h.y, h.z), h.x + 0.5D, h.y, h.z + 0.5D, "the crafting table at " + h.x + " " + h.y + " " + h.z, 2400);
                 if (!ok(r)) throw new Failed(e.answer.get("error") + "; nor could the one at " + h.x + " " + h.y + " " + h.z + " be come to: " + r.get("error"));
                 table = new int[] { h.x, h.y, h.z };
             }

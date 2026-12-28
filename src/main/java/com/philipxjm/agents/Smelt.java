@@ -141,7 +141,7 @@ final class Smelt extends Skill {
         }
         if (near != null) {
             say("going to the furnaces");
-            Map<String, Object> r = travel(Pathfinder.near(near[0], near[1], near[2], 4D), near[0], near[1], near[2], "the furnaces", 2400);
+            Map<String, Object> r = visit(Pathfinder.near(near[0], near[1], near[2], 4D), near[0], near[1], near[2], "the furnaces", 2400);
             if (!ok(r)) return r;
         }
         List<int[]> all = furnaces();
@@ -151,7 +151,7 @@ final class Smelt extends Skill {
             if (far.hits.isEmpty()) throw new Failed("no furnace within 64 blocks");
             Scan.Hit h = far.hits.get(0);
             say("going to the furnace at " + h.x + " " + h.y + " " + h.z);
-            Map<String, Object> r = travel(Pathfinder.reach(p(), h.x, h.y, h.z), h.x + 0.5D, (double) h.y, h.z + 0.5D, "the furnace at " + h.x + " " + h.y + " " + h.z, 2400);
+            Map<String, Object> r = visit(Pathfinder.reach(p(), h.x, h.y, h.z), h.x + 0.5D, h.y, h.z + 0.5D, "the furnace at " + h.x + " " + h.y + " " + h.z, 2400);
             if (!ok(r)) return r;
             all = furnaces();
             if (all.isEmpty()) throw new Failed("no furnace within " + radius + " blocks");

@@ -154,6 +154,78 @@ abstract class Skill extends Routine {
         return r;
     }
 
+    /** So near a thing to be used, on the level, no way is broken at all: there the ground is a camp's. */
+    private static final int CAMP = 24;
+
+    /**
+     * Come to a thing that is used where it stands (a chest, a table, a furnace): on foot, and never by breaking a way
+     * to it. What keeps a body from it there is mostly another body: the first try anew is for another place to use it
+     * from, the next ones wait a little, each body for a time of its own. Only one shut in under the ground, and
+     * further off than a camp is wide, breaks its way out into the open, and walks on from there.
+     */
+    protected final Map<String, Object> visit(Pathfinder.Goal goal, double gx, double gy, double gz, String words, int ticks) {
+        int end = age + ticks;
+        Burrow.Goal open = Burrow.open(w());
+        Map<String, Object> r = null;
+        boolean out = false;
+        for (int tries = 0; tries < 3 && age < end; tries++) {
+            if (tries > 0) {
+                say("waiting for a way to " + words + " to come free");
+                for (int i = 20 + (p().getEntityId() & 3) * 13; i > 0 && age < end; i--) pause();
+            }
+            say("going to " + words);
+            int[] c = cell();
+            boolean shut = false;
+            if (!open.met(c[0], c[1], c[2])) {
+                // (In a hole not a step is walked till there is a way on: the nearest a body gets may be the bottom of it.)
+                r = go(goal, words, end - age, 3000, false);
+                if (ok(r)) return r;
+                Object n = r.get("searched");
+                shut = n instanceof Number && ((Number) n).intValue() < 2500;
+            }
+            if (!shut && age < end) {
+                r = go(goal, words, end - age, 60000, true);
+                if (ok(r)) return r;
+            }
+            land();
+            // (No way, tried twice, and nobody about who might move on: a third look finds none either.)
+            boolean none = shut || String.valueOf(r.get("error")).startsWith("no way"), vain = tries > 0 && none && standing(gx, gy, gz) == null;
+            if (age >= end || out && vain) break;
+            if (out || !shut && !vain && tries < 2) continue;
+            c = cell();
+            double dx = gx - p().posX, dz = gz - p().posZ;
+            // (Held up on a way that is there is not shut in.)
+            if (!none || open.met(c[0], c[1], c[2]) || dx * dx + dz * dz <= CAMP * CAMP) {
+                if (vain) break;
+                continue;
+            }
+            AgentLog.info(a.name + " at " + c[0] + " " + c[1] + " " + c[2] + ": " + r.get("error") + "; a way is broken out into the open");
+            Map<String, Object> t = tunnel(open, "the open", end - age);
+            if (!ok(t)) {
+                r.put("error", r.get("error") + "; nor is there a way out into the open: " + t.get("error"));
+                break;
+            }
+            out = true;
+            tries = -1; // (in the open: the walk from its beginning)
+        }
+        if (r == null) r = Agent.no("out of time on the way to " + words);
+        String by = standing(gx, gy, gz);
+        if (by != null) r.put("error", r.get("error") + "; by it " + by);
+        AgentLog.info(a.name + " at " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ) + " did not come to " + words + ": " + r.get("error"));
+        return r;
+    }
+
+    /** Who stands within an arm of a place, as far as this body knows, and where; null: nobody. */
+    private String standing(double x, double y, double z) {
+        List<String> who = new ArrayList<>();
+        for (Object o : w().playerEntities) {
+            net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+            if (q == p() || q.isDead || q.getDistanceSq(x, y, z) > 16D || !Agent.aware(p(), q)) continue;
+            who.add(q.getCommandSenderName() + " at " + Terrain.floor(q.posX) + " " + Terrain.floor(q.boundingBox.minY + 0.01D) + " " + Terrain.floor(q.posZ));
+        }
+        return who.isEmpty() ? null : (who.size() == 1 ? "stands " : "stand ") + String.join(", ", who);
+    }
+
     /**
      * Whether a body is caught when a block is taken from under it: something firm, or water, within so many blocks
      * below, and nothing that burns on the way down. (An ore in the roof of a cavern has thirty blocks of air and a
@@ -1050,7 +1122,7 @@ abstract class Skill extends Routine {
                     + (plan.spared > 0 ? ": of what stands in the way, part is somebody's building, which is not broken through (a door, or a way round, is wanted)" : "");
                 break;
             }
-            say("breaking a way to " + words + " (" + plan.steps.size() + " steps)");
+            say(way(plan) + words + " (" + plan.steps.size() + " steps" + (plan.digs == 0 ? "" : ", " + plan.digs + (plan.digs == 1 ? " block" : " blocks") + " to break") + ")");
             try {
                 why = follow(plan, end);
             } finally {
@@ -1069,6 +1141,21 @@ abstract class Skill extends Routine {
             }
         }
         return Agent.no(why);
+    }
+
+    /** What following a plan is, in words; what it breaks is counted by what is known now (a block nobody has seen counts). */
+    private String way(Burrow.Plan plan) {
+        World w = w();
+        boolean up = false;
+        plan.digs = 0;
+        for (Burrow.Step s : plan.steps) {
+            up |= s.pillar;
+            for (int[] d : s.digs) {
+                Block b = Sight.block(w, d[0], d[1], d[2]);
+                if (b == null || b.getMaterial().blocksMovement()) plan.digs++;
+            }
+        }
+        return plan.digs > 0 ? "breaking a way to " : up ? "building a way up to " : "going round to ";
     }
 
     /** Whether another player's body is within a distance of this one's. */
@@ -1361,8 +1448,8 @@ abstract class Skill extends Routine {
         String id = Agent.blockName(w.getBlock(x, y, z));
         shut();
         Map<String, Object> r = reach(x, y, z, noWay < 2 ? 1200 : 600, 12000);
-        // (No way on foot from where it stands, down a shaft of its own digging, say: as a journey, out into the open first.)
-        if (!ok(r) && noWay < 2) r = travel(Pathfinder.reach(p(), x, y, z), x + 0.5D, (double) y, z + 0.5D, "the " + id + " at " + x + " " + y + " " + z, 2400);
+        // (No way on foot from where it stands: once more for another place to stand, then after a wait; from far down a shaft, out into the open first.)
+        if (!ok(r) && noWay < 2) r = visit(Pathfinder.reach(p(), x, y, z), x + 0.5D, y, z + 0.5D, "the " + id + " at " + x + " " + y + " " + z, 2400);
         if (!ok(r)) {
             noWay++;
             throw new Failed(r);
