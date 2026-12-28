@@ -528,8 +528,11 @@ final class Portal {
             for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) for (int dy = -1; dy <= 1; dy++) {
                 Block b = Sight.block(w, to[0] + dx, to[1] + dy, to[2] + dz);
                 if (b == null) {
-                    // (What nobody has seen may be lava: beside the feet, and what the nine stand on.)
-                    if (dy <= 0 && Math.abs(dx) <= 1 && Math.abs(dz) <= 1) return "nobody has seen what is at " + (to[0] + dx) + " " + (to[1] + dy) + " " + (to[2] + dz) + ", beside it";
+                    // (What nobody has seen may be lava: beside the feet, and what the nine stand on. Not what lies under a whole block that has been
+                    // seen, a wall of cobblestone say: nobody steps down there, and from inside the portal it is never to be seen.)
+                    Block over = dy == -1 && (dx != 0 || dz != 0) ? Sight.block(w, to[0] + dx, to[1], to[2] + dz) : null;
+                    boolean shut = over != null && over.isOpaqueCube() && over.getMaterial().blocksMovement();
+                    if (dy <= 0 && Math.abs(dx) <= 1 && Math.abs(dz) <= 1 && !shut) return "nobody has seen what is at " + (to[0] + dx) + " " + (to[1] + dy) + " " + (to[2] + dz) + ", beside it";
                     continue;
                 }
                 if (b == Blocks.portal) beside = true;
