@@ -234,6 +234,8 @@ final class Tools {
             + "came out of ('portal': give that as 'at' to come back the same way). No other order walks into a portal: 'goto' and the rest keep out of them. "
             + "In the Nether a block is an eighth of the overworld's: the game joins a portal to the nearest one on the other side, and makes one there if none is near.",
             NAME, "at:xyz:[x, y, z] of a block of the portal (the nearest within 'radius' unless given)", "radius:integer:how far to look for a portal (32 unless given, 96 at most)",
+            "to:xyz:[x, y, z] of the cell on the far side to step out to, and to no other (the nearest clear of the portal unless given), 3 blocks from it at the most; where lava is beside that cell, no ground is under it or no way goes there, it stays in the portal and says so",
+            "stay:boolean:stand still in the portal on the far side; it does nothing to one who has not left it",
             "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
         tool("gather", "Get a number of something out of the world: again and again the nearest block of the kind is found, gone to (through what is in the way, if "
             + "need be), broken with the weakest tool carried that does it (the good pick is spared, unless the other is nearly worn out or far slower), and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
