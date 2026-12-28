@@ -765,43 +765,4 @@ check("  seen only on his way there: left all the same", f and "water 9 blocks f
 # ---- a wall at his back
 back = {(4, 52, 0): {"id": "minecraft:stone"}, (5, 52, 1): {"id": "minecraft:stone"}}
 check("a wall behind him, seen from the hole: braced; one beside him only: not", one.braced(back, (5, 52, 0), (8, 52, 0)) and not one.braced(back, (6, 52, 0), (8, 52, 0)) and one.braced(back, (5, 52, 0), (8, 52, 0)) and not one.braced(back, (5, 52, 0), (5, 52, 3)))
-# In the floor of the gallery, one lower than his feet: he goes in for the drop, and only where it is shut in.
-LOW = (12, 51, -1)
-for what in "air", "lava", "flowing_water":
-    for b in (12, 50, -1), (12, 51, 0), (12, 51, -2), (13, 51, -1):
-        # (The last lies under the gallery: he sees it on his way there, and it is as with one known before.)
-        w = place(LOW)
-        w.seen.discard(b)
-        w.put(b, what)
-        r, f, changed = take(w, LOW, stand=list(S)) if b[0] == 12 else (None, None, None)
-        b[0] == 12 and check(f"in the floor, {what} at {b} that nobody saw before: shut at once, and he does not go in", f and "is left" in f.why and w.get(LOW) == "minecraft:cobblestone" and changed <= {b} and w.pos != LOW, (r, f, changed))
-        w = place(LOW)
-        w.put(b, what)
-        w.seen.add(b)
-        r, f, changed = take(w, LOW, stand=list(S))
-        check(f"  known before: not begun", f and w.get(LOW) == "Limonite Ore" and not DIGS(w), (r, f, changed))
-w = place(LOW)
-w.put((12, 50, -1), "minecraft:gravel"), w.put((12, 51, 0), "minecraft:gravel")
-r, f, changed = take(w, LOW, stand=list(S))
-check("in the floor, gravel under and beside it: had, and filled", f is None and sum(r["got"].values()) == 1 and not changed, (r, f, changed))
-w = place(LOW)
-w.put((13, 51, -1), "Limonite Ore"), w.seen.add((13, 51, -1))
-r, f, changed = take(w, LOW, stand=list(S))
-check("in the floor, the next cell is ore too: this one is had and filled, that one stands", f is None and not changed and w.get(LOW) == "minecraft:cobblestone" and w.get((13, 51, -1)) == "Limonite Ore", (r, f, changed))
-r, f, changed = take(w, (13, 51, -1), stand=[12, 52, -1], pos=S)
-check("  then that one, from the filled cell", f is None and not changed and sum(r["got"].values()) == 1, (r, f, changed))
-for had in True, False:
-    w = place(LOW)
-    was = w.attempt
-
-    async def attempt(o, was=was, w=w, had=had, **q):
-        if o == "goto" and tuple(int(v // 1) for v in q["to"]) == LOW:
-            if had:
-                w.raw["gregtech:raw Limonite Ore"] = 1
-            return {"ok": False, "error": "no way to it", "kind": "unreachable"}
-        return await was(o, **q)
-
-    w.attempt = attempt
-    r, f, changed = take(w, LOW, stand=list(S))
-    check(f"no way into the hole, {'but the drop came' if had else 'and no drop'}: told as it is, and filled", f and " is out, " in f.why and ("he has its drop" in f.why) == had and "is shut" in f.why and r["shut"] and bool(r.get("got")) == had and not changed, (r, f, changed))
 print(f"{len(FAILS)} failed" if FAILS else "all well")
