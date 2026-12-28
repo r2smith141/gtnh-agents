@@ -319,12 +319,13 @@ class Book:
         self.known.clear()
 
     def add_recipe(self, r):
-        """One of a route file: {out, in, tools, at, ticks, alt, lying}."""
+        """One of a route file: {out, in, tools, at, ticks, alt, lying, batch (no more runs in a lot)}."""
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
         made = self._fuelled(Recipe(r.get("at") or HAND, {o + "@0" if (o := tidy(k)) in USES else o: n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
                                            tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
-                                    table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4, steam=r.get("steam") or 0, lying=bool(r.get("lying"))))
+                                    table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4, steam=r.get("steam") or 0, lying=bool(r.get("lying")),
+                                    batch=int(r.get("batch") or 64)))
         self.route += made
         if r.get("each"):
             self.each.update(m.key for m in made)

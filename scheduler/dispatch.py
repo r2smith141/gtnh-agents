@@ -541,7 +541,8 @@ class Scheduler:
                         count[labels[label]] = max(count[labels[label]], st["count"])
             if found:
                 count[FURNACE] = len(places.get(FURNACE, ()))
-        return {k: n for k, n in count.items() if n}, places
+        # (One that is switched off, for want of power say, does not stand for now. Where it stands is not forgotten.)
+        return {k: n for k, n in count.items() if n and not listed.get(k, {}).get("off")}, places
 
     def paces(self, s):
         """{gather job: the seconds that a piece really takes}, where that is much slower than was told: by what the others at the same
@@ -1294,7 +1295,7 @@ class Scheduler:
             most = s.machines[r.at] - s.using[r.at]
             # (No more in one than its share of all that is to come: the others will be empty again before it is done.)
             # Nor more than twenty minutes' work: others may stand by then.
-            size = min(64, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
+            size = min(r.batch, math.ceil(go / most), math.ceil(total / s.machines[r.at]), max(1, math.ceil(1200 / max(each, 0.1)))) if most > 0 else 0
             if r.steam:
                 # (Whoever loads it stands there and feeds it as the steam comes: ten minutes at most.)
                 size = min(size, max(1, int(600 / max(each, r.steam / BOILER))))

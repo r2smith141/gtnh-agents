@@ -87,6 +87,7 @@ LEAST = 1050        # litres without which it begins nothing, however little a r
 PATIENCE = 400      # seconds without any more steam, till it is said that there is none (a neighbour on the pipe fills its tank first: 270)
 THIRST = 60         # seconds without more steam, till a machine that somebody loaded and left is taken to stand still for good
 ROUND = 900         # seconds that what was put in may take
+DARK = 45           # seconds that an electric machine stands still with work in it, till it is taken to have no power (after a gap it waits 5 itself)
 
 
 async def window(body, at, **what):
@@ -398,12 +399,39 @@ async def run(body, at, put=(), machine=None, take=None, store=None, leave=False
     left = max(0, gt.get("mMaxProgresstime", 0) - gt.get("mProgresstime", 0)) / 20
     if leave:
         return {"ready_in": round(left + 1), "running": bool(gt.get("isActive"))}
+    mine = {whole(p["what"]) for p in put} - {whole(k) for k in tools}
+
+    async def lying():
+        """What lies in it that did not before: (the slot, its kind, how many more)."""
+        out = []
+        for h in (await window(body, at))["holds"]:
+            k = f"{h['id']}@{h['meta']}"
+            n = h["count"] - (lay[h["slot"]][1] if lay.get(h["slot"], ("",))[0] == k else 0)
+            if n > 0 and k not in tools:
+                out.append((h["slot"], k, n))
+        return out
+
+    async def dark():
+        """Out of a machine without power comes what it has made and what it has not begun; the words for it."""
+        out = await lying()
+        took = (await window(body, at, take=[{"slot": s, "count": n} for s, _, n in out])).get("took", {}) if out else {}
+        body.got(made={k: n for k, n in took.items() if k not in mine})
+        if store and took:
+            await body.stow(store, took)
+        return f"the {machine or 'machine'} has no power: {sum(n for k, n in took.items() if k in mine)} of what was put in came back unworked"
+
     try:
-        waited = 0
+        waited, still = 0, 0
         while True:
             gt = (await body.block(at, machine=True)).get("gregtech", {})
-            if not gt.get("isActive") and waited >= 3:
+            # (An electric one that runs short of power goes out for five seconds, keeps what it is at and begins it again, by GregTech's code:
+            # who took it for done brought home half. Nor does it begin the next piece without power.)
+            wired = gt.get("kind", "").startswith("MTEBasicMachine")
+            still = 0 if gt.get("isActive") or wired and gt.get("mMaxProgresstime") else still + 1
+            if still and waited >= 3 and not (wired and any(k in mine for _, k, _ in await lying())):
                 break
+            if still > DARK or wired and waited >= wait:
+                raise Failed(await dark(), "time")
             if waited >= wait:
                 raise Failed(f"the machine was not done in {wait} s", "time")
             await body.sleep(1, f"the {machine or 'machine'}")

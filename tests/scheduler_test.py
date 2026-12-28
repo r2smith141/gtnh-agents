@@ -2760,6 +2760,70 @@ class Playing(unittest.TestCase):
             # (All but the last tankful is worked off by the time he goes.)
             self.assertEqual((not steam, None if steam else 180), (j["args"]["leave"], data(j).get("wait")))
 
+    def test_a_bender_is_used_only_while_it_has_power(self):
+        """One ingot a plate in the bender, two by hand; lots no larger than the steam that is there; and by hand while the fire is out."""
+        for off, at, runs in (False, "machine", 12), (True, "craft", None):
+            with self.subTest(off=off):
+                fake = Fake(3, {"minecraft:iron_ingot@0": 80, "gt:hammer@0": 2})
+                self.goal(fake, {"gt:plate@32": 30})
+                s = self.sched(fake, self.world(levels={}, machines={"metalbender": {"at": [[9, 64, 9]], "off": off}}))
+                s.rules()
+                s.book.add_recipe({"out": {"gt:plate@32": 1}, "in": {"minecraft:iron_ingot@0": 1}, "at": "metalbender", "ticks": 56, "batch": 12})
+                s.book.add_recipe({"out": {"gt:plate@32": 1}, "in": {"minecraft:iron_ingot@0": 2}, "tools": ["ore:craftingToolHardHammer"], "at": "hand"})
+                s.tick()
+                j = next(j for j in fake.all.values() if j.get("routine") in ("machine", "craft"))
+                self.assertEqual(at, j["routine"])
+                if runs:
+                    self.assertEqual([{"what": "minecraft:iron_ingot@0", "count": runs}], [{k: p[k] for k in ("what", "count")} for p in j["args"]["put"]])
+
+    def test_the_power_goes_and_comes_back(self):
+        """Switched off, the plates are made by hand; switched on, in the bender again: its place was not forgotten."""
+        fake = Fake(3, {"minecraft:iron_ingot@0": 80, "gt:hammer@0": 2})
+        id = self.goal(fake, {"gt:plate@32": 30})
+        world = self.world(levels={}, machines={"metalbender": {"at": [[9, 64, 9]], "off": True}})
+        s = self.sched(fake, world)
+        s.rules()
+        s.book.add_recipe({"out": {"gt:plate@32": 1}, "in": {"minecraft:iron_ingot@0": 1}, "at": "metalbender", "ticks": 56, "batch": 12})
+        s.book.add_recipe({"out": {"gt:plate@32": 1}, "in": {"minecraft:iron_ingot@0": 2}, "tools": ["ore:craftingToolHardHammer"], "at": "hand"})
+        self.assertNotIn("metalbender", s.machines(types.SimpleNamespace(config=world.config()), "Body00")[0])
+        self.assertEqual([[9, 64, 9]], s.machines(types.SimpleNamespace(config=world.config()), "Body00")[1]["metalbender"])
+        self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+        self.assertEqual([], self.failures(fake))
+        self.assertNotIn("machine", [j.get("routine") for j in fake.all.values()])
+
+    def test_what_only_the_bender_makes_waits_for_its_power(self):
+        fake = Fake(3, {"minecraft:iron_ingot@0": 80})
+        id = self.goal(fake, {"gt:plate@32": 30})
+        world = self.world(levels={}, machines={"metalbender": {"at": [[9, 64, 9]], "off": True}})
+        s = self.sched(fake, world)
+        s.rules()
+        s.book.add_recipe({"out": {"gt:plate@32": 1}, "in": {"minecraft:iron_ingot@0": 1}, "at": "metalbender", "ticks": 56, "batch": 12})
+        for _ in range(20):
+            fake.now += 5
+            s.tick()
+        self.assertIn("metalbender", fake.all[id]["note"])
+        world.change(lambda f: f["machines"]["metalbender"].update(off=False))
+        self.assertEqual([], [j for j in fake.all.values() if j.get("routine") == "machine"])
+        for _ in range(20):
+            fake.now += 5
+            s.tick()
+        # (The pretend one makes nothing but steel: that somebody is sent to it is enough.)
+        self.assertEqual([[9, 64, 9]], [j["args"]["at"] for j in fake.all.values() if j.get("routine") == "machine"][:1])
+
+    def test_a_pin_to_either_of_two_machines(self):
+        """The hammer while the bender has no power, the bender when it has: never by hand, which takes twice the metal."""
+        for off, at in (False, "metalbender"), (True, "hammer"):
+            with self.subTest(off=off):
+                fake = Fake(3, {"minecraft:iron_ingot@0": 40, "gt:hammer@0": 2})
+                self.goal(fake, {"gt:sheet@0": 8})
+                s = self.sched(fake, self.world(levels={}, pins={"gt:sheet@0": "hammer|metalbender"}, machines={"metalbender": {"at": [[9, 64, 9]], "off": off}, "hammer": {"at": [[7, 64, 9]]}}))
+                s.rules()
+                for r in ({"in": {"minecraft:iron_ingot@0": 2}, "tools": ["ore:craftingToolHardHammer"], "at": "hand"}, {"in": {"minecraft:iron_ingot@0": 1}, "at": "metalbender", "ticks": 56, "batch": 12},
+                          {"out": {"gt:sheet@0": 2}, "in": {"minecraft:iron_ingot@0": 3}, "at": "hammer", "ticks": 112, "steam": 3584}):
+                    s.book.add_recipe({"out": {"gt:sheet@0": 1}, **r})
+                s.tick()
+                self.assertEqual([at], [j["args"].get("machine") for j in fake.all.values() if j.get("routine") in ("machine", "craft")])
+
     def test_a_machine_that_somebody_was_sent_to_by_hand_is_left_to_him(self):
         """Gypsum was brought to the macerator in which another ground iron sands, by a job that the director had posted."""
         one, two = [9, 64, 9], [19, 64, 9]

@@ -64,7 +64,7 @@ def arguments():
     goal = (A("--team", choices=TEAMS, default="director"), A("--urgency", type=float, default=0, help="a higher one goes first"),
             A("--after", nargs="*", default=[], help="jobs that must be over first"), A("--not", nargs="+", dest="but", default=[], metavar="NAME", help="agents it is never given to; of a goal, the job it becomes by `begin`"), A("--goal", help="in words"))
     cmd("base", A("at", type=int, nargs=3), A("--radius", type=int, default=16))
-    cmd("machine", A("name"), A("--at", **place), A("--label"), A("--count", type=int))
+    cmd("machine", A("name"), A("--at", **place), A("--label"), A("--count", type=int), A("--off", action="store_true", help="it has no power for now: nothing is made in it"), A("--on", action="store_true"))
     cmd("gather", A("item"), A("--what"), A("--seconds", type=float, default=10), A("--batch", type=int, default=32), A("--tool"))
     cmd("pin", A("kind"), A("part"))
     cmd("unpin", A("kind"))
@@ -195,8 +195,8 @@ def limits(sched, s, plan):
 def pinned(sched, kind, part):
     """What to say of a pin; one that no recipe answers to is refused, since nothing would be made till it is taken off."""
     machines = sched.rules()["machines"]
-    ways = sched.book.ways(kind, tuple({*machines, part.split(":")[0].strip()}))
-    fits = [r for r in ways if part in r.id and not r.sorts]
+    ways = sched.book.ways(kind, tuple({*machines, *(p.split(":")[0].strip() for p in part.split("|"))}))
+    fits = [r for r in ways if any(p in r.id for p in part.split("|")) and not r.sorts]
     if not fits:
         raise SystemExit("not pinned: no recipe for %s has '%s' in its id. There are:\n%s" % (kind, part, "\n".join(sorted({"  " + r.id for r in ways})) or "  none"))
     lack = {r.at for r in fits} - {HAND, FILL, GATHER, *machines}
@@ -221,11 +221,16 @@ def main():
     if c == "base":
         world.change(lambda f: f.update(base=a.at, radius=a.radius))
     elif c == "machine":
+        if (a.off or a.on) and a.name not in world.config()["machines"] and not a.at:
+            sys.exit("no machine is called " + a.name)
+
         def add(f):
             m = f.setdefault("machines", {}).setdefault(a.name, {})
             if a.at and a.at not in m.setdefault("at", []):
                 m["at"].append(a.at)
             m.update({k: v for k, v in (("label", a.label), ("count", a.count)) if v is not None})
+            if a.off or a.on:
+                m["off"] = a.off
         world.change(add)
     elif c == "gather":
         s = {"item": tidy(a.item), "what": tidy(a.what or a.item), "seconds": a.seconds, "batch": a.batch, **({"tools": [a.tool]} if a.tool else {})}
