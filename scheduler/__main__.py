@@ -26,7 +26,7 @@
                                       some blocks to spare. Alone it tells those there are
   home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
                                       alone has the best pickaxe is kept so by itself, but for what only he can dig
-  retry ID [--args JSON] | drop ID | release ID [--machine NAME X Y Z ...] | urgent ID U
+  retry ID [--args JSON] | drop ID ... | release ID [--machine NAME X Y Z ...] | urgent ID U
   limits                              what all of it waits for, link by link, and which machines are the busiest
   run [--no-runner] [--once]
 """
@@ -87,7 +87,7 @@ def arguments():
     cmd("free", A("name"), *whose)
     cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
     cmd("retry", A("id"), A("--args", type=json.loads))
-    cmd("drop", A("id"))
+    cmd("drop", A("ids", nargs="+", metavar="ID"))
     cmd("release", A("id"), stands)
     cmd("urgent", A("id"), A("urgency", type=float))
     cmd("run", A("--no-runner", action="store_true"), A("--once", action="store_true"), A("--runner-port", type=int))
@@ -335,7 +335,13 @@ def main():
                 sys.exit("%s is no goal whose things are kept" % a.id)
             d = {k: v for k, v in data(j).items() if k != "keep"}
             sched.post(id=a.id, expect="taken", status="open", routine=a.routine, args=a.args, note="to be built", data={**d, **({"machine_new": new} if new else {})})
-    elif c in ("retry", "drop", "release", "urgent"):
+    elif c == "drop":
+        with world.lock():
+            # (One that is not there, and none is dropped: a slip of the pen is seen before anything is done.)
+            for j in [find(id) for id in dict.fromkeys(a.ids)]:
+                d = {k: v for k, v in data(j).items() if k not in ("claim", "tries", "scouts")}
+                sched.post(id=j["id"], status="dropped", data=d, note="dropped by a planner")
+    elif c in ("retry", "release", "urgent"):
         with world.lock():
             j = find(a.id)
             d = {k: v for k, v in data(j).items() if k not in ("claim", "tries", "scouts")}
@@ -349,7 +355,7 @@ def main():
             else:
                 if new:
                     d["machine_new"] = new
-                sched.post(id=a.id, status="dropped" if c == "drop" else "done", data=d, note="dropped by a planner" if c == "drop" else "released")
+                sched.post(id=a.id, status="done", data=d, note="released")
     elif c == "run":
         if not a.no_runner:
             sched.runner = Runner(a.runner_port or a.port + 2000, a.host, a.token)

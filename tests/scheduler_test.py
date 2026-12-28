@@ -910,6 +910,23 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertEqual(["Body02"], world.config()["reserved"])
 
+    def test_several_jobs_are_dropped_in_one_go_or_none(self):
+        fake = Fake(2)
+        ids = [fake("job", goal="g%d" % i, data={"tries": 2, "of": "x", "claim": "Ada"})["job"]["id"] for i in range(4)]
+        server, where = serve(fake), tempfile.mkdtemp()
+        self.addCleanup(server.server_close), self.addCleanup(server.shutdown)
+        def drop(*ids):
+            return subprocess.run([sys.executable, "-B", "-m", "scheduler", "--port", str(server.server_address[1]), "--dir", where, "drop", *ids], cwd=ROOT, capture_output=True, text=True)
+        was = lambda: [fake.all[i]["status"] for i in ids]
+        r = drop(ids[0], "j999", ids[1])
+        self.assertEqual((1, "no job j999", ["open"] * 4), (r.returncode, r.stderr.strip(), was()))
+        r = drop(ids[0], ids[2], ids[0])
+        self.assertEqual((0, ["dropped", "open", "dropped", "open"]), (r.returncode, was()), r.stderr)
+        self.assertEqual(({"of": "x"}, "dropped by a planner"), (data(fake.all[ids[0]]), fake.all[ids[0]]["note"]))
+        self.assertEqual(0, drop(ids[1]).returncode)
+        self.assertEqual(["dropped"] * 3 + ["open"], was())
+        self.assertNotEqual(0, drop().returncode)
+
     def test_who_is_one_teams_is_not_another_teams_to_take(self):
         """Agents were taken off the list, and started by hand by others, in the middle of what a team had them at."""
         server, where = serve(Fake(2)), tempfile.mkdtemp()

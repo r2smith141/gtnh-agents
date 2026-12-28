@@ -98,7 +98,7 @@ itself. Do not poll `state`, `jobs` or `runs`.
 | `still`, `other`, or failed three times | read the note, change something, then `retry ID`; or `drop ID` and go another way (not a milestone, see below) |
 
 - Never retry a thing unchanged twice.
-- `drop` does not stop an agent already at it: `python scripts/run.py --port 25660 stop rN` does (`run.py --port 25660 runs` tells which). Drop
+- `drop` takes several ids at once; if one of them does not exist, none is dropped. It does not stop an agent already at it: `python scripts/run.py --port 25660 stop rN` does (`run.py --port 25660 runs` tells which). Drop
   first, then stop: a job that is only stopped is handed out again.
 - **Never drop a milestone to be rid of it.** A dropped one is not a reached one: what comes after it waits until it is put up
   again. If it is not needed after all, `python -m scheduler --port 25660 release ID` lets the rest go on. To have it back, ask the
