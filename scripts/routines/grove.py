@@ -19,6 +19,8 @@ GROWS = 30 * 60     # a square that has stood so long is not growing: something 
 TREE, HUNGRY = 60, 6
 WOOD, USES = 48, 113     # logs of a tree with its top; uses of a flint hatchet
 CLIMB = 8
+ARM = 5             # so far over the saplings' height a log is had from the ground; for more he would climb the trunk, and stand up there
+DROP = 7            # he lets himself fall so far at the most, and only with the health for it
 EARTH = ("minecraft:grass", "minecraft:dirt")
 
 
@@ -39,7 +41,7 @@ async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="mi
     has, there, _ = await body.stock(store, sapling, tool, "minecraft:dirt")
     if tops is None:
         tops = has[sapling] + there[sapling] < few
-    want = {sapling: 4 * len(squares) - has[sapling], tool: 1 + len(squares) * WOOD // USES - has[tool], **({"minecraft:dirt": CLIMB - has["minecraft:dirt"]} if tops else {})}
+    want = {sapling: 4 * len(squares) - has[sapling], tool: 1 + len(squares) * WOOD // USES - has[tool], "minecraft:dirt": CLIMB - has["minecraft:dirt"]}
     want = {k: min(n, there[k]) for k, n in want.items() if n > 0 and there[k]}
     if want:
         body.say("fetching what the round takes")
@@ -57,6 +59,17 @@ async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="mi
 
     def told():
         body.got(logs=logs - begun, felled=[name(s) for s in felled], young=[name(s) for s in young], planted=plants, stuck=stuck, trouble=trouble)
+
+    async def down(s):
+        """On his feet beside the square again. (The first time out Dov was left standing six blocks up in the crown, and found no way.)"""
+        beside = {"to": [s[0] + 2.5, y, s[1] + 2.5], "range": 2}
+        a = await body.attempt("goto", **beside)
+        p = await body.pulse()
+        if a.get("ok") is False and p["pos"][1] > y + 1 and p["health"] > 12:
+            body.say("coming down from the tree")
+            a = await body.attempt("goto", maxFall=DROP, **beside)
+        if a.get("ok") is False:
+            raise Failed(f"{name(s)}: he stands at {[round(v) for v in p['pos']]} and does not come to the square: {a['error']}", a["kind"], answer=a)
 
     is_log = lambda i: bool(i) and i.split("@")[0] == log.split("@")[0]
     is_young = lambda i: bool(i) and i.split("@")[0] == sapling.split("@")[0]
@@ -85,13 +98,14 @@ async def run(body, squares, store, y=65, sapling="minecraft:sapling@5", log="mi
             body.say(f"felling the tree at {name(s)}")
             middle = [s[0] + 1, y, s[1] + 1]
             for again in (True, False):     # (Once more with the next hatchet, if the first wore out in the middle of it.)
-                a = await body.attempt("gather", what=log, count=TREE, near=middle, radius=far(s, HAND), built=True, spare=0, ticks=20 * LOW)
+                a = await body.attempt("gather", what=log, count=TREE, near=middle, radius=far(s, HAND), y=[y, y + ARM], built=True, spare=0, ticks=20 * LOW)
                 if a.get("kind") in ("died", "busy"):
                     raise Failed(a["error"], a["kind"], answer=a)
                 if not again or not any(is_log(i) for i in await stands(s)) or not await body.count(tool):
                     break
             if tops:
                 await body.attempt("gather", what=log, count=TREE, near=middle, radius=far(s, TOP), built=True, hanging=True, spare=0, ticks=20 * HIGH)
+            await down(s)
             await body.attempt("collect", range=TOP + 2, ticks=300)
             last, logs = time.time(), await body.count(log)
             now = await stands(s)

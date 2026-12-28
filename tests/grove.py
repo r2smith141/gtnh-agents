@@ -16,9 +16,11 @@ bad = 0
 
 
 class Him:
+    climbs = False
+
     def __init__(self, chest, grown=(), young=(), bare=(), uses=113):
         self.chest, self.bag, self.result, self.notes, self.food, self.uses, self.asked, self.short = dict(chest), {}, {}, {}, 20, uses, [], False
-        self.world, self.high, self.lies = {}, {}, 0
+        self.world, self.high, self.lies, self.up, self.health, self.fell = {}, {}, 0, False, 24.0, 0
         for squares, what in ((grown, LOG), (young, "minecraft:sapling"), (bare, None)):
             for x, z in squares:
                 for a in (0, 1):
@@ -29,7 +31,7 @@ class Him:
     def say(self, *_): pass
     def got(self, **k): self.result.update(k)
     def memory(self, name): return self.notes.setdefault(name, {})
-    async def pulse(self): return {"food": self.food, "pos": [0, 65, 0], "carries": dict(self.bag)}
+    async def pulse(self): return {"food": self.food, "pos": [0, 71 if self.up else 65, 0], "health": self.health, "carries": dict(self.bag)}
     async def provide(self, store): self.food = 20
     async def come_to(self, place): pass
     async def sleep(self, s, on=None): self.slept = s
@@ -50,7 +52,8 @@ class Him:
     async def attempt(self, order, /, **a):
         self.asked.append((order, a))
         if order == "gather":
-            assert a["built"] and a["radius"] <= 4, a
+            assert a["built"] and a["radius"] <= 4 and (a.get("hanging") or a["y"] == [65, 70]), a
+            self.up = self.climbs
             s = (a["near"][0] - 1, a["near"][2] - 1)
             low, top = self.high[s]
             n = min(top if a.get("hanging") else low, self.uses)
@@ -67,7 +70,12 @@ class Him:
             if self.high[s] == (0, 0):
                 self.lies += 4
             return {"ok": False, "kind": "unreachable", "error": "no more"}
+        if order == "goto" and self.up:
+            if a.get("maxFall", 3) < 6:
+                return {"ok": False, "kind": "unreachable", "error": "no way"}
+            self.up, self.fell = False, self.fell + 1
         if order == "place":
+            assert not self.up
             self.bag[SAP] -= 1
             assert self.world[a["at"][0], 64, a["at"][2]] == "minecraft:grass" and not self.world[tuple(a["at"])]
             self.world[tuple(a["at"])] = "minecraft:sapling"
@@ -96,6 +104,14 @@ async def main():
     check("two grown, one young: both felled from the ground, planted again, the young one left", not f and b.result["felled"] == ["209 369", "209 375"] and b.result["young"] == ["209 381"] and b.result["planted"] == 8, (f, b.result))
     check("  the wood is home, and what saplings are left over", b.chest[LOG] == 76 and b.chest[SAP] == 128 and not b.bag.get(SAP), (b.chest, b.bag))
     check("  no top was climbed for, with so many saplings there", not any(a.get("hanging") for _, a in b.asked))
+    b = Him(rich, grown=SQ[:1])
+    b.climbs = True
+    f = await go(b, SQ[:1])
+    check("left standing up in the crown: he lets himself down, and plants", not f and b.fell == 1 and b.result["planted"] == 4 and b.chest[LOG] == 38, (f, b.result))
+    b = Him(rich, grown=SQ[:1])
+    b.climbs, b.health = True, 9.0
+    f = await go(b, SQ[:1])
+    check("  not with little health: he says where he stands", isinstance(f, Failed) and f.kind == "unreachable" and not b.fell, f)
     b = Him({SAP: 12, HAT: 3, DIRT: 64}, grown=SQ)
     f = await go(b)
     check("few saplings: the tops too, and what falls with the leaves comes home", not f and b.result["saplings_back"] == 12 and b.chest[SAP] == 12 and b.chest[LOG] == 144, (f, b.result, b.chest))
