@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 from dataclasses import replace
 
 from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, USES, narrow_first, pick, tidy, uses, whole
-from .plan import IDLE, Planner, WEARS, Want, more_machines
+from .plan import IDLE, Planner, WEARS, Want, more_machines, mould
 from .world import Down
 
 GOING = ("open", "taken", "blocked")
@@ -623,11 +623,16 @@ class Scheduler:
                     # (Not fetched yet: still in the chests, and spoken for.)
                     for k in narrow_first(takes):
                         s.chest.take(k, takes[k])
-                for k in d.get("tools") or ():
+                # (In a machine job of somebody's own they stand in what the routine is told.)
+                inside = self.inside(j)
+                for k in d.get("tools") or inside:
                     # (One borrowed is out of the chest while the job lasts; till it is, it is spoken for.)
                     # (One that wears by its number is the very one he was told of: else the next was sent for the same.)
-                    if j.get("routine") == "machine" and k in (j["args"].get("tools") or ()) and not mine.have(k) and (j["id"] in self.fetched or not s.chest.have(k)):
-                        # (A mould that lies in the machine comes back: no other need be made meanwhile, and no other in the chests is his.)
+                    if k in inside and (k in takes or not mine.have(k)):
+                        # (A mould that lies in the machine comes back: no other need be made meanwhile, and no other in the chests is his.
+                        # Nor while he is on his way to fetch it. One that he was told to put in as well is counted here and not in his hand.)
+                        if k not in takes and j["id"] not in self.fetched:
+                            s.chest.take(k, 1)
                         s.coming[k] += 1
                     elif not (mine.have(k) or s.tools[who].have(k)):
                         s.spoken[k] += s.chest.have(k) >= 1
@@ -677,7 +682,7 @@ class Scheduler:
                 d = data(j)
                 # (What a body is busy with needs no more things; but others wait for what it will leave standing.)
                 needs = {} if j.get("routine") and j["status"] == "taken" else {tidy(k): n + 0 for k, n in (d.get("needs") or {}).items()}
-                wants.append(Want(j["id"], needs, d.get("urgency", 0) + (LATER if early else 0), d.get("then", 0) + 0, bool(d.get("lay")), tuple(waits), dict(d.get("gives") or {})))
+                wants.append(Want(j["id"], needs, d.get("urgency", 0) + (LATER if early else 0), d.get("then", 0) + 0, bool(d.get("lay")), tuple(waits), dict(d.get("gives") or {}), keep=bool(d.get("keep") and not j.get("routine")), back=tuple(self.inside(j))))
                 s.wishes.append(wish)
         # (What cannot be counted would be gathered for ever. And nobody lays in what there is no room for.)
         s.cramped = s.room is not None and s.room < s.spare[0]
@@ -967,6 +972,7 @@ class Scheduler:
 
     def act(self, s, plan):
         s.waiting = 0                       # jobs nobody was free for (counted anew below: what is stowed waits for one body, and no other can do it)
+        s.loan = Pool(self.book.kinds)      # what the holds have: a mould of it may be used meanwhile
         s.given, s.awaited = [], set()      # the jobs handed out this round; the bodies a job waits for
         s.left, s.plan, s.steps, s.shared = {}, plan, list(plan.steps.values()), True
         # (For the scouts of the next rounds: how much of each block all want, and the goals to which there is no way.)
@@ -1140,16 +1146,29 @@ class Scheduler:
             self.add(goal="A pickaxe of level 1 again, by digging stone", routine="level_pick", team="production", args={"level": 1, "store": base},
                       data={"needs": {flint: 4, **({} if own >= len(two) else {PICK: 1})}, "after": after, "gives": {gate: 1}, "urgency": 1, "then": 1200, "without" if own < len(two) else "with": PICK})
 
+    @staticmethod
+    def inside(j):
+        """The moulds that a machine job puts in and brings back."""
+        return [tidy(k) for k in (j.get("args") or {}).get("tools") or ()] if j.get("routine") == "machine" else []
+
     def wish(self, s, plan, j, waits, early):
         """A goal is met, or a team's own job can begin, when all it needs is there; till then what is there is kept for it."""
         needs = {tidy(k): n for k, n in (data(j).get("needs") or {}).items()}
+        for k in self.inside(j):
+            # (Its mould may be one that is held.)
+            if k in needs and s.chest.have(k) < needs[k] <= s.loan.have(k):
+                s.loan.take(k, needs.pop(k))
         near = Pool(self.book.kinds, s.chest)
         if not j.get("routine"):
             for name in s.free:
                 near.update(s.carried[name])
         there = near.fits(needs)
+        had = Counter(s.chest) if data(j).get("keep") and not j.get("routine") else {}
         for k in narrow_first(needs):
             s.chest.take(k, needs[k])
+        for item, n in had.items():
+            if n > s.chest[item]:
+                s.loan[item] += n - s.chest[item]
         # (What is only laid by is met when it is there, whatever else is not over yet.)
         if early or waits and not (data(j).get("lay") and there):
             return
@@ -1325,7 +1344,7 @@ class Scheduler:
             s.begun[step.id] += runs
         # What there is of its things but cannot be used yet is kept for its next turn. (Not from the making of the tool that it waits
         # for: the last two flint, kept to be ground, were never made into the mortar to grind them with, and all stood still.)
-        lacks = [k for k in r.tools if s.chest.have(k) < 1 and not any(s.tools[b].have(k) for b in s.bodies)]
+        lacks = [k for k in r.tools if s.chest.have(k) < 1 and not (mould(r, k) and s.loan.have(k)) and not any(s.tools[b].have(k) for b in s.bodies)]
         first = {k for t in s.steps if lacks and t is not step and any(t.recipe.yields(self.book.kinds, tool) for tool in lacks) for k in t.recipe.takes}
         like = lambda k, f: k == f or self.book.kinds.match(k, f) or self.book.kinds.match(f, k)
         later = s.goals and not any(self.due(s, w, step) for w in wants)
@@ -1466,7 +1485,7 @@ class Scheduler:
             self.good_pick(s, level)
             return False
         for k in tools:
-            if s.chest.have(k) < 1:
+            if s.chest.have(k) < 1 and not (mould(r, k) and s.loan.have(k)):
                 bodies = [b for b in bodies if s.tools[b].have(k)]
                 if not bodies:
                     return False
@@ -1578,6 +1597,8 @@ class Scheduler:
         for k in tools:
             if s.chest.have(k) >= 1:
                 s.chest.take(self.fit_tool(s, r, k, runs) or k, 1)
+            elif mould(r, k) and s.loan.have(k):
+                s.loan.take(k, 1)
         if s.room is not None:
             s.room -= fills
         if d.get("machine"):

@@ -331,6 +331,8 @@ async def rescue(body, at, tools):
 
 async def run(body, at, put=(), machine=None, take=None, store=None, leave=False, wait=600, tools=()):
     need = {}
+    # (A mould named in both would be put in twice: the second found no room, and the round was broken off.)
+    put = [p for p in put if p["what"] not in tools]
     if store and put:
         await body.come_to(store)
         put = await one_sort(body, store, put)

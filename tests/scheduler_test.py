@@ -1422,6 +1422,68 @@ class Playing(unittest.TestCase):
             s.tick()
             self.assertEqual(made, sum(j.get("routine") == "craft" and j["args"]["what"] == mould for j in fake.all.values()), lies)
 
+    def test_a_held_mould_is_lent(self):
+        """A mould was held, a glass tube was ordered, and for it a second mould was begun."""
+        mould, dust, tube, steel = "gregtech:gt.metaitem.01@32307", "gregtech:gt.metaitem.01@2890", "gregtech:gt.metaitem.03@32012", "gt:steel@0"
+        path = os.path.join(self.tmp.name, "route.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"recipes": [{"out": {tube: 1}, "in": {dust: 1}, "tools": [mould], "at": "primitiveblastfurnace", "ticks": 400},
+                                   {"out": {mould: 1}, "in": {steel: 4}, "at": "hand"}]}, f)
+        jobs = lambda fake, routine: [j for j in fake.all.values() if j.get("routine") == routine]
+        for hold, tubes in (6, 2), (2, 6):          # (whichever is the more urgent)
+            fake = Fake(3, {mould: 1, dust: 9, steel: 9})
+            self.goal(fake, {mould: 1}, urgency=hold, keep=True)
+            self.goal(fake, {tube: 2}, urgency=tubes)
+            s = self.sched(fake, self.world(routes=[path]))
+            s.tick()
+            self.assertEqual([("taken", [mould])], [(j["status"], j["args"].get("tools")) for j in jobs(fake, "machine")])
+            for where in "chest", "hand", "machine":
+                if where == "hand":
+                    fake.chest[mould] -= 1
+                    fake.chest[dust] -= 2
+                    who = jobs(fake, "machine")[0]["who"]
+                    fake.carried[who] = {mould: 1, dust: 2}
+                if where == "machine":
+                    fake.carried[who] = {}
+                s.tick()
+                s.tick()
+                self.assertEqual((1, 0), (len(jobs(fake, "machine")), len(jobs(fake, "craft"))), (hold, where))
+        # With none there one is made, not two.
+        fake = Fake(3, {dust: 9, steel: 9})
+        self.goal(fake, {mould: 1}, urgency=6, keep=True)
+        self.goal(fake, {tube: 2}, urgency=2)
+        self.sched(fake, self.world(routes=[path])).tick()
+        self.assertEqual([1], [j["args"]["count"] for j in jobs(fake, "craft")])
+        # What is worn or used up is not lent: somebody holds it to have it.
+        fake = Fake(3, {mould: 1, dust: 2, steel: 9})
+        self.goal(fake, {dust: 2}, urgency=6, keep=True)
+        self.goal(fake, {tube: 2}, urgency=2)
+        self.sched(fake, self.world(routes=[path])).tick()
+        self.assertEqual([], jobs(fake, "machine"))
+
+    def test_the_mould_of_a_job_of_ones_own_comes_back(self):
+        """In a machine job that a planner had put up the mould was in no chest and no hand, and the hold on it had another made."""
+        mould, dust, steel = "gregtech:gt.metaitem.01@32307", "gregtech:gt.metaitem.01@2890", "gt:steel@0"
+        path = os.path.join(self.tmp.name, "route.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"recipes": [{"out": {mould: 1}, "in": {steel: 4}, "at": "hand"}]}, f)
+        for needs in {dust: 2}, {dust: 2, mould: 1}:
+            fake = Fake(3, {mould: 1, dust: 9, steel: 9})
+            self.goal(fake, {mould: 1}, urgency=6, keep=True)
+            own = fake("job", goal="the 22nd glass tube", routine="machine", team="production", data={"needs": needs, "urgency": 7},
+                           args={"machine": "alloysmelter", "at": [9, 64, 9], "put": [{"what": dust, "count": 2}], "tools": [mould]})["job"]["id"]
+            s = self.sched(fake, self.world(routes=[path]))
+            s.tick()
+            self.assertEqual("taken", fake.all[own]["status"])
+            who = fake.all[own]["who"]
+            for carried in {}, {mould: 1, dust: 2}, {}:
+                if carried:
+                    fake.chest[mould], fake.chest[dust] = 0, 7
+                fake.carried[who] = carried
+                s.tick()
+                s.tick()
+                self.assertEqual([], [j["goal"] for j in fake.all.values() if j.get("routine") == "craft"], (needs, carried))
+
     def test_a_tool_for_gathering_is_named(self):
         fake = Fake(2, {"gt:hammer@0": 1})
         world = self.world(gather=[{**GATHER[0], "tools": ["ore:craftingToolHardHammer"]}])

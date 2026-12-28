@@ -29,6 +29,11 @@ WEARS = {"ore:craftingToolMortar": 32, "ore:craftingToolHardHammer": 48, "ore:cr
 LENT = {empty: (empty, *(full for full, e in BACK.items() if e == empty)) for empty in BACK.values()}
 
 
+def mould(r, kind):
+    """Whether a tool of a recipe is one that goes into the machine and comes out again as it was. (A circuit is set and stays in there.)"""
+    return r.at not in (HAND, GATHER, FILL) and "circuit" not in kind and kind not in WEARS
+
+
 @dataclass
 class Want:
     """`needs` {kind: how many}, for the job on the board called `id`. A higher `urgency` goes first, whatever its length."""
@@ -40,6 +45,8 @@ class Want:
     after: tuple = ()           # the wants (by id) that must be over before what is built with it
     gives: dict = field(default_factory=dict)       # {machine or gate: how many} that will stand once it is over
     idle: bool = False          # for hands with nothing else to do: its steps are kept apart from those of the goals
+    keep: bool = False          # held, not used: a mould of it may be lent meanwhile
+    back: tuple = ()            # what a machine job of somebody's own gives back: its mould
 
 
 @dataclass
@@ -224,7 +231,7 @@ class Planner:
             changed = False
             for kind, r, made, own in ways:
                 # (A tool counts whole: dear, but then no thing can be cheapest by way of itself.)
-                c = self._sum(self._price(r), [(n, cost.get(k, DEAD)) for k, n in r.takes.items() if k != own and not self._lent(r, k)] + [(1, cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k)], made)
+                c = self._sum(self._price(r), [(n, cost.get(k, DEAD)) for k, n in r.takes.items() if k != own and not self._lent(r, k)] + [(1, cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k, r)], made)
                 if c >= DEAD and kind in most:
                     c = min(c, most[kind])
                 if c < cost[kind] - 1e-9:
@@ -288,6 +295,7 @@ class Planner:
         enough, because one goal used up what another was thought to have."""
         self.pool, self.kept, self.digging, self.more = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {}), Counter(), False
         self.had, self.promised = set(self.kept), {}
+        self.loan, self.moulds = Counter(), Counter()   # {kind: how many the holds have}; {mould: how many go into machines}
         self.used = Counter()       # {kind: how many the goals want that only are for something}
         self.worn, self.spent = Counter(), Counter()    # {kind of hand tool: how many the crafts wear out; how many are made for that}
         self._ways.clear()
@@ -345,11 +353,17 @@ class Planner:
             self.cost, self.hope = costs[shut], hopes[shut]
             for kind in narrow_first(w.needs):
                 # (What is laid by for no goal in particular is for those that use it now: their coke is not made twice.)
-                self._need(kind, w.needs[kind] - (self.used_of(kind) if self.loose(w) else 0), (), None)
+                # (Nor is a mould made for a hold that is only in use.)
+                there = self._among(self.moulds, kind) if w.keep else self._among(self.loan, kind) if kind in w.back else 0
+                self._need(kind, w.needs[kind] - (self.used_of(kind) if self.loose(w) else 0) - min(w.needs[kind], there), (), None)
                 if self.short:
                     return None
                 if w.lay and kind not in out.missing.get(w.id, ()):
                     self.pool[kind] += w.needs[kind]
+                if w.keep and kind not in out.missing.get(w.id, ()):
+                    self.loan[kind] += w.needs[kind]
+                elif kind in w.back:
+                    self.moulds[kind] += w.needs[kind]
         self._rank(wants)
         return out
 
@@ -398,11 +412,19 @@ class Planner:
     def _have(self, kind):
         return sum(self.pool[i] for i in self._items(kind) if self.pool[i] > 0)
 
-    def _owned(self, kind):
+    def _owned(self, kind, r):
         """Whether there is such a tool: had, or made on the way to this very want or to what it comes after. (One that another
         goal is to make may itself wait for this one: the first flint must not take the mortar that the first furnace is for.)"""
-        return (any(self.kept[item] > 0 and self.book.kinds.match(kind, item) for item in self.had) or self._have(kind) >= 1
+        return (any(self.kept[item] > 0 and self.book.kinds.match(kind, item) for item in self.had) or self._have(kind) >= 1 or self._lends(kind, r)
                 or any(self.kept[k] > 0 and self.book.kinds.match(kind, k) and not by.isdisjoint(self.over.get(self.want, ())) for k, by in self.promised.items()))
+
+    def _lends(self, kind, r):
+        """Whether a hold has the mould for a recipe. (It comes back as it was, so no other is made: for one glass tube a second mould was
+        begun, since the first was held.)"""
+        return mould(r, kind) and self._among(self.loan, kind) >= 1
+
+    def _among(self, some, kind):
+        return sum(n for k, n in some.items() if k == kind or self.book.kinds.match(kind, k))
 
     def _take(self, kind, n):
         for item in sorted((i for i in self._items(kind) if self.pool[i] > 0), key=lambda i: -self.pool[i]):
@@ -454,7 +476,7 @@ class Planner:
                 # (What is had is not free, for something else will want it: at half its price. Or a heap of logs is burnt for
                 # want of coal, and more logs are felled for the heap.)
                 c = self._sum(self._price(r), [(q, self.cost.get(k, DEAD) if self._have(k) < q else self.cost.get(k, 0) / 2 if self.cost.get(k, 0) < DEAD else 0) for k, q in r.takes.items() if k != own and not self._lent(r, k)]
-                              + [(1, self.cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k)], self.nets(r, kind))
+                              + [(1, self.cost.get(k, DEAD)) for k in self.tools(r) if not self._owned(k, r)], self.nets(r, kind))
                 if c < least:
                     best, least = r, c
             if best is None:
@@ -529,11 +551,14 @@ class Planner:
         path = path + (next(iter(r.out)),)
         for k in self.tools(r):
             if not self.kept_of(k):
-                if self._have(k) >= 1:
+                lent = self._have(k) < 1 and self._lends(k, r)
+                if lent or self._have(k) >= 1:
                     self.had.add(k)
                 else:
                     self.promised.setdefault(k, set()).add(self.want)
-                self._need(k, 1, path, step.id)
+                if not lent:
+                    self._need(k, 1, path, step.id)
+                    self.moulds[k] += mould(r, k)
                 # (Whatever goes by the name now is kept: `_need` took it from the pool.)
                 self.kept[k] += 1
             if r.at in (GATHER, HAND) and not self.idle and not self.more:
