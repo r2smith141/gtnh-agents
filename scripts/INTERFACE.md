@@ -151,4 +151,6 @@ passes there is not shown to work in the game.
 
 - A routine reaches the world only through the mod's orders, so it knows only what the agents have seen. Scripts give
   no commands (`chat` with `/` is refused) and do not spawn bodies.
+- With a mod later than 0.1.0-drawers.243, `fetch`, `stow`, `craft`, `smelt` and `tend` never break a way to the chest or bench: whoever is shut in within 24 blocks of it gets
+  "no way" and is got out by `goto` with `to` (not `block`, not `walk`: these only walk).
 - One body, one run. An LLM may still give a free body orders over MCP; the runner sees that and answers `busy`.

@@ -8,7 +8,7 @@ import json, os, re, sys, threading, time, urllib.error, urllib.request
 
 PORT, CONSOLE, LOG = int(os.environ.get('PORT', '25620')), os.environ['CONSOLE'], os.environ['LOG']
 if PORT == 25660: sys.exit('not on the server of a real run')
-N, M = 'Pip', 'Mia'
+N, M, K = 'Pip', 'Mia', 'Kay'
 GOLD = 'minecraft:gold_ingot'
 X, Y, Z = 2000 + 64 * (int(time.time()) // 60 % 60), 150, 800      # (somewhere else each time)
 bad = []
@@ -128,6 +128,20 @@ at(M, X + 25, Y, Z + 1)
 r = fetch(far)
 check('somebody under the drop: gone round him, or a no with his name', r.get('ok') or M in str(r.get('error')), r)
 check('  and every block as it was', not changed(ledge), changed(ledge))
+
+# ---- a pillar with two ways down, somebody under each: waited for five seconds at the first, and as long at the second
+if not any(a['name'] == K for a in q('agents')['agents']): q('spawn', name=K)
+patch = {(X + dx, Y - 1, Z + dz): 'stone' for dx in range(0, 13) for dz in range(18, 25)}
+patch |= {(X + dx, Y - 1, Z + dz): 'air' for dx in (5, 7) for dz in (20, 22)}
+pillar = {(X + 6, Y + dy, Z + 21): 'stone' for dy in (0, 1)} | {(X + 6, Y + dy, Z + dz): 'stone' for dy in range(0, 5) for dz in (20, 22)}
+build(patch | pillar)
+for name, dx, dy in ((N, 6, 2), (M, 7, 0), (K, 5, 0)): at(name, X + dx, Y + dy, Z + 21)
+r = q('goto', name=N, to=[X + 11, Y, Z + 21], walk=True, wait=60)
+check('both ways down taken: a no with a name, and he still stands above', not r.get('ok') and any(n in str(r.get('error')) for n in (M, K)) and r.get('pos', [0, 0])[1] > Y + 1, r)
+check('  waited at the second as long as at the first', 200 <= r.get('ticks', 0) < 400, r)
+at(M, X + 12, Y, Z + 18)
+r = q('goto', name=N, to=[X + 11, Y, Z + 21], walk=True, wait=60)
+check('  one of them gone: down there', r.get('ok'), r)
 
 # ---- shut in: near the chest nothing is broken, far from it a way out into the open
 def cell(dx):

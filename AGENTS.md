@@ -238,7 +238,7 @@ machine.
 - The single `dig` order checks neither for lava behind the block nor for a drop under it; `gather` and `break` do.
 - A pillar built to climb out of a shaft is left standing.
 - No way is broken to a chest, drawers, a table or a furnace. One shut in within 24 blocks of it (on the level) is told so, and
-  has to be got out by an order of its own (`goto`); from further off it breaks a way out into the open and walks on.
+  has to be got out by an order of its own (`goto` with `to`); from further off it breaks a way out into the open and walks on.
 - An ask to "agents" at large is planned by one session for all free agents.
 
 ## Working on the code
