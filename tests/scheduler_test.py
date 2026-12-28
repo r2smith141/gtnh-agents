@@ -2895,6 +2895,18 @@ class Playing(unittest.TestCase):
         j = fake.all[id]
         self.assertEqual(("open", 8, {"minecraft:coal@1": 8}, 1), (j["status"], j["args"]["count"], data(j)["makes"], data(j)["tries"]))
 
+    def test_what_was_made_before_a_craft_broke_off_is_not_made_again(self):
+        """54 steel rods were asked for by hand, a file broke after 43, and the next try made 54 more."""
+        ROD, BAR, FILE = "gt:rod@1", "gt:bar@1", "ore:craftingToolFile"
+        for note, count, bars in (("tool: 43 of 54 were made: cannot make 11 gt:rod@1 from what is carried: missing 1 ore:craftingToolFile", 11, 11),
+                                  ("tool: cannot make 54 gt:rod@1 from what is carried: missing 1 ore:craftingToolFile", 54, 54)):
+            fake = Fake(0, {BAR: 200, FILE: 1})
+            args = {"what": ROD, "count": 54, "store": [0, 64, 0], "parts": {BAR: 54, FILE: 1}}
+            id = fake.do_job(goal="54 rods", routine="craft", status="blocked", note=note, args=args, data={"needs": {BAR: 54}, "urgency": 1.0})["job"]["id"]
+            self.sched(fake).tick()
+            j = fake.all[id]
+            self.assertEqual(("open", count, {BAR: bars, FILE: 1}, {BAR: bars}), (j["status"], j["args"]["count"], j["args"]["parts"], data(j)["needs"]))
+
     def test_what_nobody_got_out_is_made_anew(self):
         """Counted as on its way for hours, so nobody lit the furnaces again."""
         note = "time: 0 of 8 minecraft:coal@1 were done after 120 s"

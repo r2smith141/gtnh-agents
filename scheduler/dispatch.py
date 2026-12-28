@@ -18,6 +18,7 @@ AGAIN = {"still", "missing", "unreachable", "tool", "full", "died", "hungry", "t
 TRIES = 3
 KEPT, SLOW = 1000, 20   # so many answers of the recipe book kept from last time are most of it; a round of so many seconds is told of in the log
 SOME = re.compile(r"\b(\d+) of \d+ .* were done after")    # what `collect` says when not all of it was there
+MADE = re.compile(r"\b(\d+) of \d+ were made: ")     # what `craft` says when it broke off half way
 PATIENCE = 600          # seconds till what failed so often is tried once more; each time so much later, up to half an hour
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
@@ -885,6 +886,12 @@ class Scheduler:
                 # of them stood before an empty oven.)
                 more["args"] = {**j["args"], "count": j["args"]["count"] - int(some.group(1))}
                 d["makes"] = {k: n - int(some.group(1)) for k, n in d["makes"].items()}
+        elif j.get("routine") == "craft" and (some := MADE.search(note)) and 0 < int(some.group(1)) < (n := j["args"].get("count", 1)):
+            # (The rest only, of what the rest takes. A tool is one, however much is made with it.)
+            left = n - int(some.group(1))
+            rest = lambda of: {k: m if "craftingTool" in k or "metatool" in k else -(-m * left // n) for k, m in of.items()}
+            more["args"] = {**j["args"], "count": left, **({"parts": rest(j["args"]["parts"])} if j["args"].get("parts") else {})}
+            d.update({k: rest(d[k]) for k in ("takes", "makes", "needs") if isinstance(d.get(k), dict)})
         self.log("%s again (%d): %s" % (j["id"], d["tries"], note))
         self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d, **more)
 
