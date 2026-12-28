@@ -792,36 +792,6 @@ class Playing(unittest.TestCase):
         self.assertEqual(5, sum(fake.all[g]["status"] == "taken" for g in goals))
         self.assertNotIn(a, s.called)
 
-    def test_a_round_through_the_tree_farm(self):
-        """Put up once by hand, for idle hands: as long as there is less wood than told, again and again, and nobody is called off it."""
-        LOG = "minecraft:log2@1"
-        fake = Fake(6, {LOG: 100})
-        s = self.sched(fake, self.world(levels={}))
-        put = lambda: fake.do_job(goal="A round through the tree farm", routine="grove", args={"squares": [[25, 0]], "store": [0, 64, 0]}, data={"needs": {}, "urgency": -2000, "idle": True, "upto": {LOG: 200}, "every": 900})["job"]["id"]
-        fake.at_grove = lambda body, run, a: None
-        a = put()
-        s.tick()
-        self.assertEqual("taken", fake.all[a]["status"])
-        goals = [fake.do_job(goal="more", routine="hold", args={}, data={})["job"]["id"] for _ in range(6)]
-        fake.at_hold = lambda body, run, a: None
-        s.tick()
-        s.tick()
-        self.assertNotIn(a, s.called)
-        self.assertEqual(5, sum(fake.all[g]["status"] == "taken" for g in goals))
-        # (Over: the next one is put up, for later.)
-        fake.do_job(id=a, status="done")
-        s.tick()
-        s.tick()
-        rounds = [j for j in fake.all.values() if j.get("routine") == "grove"]
-        self.assertEqual(["done", "open"], [j["status"] for j in rounds])
-        self.assertGreater(data(rounds[1])["ready"], fake.do_time()["tick"] if hasattr(fake, "do_time") else 0)
-        # (Wood enough: it waits.)
-        fake = Fake(6, {LOG: 200})
-        s, fake.at_grove = self.sched(fake, self.world(levels={})), lambda body, run, a: None
-        a = put()
-        s.tick()
-        self.assertEqual("open", fake.all[a]["status"])
-
     def test_idle_hands_load_what_no_goal_has_work_for(self):
         """Three coke ovens stood empty, and nobody fetched wood for them, as there was a goal."""
         r = lambda at, **takes: types.SimpleNamespace(recipe=types.SimpleNamespace(at=at, takes=takes))

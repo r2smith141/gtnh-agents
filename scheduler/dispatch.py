@@ -1002,8 +1002,8 @@ class Scheduler:
         s.away = sum(j["status"] == "taken" and j.get("routine") in ("gather", "scout") and IDLE not in (data(j).get("step") or "") for j in s.jobs)
         # (Those at work for the stock, who can be called off it.)
         # (Not off the treetops: that is soon over, and left half done it is begun again and again. Nor out of a mine, from a hole
-        # that he has not filled again. Nor from the tree farm: a square felled and not planted grows nothing.)
-        s.idlers = [j for j in s.jobs if j["status"] == "taken" and j.get("routine") not in ("tidy", "grove", *UNDERGROUND) and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"
+        # that he has not filled again.)
+        s.idlers = [j for j in s.jobs if j["status"] == "taken" and j.get("routine") not in ("tidy", *UNDERGROUND) and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"
                     # (Nor, for a minute, who crafts or loads: he has the things in hand. Fourteen logs for the coke oven were fetched and put
                     # back five times in four minutes, for loading that takes sixteen seconds.)
                     and not (j.get("routine") in ("craft", "smelt", "machine") and s.now - j["updated"] / 1000 < SHORT)]
