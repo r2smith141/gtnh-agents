@@ -26,15 +26,6 @@ LEVELS = {"wooden": 0, "golden": 0, "stone": 1, "iron": 2, "diamond": 3}   # (Of
 NUMBERED = re.compile(r"(TConstruct:\w+)@(\d+)")     # (A tool by its wear.)
 HIDDEN = re.compile(r"is not in sight$")    # (Not one with an advice after it: "go to where it is first".)
 FOOD = "any:food"
-# By the pack's Spice of Life: of the last 20 things eaten a food gives all it has till it is among them four times, then an eighth less for
-# each time more, and it takes as much longer to eat. (Whoever has eaten of more than five food groups lately is spared that.)
-LATELY, OFTEN = 20, 4
-SORTS, EACH = 4, 2    # (So many sorts of food are taken along, and so many of each.)
-COOKED = re.compile(r"grilled|roast|baked|cooked|steamed|fried|toast|bread|popcorn|pie|cake|cookie|pizza|sandwich|waffle|soup|stew|wrap|salad|pasta|jelly", re.I)
-GRAIN = re.compile(r":(barley|oats|rye|corn|rice|wheat|millet|sorghum|sesameseeds|cotton)(Item|Food)?@", re.I)
-UNFIT = re.compile(r"raw(Item)?@|_raw@|rotten|poison|spider_eye|zombie|^minecraft:(porkchop|beef|chicken|fish|golden_\w+)@", re.I)   # (Or too good for it.)
-_foods = set()      # (Every kind that can be eaten, once the mod has said.)
-HOLD = 5       # (Seconds before a way home is looked for once more: others see more of the place meanwhile, or are out of it.)
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
 WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
 POCKET = "minecraft:dirt|minecraft:cobblestone"
@@ -620,18 +611,6 @@ class Body:
             what = list(what)
             if not what:
                 return {}
-        # (Home first, by one order that says in seconds whether there is a way. `stow` looks for one to each chest in turn, up to three minutes for
-        # each and three times over: two stood in a cave under the hut for thirteen minutes, one of them till he had nothing left in his belly.)
-        for again in (True, False):
-            pos = (await self.pulse())["pos"]
-            if near(pos, store, 8) and abs(pos[1] - store[1]) <= 4:
-                break
-            a = await self.attempt("goto", to=list(store), range=3)
-            if a.get("ok") is not False or a["kind"] == "time":
-                break
-            if a["kind"] in ("died", "busy") or not again:
-                raise Failed(a["error"], a["kind"], answer=a)
-            await asyncio.sleep(HOLD)
         a = await self.attempt("stow", what=what, near=list(store), radius=radius, **more)
         if a.get("ok") is False and not a.get("opened") and a["kind"] not in ("died", "busy", "args"):
             # (No chest was come to, out of a hole it dug, say. From where it got to there may be a way.)
@@ -651,58 +630,20 @@ class Body:
             what = EARTH if a["stored"][EARTH] >= count else POCKET
             await self.attempt("fetch", take=[{"what": what, "count": count - a["carried"][POCKET]}], near=list(store), radius=radius)
 
-    async def edible(self, kinds):
-        """Those of some kinds that are food, the best first: what would fill him wholly, cooked before raw, grain last of all, and of what
-        there is most. Not raw meat nor what makes ill. (The mod's own bites between two trees are in nobody's book.)"""
-        if not _foods:
-            _foods.update(i["kind"] for i in (await self.attempt("items", what=FOOD, limit=5000)).get("items") or ())
-        ate = self.memory("meals").get(self.name, [])
-        return sorted((k for k in kinds if k in _foods and not UNFIT.search(k)),
-                      key=lambda k: (bool(GRAIN.search(k)), max(0, ate.count(k) + 1 - OFTEN), not COOKED.search(k), -kinds[k], k))
-
-    async def dine(self, till=18):
-        """Eats one thing after the other, each time what he had least lately, till he is fed. Whether he got anything down."""
-        ate, fed, no = self.memory("meals").setdefault(self.name, []), False, set()
-        while True:
-            p = await self.pulse()
-            there = [k for k in await self.edible(p["carries"]) if k not in no]
-            if p["food"] >= till or not there:
-                return fed or p["food"] >= till
-            kind = min(there, key=lambda k: (bool(GRAIN.search(k)), ate.count(k), there.index(k)))
-            a = await self.attempt("eat", what=kind, upTo=p["food"] + 1)
-            if a.get("ok") is False:
-                if a["kind"] in ("died", "busy"):
-                    return fed
-                no.add(kind)
-                continue
-            fed = True
-            ate.append(kind)
-            del ate[:-LATELY]
-
     async def provide(self, store=None):
-        """Before long work: fed, and with food of several sorts along out of the store if it has some. Never a reason not to begin."""
+        """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""
         p = await self.pulse()
-        has = {k: p["carries"][k] for k in await self.edible(p["carries"])}
-        good = {k: n for k, n in has.items() if not GRAIN.search(k)}
-        if sum(good.values()) < 4 and store and near(p["pos"], store, 48 if p["food"] <= 8 else 16):
-            there = (await self.attempt("store", near=list(store), radius=16)).get("holds") or {}
-            if not _foods and (n := (await self.stock(store, FOOD))[1][FOOD]):
-                there = {FOOD: n}   # (Nobody says what can be eaten: whatever comes.)
-            sorts = [k for k in await self.edible(there) if k not in good] if _foods else list(there) if FOOD in there else []
-            if fine := [k for k in sorts if not GRAIN.search(k)]:
-                sorts = fine
-            elif has:
-                sorts = []      # (Nothing but grain there, and he has some.)
-            if sorts:
+        carried = await self.count(FOOD)
+        if carried < 4 and store and near(p["pos"], store, 48 if p["food"] <= 8 else 16):
+            _, stored, _ = await self.stock(store, FOOD)
+            if stored[FOOD]:
                 self.say("fetching food")
                 await self.come_to(store)
-                sorts = sorts[:max(1, SORTS - len(good))]
-                each = -(-(SORTS * EACH - sum(good.values())) // len(sorts))     # (Of fewer sorts more of each.)
-                await self.attempt("fetch", take=[{"what": k, "count": min(each, there[k])} for k in sorts], near=list(store), radius=16)
-        if p["food"] <= 14 and await self.count(FOOD):
+                await self.fetch(store, {FOOD: 8 - carried})
+                carried = await self.count(FOOD)
+        if carried and p["food"] <= 14:
             self.say("eating")
-            if not await self.dine():
-                await self.attempt("eat")   # (Whatever goes down.)
+            await self.attempt("eat")
 
     async def takes_table(self, what):
         """Whether every way to craft it by hand is too big for the body's own grid."""

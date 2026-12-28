@@ -26,7 +26,7 @@
                                       some blocks to spare. Alone it tells those there are
   home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
                                       alone has the best pickaxe is kept so by itself, but for what only he can dig
-  retry ID [--args JSON] | drop ID | release ID [--machine NAME X Y Z ...] | urgent ID U
+  retry ID [--args JSON] | drop ID ... | release ID [--machine NAME X Y Z ...] | urgent ID U
   limits                              what all of it waits for, link by link, and which machines are the busiest
   run [--no-runner] [--once]
 """
@@ -64,7 +64,7 @@ def arguments():
     goal = (A("--team", choices=TEAMS, default="director"), A("--urgency", type=float, default=0, help="a higher one goes first"),
             A("--after", nargs="*", default=[], help="jobs that must be over first"), A("--not", nargs="+", dest="but", default=[], metavar="NAME", help="agents it is never given to; of a goal, the job it becomes by `begin`"), A("--goal", help="in words"))
     cmd("base", A("at", type=int, nargs=3), A("--radius", type=int, default=16))
-    cmd("machine", A("name"), A("--at", **place), A("--label"), A("--count", type=int))
+    cmd("machine", A("name"), A("--at", **place), A("--label"), A("--count", type=int), A("--off", action="store_true", help="it has no power for now: nothing is made in it"), A("--on", action="store_true"))
     cmd("gather", A("item"), A("--what"), A("--seconds", type=float, default=10), A("--batch", type=int, default=32), A("--tool"))
     cmd("pin", A("kind"), A("part"))
     cmd("unpin", A("kind"))
@@ -87,7 +87,7 @@ def arguments():
     cmd("free", A("name"), *whose)
     cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
     cmd("retry", A("id"), A("--args", type=json.loads))
-    cmd("drop", A("id"))
+    cmd("drop", A("ids", nargs="+", metavar="ID"))
     cmd("release", A("id"), stands)
     cmd("urgent", A("id"), A("urgency", type=float))
     cmd("run", A("--no-runner", action="store_true"), A("--once", action="store_true"), A("--runner-port", type=int))
@@ -195,8 +195,8 @@ def limits(sched, s, plan):
 def pinned(sched, kind, part):
     """What to say of a pin; one that no recipe answers to is refused, since nothing would be made till it is taken off."""
     machines = sched.rules()["machines"]
-    ways = sched.book.ways(kind, tuple({*machines, part.split(":")[0].strip()}))
-    fits = [r for r in ways if part in r.id and not r.sorts]
+    ways = sched.book.ways(kind, tuple({*machines, *(p.split(":")[0].strip() for p in part.split("|"))}))
+    fits = [r for r in ways if any(p in r.id for p in part.split("|")) and not r.sorts]
     if not fits:
         raise SystemExit("not pinned: no recipe for %s has '%s' in its id. There are:\n%s" % (kind, part, "\n".join(sorted({"  " + r.id for r in ways})) or "  none"))
     lack = {r.at for r in fits} - {HAND, FILL, GATHER, *machines}
@@ -221,11 +221,16 @@ def main():
     if c == "base":
         world.change(lambda f: f.update(base=a.at, radius=a.radius))
     elif c == "machine":
+        if (a.off or a.on) and a.name not in world.config()["machines"] and not a.at:
+            sys.exit("no machine is called " + a.name)
+
         def add(f):
             m = f.setdefault("machines", {}).setdefault(a.name, {})
             if a.at and a.at not in m.setdefault("at", []):
                 m["at"].append(a.at)
             m.update({k: v for k, v in (("label", a.label), ("count", a.count)) if v is not None})
+            if a.off or a.on:
+                m["off"] = a.off
         world.change(add)
     elif c == "gather":
         s = {"item": tidy(a.item), "what": tidy(a.what or a.item), "seconds": a.seconds, "batch": a.batch, **({"tools": [a.tool]} if a.tool else {})}
@@ -335,7 +340,13 @@ def main():
                 sys.exit("%s is no goal whose things are kept" % a.id)
             d = {k: v for k, v in data(j).items() if k != "keep"}
             sched.post(id=a.id, expect="taken", status="open", routine=a.routine, args=a.args, note="to be built", data={**d, **({"machine_new": new} if new else {})})
-    elif c in ("retry", "drop", "release", "urgent"):
+    elif c == "drop":
+        with world.lock():
+            # (One that is not there, and none is dropped: a slip of the pen is seen before anything is done.)
+            for j in [find(id) for id in dict.fromkeys(a.ids)]:
+                d = {k: v for k, v in data(j).items() if k not in ("claim", "tries", "scouts")}
+                sched.post(id=j["id"], status="dropped", data=d, note="dropped by a planner")
+    elif c in ("retry", "release", "urgent"):
         with world.lock():
             j = find(a.id)
             d = {k: v for k, v in data(j).items() if k not in ("claim", "tries", "scouts")}
@@ -349,7 +360,7 @@ def main():
             else:
                 if new:
                     d["machine_new"] = new
-                sched.post(id=a.id, status="dropped" if c == "drop" else "done", data=d, note="dropped by a planner" if c == "drop" else "released")
+                sched.post(id=a.id, status="done", data=d, note="released")
     elif c == "run":
         if not a.no_runner:
             sched.runner = Runner(a.runner_port or a.port + 2000, a.host, a.token)

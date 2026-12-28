@@ -50,8 +50,6 @@ class Mine(World):
     async def find(self, what, **k):
         if "lava" in what:
             return [{"at": list(c)} for c, b in self.cells.items() if b == "lava" and c in self.seen]
-        if what == "~water":
-            return [{"at": list(c), "id": b} for c, b in self.cells.items() if "water" in b and c in self.seen]
         return await super().find(what, **k)
 
     async def attempt(self, o, **q):
