@@ -9,7 +9,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
-from scheduler.__main__ import milestones, pinned
+from scheduler.__main__ import milestones, pinned, take
 from scheduler.book import BACK, Book, tidy, whole
 from scheduler.dispatch import Scheduler, data
 from scheduler.plan import Planner, Want
@@ -575,6 +575,106 @@ class Playing(unittest.TestCase):
             fake.do_job(id=id, status="done", note="released")
             self.sched(fake, s.world).tick()
             self.assertEqual("done", j["status"])
+
+    def taking(self, needs, chest, **more):
+        """Goals that hold their things, and a mod that has `fetch` and `stop` for whoever is reserved."""
+        fake = Fake(4, chest)
+        def fetch(name, what, count, near, radius, wait):
+            fake.waits.append(wait)
+            lack = fake.fetch(name, what, min(count, fake.gets))
+            return {"ok": not lack and fake.gets >= count, "error": "the chests are short"}
+        fake.waits, fake.gets, fake.do_fetch, fake.do_stop = [], 999, fetch, lambda name: {"ok": True}
+        ids = [self.goal(fake, n, keep=True, urgency=u, **m) for n, u, m in needs]
+        s = self.sched(fake, self.world(reserved=["Body00"], **more))
+        for _ in range(3):
+            fake.now += 5
+            s.tick()
+        return fake, s, ids
+
+    def made(self, fake, s, seconds=1800):
+        end = fake.now + seconds
+        while fake.now < end:
+            fake.now += 5
+            fake.work()
+            s.tick()
+        return [l[3] for l in fake.log]
+
+    PLATE = "gt:plate@32"
+
+    def test_what_is_taken_leaves_its_hold(self):
+        needs = [({self.PLATE: 4, "minecraft:stick@0": 2}, 5, {}), ({self.PLATE: 3}, 1, {})]
+        for by in "Body00", None:
+            fake, s, (a, b) = self.taking(needs, {self.PLATE: 7, "minecraft:stick@0": 2})
+            said = []
+            # (Only told: nothing changes.)
+            before = json.dumps([fake.all, fake.chest])
+            self.assertEqual({b: 3, a: 1} if by else {}, take(s, self.PLATE, 4, by, say=said.append))
+            self.assertEqual(before, json.dumps([fake.all, fake.chest]))
+            if not by:
+                fake.fetch("Body00", self.PLATE, 4)
+            self.assertEqual({b: 3, a: 1}, take(s, self.PLATE, 4, by, why="a wall", go=True, say=said.append))
+            self.assertEqual(4, fake.carried["Body00"][self.PLATE])
+            # (Built with. Nothing is made for either from then on, and the one with nothing left is over.)
+            fake.carried["Body00"].clear()
+            self.assertEqual([], self.made(fake, s))
+            self.assertEqual({self.PLATE: 3, "minecraft:stick@0": 2}, fake.all[a]["data"]["needs"])
+            self.assertEqual(("taken", "done"), (fake.all[a]["status"], fake.all[b]["status"]))
+            self.assertEqual([], [j["goal"] for j in fake.all.values() if j["status"] not in ("done", "dropped") and j["id"] != a])
+            with open(os.path.join(s.world.dir, "taken.log")) as f:
+                self.assertIn("4 " + self.PLATE, f.read())
+
+    def test_without_it_the_thing_is_made_anew(self):
+        fake, s, ids = self.taking([({self.PLATE: 4}, 0, {})], {self.PLATE: 4})
+        fake.fetch("Body00", self.PLATE, 4)
+        fake.carried["Body00"].clear()
+        self.assertTrue(self.made(fake, s))
+
+    def test_the_named_hold_first_and_no_more_than_is_missing(self):
+        for chest, holds, less in (7, "a", {"a": 4}), (9, "", {"b": 2}), (9, "a", {"a": 4}), (20, "", {}), (7, "ba", {"b": 3, "a": 1}):
+            fake, s, ids = self.taking([({self.PLATE: 4}, 5, {}), ({self.PLATE: 3}, 1, {})], {self.PLATE: chest})
+            id = dict(zip("ab", ids))
+            self.assertEqual({id[k]: n for k, n in less.items()}, take(s, self.PLATE, 4, "Body00", [id[h] for h in holds], go=True, say=lambda *a: None), (chest, holds))
+            fake.carried["Body00"].clear()
+            self.assertEqual([], self.made(fake, s, 600), (chest, holds))
+
+    def test_fewer_come_than_were_asked_for(self):
+        fake, s, (a,) = self.taking([({self.PLATE: 4}, 0, {})], {self.PLATE: 4})
+        fake.gets = 1
+        self.assertEqual({a: 1}, take(s, self.PLATE, 3, "Body00", go=True, say=lambda *a: None))
+        self.assertEqual({self.PLATE: 3}, fake.all[a]["data"]["needs"])
+        fake.gets = 0
+        with self.assertRaises(SystemExit):
+            take(s, self.PLATE, 3, "Body00", go=True, say=lambda *a: None)
+        self.assertEqual({self.PLATE: 3}, fake.all[a]["data"]["needs"])
+
+    def test_taking_is_refused(self):
+        fake, s, (a, m) = self.taking([({self.PLATE: 4}, 0, {}), ({self.PLATE: 1}, 0, {"milestone": "wall"})], {self.PLATE: 5})
+        for n, by, holds in (0, None, []), (6, "Body00", []), (1, "Body01", []), (1, "Nobody", []), (1, "Body00", ["j99"]):
+            before = json.dumps([fake.all, fake.chest])
+            with self.assertRaises(SystemExit):
+                take(s, self.PLATE, n, by, holds, go=True, say=lambda *a: None)
+            self.assertEqual(before, json.dumps([fake.all, fake.chest]))
+        # (A milestone is left alone unless it is named.)
+        self.assertEqual({a: 4}, take(s, self.PLATE, 5, "Body00", go=True, say=lambda *a: None))
+        self.assertEqual({self.PLATE: 1}, fake.all[m]["data"]["needs"])
+
+    def test_a_round_under_way_does_not_make_it_anew(self):
+        """The scheduler has looked and not yet handed out when it is taken: it looks again."""
+        fake, s, (a,) = self.taking([({self.PLATE: 4}, 0, {})], {self.PLATE: 4})
+        think, once = s.think, []
+        def late(seen):
+            if not once:
+                once.append(1)
+                fake.fetch("Body00", self.PLATE, 2)
+                seen = s.look()
+                fake.chest[self.PLATE] += 2
+                fake.carried["Body00"].clear()
+                take(Scheduler(fake, World(self.tmp.name), clock=fake.clock), self.PLATE, 2, "Body00", go=True, say=lambda *a: None)
+                fake.carried["Body00"].clear()
+            return think(seen)
+        s.think = late
+        self.assertEqual([], self.made(fake, s, 600))
+        self.assertEqual({self.PLATE: 2}, fake.all[a]["data"]["needs"])
 
     def failures(self, fake):
         return [l for l in fake.log if l[2] == "FAILED"]

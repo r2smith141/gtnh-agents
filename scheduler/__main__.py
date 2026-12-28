@@ -27,6 +27,10 @@
   home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
                                       alone has the best pickaxe is kept so by itself, but for what only he can dig
   retry ID [--args JSON] | drop ID ... | release ID [--machine NAME X Y Z ...] | urgent ID U
+  take KIND N [--by NAME] [--from ID ...] [--for WHY] [--go]
+                                      held things are taken to build with: the holds on them want so many less, or they would be made anew.
+                                      With --by the agent (reserved, and at nothing) fetches them from the chests in the same step;
+                                      without, somebody has them in his bag already. Changes nothing without --go
   limits                              what all of it waits for, link by link, and which machines are the busiest
   run [--no-runner] [--once]
 """
@@ -90,6 +94,8 @@ def arguments():
     cmd("drop", A("ids", nargs="+", metavar="ID"))
     cmd("release", A("id"), stands)
     cmd("urgent", A("id"), A("urgency", type=float))
+    cmd("take", A("kind"), A("n", type=int), A("--by", metavar="NAME"), A("--from", nargs="+", default=[], dest="holds", metavar="ID", help="these holds first"),
+        A("--for", dest="why", default="", help="in words"), A("--go", action="store_true"))
     cmd("run", A("--no-runner", action="store_true"), A("--once", action="store_true"), A("--runner-port", type=int))
     return ap.parse_args()
 
@@ -203,6 +209,86 @@ def pinned(sched, kind, part):
     if len(lack) < len({r.at for r in fits}):
         return "pinned"
     return "pinned; no %s is among the scheduler's machines, and till one is, %s is not made at all" % (" or ".join(sorted(lack)), kind)
+
+
+def take(sched, kind, n, by=None, holds=(), why="", go=False, say=print, seconds=40):
+    """So many of a held kind are taken to build with, and the holds on it want as many less, all in one step.
+
+    Twice and more a hold stayed as it was, and the scheduler made anew, of scarce metal, what somebody had carried off to build with. With `by`
+    that agent fetches them while the lock is held: no round hands anything out meanwhile. A hold is lowered by no more than is missing for all
+    of them, but those named by as much as is taken. Returns {hold: how many less}."""
+    if n < 1:
+        raise SystemExit("how many?")
+    base, match = sched.rules(), sched.book.kinds.match
+    if base["base"] is None:
+        raise SystemExit("nobody has said where the base is")
+
+    def chests():
+        body = by or next((a["name"] for a in sched.need("agents")["agents"]), None) or sys.exit("no agent is in the world to look into the chests")
+        return sum(m for item, m in sched.need("store", name=body, near=base["base"], radius=base["radius"])["holds"].items() if match(kind, item))
+
+    def bag():
+        a = next(a for a in sched.need("agents")["agents"] if a["name"] == by)
+        return sum(i["count"] for i in a.get("inventory") or () if i and match(kind, "%s@%s" % (i["id"], i["meta"])))
+
+    with sched.world.lock():
+        wants = lambda j: [k for k in data(j).get("needs") or {} if k == kind or match(k, kind)]
+        held = [j for j in sched.jobs() if j["status"] in ("open", "taken", "blocked") and data(j).get("keep") and wants(j)]
+        if lost := set(holds) - {j["id"] for j in held}:
+            raise SystemExit("no hold on %s: %s. There are: %s" % (kind, ", ".join(sorted(lost)), ", ".join(j["id"] for j in held) or "none"))
+        if by:
+            known(sched, [by])
+            if by not in base["reserved"]:
+                raise SystemExit("%s is not reserved, and would be sent off with it: `reserve %s` first" % (by, by))
+            if next(a for a in sched.need("agents")["agents"] if a["name"] == by).get("task") or any(j["status"] == "taken" and j.get("who") == by and j.get("routine") for j in sched.jobs()):
+                raise SystemExit("%s is at something" % by)
+        there = chests()
+        if by and there < n:
+            raise SystemExit("only %d of %s are in the chests" % (there, kind))
+        got = n
+        if by and go:
+            was = bag()
+            a = sched.mod("fetch", name=by, what=kind, count=n, near=base["base"], radius=base["radius"], wait=seconds)
+            if a.get("running"):
+                sched.mod("stop", name=by)
+            got = min(n, bag() - was)
+            if got < n:
+                say("%s got %d of %d: %s" % (by, got, n, a.get("error") or "it took too long"))
+            if got <= 0:
+                raise SystemExit("nothing was taken, and no hold is changed")
+            left = chests()
+        else:
+            left = there - n if by else there
+        # (The goal of a milestone is the thing itself: that ends with `release`, which tells where it stands. It is lowered only if it is named.)
+        mine = [j for id in holds for j in held if j["id"] == id]
+        rest = sorted((j for j in held if j["id"] not in holds and not data(j).get("milestone")), key=lambda j: data(j).get("urgency") or 0)
+        for j in held:
+            say("  %-7s %-60s holds %d%s" % (j["id"], j["goal"][:60], sum(data(j)["needs"][k] for k in wants(j)), ", a milestone: `release` it" if data(j).get("milestone") else ""))
+        short = max(0, sum(data(j)["needs"][k] for j in mine + rest for k in wants(j)) - left)
+        less, todo, named = {}, got, len(mine)
+        for i, j in enumerate(mine + rest):
+            most = todo if i < named else min(todo, short - (got - todo))
+            needs = dict(data(j)["needs"])
+            for k in wants(j):
+                m = max(0, min(needs[k], most))
+                needs[k] -= m
+                most, todo = most - m, todo - m
+                less[j["id"]] = less.get(j["id"], 0) + m
+            if not less[j["id"]]:
+                del less[j["id"]]
+                continue
+            needs = {k: m for k, m in needs.items() if m}
+            say("%s%s: %d less%s" % ("" if go else "would: ", j["id"], less[j["id"]], "" if needs else ", nothing is left to hold, it is over"))
+            if go and not sched.post(id=j["id"], expect=j["status"], data={**data(j), "needs": needs}, **({} if needs else {"status": "done", "note": "taken: " + (why or "to build with")})):
+                raise SystemExit("%s is no longer %s: look what has become of it, and lower it by hand" % (j["id"], j["status"]))
+        if not less:
+            say("no hold has to be changed: %d are left, enough for all of them" % left if held else "nothing holds it")
+        if go:
+            # (Something laid by that wants nothing: the next round ends it. A round that looked before this sees by it that the board has changed, and looks again.)
+            sched.post(goal=("Taken: %d %s%s%s" % (got, kind, " by " + by if by else "", ", " + why if why else ""))[:200], team="director", data={"needs": {}, "lay": True, "after": [], "urgency": 0})
+            with open(os.path.join(sched.world.dir, "taken.log"), "a", encoding="utf-8") as log:
+                log.write("%s %d %s %s %s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), got, kind, by or "(in a bag already)", json.dumps(less), why))
+    return less
 
 
 BESIDE = 300    # seconds since a scheduler began a round here, till it counts as one that does not run
@@ -361,6 +447,9 @@ def main():
                 if new:
                     d["machine_new"] = new
                 sched.post(id=a.id, status="done", data=d, note="released")
+    elif c == "take":
+        take(sched, tidy(a.kind), a.n, a.by, a.holds, a.why, a.go)
+        print("done" if a.go else "nothing was changed; with --go it is done")
     elif c == "run":
         if not a.no_runner:
             sched.runner = Runner(a.runner_port or a.port + 2000, a.host, a.token)

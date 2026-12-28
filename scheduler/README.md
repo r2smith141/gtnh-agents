@@ -109,6 +109,10 @@ of some arguments; `without` a tool: only for those who do not carry one; `may_f
 does not stand yet; `unless` that machine stands: not put up at all. A milestone's
 `shortcut`, a quest that can save some of it, is not scheduled: whoever does it puts what it gives in the chests.
 
+**Held things that are taken to build with** have to leave their hold, or they are made anew: `take KIND N --by NAME --for WHY --go` has a reserved
+agent fetch them and lowers the holds on them in one step (`--from ID` those first). Who has them in the bag already leaves `--by` out, and gives
+it at once. Without `--go` it only tells what it would do. What was taken stands in the world's `taken.log`.
+
 `limits` tells what all of it waits for, link by link, and which machines are the busiest. `reserve NAME` keeps an agent
 for yourself, `free NAME` gives it back; one that does nothing for ten minutes, other than below ground, is given back by itself. `home NAME` keeps it near the base, and `--not NAME` leaves it out of a job. Who alone
 has the best pickaxe, in a swarm of more than three, is kept near the base unasked: he digs only what nobody else can.
