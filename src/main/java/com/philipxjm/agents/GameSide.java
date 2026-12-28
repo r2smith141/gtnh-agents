@@ -5,6 +5,6 @@ public class GameSide {
 
     public void init() {}
 
-    /** The board as the server sent it (called on a network thread). */
+    /** The board, or the agents' tasks, as the server sent it (called on a network thread). */
     public void heard(String json) {}
 }

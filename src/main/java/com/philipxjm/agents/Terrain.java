@@ -97,7 +97,6 @@ final class Terrain {
     final World world;
     private final EntityPlayerMP body;
     private final Map<Long, Cell> cells = new HashMap<>();
-    private final List<AxisAlignedBB> scratch = new ArrayList<>();
     private static final Cell VOID = new Cell(), NOWHERE = new Cell();
     static {
         VOID.flags = EMPTY;
@@ -109,7 +108,7 @@ final class Terrain {
     /** Set by {@link #free}: a door a hand can open stood in the box asked about (and was looked through). */
     boolean sawDoor;
     int doorX, doorY, doorZ;
-    /** Set when anything asked about lay in a chunk that is not loaded. */
+    /** Set when anything asked about was never seen. */
     boolean sawUnloaded;
     /**
      * Whether a portal is a place to walk into. It is not, to one who only means to get by: a body that stands a few
@@ -161,72 +160,113 @@ final class Terrain {
         return c;
     }
 
+    /** What a kind of block (a block and its meta) is to walk into, as it was learned where one was last seen standing. */
+    static final class Kind {
+
+        /** Its boxes, from the corner of its cell; none for what a body goes through. */
+        double[] boxes = {};
+        boolean ladder;
+        float hard = 1F;
+
+        /** How high it stands in its cell. */
+        double high() {
+            double h = 0D;
+            for (int i = 0; i < boxes.length; i += 6) h = Math.max(h, boxes[i + 4]);
+            return h;
+        }
+    }
+
+    private static final java.util.Map<Long, Kind> KINDS = new java.util.HashMap<>();
+    private static final double[] CUBE = { 0D, 0D, 0D, 1D, 1D, 1D };
+
+    /**
+     * The shape of what was seen in a cell. While it stands there still, it is asked of the block itself (a fence
+     * reaches out to the fences beside it); of what is gone, or in a chunk that is not loaded, it is what others of
+     * its kind had: that it is gone is not known by it. A kind never met with is a whole block.
+     */
+    static Kind kind(World w, Block b, int meta, int x, int y, int z, net.minecraft.entity.Entity body) {
+        long key = (long) Block.getIdFromBlock(b) << 32 | meta;
+        Kind known = KINDS.get(key);
+        if (!Sight.fresh(w, x, y, z)) {
+            if (known != null) return known;
+            Kind k = new Kind();
+            if (b.getMaterial().blocksMovement()) k.boxes = CUBE;
+            k.ladder = b instanceof net.minecraft.block.BlockLadder || b == Blocks.vine;
+            if (b == Blocks.bedrock) k.hard = -1F;
+            return k;
+        }
+        if (known != null && b.isNormalCube()) return known; // (rock is rock wherever it lies)
+        Kind k = new Kind();
+        try {
+            k.ladder = b.isLadder(w, x, y, z, (net.minecraft.entity.EntityLivingBase) body);
+        } catch (RuntimeException e) {
+            // A mod's block that cannot say: not a ladder.
+        }
+        List<AxisAlignedBB> all = new ArrayList<>();
+        try {
+            b.addCollisionBoxesToList(w, x, y, z, AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1), all, body);
+        } catch (RuntimeException e) {
+            // A block that cannot say what it is to walk into is a wall.
+            all.clear();
+            all.add(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1));
+        }
+        if (!all.isEmpty()) {
+            k.boxes = new double[all.size() * 6];
+            int i = 0;
+            for (AxisAlignedBB a : all) {
+                k.boxes[i++] = a.minX - x;
+                k.boxes[i++] = a.minY - y;
+                k.boxes[i++] = a.minZ - z;
+                k.boxes[i++] = a.maxX - x;
+                k.boxes[i++] = a.maxY - y;
+                k.boxes[i++] = a.maxZ - z;
+            }
+        }
+        if (known == null) {
+            k.hard = b.getBlockHardness(w, x, y, z);
+            KINDS.put(key, k);
+        }
+        return k;
+    }
+
+    /** What a cell is to the search: by what was last seen in it, and by nothing else. */
     private Cell read(int x, int y, int z) {
-        if (!world.blockExists(x, y, z)) return NOWHERE;
-        // (What has not been seen is as what is not loaded: no place to go, and maybe one to look at from nearer by.)
+        // (What has not been seen is no place to go, and maybe one to look at from nearer by.)
         Block b = Sight.block(world, x, y, z);
         if (b == null) return NOWHERE;
         if (b == Blocks.air) return VOID;
-        if (!Sight.fresh(world, x, y, z)) return remembered(b, Sight.meta(world, x, y, z), x, y, z);
+        int meta = Sight.meta(world, x, y, z);
+        Kind k = kind(world, b, meta, x, y, z, body);
         Cell c = new Cell();
         c.block = b;
         Material m = b.getMaterial();
         if (Mire.drags(world, b)) c.flags |= HAZARD; // (crude oil: water to the game, and nobody swims in it)
         else if (m == Material.water) c.flags |= WATER;
         else if (m.isLiquid()) c.flags |= HAZARD; // lava, and whatever else a mod pours
-        if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b) || hurts(b) || quicksand(b, Sight.meta(world, x, y, z))) c.flags |= HAZARD;
+        if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b) || hurts(b) || quicksand(b, meta)) c.flags |= HAZARD;
         if (m == Material.portal && !portals) c.flags |= HAZARD;
         if (b == Blocks.soul_sand) c.flags |= SLOW;
         if (b instanceof BlockFarmland) c.flags |= TENDER;
-        try {
-            if (b.isLadder(world, x, y, z, body)) c.flags |= LADDER;
-        } catch (RuntimeException e) {
-            // A mod's block that cannot say: not a ladder.
-        }
-        scratch.clear();
-        try {
-            b.addCollisionBoxesToList(world, x, y, z, AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1), scratch, body);
-        } catch (RuntimeException e) {
-            // A block that cannot say what it is to walk into is a wall.
-            scratch.clear();
-            scratch.add(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1));
-        }
+        if (k.ladder) c.flags |= LADDER;
         if ((b instanceof BlockDoor && m != Material.iron) || b instanceof BlockFenceGate) {
             // A hand opens it: nothing to a search, a thing to do for whoever walks the path.
             c.flags |= DOOR | EMPTY;
             return c;
         }
-        if (scratch.isEmpty()) {
+        if (k.boxes.length == 0) {
             c.flags |= EMPTY;
             return c;
         }
-        c.boxes = new double[scratch.size() * 6];
-        int i = 0;
-        for (AxisAlignedBB box : scratch) {
-            c.boxes[i++] = box.minX;
-            c.boxes[i++] = box.minY;
-            c.boxes[i++] = box.minZ;
-            c.boxes[i++] = box.maxX;
-            c.boxes[i++] = box.maxY;
-            c.boxes[i++] = box.maxZ;
-            boolean under = box.maxX > x + 0.5D - HALF + EPS && box.minX < x + 0.5D + HALF - EPS && box.maxZ > z + 0.5D - HALF + EPS && box.minZ < z + 0.5D + HALF - EPS;
-            if (under && !(c.top >= box.maxY)) c.top = box.maxY;
-        }
-        return c;
-    }
-
-    /** What was seen in a place that holds something else by now: as much of it as is known without asking the world. */
-    private Cell remembered(Block b, int meta, int x, int y, int z) {
-        Cell c = new Cell();
-        c.block = b;
-        Material m = b.getMaterial();
-        if (Mire.drags(world, b)) c.flags |= HAZARD | EMPTY;
-        else if (m == Material.water) c.flags |= WATER | EMPTY;
-        else if (m.isLiquid() || m == Material.fire || m == Material.web || m == Material.portal || quicksand(b, meta)) c.flags |= HAZARD | EMPTY;
-        else if (!m.blocksMovement()) c.flags |= EMPTY;
-        else {
-            c.boxes = new double[] { x, y, z, x + 1, y + 1, z + 1 };
-            c.top = y + 1;
+        c.boxes = new double[k.boxes.length];
+        for (int i = 0; i < c.boxes.length; i += 6) {
+            for (int e = 0; e < 6; e += 3) {
+                c.boxes[i + e] = k.boxes[i + e] + x;
+                c.boxes[i + e + 1] = k.boxes[i + e + 1] + y;
+                c.boxes[i + e + 2] = k.boxes[i + e + 2] + z;
+            }
+            double[] o = c.boxes;
+            boolean under = o[i + 3] > x + 0.5D - HALF + EPS && o[i] < x + 0.5D + HALF - EPS && o[i + 5] > z + 0.5D - HALF + EPS && o[i + 2] < z + 0.5D + HALF - EPS;
+            if (under && !(c.top >= o[i + 4])) c.top = o[i + 4];
         }
         return c;
     }

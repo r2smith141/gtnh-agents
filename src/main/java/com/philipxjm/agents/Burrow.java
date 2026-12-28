@@ -238,12 +238,16 @@ final class Burrow {
         return ((long) (x + 30000000) << 36) | ((long) (z + 30000000) << 10) | (y & 1023);
     }
 
+    /** What was refused on the way of late (a block left standing, a cell not come into): gone round. */
+    private java.util.function.LongPredicate leave = k -> false, avoid = k -> false;
+
     private byte kind(int x, int y, int z) {
         long k = key(x, y, z);
         Byte got = kinds.get(k);
         if (got != null) return got;
         byte v;
-        if (y < 0 || y > 255 || !w.blockExists(x, y, z)) v = FIXED;
+        if (leave.test(k)) v = FIXED;
+        else if (y < 0 || y > 255) v = FIXED;
         else {
             Block b = Sight.block(w, x, y, z);
             // What was never seen is taken for rock, and found out when it is come to: that it is a cave, or lava, or
@@ -253,30 +257,30 @@ final class Burrow {
                 kinds.put(k, v);
                 return v;
             }
+            // (By what was last seen there, whether or not it is there still: that is found out on the way.)
             Material m = b.getMaterial();
-            if (b.isAir(w, x, y, z)) v = OPEN;
+            int meta = Sight.meta(w, x, y, z);
+            if (m == Material.air) v = OPEN;
             // (A portal with them: no way leads through one, and its frame is not broken from about it.)
             else if (m == Material.lava || m == Material.fire || m == Material.portal) v = LAVA;
             else if (Mire.drags(w, b)) v = LAVA; // (no way leads through it either, nor is it let in)
             else if (m.isLiquid()) v = WATER;
-            else if (Terrain.quicksand(b, Sight.meta(w, x, y, z))) v = THIN; // (dug out, and no floor)
-            else if (!Sight.fresh(w, x, y, z)) v = m.blocksMovement() ? SOLID : OPEN; // (as it was; how it is, is seen there)
-            else if (b.getCollisionBoundingBoxFromPool(w, x, y, z) == null && m != Material.web) v = OPEN;
+            else if (Terrain.quicksand(b, meta)) v = THIN; // (dug out, and no floor)
             else {
-                int meta = w.getBlockMetadata(x, y, z);
-                // (Glass is no way through: in this pack it cuts the hand that breaks it, to the death.)
-                v = b.hasTileEntity(meta) || b.getBlockHardness(w, x, y, z) < 0F || kept(b) || m == Material.glass ? FIXED : SOLID;
-                // (What takes a better tool than is carried is left standing: broken, it would be lost. Plain rock
-                // and earth, which any pick or a hand gets, are what a way is broken through.)
-                if (v == SOLID && b.getHarvestLevel(meta) > 0 && !Inv.best(p, x, y, z).harvests) v = FIXED;
-                // (And what somebody built is gone round, never through.)
-                if (v == SOLID && Built.spared(w, x, y, z)) {
-                    v = FIXED;
-                    if (sparedAt.size() < 4096) sparedAt.add(new int[] { x, y, z });
-                }
-                if (v == SOLID) {
-                    net.minecraft.util.AxisAlignedBB box = b.getCollisionBoundingBoxFromPool(w, x, y, z);
-                    if (box != null && box.maxY - y <= 0.5D + 1e-3D) v = THIN;
+                Terrain.Kind is = Terrain.kind(w, b, meta, x, y, z, p);
+                if (is.boxes.length == 0 && m != Material.web) v = OPEN;
+                else {
+                    // (Glass is no way through: in this pack it cuts the hand that breaks it, to the death.)
+                    v = b.hasTileEntity(meta) || is.hard < 0F || kept(b) || m == Material.glass ? FIXED : SOLID;
+                    // (What takes a better tool than is carried is left standing: broken, it would be lost. Plain rock
+                    // and earth, which any pick or a hand gets, are what a way is broken through.)
+                    if (v == SOLID && b.getHarvestLevel(meta) > 0 && !Inv.best(p, b, meta, x, y, z).harvests) v = FIXED;
+                    // (And what somebody built is gone round, never through.)
+                    if (v == SOLID && Built.spared(w, x, y, z)) {
+                        v = FIXED;
+                        if (sparedAt.size() < 4096) sparedAt.add(new int[] { x, y, z });
+                    }
+                    if (v == SOLID && is.boxes.length > 0 && is.high() <= 0.5D + 1e-3D) v = THIN;
                 }
             }
         }
@@ -301,7 +305,7 @@ final class Burrow {
         int id = Block.getIdFromBlock(b) << 16 | (seen ? Sight.meta(w, x, y, z) : 0) & 0xFFFF;
         Float got = times.get(id);
         if (got != null) return got;
-        int t = Inv.best(p, b, seen ? Sight.meta(w, x, y, z) : 0, x, y, z).ticks();
+        int t = Inv.fit(p, b, seen ? Sight.meta(w, x, y, z) : 0, x, y, z, Inv.WORN).ticks();
         float v = t > 600 ? INF : t + AIM;
         times.put(id, v);
         return v;
@@ -369,7 +373,7 @@ final class Burrow {
     }
 
     private void to(Node from, int x, int y, int z, float cost, boolean pillar, int... digs) {
-        if (cost >= INF) return;
+        if (cost >= INF || avoid.test(key(x, y, z))) return;
         Node n = node(x, y, z);
         float g = from.g + cost;
         if (n.closed || g >= n.g) return;
@@ -451,17 +455,18 @@ final class Burrow {
 
     /** The same; with 'raise', a pillar may be built up where somebody has built too (a scaffold to be taken down again). */
     static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise) {
-        return plan(p, sx, sy, sz, goal, spare, limit, fall, raise, null);
+        return plan(p, sx, sy, sz, goal, spare, limit, fall, raise, null, k -> false, k -> false);
     }
 
-    /** The same, with a breath taken now and then (see {@link #breath}). */
-    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise, Runnable breath) {
+    /** The same, with a breath taken now and then (see {@link #breath}), and round blocks and cells that are closed for now. */
+    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise, Runnable breath,
+        java.util.function.LongPredicate leave, java.util.function.LongPredicate avoid) {
         // A way not found within the cells that may be looked at is looked for again more straight at the goal (a
         // way out from deep under, or round a lode that cannot be broken, is else a ball of every way as long).
         Plan best = null;
         int looked = 0;
         for (float keen = 1F; keen <= 9F; keen *= 3F) {
-            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise, breath);
+            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise, breath, leave, avoid);
             looked += plan.looked;
             if (best == null || plan.found || plan.left < best.left) best = plan;
             if (plan.found) break;
@@ -470,8 +475,11 @@ final class Burrow {
         return best;
     }
 
-    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise, Runnable breath) {
+    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise, Runnable breath,
+        java.util.function.LongPredicate leave, java.util.function.LongPredicate avoid) {
         Burrow s = new Burrow(p, goal, spare);
+        s.leave = leave;
+        s.avoid = avoid;
         s.fall = fall;
         s.raise = raise;
         s.breath = breath;
