@@ -179,8 +179,61 @@ async def main():
     dry = Body([], [0, 64, 0])
     await outcome(scout(dry, "minecraft:clay", far=256, avoid=[[-400, -400, 0, 400]]))
     check("he does not go to look where nobody is to go", dry.trod and all(x > 0 for x, _ in dry.trod), dry.trod)
+    # Hungry on the way.
+    for corn, there, went, ate in (3, 0, 4, 1), (0, 5, 4, 1), (0, 0, 2, 0):
+        b = Body([], [0, 64, 0])
+        b.food, b.corn, b.ate, b.home = 8, corn, 0, 0
+
+        async def pulse(b=b): return {"pos": b.pos, "carries": {}, "food": b.food}
+        async def provide(store, b=b, there=there):
+            if b.corn or there:
+                b.food, b.ate = 20, b.ate + 1
+        async def get(count, near, b=b, **a):
+            b.went.append(near)
+            b.food -= 1
+            return {"ok": False, "error": "out of time", "kind": "time", "got": 1}
+        async def stow(*_, b=b): b.home += 1
+
+        b.pulse, b.provide, b.get, b.stow = pulse, provide, get, stow
+        a = await gather(b, "minecraft:stone", 4, near=HOME, store=HOME)
+        check(f"hungry after two, {corn} corn along and {there} in the store: " + ("he eats and goes on" if ate else "he brings home what he has"), a == {"got": went} and b.ate == ate and b.home == 1, (a, b.ate, b.home))
+    await stowing()
     print("all well" if not failed else "%d failed" % failed)
     return failed
+
+
+async def stowing():
+    """The real `stow` of body.py: with no way home it is said soon, and no chest is gone to one by one."""
+    from gtnh import Failed, body as real
+    real.HOLD = 0
+    STORE = [184, 64, 377]
+
+    class Kept(real.Body):
+        def __init__(self, pos, ways):
+            self.at, self.ways, self.asked = pos, list(ways), []
+
+        async def pulse(self): return {"pos": self.at}
+        async def pocket(self, *_, **k): pass
+
+        async def attempt(self, o, **q):
+            self.asked.append(o)
+            if o == "goto":
+                kind = self.ways.pop(0)
+                if kind:
+                    return {"ok": False, "error": "no way" if kind == "unreachable" else kind, "kind": kind}
+                self.at = STORE
+            return {"ok": True, "put": {"x": 1}}
+
+    for what, pos, ways, asked, end in (
+            ("in the cave under it, no way: said after two tries", [198.5, 58, 376.5], ["unreachable"] * 2, ["goto"] * 2, "unreachable"),
+            ("  right under the chests too", [184.5, 57, 377.5], ["unreachable"] * 2, ["goto"] * 2, "unreachable"),
+            ("  a way at the second try: put away", [198.5, 58, 376.5], ["unreachable", None], ["goto", "goto", "stow"], {"x": 1}),
+            ("  dead on the way: said at once", [198.5, 58, 376.5], ["died"], ["goto"], "died"),
+            ("  out of time on the way: `stow` goes on from there", [598.5, 64, 376.5], ["time"], ["goto", "stow"], {"x": 1}),
+            ("by the chests already: no walk first", [186.5, 65, 374.5], [], ["stow"], {"x": 1})):
+        b = Kept(pos, ways)
+        a = await outcome(b.stow(STORE, ["x"]))
+        check("stow, " + what.strip(), a == end and b.asked == asked, (a, b.asked))
 
 
 async def outcome(run):

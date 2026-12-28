@@ -26,6 +26,7 @@ LEVELS = {"wooden": 0, "golden": 0, "stone": 1, "iron": 2, "diamond": 3}   # (Of
 NUMBERED = re.compile(r"(TConstruct:\w+)@(\d+)")     # (A tool by its wear.)
 HIDDEN = re.compile(r"is not in sight$")    # (Not one with an advice after it: "go to where it is first".)
 FOOD = "any:food"
+HOLD = 5       # (Seconds before a way home is looked for once more: others see more of the place meanwhile, or are out of it.)
 # What wears with use, and has another number each time: not a thing gained, though the count says so.
 WEARS = re.compile(r":(?:\w*(?:pickaxe|shovel|hatchet|axe|mattock|hammer|excavator|hoe|sword)|gt\.metatool\.\d+)(?:@\d+)?$", re.I)
 POCKET = "minecraft:dirt|minecraft:cobblestone"
@@ -611,6 +612,18 @@ class Body:
             what = list(what)
             if not what:
                 return {}
+        # (Home first, by one order that says in seconds whether there is a way. `stow` looks for one to each chest in turn, up to three minutes for
+        # each and three times over: two stood in a cave under the hut for thirteen minutes, one of them till he had nothing left in his belly.)
+        for again in (True, False):
+            pos = (await self.pulse())["pos"]
+            if near(pos, store, 8) and abs(pos[1] - store[1]) <= 4:
+                break
+            a = await self.attempt("goto", to=list(store), range=3)
+            if a.get("ok") is not False or a["kind"] == "time":
+                break
+            if a["kind"] in ("died", "busy") or not again:
+                raise Failed(a["error"], a["kind"], answer=a)
+            await asyncio.sleep(HOLD)
         a = await self.attempt("stow", what=what, near=list(store), radius=radius, **more)
         if a.get("ok") is False and not a.get("opened") and a["kind"] not in ("died", "busy", "args"):
             # (No chest was come to, out of a hole it dug, say. From where it got to there may be a way.)
