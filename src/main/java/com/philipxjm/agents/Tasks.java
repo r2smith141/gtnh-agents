@@ -453,8 +453,6 @@ final class Tasks {
 
         private final int release;
         private boolean begun;
-        /** Ticks till it is let go: what was eaten often takes up to eight times as long to eat, 256 ticks and more. */
-        private int most = 200;
 
         /** release: let go after this many ticks; 0, wait for the use to end of itself. */
         UseItem(int release) {
@@ -470,11 +468,10 @@ final class Tasks {
                 Packets.useItem(a.handler, p.inventory.getCurrentItem());
                 begun = true;
                 if (!p.isUsingItem()) return over(a);
-                if (p.inventory.getCurrentItem().getItem() instanceof net.minecraft.item.ItemFood) most = 1200;
                 return null;
             }
             if (!p.isUsingItem()) return over(a);
-            if (release > 0 && age >= release || age >= most) {
+            if (release > 0 && age >= release || age >= 200) {
                 Packets.dig(a.handler, Packets.RELEASE_USE, 0, 0, 0, 255);
                 return over(a);
             }

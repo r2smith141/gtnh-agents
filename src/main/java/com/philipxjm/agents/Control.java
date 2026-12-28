@@ -483,13 +483,7 @@ final class Control {
             if (!axis.equals("x") && !axis.equals("z")) throw new IllegalArgumentException("axis: \"x\" or \"z\" (the way the frame's four blocks run from 'at')");
             return skill(q, new Portal.Frame(at[0], at[1], at[2], axis.equals("x"), !q.has("light") || flag(q, "light")), 6000);
         });
-        route("/through", q -> {
-            Portal.Through t = new Portal.Through(q.has("at") ? ints(q, "at", 3) : null, Math.max(2, Math.min(96, num(q, "radius", 32).intValue())), span(q, 2400));
-            t.to = q.has("to") ? ints(q, "to", 3) : null;
-            t.stay = flag(q, "stay");
-            if (t.stay && t.to != null) throw new IllegalArgumentException("'to' or 'stay', not both");
-            return skill(q, t, 2400);
-        });
+        route("/through", q -> skill(q, new Portal.Through(q.has("at") ? ints(q, "at", 3) : null, Math.max(2, Math.min(96, num(q, "radius", 32).intValue())), span(q, 2400)), 2400));
         route("/gather", q -> {
             Spec what = new Spec(str(q, "what"));
             int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };

@@ -49,19 +49,10 @@ final class Store {
     /** A block was set where a chest is remembered: taken away, or another put in its place. What was seen there is forgotten. */
     static void changed(World w, int x, int y, int z) {
         if (!PLACES.contains(Burrow.key(x, y, z))) return;
-        // (Drawers tell of a change at every thing put in or taken out, and are no half of anything: what stands west and north of them is as it was.)
-        if (Drawers.is(w.getBlock(x, y, z))) {
-            if (SEEN.remove(raw(w, x, y, z)) != null) dirty = true;
-            return;
-        }
         // (Either half of a double chest: what was seen is kept under the lesser of the two.)
         if (SEEN.remove(raw(w, x, y, z)) != null | SEEN.remove(raw(w, x - 1, y, z)) != null | SEEN.remove(raw(w, x, y, z - 1)) != null) dirty = true;
     }
     private static Spec chests, boxes;
-
-    /** So many chests in a row that there was no way to, and a stow or fetch is over: the rest lie about the same place. */
-    private static final int LOST = 6;
-
 
     /** The same without drawers: what is put down when all are full, and takes whatever comes. */
     static Spec boxes() {
@@ -448,9 +439,9 @@ final class Store {
             if (chests.isEmpty()) throw new Failed("no chest within " + radius + " blocks of " + Agent.r(c[0]) + " " + Agent.r(c[1]) + " " + Agent.r(c[2]));
             List<String> notes = new ArrayList<>();
             int opened = 0;
-            boolean full = false, lacks = false;
+            boolean full = false;
             for (final Tend.Move t : takes) {
-                int got = 0, passed = notes.size();
+                int got = 0;
                 List<Scan.Hit> order = new ArrayList<>();
                 for (Scan.Hit h : chests) {
                     Seen s = seen(w, h.x, h.y, h.z);
@@ -465,7 +456,7 @@ final class Store {
                     }
                 });
                 for (Scan.Hit h : order) {
-                    if (got >= t.count || noWay >= LOST) break;
+                    if (got >= t.count) break;
                     say("fetching " + t.what + " from the chest at " + h.x + " " + h.y + " " + h.z + " (" + got + (t.count == Tend.ALL ? "" : " of " + t.count) + ")");
                     if (Drawers.is(w, h.x, h.y, h.z)) {
                         int had = Inv.count(p(), t.what);
@@ -510,13 +501,10 @@ final class Store {
                         break;
                     }
                 }
-                // (A chest passed over is no failure if the others had enough; of "all" nobody knows then what is left in it.)
-                if (t.count == Tend.ALL ? got == 0 || notes.size() > passed : got < t.count) lacks = true;
                 if (t.count == Tend.ALL ? got == 0 : got < t.count) notes.add("got " + got + (t.count == Tend.ALL ? "" : " of " + t.count) + " " + t.what);
             }
-            Map<String, Object> m = !lacks ? Agent.yes()
+            Map<String, Object> m = notes.isEmpty() ? Agent.yes()
                 : Agent.no((full ? "no room is left to carry more: " : "the chests about hold no more: ") + String.join("; ", notes));
-            if (!lacks && !notes.isEmpty()) m.put("note", String.join("; ", notes));
             m.put("got", Inv.gained(before, Inv.totals(p())));
             m.put("opened", opened);
             return m;
@@ -584,7 +572,7 @@ final class Store {
             Failed shut = null;
             // (Like to like is for the kinds a chest holds: it may yet have room for the others, in the next round.)
             for (int round = 0; round < 3 && left() > 0; round++) for (Scan.Hit h : chests) {
-                if (left() == 0 || noWay >= LOST) break;
+                if (left() == 0) break;
                 if (done.contains(Burrow.key(h.x, h.y, h.z))) continue;
                 Seen s = seen(w, h.x, h.y, h.z);
                 if (Drawers.is(w, h.x, h.y, h.z)) {
@@ -602,7 +590,6 @@ final class Store {
                         opened++;
                     } catch (Failed e) {
                         shut = e;
-                        if (noWay > 0) done.add(Burrow.key(h.x, h.y, h.z));
                     }
                     continue;
                 }
@@ -617,8 +604,6 @@ final class Store {
                     open(h.x, h.y, h.z);
                 } catch (Failed e) {
                     shut = e;
-                    // (No way in this round is no way in the next.)
-                    if (noWay > 0) done.add(Burrow.key(h.x, h.y, h.z));
                     continue;
                 }
                 opened++;
@@ -637,7 +622,7 @@ final class Store {
             if (opened == 0 && shut != null) throw shut;
             // All of them full, and a chest carried: it is put down by one of them, and filled.
             int[] added = null;
-            if (left() > 0 && noWay < LOST && Inv.slot(p(), box()) >= 0 && (added = another(chests)) != null) {
+            if (left() > 0 && Inv.slot(p(), box()) >= 0 && (added = another(chests)) != null) {
                 open(added[0], added[1], added[2]);
                 opened++;
                 int[] own = owns();

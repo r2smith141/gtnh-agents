@@ -724,20 +724,6 @@ abstract class Skill extends Routine {
     private static Spec fill;
 
     /**
-     * How much a food would fill him now. The pack makes less of what was eaten often of late, and slower to eat, and shows a player so on
-     * the item: AppleCore knows. Without it, what the item says of itself.
-     */
-    private static int fills(ItemStack st, EntityPlayerMP p) {
-        try {
-            Object known = Class.forName("squeek.applecore.api.AppleCoreAPI").getField("accessor").get(null);
-            Object v = Class.forName("squeek.applecore.api.IAppleCoreAccessor").getMethod("getFoodValuesForPlayer", ItemStack.class, net.minecraft.entity.player.EntityPlayer.class).invoke(known, st, p);
-            return v.getClass().getField("hunger").getInt(v);
-        } catch (Exception | LinkageError e) {
-            return Math.max(1, ((net.minecraft.item.ItemFood) st.getItem()).func_150905_g(st));
-        }
-    }
-
-    /**
      * Eat of what is carried till fed so far: the most filling thing first. How many things were eaten; why it
      * ended short, if it did, is left in 'ended'.
      */
@@ -747,21 +733,18 @@ abstract class Skill extends Routine {
         java.util.Set<String> refused = new java.util.HashSet<>();
         while (p().getFoodStats().getFoodLevel() < upTo) {
             int slot = -1, best = 0;
-            String stale = null;
             ItemStack[] inv = p().inventory.mainInventory;
             for (int i = 0; i < inv.length && i < 36; i++) {
                 ItemStack st = inv[i];
                 if (st == null || !(st.getItem() instanceof net.minecraft.item.ItemFood) || what != null && !what.matches(st) || refused.contains(Spec.key(st))) continue;
-                int heal = fills(st, p());
-                if (heal <= 0) stale = st.getDisplayName();
+                int heal = Math.max(1, ((net.minecraft.item.ItemFood) st.getItem()).func_150905_g(st));
                 if (heal > best) {
                     best = heal;
                     slot = i;
                 }
             }
             if (slot < 0) {
-                if (stale != null) ended[0] = stale + " fills no more, eaten so often of late: something else to eat is wanted";
-                else if (ended[0] == null || meals > 0)
+                if (ended[0] == null || meals > 0)
                     ended[0] = meals == 0 ? "nothing to eat is carried" + (what == null ? "" : " (of " + what + ")") : "no more to eat is carried";
                 break;
             }
@@ -1352,22 +1335,15 @@ abstract class Skill extends Routine {
     }
 
     /** Open what a block opens (a chest, a table, a machine): gone to, and clicked with a hand that does nothing else. */
-    /** Things in a row that there was no way to. After two of them each further one is only walked to: no journey, no digging, for up to 30 s. */
-    protected int noWay;
-
     protected final void open(int x, int y, int z) {
         World w = w();
         mustHaveSeen(x, y, z);
         String id = Agent.blockName(w.getBlock(x, y, z));
         shut();
-        Map<String, Object> r = reach(x, y, z, noWay < 2 ? 1200 : 600, 12000);
+        Map<String, Object> r = reach(x, y, z, 1200, 12000);
         // (No way on foot from where it stands, down a shaft of its own digging, say: as a journey, out into the open first.)
-        if (!ok(r) && noWay < 2) r = travel(Pathfinder.reach(p(), x, y, z), x + 0.5D, (double) y, z + 0.5D, "the " + id + " at " + x + " " + y + " " + z, 2400);
-        if (!ok(r)) {
-            noWay++;
-            throw new Failed(r);
-        }
-        noWay = 0;
+        if (!ok(r)) r = travel(Pathfinder.reach(p(), x, y, z), x + 0.5D, (double) y, z + 0.5D, "the " + id + " at " + x + " " + y + " " + z, 2400);
+        if (!ok(r)) throw new Failed(r);
         land();
         // One at a time at a thing: two at one bench take each other's work out of it.
         String key = w.provider.dimensionId + ":" + x + ":" + y + ":" + z;

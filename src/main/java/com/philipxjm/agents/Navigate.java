@@ -34,8 +34,6 @@ final class Navigate extends Task {
     int nodes = NODES;
     /** With no way there: go as near as a body gets, and then say there is no way. */
     boolean nearer;
-    /** Not a step but on a way that is seen and leads all the way there: no part of one, and no guess. */
-    boolean whole;
     /** The way may lead into a portal (the goal is in one): otherwise none does. */
     boolean portals;
     private String shortOf;
@@ -84,7 +82,7 @@ final class Navigate extends Task {
                     return null;
                 }
                 if (searches - guessed >= 40 || guessed >= 400) return over(a, false, "the way to " + words + " keeps changing under the agent");
-                search = new Pathfinder(p, goal, maxFall, nodes, portals, whole || sure || age - closestAge > PATIENCE ? null : tried);
+                search = new Pathfinder(p, goal, maxFall, nodes, portals, sure || age - closestAge > PATIENCE ? null : tried);
                 if (search.start != null && search.start.h < closest - 2D) {
                     closest = search.start.h;
                     closestAge = age;
@@ -131,7 +129,6 @@ final class Navigate extends Task {
                 return follow(a, 0);
             }
             if (s.found && way.size() < 2 && off(p, way.get(0)) < 0.3D) return over(a, true, null);
-            if (!s.found && whole) return over(a, false, noWay(s));
             if (!s.found) {
                 // Part of a way is worth walking only where the search stopped short of all there is to see (out of
                 // places to look at, or at chunks not loaded), and only while each part ends nearer than the last.
