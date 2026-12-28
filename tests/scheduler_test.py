@@ -852,6 +852,31 @@ class Playing(unittest.TestCase):
         ordered = sum(j["args"]["count"] for j in fake.all.values() if j.get("routine") == "gather" and j["status"] != "dropped")
         self.assertLessEqual(ordered, 160)
 
+    def test_goods_in_drawers_are_counted_and_take_no_slots(self):
+        """640 nuggets in a drawer are 640, not ten slots of a chest: neither for how large the store is nor for what is free."""
+        fake = Fake(4, {"minecraft:gold_nugget@0": 640, "minecraft:cobblestone@0": 70})
+        store, drawers = fake.do_store, [{"kind": "minecraft:gold_nugget@0", "count": 640, "room": 100}, {"kind": None}]
+        fake.do_store = lambda **q: {**store(**q), "freeSlots": 20, "each": [{"at": [9, 64, 9], "free": 0, "holds": {"minecraft:gold_nugget@0": 640}, "drawers": drawers}]}
+        s = self.sched(fake, self.world())
+        seen = s.look()
+        self.assertEqual((640, 20, 22), (seen.chest.have("minecraft:gold_nugget@0"), seen.room, seen.size))
+        slots = lambda **n: s.slots(seen, {"minecraft:" + k + "@0": v for k, v in n.items()})
+        self.assertEqual((0, 0, 1, 1), (slots(gold_nugget=64), slots(gold_nugget=100), slots(gold_nugget=101), slots(cobblestone=59)))
+        # (A mod that says nothing of drawers, or one that nobody has looked into yet: as before.)
+        drawers.clear()
+        seen = s.look()
+        self.assertEqual((640, 32, 1), (seen.chest.have("minecraft:gold_nugget@0"), seen.size, slots(gold_nugget=64)))
+
+    def test_a_goal_met_by_what_lies_in_a_drawer_starts_nothing(self):
+        for held, begun in (640, 0), (3, 1):
+            fake = Fake(4, {"minecraft:cobblestone@0": held})
+            store = fake.do_store
+            fake.do_store = lambda **q: {**store(**q), "each": [{"at": [9, 64, 9], "free": 0, "holds": dict(fake.chest), "drawers": [{"kind": "minecraft:cobblestone@0", "count": held, "room": 1000}]}]}
+            self.goal(fake, {"minecraft:cobblestone@0": 600})
+            s = self.sched(fake, self.world(levels={}))
+            s.tick()
+            self.assertEqual(bool(begun), any(j.get("routine") == "gather" for j in fake.all.values()))
+
     def test_a_chest_nobody_has_opened_is_looked_into(self):
         """The mod had forgotten what a chest held: eleven dust in it counted as missing, and what they were kept for stopped."""
         fake, dark, looks = Fake(4, {"gt:crushed": 3}), [], []
