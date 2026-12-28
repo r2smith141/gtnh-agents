@@ -146,6 +146,17 @@ public final class Agents {
         }
     }
 
+    /** What an agent took up itself, it knows of. */
+    @SubscribeEvent
+    public void onPickup(PlayerEvent.ItemPickupEvent event) {
+        for (Agent a : agents.values()) if (a.player == event.player) a.took.add(event.pickedUp.getEntityId());
+    }
+
+    @SubscribeEvent
+    public void onOre(net.minecraftforge.oredict.OreDictionary.OreRegisterEvent event) {
+        Lookup.turn();
+    }
+
     @SubscribeEvent
     public void onTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
@@ -163,6 +174,7 @@ public final class Agents {
             Sight.save(false);
         }
         Board.tick();
+        Bubbles.tick();
         Party.tick();
         Line.tick();
         Claims.tick();

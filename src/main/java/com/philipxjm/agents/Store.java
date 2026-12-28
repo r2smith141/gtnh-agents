@@ -27,6 +27,8 @@ final class Store {
 
         final List<ItemStack> stacks = new ArrayList<>();
         int slots, free;
+        /** Of drawers, each one; null for a chest. The stacks then hold as many as there are, and no slot is free: the room is for their own kinds alone. */
+        Drawers.One[] drawers;
         long when;
         /** What stood there then (another thing standing there now is not what was seen). */
         net.minecraft.block.Block block;
@@ -50,15 +52,25 @@ final class Store {
         // (Either half of a double chest: what was seen is kept under the lesser of the two.)
         if (SEEN.remove(raw(w, x, y, z)) != null | SEEN.remove(raw(w, x - 1, y, z)) != null | SEEN.remove(raw(w, x, y, z - 1)) != null) dirty = true;
     }
-    private static Spec chests;
+    private static Spec chests, boxes;
 
-    /** What counts as a chest unless an order says otherwise: the game's own, and whatever a mod calls a chest and keeps things in. */
+    /** The same without drawers: what is put down when all are full, and takes whatever comes. */
+    static Spec boxes() {
+        chests();
+        return boxes;
+    }
+
+    /** What counts as a chest unless an order says otherwise: the game's own, whatever a mod calls a chest and keeps things in, and drawers. */
     static Spec chests() {
         if (chests == null) {
-            StringBuilder sb = new StringBuilder("minecraft:chest|minecraft:trapped_chest");
+            StringBuilder sb = new StringBuilder("minecraft:chest|minecraft:trapped_chest"), drawers = new StringBuilder();
             for (Object o : net.minecraft.block.Block.blockRegistry.getKeys()) {
                 String name = String.valueOf(o);
                 net.minecraft.block.Block b = net.minecraft.block.Block.getBlockFromName(name);
+                if (Drawers.is(b)) {
+                    drawers.append('|').append(name);
+                    continue;
+                }
                 if (b == null || name.startsWith("minecraft:") || !name.toLowerCase(java.util.Locale.ROOT).contains("chest")) continue;
                 try {
                     if (b.hasTileEntity(0) && net.minecraft.item.Item.getItemFromBlock(b) != null) sb.append('|').append(name);
@@ -66,7 +78,8 @@ final class Store {
                     // A block that cannot say: not a chest.
                 }
             }
-            chests = new Spec(sb.toString());
+            boxes = new Spec(sb.toString());
+            chests = new Spec(sb.append(drawers).toString());
             AgentLog.info("chests: " + chests);
         }
         return chests;
@@ -128,6 +141,7 @@ final class Store {
     }
 
     private static int mark1(World w, int x, int y, int z) {
+        if (Drawers.is(w, x, y, z)) return Drawers.mark(w, x, y, z);
         net.minecraft.tileentity.TileEntity te = w.getTileEntity(x, y, z);
         if (!(te instanceof net.minecraft.inventory.IInventory)) return 0;
         net.minecraft.inventory.IInventory inv = (net.minecraft.inventory.IInventory) te;
@@ -143,6 +157,10 @@ final class Store {
     static void saw(Agent a, int x, int y, int z) {
         Container c = a.player.openContainer;
         if (c == null || c == a.player.inventoryContainer) return;
+        if (Drawers.is(a.player.worldObj, x, y, z)) {
+            sawDrawers(a.player.worldObj, x, y, z);
+            return;
+        }
         Seen s = new Seen();
         for (Object o : c.inventorySlots) {
             Slot slot = (Slot) o;
@@ -164,6 +182,25 @@ final class Store {
             // (What was remembered of the other half by itself, before the two were one chest.)
             SEEN.remove(raw(w, other[0], other[1], other[2]));
         }
+        dirty = true;
+    }
+
+    /** What is in the drawers at a place, for who has looked into them, or has himself just changed what was known of them. */
+    static void sawDrawers(World w, int x, int y, int z) {
+        if (!Drawers.is(w, x, y, z)) return;
+        Seen s = new Seen();
+        s.drawers = Drawers.read(w, x, y, z);
+        s.slots = s.drawers.length;
+        for (Drawers.One o : s.drawers) if (o.kind != null && o.count > 0) {
+            ItemStack st = o.kind.copy();
+            st.stackSize = o.count;
+            s.stacks.add(st);
+        }
+        s.when = w.getTotalWorldTime();
+        s.block = w.getBlock(x, y, z);
+        s.mark = mark(w, x, y, z);
+        SEEN.put(raw(w, x, y, z), s);
+        PLACES.add(Burrow.key(x, y, z));
         dirty = true;
     }
 
@@ -200,6 +237,22 @@ final class Store {
                     ItemStack st = ItemStack.loadItemStackFromNBT(stacks.getCompoundTagAt(j));
                     if (st != null) s.stacks.add(st);
                 }
+                if (c.hasKey("drawers")) {
+                    net.minecraft.nbt.NBTTagList drawers = c.getTagList("drawers", 10);
+                    s.drawers = new Drawers.One[drawers.tagCount()];
+                    for (int j = 0; j < s.drawers.length; j++) {
+                        net.minecraft.nbt.NBTTagCompound d = drawers.getCompoundTagAt(j);
+                        Drawers.One o = s.drawers[j] = new Drawers.One();
+                        o.kind = d.hasKey("kind") ? ItemStack.loadItemStackFromNBT(d.getCompoundTag("kind")) : null;
+                        if (o.kind == null) continue;
+                        o.count = d.getInteger("count");
+                        o.room = d.getInteger("room");
+                        if (o.count <= 0) continue;
+                        ItemStack st = o.kind.copy();
+                        st.stackSize = o.count;
+                        s.stacks.add(st);
+                    }
+                }
                 String[] at = c.getString("at").split(":");
                 if (s.block == null || at.length != 4) continue;
                 SEEN.put(c.getString("at"), s);
@@ -230,8 +283,20 @@ final class Store {
                 c.setInteger("mark", s.mark);
                 c.setString("block", String.valueOf(net.minecraft.block.Block.blockRegistry.getNameForObject(s.block)));
                 net.minecraft.nbt.NBTTagList stacks = new net.minecraft.nbt.NBTTagList();
-                for (ItemStack st : s.stacks) stacks.appendTag(st.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+                // (A stack is written with a number up to 127: so of drawers each is written with its own.)
+                if (s.drawers == null) for (ItemStack st : s.stacks) stacks.appendTag(st.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
                 c.setTag("stacks", stacks);
+                if (s.drawers != null) {
+                    net.minecraft.nbt.NBTTagList drawers = new net.minecraft.nbt.NBTTagList();
+                    for (Drawers.One o : s.drawers) {
+                        net.minecraft.nbt.NBTTagCompound d = new net.minecraft.nbt.NBTTagCompound();
+                        if (o.kind != null) d.setTag("kind", o.kind.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+                        d.setInteger("count", o.count);
+                        d.setInteger("room", o.room);
+                        drawers.appendTag(d);
+                    }
+                    c.setTag("drawers", drawers);
+                }
                 list.appendTag(c);
             }
             net.minecraft.nbt.NBTTagCompound root = new net.minecraft.nbt.NBTTagCompound();
@@ -320,6 +385,19 @@ final class Store {
                 }
                 e.put("free", s.free);
                 e.put("holds", has);
+                if (s.drawers != null) {
+                    List<Object> drawers = new ArrayList<>();
+                    for (Drawers.One o : s.drawers) {
+                        Map<String, Object> d = new LinkedHashMap<>();
+                        d.put("kind", o.kind == null ? null : Spec.key(o.kind));
+                        if (o.kind != null) {
+                            d.put("count", o.count);
+                            d.put("room", o.room);
+                        }
+                        drawers.add(d);
+                    }
+                    e.put("drawers", drawers);
+                }
                 free += s.free;
             }
             each.add(e);
@@ -337,7 +415,7 @@ final class Store {
      * Fetch things out of the chests about a place: for each kind the chests remembered to hold it (the fullest
      * first), then those no one has opened yet; opened, and taken from, till there is enough.
      */
-    static final class Fetch extends Skill {
+    static final class Fetch extends Drawers.Hands {
 
         private final List<Tend.Move> takes;
         private final double[] near;
@@ -380,6 +458,34 @@ final class Store {
                 for (Scan.Hit h : order) {
                     if (got >= t.count) break;
                     say("fetching " + t.what + " from the chest at " + h.x + " " + h.y + " " + h.z + " (" + got + (t.count == Tend.ALL ? "" : " of " + t.count) + ")");
+                    if (Drawers.is(w, h.x, h.y, h.z)) {
+                        int had = Inv.count(p(), t.what);
+                        try {
+                            // (Again if somebody else was at them meanwhile: what they hold is then not known, and looked for anew.)
+                            for (int tries = 0; tries < 4; tries++) {
+                                if (seen(w, h.x, h.y, h.z) == null) {
+                                    open(h.x, h.y, h.z);
+                                    shut();
+                                }
+                                Seen s = seen(w, h.x, h.y, h.z);
+                                int still = t.count == Tend.ALL ? Tend.ALL : t.count - got - (Inv.count(p(), t.what) - had);
+                                if (still <= 0 || s != null && s.count(t.what) == 0) break;
+                                if (s == null) continue;
+                                if (tries == 0) opened++;
+                                pull(h.x, h.y, h.z, t.what, still);
+                                if (seen(w, h.x, h.y, h.z) != null) break;
+                            }
+                        } catch (Failed e) {
+                            notes.add("the drawers at " + h.x + " " + h.y + " " + h.z + ": " + e.answer.get("error"));
+                        }
+                        int came = Inv.count(p(), t.what) - had;
+                        got += came;
+                        if (came == 0 && Inv.freeSlots(p()) == 0) {
+                            full = true;
+                            break;
+                        }
+                        continue;
+                    }
                     try {
                         open(h.x, h.y, h.z);
                     } catch (Failed e) {
@@ -409,22 +515,25 @@ final class Store {
      * Put what is carried away into the chests about a place: each kind into a chest remembered to hold it already,
      * then into one with room, then into one no one has opened yet.
      */
-    static final class Stow extends Skill {
+    static final class Stow extends Drawers.Hands {
 
         private final List<Spec> what;
         private final Spec except;
         private final double[] near;
         private final int radius;
         private final Spec in;
+        /** Whether empty drawers may be begun: the order names the drawers, and what goes into them. */
+        private final boolean begin;
 
-        /** 'what' empty: all that stacks (tools, buckets and books are kept), but for 'except'. */
-        Stow(List<Spec> what, Spec except, double[] near, int radius, Spec in) {
+        /** 'what' empty: all that stacks (tools, buckets and books are kept), but for 'except'. 'named': the order says itself what counts as a chest. */
+        Stow(List<Spec> what, Spec except, double[] near, int radius, Spec in, boolean named) {
             super("stow");
             this.what = what;
             this.except = except;
             this.near = near;
             this.radius = radius;
             this.in = in;
+            this.begin = named && !what.isEmpty();
         }
 
         private boolean goes(ItemStack st) {
@@ -455,6 +564,8 @@ final class Store {
             }
             List<Scan.Hit> chests = about(w, c, radius, in);
             if (chests.isEmpty()) throw new Failed("no chest within " + radius + " blocks of " + Agent.r(c[0]) + " " + Agent.r(c[1]) + " " + Agent.r(c[2]));
+            // (Drawers before chests: what they are for is out of the chests' way there.)
+            chests.sort(Comparator.comparing(h -> !Drawers.is(w, h.x, h.y, h.z)));
             // Three rounds: chests that hold a kind carried, chests with room, chests not opened yet.
             java.util.Set<Long> done = new java.util.HashSet<>();
             int opened = 0;
@@ -464,6 +575,24 @@ final class Store {
                 if (left() == 0) break;
                 if (done.contains(Burrow.key(h.x, h.y, h.z))) continue;
                 Seen s = seen(w, h.x, h.y, h.z);
+                if (Drawers.is(w, h.x, h.y, h.z)) {
+                    if (round == 0 ? s == null || !drawn(s) : round == 1 || s != null) continue;
+                    say("stowing in the drawers at " + h.x + " " + h.y + " " + h.z + " (" + left() + " things left)");
+                    try {
+                        if (s == null) {
+                            done.add(Burrow.key(h.x, h.y, h.z));
+                            open(h.x, h.y, h.z);
+                            shut();
+                            s = seen(w, h.x, h.y, h.z);
+                            if (s == null || !drawn(s)) continue;
+                        }
+                        push(h.x, h.y, h.z, this::goes, begin);
+                        opened++;
+                    } catch (Failed e) {
+                        shut = e;
+                    }
+                    continue;
+                }
                 boolean fits;
                 if (round == 0) fits = s != null && shares(s);
                 else if (round == 1) fits = s != null && s.free > 0;
@@ -493,7 +622,7 @@ final class Store {
             if (opened == 0 && shut != null) throw shut;
             // All of them full, and a chest carried: it is put down by one of them, and filled.
             int[] added = null;
-            if (left() > 0 && Inv.slot(p(), in) >= 0 && (added = another(chests)) != null) {
+            if (left() > 0 && Inv.slot(p(), box()) >= 0 && (added = another(chests)) != null) {
                 open(added[0], added[1], added[2]);
                 opened++;
                 int[] own = owns();
@@ -514,6 +643,7 @@ final class Store {
          */
         private int[] another(List<Scan.Hit> chests) {
             World w = w();
+            if (Drawers.is(net.minecraft.block.Block.getBlockFromItem(p().inventory.mainInventory[Inv.slot(p(), box())].getItem()))) return null;
             for (Scan.Hit h : chests) for (int f = 2; f < 6 && Built.placed(w, h.x, h.y, h.z); f++) {
                 int x = h.x + FX[f], y = h.y, z = h.z + FZ[f];
                 if (!gives(w, x, y, z) || w.getBlock(x, y, z)
@@ -522,7 +652,7 @@ final class Store {
                         .isNormalCube(w, x, y - 1, z)
                     || !w.isAirBlock(x, y + 1, z) || cuts(w, x, y, z) || Built.others(w, x, y, z) || joins(w, x, y, z)) continue;
                 try {
-                    if (ok(place(x, y, z, in, -1))) return new int[] { x, y, z };
+                    if (ok(place(x, y, z, box(), -1))) return new int[] { x, y, z };
                 } catch (Failed e) {
                     // The next place, then.
                 }
@@ -558,6 +688,19 @@ final class Store {
                 .blocksMovement() && !w.getBlock(x, y + 1, z)
                     .getMaterial()
                     .blocksMovement();
+        }
+
+        /** What is put down as one more: a chest. (Drawers are not in it: where they stand is for the one who plans the store.) */
+        private Spec box() {
+            return in == chests() ? boxes() : in;
+        }
+
+        /** Whether one of the drawers would take something that is to go. */
+        private boolean drawn(Seen s) {
+            if (s.drawers == null) return false;
+            for (ItemStack st : p().inventory.mainInventory) if (goes(st) && Drawers.takes(s.drawers, st)) return true;
+            if (begin) for (Drawers.One o : s.drawers) if (o.kind == null) return true;
+            return false;
         }
 
         private boolean shares(Seen s) {

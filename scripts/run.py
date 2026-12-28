@@ -19,7 +19,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from gtnh import Broken, Line  # noqa: E402
-from gtnh.runner import HERE, Runner  # noqa: E402
+from gtnh.runner import HERE, Runner, lasting  # noqa: E402
 
 
 def kept(port, body, team):
@@ -73,7 +73,7 @@ async def main():
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        lasting(main())
     except KeyboardInterrupt:
         pass
     except (Broken, ConnectionError) as e:

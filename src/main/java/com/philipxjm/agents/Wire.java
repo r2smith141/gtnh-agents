@@ -96,7 +96,14 @@ public final class Wire {
             try {
                 o = new JsonParser().parse(m.json)
                     .getAsJsonObject();
-                if (o.has("hello")) Agents.later(() -> Board.watch(p));
+                if (o.has("hello")) {
+                    // (A game with an older jar does not ask for the agents' tasks, and would not know them.)
+                    boolean tasks = o.has("tasks");
+                    Agents.later(() -> {
+                        Board.watch(p);
+                        if (tasks) Bubbles.watch(p);
+                    });
+                }
                 else if (o.has("unpin")) {
                     String id = o.get("unpin")
                         .getAsString();

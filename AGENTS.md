@@ -258,6 +258,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `Task`, `Tasks`, `Routine`, `Sequence` | things done over ticks: the simple ones, tasks written as straight-line code on their own thread, queues |
 | `Skill`, `Skills`, `Scan`, `Spec`, `Inv` | the hands every skill is made of, the skills by name, finding blocks, kinds as written, the inventory |
 | `Recipes`, `Craft`, `Machines`, `Smelt`, `Tend`, `Store`, `Mend` | the server's recipes and a solver, crafting by clicks, GregTech's recipe maps, furnaces, one visit to a window, chests as a store, Tinkers tools mended |
+| `Drawers` | Storage Drawers' drawers as a part of that store, by a player's clicks (`tests/drawers.py`) |
 | `sight/Sight` | what the agents have seen, which is all they are told of the world (the referee: not to be loosened to make something work; `tests/sight.py` holds it to that) |
 | `LabWorld`, `Lab`, `LabHands`, `LabLinks`, `LabLayout`, `LabTest`, `LabSave`, `LabOrders`, `LabFigure` | the lab: its dimension, its plots, what is done on one, what is not let onto one, a test run, a build kept or told, the orders, the figures visitors see at work (`tests/lab.py`) |
 | `modules/` (not Java) | the building modules: machines with ports that fit on lots, their rules, what the lab is sent to build and test them, and `build.py`, which turns one into jobs that agents build it by in the real world (`modules/README.md`, `tests/modules.py`, `tests/assemble.py`, `tests/assemble_live.py`) |

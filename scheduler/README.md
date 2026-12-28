@@ -29,6 +29,9 @@ it does not start, or it might be the test server's that answers. The way it tal
 - **At one machine** it is another matter: there the share of a step goes first that most has to come after, however short
   it is itself. One steel ingot that opens the Nether goes before thirty that end the route.
 - **Any log will do** where any plank does. A thing of a certain sort is asked for only where the recipe names the sort.
+- **A machine without power** is switched off: `machine NAME --off`, and `--on` when it has power again. While it is off nothing new is
+  made in it: what another way makes too is made that way, and what only it makes waits. Its place is not forgotten.
+- **A pin may name several ways** with `|` between (`hammer|metalbender`): any of these, and no other.
 - **Machines still to come are planned with** (`gives`): what no standing machine can make waits for them, and the rest of
   the chain is done already. The same holds for pick levels (seen on the picks the agents carry) and for the Nether.
 - **One more machine** is asked for when all would end sooner with it, its parts and building counted: a goal for the
