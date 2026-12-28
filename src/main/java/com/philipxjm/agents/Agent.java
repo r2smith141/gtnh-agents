@@ -587,6 +587,30 @@ final class Agent {
             + (blocked == null ? "" : ": " + blocked));
     }
 
+    /**
+     * Where a click lands on one of several places on a side of a block ({x, y, z} as parts of the block), in sight and
+     * within an arm; or null, and why not. For a front that is several things, as that of drawers.
+     */
+    static MovingObjectPosition front(World w, Vec3 eye, int x, int y, int z, double reach, int side, List<double[]> places, String[] why) {
+        if (!Sight.known(w, x, y, z)) return not(why, unseen(x, y, z));
+        final double wide = wide(w, x, y, z);
+        List<Entity> bodies = bodies(w, eye, x, y, z, x + 1D, y + 1D, z + 1D, wide, null);
+        String blocked = null;
+        for (double[] c : places) {
+            Vec3 to = Vec3.createVectorHelper(x + c[0], y + c[1], z + c[2]);
+            if (eye.distanceTo(to) > reach) {
+                if (blocked == null) blocked = "it is out of reach";
+                continue;
+            }
+            String in = inTheWay(w, eye, to, x, y, z, side, false, false, false);
+            Entity body = in == null && bodies != null ? between(bodies, eye, to, wide) : null;
+            if (body != null) in = body.getCommandSenderName() + " stands in the way";
+            if (in == null) return new MovingObjectPosition(x, y, z, side, to);
+            blocked = in;
+        }
+        return not(why, blocked == null ? "it has no such place" : blocked);
+    }
+
     /** Where on a face is tried: the middle first, the strips (a quarter wide) well inside. */
     private static final double[] GRID = { 0.5D, 0.12D, 0.88D, 0.35D, 0.65D };
 

@@ -581,7 +581,7 @@ final class Control {
                 if (q.get("what").isJsonArray()) for (JsonElement e : q.getAsJsonArray("what")) what.add(new Spec(e.getAsString()));
                 else what.add(new Spec(str(q, "what")));
             }
-            return skill(q, new Store.Stow(what, q.has("except") ? new Spec(str(q, "except")) : null, q.has("near") ? doubles(q, "near", 3) : null, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests()), 2400);
+            return skill(q, new Store.Stow(what, q.has("except") ? new Spec(str(q, "except")) : null, q.has("near") ? doubles(q, "near", 3) : null, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests(), q.has("in")), 2400);
         });
         route("/tend", q -> {
             int[] at = ints(q, "at", 3);
@@ -693,6 +693,7 @@ final class Control {
             Agent a = living(q);
             int slot = num(q, "slot", -999).intValue();
             if (slot != -999 && (slot < 0 || slot >= a.player.openContainer.inventorySlots.size())) throw new IllegalArgumentException("the window has slots 0 to " + (a.player.openContainer.inventorySlots.size() - 1) + " (-999: outside it)");
+            if (slot != -999 && Drawers.shows((net.minecraft.inventory.Slot) a.player.openContainer.inventorySlots.get(slot))) throw new IllegalArgumentException(Drawers.SHOWS);
             Packets.click(a.handler, slot, num(q, "button", 0).intValue(), num(q, "mode", 0).intValue(), a.nextAction());
             Map<String, Object> m = Agent.yes();
             m.put("cursor", Agent.stack(a.player.inventory.getItemStack()));

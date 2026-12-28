@@ -1245,6 +1245,7 @@ abstract class Skill extends Routine {
     }
 
     protected final void click(int slot, int button, int mode) {
+        if (slot >= 0 && slot < win().inventorySlots.size() && Drawers.shows((Slot) win().inventorySlots.get(slot))) throw new Failed(Drawers.SHOWS);
         Packets.click(a.handler, slot, button, mode, a.nextAction());
         if (++clicks % CLICKS == 0) pause();
     }
@@ -1325,6 +1326,14 @@ abstract class Skill extends Routine {
         }
     }
 
+    /** An empty hand, for what heeds no other: what is in it goes into the bag if none in the hotbar is empty. */
+    private void emptyHand() {
+        freeHand();
+        EntityPlayerMP p = p();
+        if (p.inventory.getCurrentItem() != null && ownWindow()) click(own(p.inventory.currentItem), 0, 1);
+        if (p.inventory.getCurrentItem() != null) throw new Failed("it takes an empty hand to look into drawers, and the bag is full");
+    }
+
     /** Open what a block opens (a chest, a table, a machine): gone to, and clicked with a hand that does nothing else. */
     protected final void open(int x, int y, int z) {
         World w = w();
@@ -1352,12 +1361,23 @@ abstract class Skill extends Routine {
             say("waiting for " + o.name + " to be done at the " + id + " at " + x + " " + y + " " + z);
             pause(5);
         }
-        freeHand();
+        // (Drawers show their window to who crouches with nothing in hand. Any other click would put in what the hand holds.)
+        boolean drawers = Drawers.is(w, x, y, z);
+        if (Drawers.taped(w, x, y, z)) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " is taped shut");
+        if (drawers) emptyHand();
+        else freeHand();
         MovingObjectPosition hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), -1, null);
         if (hit == null) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " is not in sight");
         a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
         pause(2);
-        Packets.place(a.handler, x, y, z, hit.sideHit, p().inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+        if (drawers && p().inventory.getCurrentItem() != null) throw new Failed("something came to hand before the drawers at " + x + " " + y + " " + z);
+        boolean down = drawers && !p().isSneaking();
+        if (down) Packets.entityAction(a.handler, Packets.SNEAK);
+        try {
+            Packets.place(a.handler, x, y, z, hit.sideHit, p().inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+        } finally {
+            if (down) Packets.entityAction(a.handler, Packets.UNSNEAK);
+        }
         Packets.swing(a.handler);
         pause();
         if (ownWindow()) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " opened nothing");
@@ -1377,7 +1397,7 @@ abstract class Skill extends Routine {
         return a.mine((Slot) win().inventorySlots.get(slot)) == null;
     }
 
-    private int carriedOf(ItemStack kind) {
+    protected final int carriedOf(ItemStack kind) {
         int n = 0;
         for (ItemStack st : p().inventory.mainInventory) if (st != null && st.isItemEqual(kind) && ItemStack.areItemStackTagsEqual(st, kind)) n += st.stackSize;
         return n;

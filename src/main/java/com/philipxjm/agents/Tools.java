@@ -255,18 +255,20 @@ final class Tools {
             "with:string:the piece to mend with (minecraft:flint unless given: what the head is made of)", "near:pos:[x, y, z] to look for the station about",
             "radius:integer:how far to look for the station (16 unless given)", "below:integer:only tools with fewer uses than this left in them", WAIT);
         tool("fetch", "Fetch things out of the chests standing about (a store): the agent goes to the chests remembered to hold the kind (what any agent saw when it "
-            + "had one open), then to those no one has opened yet, and takes by hand till it has the number. Answers with what was got; an error says what the "
+            + "had one open), then to those no one has opened yet, and takes by hand till it has the number. Drawers count as chests. Answers with what was got; an error says what the "
             + "chests are short of.", NAME, "what:string:the kind (as for 'find')", "count:integer:so many (all there is unless given)",
             "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "near:pos:[x, y, z] of the store, if not where the agent stands",
             "radius:integer:chests within so many blocks of the place (16 unless given)", "in:string:what counts as a chest (chests of every sort unless given)", WAIT);
         tool("stow", "Put what is carried away into the chests standing about: like to like where a chest is remembered to hold the kind, then where there is room; all full, and a chest carried, that is put down beside them and filled. "
-            + "With no 'what' (or \"all\") everything that stacks goes, and tools, buckets and books are kept.", NAME,
+            + "With no 'what' (or \"all\") everything that stacks goes, and tools, buckets and books are kept. A drawer known to be for a kind gets it before any chest; "
+            + "an empty drawer is begun, and is for that kind from then on, only when 'in' names the drawers and 'what' the kind.", NAME,
             "what:string:the kind to put away (as for 'find'), or an array of kinds", "except:string:a kind to keep back",
             "near:pos:[x, y, z] of the store, if not where the agent stands", "radius:integer:chests within so many blocks of the place (16 unless given)",
             "in:string:what counts as a chest (chests of every sort unless given)", WAIT);
         tool("store", "What the agents remember of the chests about a place: what each held when one of them last had it open, the sum of it, the free slots, and "
             + "how many chests no one has opened yet. Nothing is looked into for this, unless 'look' is given: then the agent first goes round the chests not "
-            + "opened yet and looks into each (what is remembered is kept with the world).", NAME, "near:pos:[x, y, z] of the store, if not where the agent stands",
+            + "opened yet and looks into each (what is remembered is kept with the world). Drawers count as chests: 'drawers' tells of each its kind, how many, "
+            + "and the room left, which is not among the free slots.", NAME, "near:pos:[x, y, z] of the store, if not where the agent stands",
             "radius:integer:chests within so many blocks (16 unless given)", "look:string:\"new\" to look into the chests no one has opened yet, \"all\" to look into every one again", WAIT);
         tool("queue", "Orders one after another as one task, with no planner between: {\"orders\": [{\"order\": \"goto\", \"to\": [..]}, {\"order\": "
             + "\"gather\", ..}, {\"order\": \"tend\", ..}]}, each what the order of that name takes. It ends at the first that fails, unless that one says "
