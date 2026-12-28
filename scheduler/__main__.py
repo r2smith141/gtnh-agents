@@ -22,8 +22,8 @@
   stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
   reserve NAME | free NAME            keep an agent for yourself, and give it back; after ten minutes at nothing above ground it is given back
                                       by itself, unless `reserve` is said again
-  avoid [X0 Z0 X1 Z1 | --clear]       a stretch of ground nobody is sent to nor looks for anything in, an oil pool say: give it with
-                                      some blocks to spare. Alone it tells those there are
+  avoid [X0 Z0 X1 Z1 [--off] | --clear]  a stretch of ground nobody is sent to nor looks for anything in, an oil pool say: give it with
+                                      some blocks to spare. Alone it tells those there are; --off opens that one again and leaves the rest shut
   home NAME                           give this agent only jobs near the base, none below ground (`free NAME` ends that too). Who
                                       alone has the best pickaxe is kept so by itself, but for what only he can dig
   retry ID [--args JSON] | drop ID ... | release ID [--machine NAME X Y Z ...] | urgent ID U
@@ -87,7 +87,7 @@ def arguments():
     whose = (A("--team", choices=TEAMS, help="yours: nobody else takes him or gives him back"), A("--force", action="store_true", help="though he is another team's"))
     cmd("reserve", A("name"), *whose)
     cmd("home", A("name"))
-    cmd("avoid", A("box", type=int, nargs="*", metavar="X0 Z0 X1 Z1"), A("--clear", action="store_true"))
+    cmd("avoid", A("box", type=int, nargs="*", metavar="X0 Z0 X1 Z1"), A("--clear", action="store_true"), A("--off", action="store_true"))
     cmd("free", A("name"), *whose)
     cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
     cmd("retry", A("id"), A("--args", type=json.loads))
@@ -385,7 +385,20 @@ def main():
     elif c == "avoid":
         if len(a.box) not in (0, 4):
             sys.exit("avoid X0 Z0 X1 Z1")
-        if a.box or a.clear:
+        if a.off:
+            # (Never by way of --clear: till the rest is given again, somebody could be sent to the lava in one of them.)
+            if a.clear or not a.box:
+                sys.exit("avoid X0 Z0 X1 Z1 --off: just the one that is to be opened, as `avoid` tells it")
+            (x0, z0, x1, z1), gone = a.box, []
+            box = [min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]
+            def off(f):
+                gone[:] = [b for b in f.get("avoid", []) if b == box]
+                if gone:
+                    f["avoid"] = [b for b in f["avoid"] if b != box]
+            world.change(off)
+            if not gone:
+                sys.exit("none that is just %s; there are: %s" % (box, world.config()["avoid"] or "none"))
+        elif a.box or a.clear:
             (x0, z0, x1, z1) = a.box or (0, 0, 0, 0)
             new = [[min(x0, x1), min(z0, z1), max(x0, x1), max(z0, z1)]] if a.box else []
             world.change(lambda f: f.update(avoid=[b for b in f.get("avoid", []) if not a.clear and b not in new] + new))

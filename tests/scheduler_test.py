@@ -3418,5 +3418,30 @@ class Playing(unittest.TestCase):
         self.assertEqual([], self.failures(fake))
 
 
+class AvoidTest(unittest.TestCase):
+    """One closed area is opened again, and the others are shut all the while."""
+    def test_one_area_is_opened(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with tempfile.TemporaryDirectory() as d:
+            def ask(*a):
+                r = subprocess.run([sys.executable, "-m", "scheduler", "--port", "1", "--dir", d, "avoid", *map(str, a)], cwd=root, capture_output=True, text=True)
+                return r.returncode, r.stdout + r.stderr
+            def shut():
+                with open(os.path.join(d, "scheduler.json"), encoding="utf-8") as f:
+                    return json.load(f)["avoid"]
+            pit, water, wood = [270, 262, 287, 281], [-80, 498, -52, 512], [195, 354, 214, 363]
+            for b in (pit, water, wood):
+                self.assertEqual(0, ask(*b)[0])
+            self.assertEqual(0, ask(214, 363, 195, 354, "--off")[0])        # (the corners any way round, as when it was given)
+            self.assertEqual([pit, water], shut())
+            for wrong in ([195, 354, 214, 363], [270, 262, 287, 280]):      # gone already, and not quite the one
+                self.assertNotEqual(0, ask(*wrong, "--off")[0])
+            self.assertNotEqual(0, ask("--off")[0])
+            self.assertNotEqual(0, ask(*pit, "--off", "--clear")[0])
+            self.assertEqual([pit, water], shut())
+            self.assertEqual(0, ask(*water, "--off")[0])
+            self.assertEqual([pit], shut())
+
+
 if __name__ == "__main__":
     unittest.main()
