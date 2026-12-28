@@ -240,6 +240,8 @@ public final class Sight {
 
         double x, y, z;
         int next, still, ticks;
+        /** The cell the eye was in at the last look at what is near, and for how many ticks since. */
+        int cx, cy, cz, since;
         double turn, tilt;
     }
 
@@ -267,7 +269,17 @@ public final class Sight {
             e.z = z;
             e.still = 0;
         }
-        if (moved || e.ticks++ % 10 == 0) near(p);
+        // (What is near, on the move: at once in each new cell, and in the same one after some ticks more. One who falls
+        // is in another with every tick.)
+        e.since++;
+        int cx = floor(x), cy = floor(y), cz = floor(z);
+        if (moved ? cx != e.cx || cy != e.cy || cz != e.cz || e.since >= 5 : e.ticks++ % 10 == 0) {
+            near(p);
+            e.cx = cx;
+            e.cy = cy;
+            e.cz = cz;
+            e.since = 0;
+        }
         // (One who has stood long in a place has seen what there is from it: only what changes is new.)
         if (e.still >= 2 * LINES) nanos /= 8;
         long end = System.nanoTime() + nanos;
