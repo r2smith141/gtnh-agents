@@ -1,6 +1,5 @@
 """Whoever has nothing to do does not stand about by the chests and furnaces, where the others have to pass: a few seconds after his
-last run he goes to a free spot out of the way, each to one of his own. A run that is given him meanwhile ends that walk at once.
-Whom a team has reserved is never walked anywhere: he may be waiting there for something, as at a portal."""
+last run he goes to a free spot out of the way, each to one of his own. A run that is given him meanwhile ends that walk at once."""
 import asyncio
 import json
 import pathlib
@@ -9,7 +8,7 @@ import time
 from .ground import Ground
 from .outcome import Failed
 
-AFTER = 5               # seconds with nothing to do till he goes
+AFTER, HELD = 5, 60     # seconds with nothing to do till he goes; for those whom a team keeps for itself
 HAND = 300              # seconds he is left alone after an order that came from no run: somebody has him in hand
 WAY, FAR = 20, 24       # blocks about the store in which he may be in the way; how far off a spot may be
 DOWN = 3                # who is so much lower than the store is at work under ground, or shut in there
@@ -28,13 +27,11 @@ class Aside:
         self.scheduler = pathlib.Path(__file__).resolve().parents[2] / "brain" / "worlds" / f"127.0.0.1-{runner.control}" / "scheduler.json"
 
     def kept(self):
-        """Those whom the scheduler gives nothing: a team has them for itself. None: that cannot be told just now, and nobody is walked."""
+        """Those whom the scheduler gives nothing: a team has them for itself."""
         try:
             return set(json.loads(self.scheduler.read_text(encoding="utf-8")).get("reserved") or ())
-        except FileNotFoundError:
-            return set()        # (No scheduler has ever been here.)
-        except (OSError, ValueError, AttributeError, TypeError):
-            return None
+        except (OSError, ValueError, AttributeError):
+            return set()
 
     def heard(self, name):
         """An order of his is over. If it was of no run and no walk of ours, somebody has him in hand; many of those are over between two
@@ -59,10 +56,8 @@ class Aside:
         if not store or self.walks:
             return
         kept = self.kept()
-        if kept is None:
-            return
         for n, b in bodies.items():
-            if n in kept or n not in self.since or now - self.since[n] < AFTER or now - self.hand.get(n, -HAND) < HAND:
+            if n not in self.since or now - self.since[n] < (HELD if n in kept else AFTER) or now - self.hand.get(n, -HAND) < HAND:
                 continue
             x, y, z = b["pos"]
             if not b["alive"] or b["health"] < 10 or b.get("dimension") or max(abs(x - store[0]), abs(z - store[2])) > WAY or y < store[1] - DOWN:
@@ -115,9 +110,6 @@ class Aside:
                 self.bad[x, z] = time.monotonic() + 600
             if spot is None:
                 return
-            kept = self.kept()
-            if kept is None or name in kept:
-                return      # (Reserved while a spot was looked for.)
             self.spots[name] = spot
             # (On foot only: else the mod breaks a way through what stands about the base, for no more than to be out of the way.)
             a = await line.order("goto", name=name, to=[spot[0] + 0.5, spot[1], spot[2] + 0.5], range=0.7, walk=True, ticks=600)
