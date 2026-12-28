@@ -9,7 +9,9 @@ no eye for lava or a current: so neither is used here.) He takes it, whichever g
   drop falls into that, and it is shut again. No step is dug;
 - from up to three blocks off, if it is in the roof or high in the wall of a cave ('from'): only if all the floor its drop can come down on
   has been seen, and is level, firm and dry. That is where he goes for it, on foot, and nowhere else.
-Another ore that covers it is taken before it.
+Another ore that covers it is taken before it. One that lies lower than his feet, in the floor of a gallery say, is left if anything
+under it or on its four sides is known to be open. What nobody has seen there is looked at once it is out: he steps down into the hole for its
+drop, one block, and out again before the hole is filled, only if all of that has been seen by then and is firm.
 'at': [x, y, z] of the ore; 'stand': the cell of the feet to take it from, beside it with the ore at the height of the head, the feet or
 one lower, or right under it (two over the feet); unless told, the nearest such cell he can walk to. 'store': where to mend the pickaxe
 and put things away, if it comes to that. 'spare': the uses the pickaxe is left with. With water or lava known within ten blocks of it, it is
@@ -105,7 +107,20 @@ async def by_stair(body, way, at, old, store, spare):
             if a.get("ok") is False:
                 return f"what covered it is out, and there is no way back on foot: {a['error']}", True
         body.got(taken=None, left=None, stopped=None, raw=None, lost=None, dug=0)
-        await body.run.routines.bind("stair", {"way": [list(c) for c in way], "take": [{"ore": c, "stand": list(way[-1])} for c in take], "store": store, "old": old, "spare": spare, "pocket": 0})(body)
+        carried = (await body.pulse())["carries"]
+        dig = body.run.routines.bind("stair", {"way": [list(c) for c in way], "take": [{"ore": c, "stand": list(way[-1])} for c in take], "store": store, "old": old, "spare": spare, "pocket": 0})
+        try:
+            await dig(body)
+        except Failed as f:
+            # (Seen at 264 40 547: the ore was out and its drop in the bag, but no way led into the hole, and the answer knew nothing of either.)
+            if f.kind in ("died", "busy") or ORE.search((now := await body.block(list(at))).get("name") or now.get("id") or ""):
+                raise
+            for k, n in (await body.pulse())["carries"].items():
+                if n > carried.get(k, 0) and not RUBBLE.search(k):
+                    had[k] = had.get(k, 0) + n - carried.get(k, 0)
+            shut = firm(now)
+            body.got(shut=shut, **({"got": had, "taken": [list(at)]} if had else {}))
+            raise Failed(f"the ore at {list(at)} is out, {'he has its drop' if had else 'and its drop is not in the bag'}, and the hole {'is shut' if shut else 'STANDS OPEN'}; then: {f.why}", f.kind, answer=f.answer) from f
         r = body.result
         for k, n in (r.get("raw") or {}).items():
             had[k] = had.get(k, 0) + n
@@ -721,6 +736,16 @@ async def run(body, at, stand=None, store=None, spare=12, near=NEAR):
     off = lambda c: sum((p + 0.5 - q) ** 2 for p, q in zip(c, pos))
     kind = lambda why: "tool" if "pickaxe" in why or "worn" in why or "gets the drops" in why else "other"
 
+    async def pit(c):
+        """Why an ore that lies lower than the feet in that cell is not taken from there, or None. What drops lies in the hole, and he goes in for it.
+        Only what is known counts here; what nobody has seen the stair looks at when the ore is out, and shuts the hole if it is not firm."""
+        if c[1] <= y:
+            return None
+        for q, b in (await look(body, [add(at, d) for d in SIDES if d[1] < 1])).items():
+            if not firm(b) and "id" in b:
+                return f"it lies lower than his feet, and {list(q)} beside or under it is open"
+        return None
+
     def stands(c):
         below = there.get(add(c, (0, -1, 0)), {})
         return c in air and add(c, (0, 1, 0)) in air and firm(below)
@@ -739,6 +764,9 @@ async def run(body, at, stand=None, store=None, spare=12, near=NEAR):
             continue
         if no := await walk_to(c):
             why = f"no way on foot to {list(c)} beside it: {no}"
+            continue
+        if no := await pit(c):
+            why = f"the ore at {list(at)} is left: {no}"
             continue
         # (What is open there now is no cave to stop at: he stands in it. What opens behind the ore is.)
         no, _ = await by_stair(body, [c], at, [[*q, *q] for q in sorted(air)], store, spare)
@@ -798,6 +826,9 @@ async def run(body, at, stand=None, store=None, spare=12, near=NEAR):
             continue
         if no := await walk_to(s):
             why = f"no way on foot to {list(s)}, a step from it: {no}"
+            continue
+        if no := await pit(c):
+            why = f"the ore at {list(at)} is left: {no}"
             continue
         body.got(step=list(c))
         no, over = await by_stair(body, [s, c], at, [[*q, *q] for q in known], store, spare)
