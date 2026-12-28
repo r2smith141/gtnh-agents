@@ -172,6 +172,8 @@ final class Pathfinder {
     private static final double BLIND = 1.25D;
     /** A way that has come so far through guesses is good enough to set out on: it is reckoned again long before. */
     private static final int FAR = 48;
+    /** Places no drop is reckoned to: somebody stands there and does not move on. Null: none. */
+    java.util.Set<Long> barred;
     private static final Node NONE = new Node(0, 0, 0, 0, 0D);
 
     final Node start;
@@ -422,6 +424,7 @@ final class Pathfinder {
             if (fall > (soft ? Math.max(maxFall, 12D) : maxFall) + EPS) return false;
             if (m.kind == STAND && t.under(m.x, m.feet, m.z).is(Terrain.TENDER)) return false;
             if (m.kind == FLOAT && t.cell(m.x, m.y + 1, m.z).is(Terrain.WATER)) return false; // onto the surface, not under it
+            if (barred != null && barred.contains(Terrain.key(m.x, m.y, m.z))) return false;
             kind = DROP;
             cost = T_WALK * pace(n) + 3D + 2D * fall + (m.kind == FLOAT ? T_SWIM : 0D);
         }

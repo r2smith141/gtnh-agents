@@ -39,6 +39,9 @@ final class Navigate extends Task {
     /** The way may lead into a portal (the goal is in one): otherwise none does. */
     boolean portals;
     private String shortOf;
+    /** Where somebody stood under a drop and did not move on: gone round, if there is a way round. And what to say if there is none. */
+    private final java.util.Set<Long> barred = new java.util.HashSet<>();
+    private String inTheWay;
     /** The columns of unseen ground that were come to and looked at, and are still not seen: not guessed at again. */
     private final java.util.Set<Long> tried = new java.util.HashSet<>();
     /** The first unseen place on the way being walked (which ends before it), if there is one. */
@@ -85,6 +88,7 @@ final class Navigate extends Task {
                 }
                 if (searches - guessed >= 40 || guessed >= 400) return over(a, false, "the way to " + words + " keeps changing under the agent");
                 search = new Pathfinder(p, goal, maxFall, nodes, portals, whole || sure || age - closestAge > PATIENCE ? null : tried);
+                if (!barred.isEmpty()) search.barred = barred;
                 if (search.start != null && search.start.h < closest - 2D) {
                     closest = search.start.h;
                     closestAge = age;
@@ -199,7 +203,13 @@ final class Navigate extends Task {
         if (who != null) {
             still(a);
             markAge = age;
-            return ++waited > 100 ? over(a, false, who + " stands at " + to.x + " " + to.y + " " + to.z + ", where the way to " + words + " drops down, by a deep hole") : null;
+            if (++waited <= 100) return null;
+            String why = who + " stands at " + to.x + " " + to.y + " " + to.z + ", where the way to " + words + " drops down, by a deep hole";
+            if (barred.size() >= 3 || !barred.add(Terrain.key(to.x, to.y, to.z))) return over(a, false, why);
+            if (inTheWay == null) inTheWay = why;
+            path = null;
+            unseen = null;
+            return null;
         }
 
         // ---- not where the way has it?
@@ -521,6 +531,7 @@ final class Navigate extends Task {
     private String noWay(Pathfinder s) {
         Node n = s.best;
         String why = "no way to " + words + ": the nearest a body gets is " + n.x + " " + n.y + " " + n.z;
+        if (inTheWay != null) return inTheWay + "; and there is no other way: the nearest a body gets is " + n.x + " " + n.y + " " + n.z;
         if (s.expanded >= nodes) why += " (of " + s.expanded + " places searched; there may be a way further round)";
         else if (s.t.sawUnloaded) why += " (the search stopped where nothing has been seen yet)";
         return why;
