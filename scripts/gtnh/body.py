@@ -98,6 +98,25 @@ class Body:
                 raise Failed(f"{file} cannot be read: mend it, or take it away", "other")
         return _wells[port]
 
+    async def _come(self, well, place, back=None):
+        """To a place where water is taken: over the dry points told of it, for `goto` goes through water where that is shorter. In the same file
+        "approach": {"x y z" of the place: [a way, ...]}, a way being [[x, y, z], ...] that ends at the place; of several the one with the point
+        nearest to him, from that point on. `back`: over these points again, and nothing else. (the answer, the points to go back by)"""
+        ways = (well.get("approach") or {}).get(" ".join(map(str, place))) or []
+        if back is None:
+            at = (await self._asked("state", {})).get("pos") if ways else None
+            if not at:
+                return await self.attempt("goto", to=list(place), range=well.get("range", 4)), []     # (With all that helps who stands in a plant or a cauldron.)
+            _, way, i = min((sum((a - b) ** 2 for a, b in zip(p, at)), w, i) for w in ways for i, p in enumerate(w))
+        points, missed = back[::-1] if back is not None else way[i:], 0
+        for p in points:
+            a = await self.attempt("goto", to=list(p), range=1.5, walk=True)
+            missed = 0 if a.get("ok") else missed + 1
+            # (Somebody may stand on one: then on to the next. Never on by a way of his own, that may lead through the water.)
+            if missed > 1 or a.get("kind") in ("died", "busy"):
+                return a, []
+        return a if points else {"ok": True}, points
+
     async def _use(self, args):
         """A `use`, and its answer. Of water: at the place told and no other, or at the next one told when there is none left. Those used up
         are kept in mind, and are asked again only once all of them are."""
@@ -121,7 +140,7 @@ class Body:
                 dry.pop(k)
         want, done, end = args.get("times", 1), {"times": 0, "at": [], "gained": {}, "lost": {}}, None
         for name, place in [(k, p) for k, p in places.items() if k not in dry]:
-            a = await self.attempt("goto", to=list(place), range=well.get("range", 4))    # (With all that helps who stands in a plant or a cauldron.)
+            a, way = await self._come(well, place)
             if not a.get("ok"):
                 # (No way to it now does not make it a dry one: whoever comes next tries it again.)
                 end = {**a, "error": f"no way to where water is taken, and none is taken elsewhere: {a.get('error')}"}
@@ -138,6 +157,8 @@ class Body:
                     done[k][i] = done[k].get(i, 0) + n
             done["times"] += end.get("times") or 0
             done["at"] += end.get("at") or []
+            if way and end.get("kind") not in ("died", "busy"):
+                await self._come(well, place, way)
             if end.get("ok") or not str(end.get("error")).startswith("no more "):
                 break
             # (Water he saw and could not use, for somebody was quicker or stood before it, is no sign that there is none.)

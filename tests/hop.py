@@ -276,6 +276,48 @@ l = Dry()
 thirsty(l, keep)
 check("  after an hour they are tried again", sum(o == "goto" for o, _ in l.asked) == 2, l.asked)
 
+# Over the dry points told of a place, there and back.
+class Walk(Lake):
+    def __init__(self, pos, bad=()):
+        super().__init__()
+        self.pos, self.bad = pos, [list(b) for b in bad]
+
+    async def order(self, o, name=None, **a):
+        if o == "state":
+            return {"ok": True, "pos": self.pos}
+        self.asked.append((o, a))
+        if o == "goto":
+            if a["to"] in self.bad:
+                return {"ok": False, "error": "no way to there"}
+            self.pos = a["to"]
+        return {"ok": True, "times": a.get("times", 1)}
+
+
+P = [[188, 64, 376], [195, 64, 393], [195, 64, 411], [194, 64, 440], [185, 63, 438]]
+Q = [[190, 65, 500], [185, 64, 470], [185, 63, 438]]
+file.write_text(json.dumps({**WELL, "at": P[-1], "approach": {"185 63 438": [P, Q]}}))
+walked = lambda l: [q["to"] for o, q in l.asked if o == "goto"]
+for what, pos, there in (("from the chests, all the way", [184, 64, 377], P), ("from halfway, the nearest point first", [196, 64, 409], P[2:]), ("from the hall, by the hall's way", [203, 65, 502], Q), ("who is there walks nowhere far", [185, 63, 438], P[-1:])):
+    l = Walk(pos)
+    a = dip(l, on="minecraft:water", with_=CLAY, times=2)
+    check(f"dry points: {what}", a["ok"] and a["times"] == 2 and walked(l) == there + there[::-1] and all(q["walk"] for o, q in l.asked if o == "goto"), l.asked)
+l = Walk([184, 64, 377], [P[1]])
+a = dip(l, on="minecraft:water", with_=CLAY, times=2)
+check("  one that cannot be come to is passed over", a["ok"] and "use" in [o for o, _ in l.asked], l.asked)
+l = Walk([184, 64, 377], P[1:3])
+a = dip(l, on="minecraft:water", with_=CLAY, times=2)
+check("  two on end: no water, and no way of his own", not a["ok"] and "no way to where water is taken" in a["error"] and walked(l) == P[:3], (a, l.asked))
+l = Walk([184, 64, 377], P[-2:])
+a = dip(l, on="minecraft:water", with_=CLAY, times=2)
+check("  nor when he does not come to the place itself", not a["ok"] and "use" not in [o for o, _ in l.asked], (a, l.asked))
+l = Walk([184, 64, 377], P[-1:])
+a = dip(l, on="minecraft:water", with_=CLAY, times=2)
+check("  nor with the last point alone out of reach", not a["ok"] and "use" not in [o for o, _ in l.asked], (a, l.asked))
+file.write_text(json.dumps({**WELL, "approach": {"185 63 438": [P]}}))
+l = Walk([184, 64, 377])
+a = dip(l, on="minecraft:water", with_=CLAY, times=2)
+check("  a place without any: as ever", a["ok"] and [o for o, _ in l.asked] == ["goto", "use"] and "walk" not in l.asked[0][1], l.asked)
+
 # Nobody breaks a way through a field.
 (gtnh.body.WORLDS / "127.0.0.1-25999" / "water.json").write_text(json.dumps({**WELL, "fields": [{"box": [170, 385, 193, 398], "out": [175, 63, 385]}]}))
 
