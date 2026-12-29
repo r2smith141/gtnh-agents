@@ -25,13 +25,16 @@ async def main():
     names = "Ada", "Bram", "Cleo", "Dov"
     for n in names:
         w.spawn(n)
-    once, asked, onfoot = w.at_once, [], []
+    once, asked, onfoot, crowd = w.at_once, [], [], []
 
     def at_once(order, q):
         if order == "ground":
             # (Built ground eight blocks about the store, water in the west, a step in the south.)
             r = q["radius"]
             asked.append(q)
+            if crowd:
+                # (All built but one small green 14 blocks north, and a field from 27 blocks north on.)
+                return {"west": -r, "north": -r, "low": 62, "high": 67, "rows": ["".join("1" if z <= -27 or -16 <= z <= -12 and abs(x) <= 2 else "#" for x in range(-r, r + 1)) for z in range(-r, r + 1)]}
             row = lambda z: "".join("#" if max(abs(x), abs(z)) <= 8 else "~" if x < -12 else "5" if z > 11 else "1" for x in range(-r, r + 1))
             return {"west": -r, "north": -r, "low": 62, "high": 67, "rows": [row(z) for z in range(-r, r + 1)]}
         if order == "block":
@@ -126,6 +129,21 @@ async def main():
     check("a fault in it does not cost the runner its line", runner.line is line and line is not None and not line.closed.done())
     runner.aside.look = looked
     check("they go on foot, and break nothing on the way", onfoot and all(onfoot), onfoot)
+    # More of them than there are places near by: the others go farther, but not into ground that is shut.
+    crowd += ["Eli", "Fay", "Gus", "Hana"]
+    for n in crowd:
+        w.spawn(n)
+    runner.aside.map = None
+    runner.aside.shut = lambda: [[-40, -30, 40, -27]]
+    runner.aside.spots.clear()
+    runner.aside.bad.clear()
+    for i, n in enumerate(["Ada", "Bram", *crowd]):
+        w.agents[n]["pos"] = [0.5 + i % 3, 64.0, 2.5 + i // 3]
+    await asyncio.sleep(8)
+    z = {n: round(here(n)[2], 1) for n in ("Ada", "Bram", *crowd)}
+    check("more idle than places near by: nobody stays by the store", max(z.values()) < -10, z)
+    check("  one on the near place, the others farther off", sum(v > -20 for v in z.values()) == 1, z)
+    check("  and none in ground that is shut", not any(-30 <= v // 1 <= -27 for v in z.values()), z)
     keep.cancel()
     mod.close()
     print("all well" if not failed else "%d failed" % failed)

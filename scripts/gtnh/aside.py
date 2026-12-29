@@ -11,7 +11,7 @@ from .outcome import Failed
 
 AFTER = 5               # seconds with nothing to do till he goes
 HAND = 300              # seconds he is left alone after an order that came from no run: somebody has him in hand
-WAY, FAR = 20, 24       # blocks about the store in which he may be in the way; how far off a spot may be
+WAY, FAR = 20, 32       # blocks about the store in which he may be in the way; how far off a spot may be (24 gave nine spots at the camp, for sixteen)
 DOWN = 3                # who is so much lower than the store is at work under ground, or shut in there
 AGAIN, FRESH = 60, 300  # seconds till it is tried again with him; for so long a look at the ground does
 CLEAR, APART = 2, 2     # so many blocks round a spot are free, level ground; so far it is from other spots and bodies
@@ -35,6 +35,13 @@ class Aside:
             return set()        # (No scheduler has ever been here.)
         except (OSError, ValueError, AttributeError, TypeError):
             return None
+
+    def shut(self):
+        """The areas [x0, z0, x1, z1] the scheduler keeps everyone out of: nobody waits there either."""
+        try:
+            return json.loads(self.scheduler.read_text(encoding="utf-8")).get("avoid") or []
+        except (OSError, ValueError, AttributeError):
+            return []
 
     def heard(self, name):
         """An order of his is over. If it was of no run and no walk of ours, somebody has him in hand; many of those are over between two
@@ -102,9 +109,10 @@ class Aside:
             if self.clear(*here) and free(*here):
                 self.spots[name] = [here[0], pos[1], here[1]]
                 return      # (He is in nobody's way.)
+            shut = self.shut()
             west, north, n = self.map["west"], self.map["north"], len(self.map["rows"])
             cells = [(x, z) for x in range(west, west + n) for z in range(north, north + n) if self.clear(x, z) and free(x, z)
-                     and time.monotonic() > self.bad.get((x, z), 0)]
+                     and time.monotonic() > self.bad.get((x, z), 0) and not any(a[0] <= x <= a[2] and a[1] <= z <= a[3] for a in shut)]
             cells.sort(key=lambda c: abs(c[0] - pos[0]) + abs(c[1] - pos[2]))
             from .body import Body
             ground = Ground(Body(line, name), store)
