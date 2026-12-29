@@ -63,6 +63,10 @@ whole board, arguments and all.
 Without `--keep` a goal is over as soon as the things are there, and anybody's next goal may use them up. Never take a held goal's things out of the chests while it is
 still held: the scheduler sees them gone and makes them all again. Say `begin` or `release` first.
 
+**Things that lie there already** and are only to stay: `python -m scheduler --port 25660 hold KIND N --team TEAM`. Nothing is ever made or fetched for such a hold.
+If some are missing its note says so; what is in somebody's bag comes back to it when it is put back. `hold ID ...` turns goals held with `--keep` into such.
+It ends with `release ID` too, and `begin ID` makes of it a job, for which what is missing is made.
+
 `python -m scheduler --port 25660 limits` tells what everything waits for, link by link, and which machines are the busiest.
 
 **A job of your own**: one routine for one free agent, begun when what it needs is in the chests. Use the MCP tool `job`;

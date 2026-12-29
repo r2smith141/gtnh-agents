@@ -47,6 +47,7 @@ class Want:
     idle: bool = False          # for hands with nothing else to do: its steps are kept apart from those of the goals
     keep: bool = False          # held, not used: a mould of it may be lent meanwhile
     back: tuple = ()            # what a machine job of somebody's own gives back: its mould
+    lies: dict = field(default_factory=dict)        # {kind: how many} of the stock are held and nobody else's: before all others, and never made
 
 
 @dataclass
@@ -297,6 +298,10 @@ class Planner:
         self.had, self.promised = set(self.kept), {}
         self.loan, self.moulds = Counter(), Counter()   # {kind: how many the holds have}; {mould: how many go into machines}
         self.used = Counter()       # {kind: how many the goals want that only are for something}
+        self._of, self._order_of = {}, None
+        for w in wants:
+            for kind, n in w.lies.items():
+                self.loan[kind] += n - self._take(kind, n)
         self.worn, self.spent = Counter(), Counter()    # {kind of hand tool: how many the crafts wear out; how many are made for that}
         self._ways.clear()
         self._second = {}       # {kind: the ways to it that are left out while there is a better one}

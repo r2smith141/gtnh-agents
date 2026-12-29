@@ -715,6 +715,139 @@ class Playing(unittest.TestCase):
         self.assertEqual(0, fake.chest["gt:steel@0"])
         self.assertEqual(2, fake.chest["gt:hull@0"])
 
+    def keeps(self, chest, needs, **more):
+        fake = Fake(4, chest)
+        fake.names.append("Mine")
+        fake.carried["Mine"] = Counter()
+        world = self.world(reserved=["Mine"], since={"Mine": 1e12})
+        id = self.goal(fake, needs, keep=True, only=True, **more)
+        return fake, id, self.sched(fake, world)
+
+    def on(self, fake, s, seconds):
+        until = fake.now + seconds
+        self.play(fake, s, lambda: fake.now > until)
+
+    def test_a_hold_that_only_keeps_orders_nothing_while_its_things_are_out(self):
+        for back in (120, 1800):
+            fake, id, s = self.keeps({"gt:plate@32": 4, "gt:steel@0": 2, "minecraft:iron_ingot@0": 64}, {"gt:plate@32": 4})
+            self.on(fake, s, 30)
+            self.assertIn("all there", fake.all[id]["note"])
+            fake.chest["gt:plate@32"], fake.carried["Mine"]["gt:plate@32"] = 0, 4
+            self.on(fake, s, back)
+            self.assertIn("missing 4 of 4", fake.all[id]["note"])
+            self.assertIn("4 in somebody's bag", fake.all[id]["note"])
+            fake.chest["gt:plate@32"], fake.carried["Mine"]["gt:plate@32"] = 4, 0
+            self.on(fake, s, 60)
+            self.assertIn("all there", fake.all[id]["note"])
+            self.assertEqual(([], 1), (fake.log, len(fake.all)))
+
+    def test_the_other_kind_of_hold_still_makes_what_is_gone(self):
+        fake = Fake(4, {"gt:plate@32": 4})
+        self.goal(fake, {"gt:plate@32": 4}, keep=True)
+        s = self.sched(fake)
+        self.on(fake, s, 30)
+        fake.chest["gt:plate@32"] = 0
+        self.play(fake, s, lambda: fake.chest["gt:plate@32"] >= 4)
+
+    def test_a_hold_that_only_keeps_takes_nothing_that_is_made_for_a_goal(self):
+        # (Its own in a bag, or gone for good: either way the goal has its four made, and no more. Begun anew, it still knows.)
+        for bag in (4, 0):
+            fake, id, s = self.keeps({"gt:plate@32": 4}, {"gt:plate@32": 4})
+            self.on(fake, s, 30)
+            fake.chest["gt:plate@32"], fake.carried["Mine"]["gt:plate@32"] = 0, bag
+            self.on(fake, s, 120)
+            goal, s = self.goal(fake, {"gt:plate@32": 4}, urgency=-1), self.sched(fake, s.world)
+            self.play(fake, s, lambda: fake.all[goal]["status"] == "done")
+            self.assertEqual(4, fake.chest["gt:plate@32"])
+            self.assertIn("missing 4 of 4", fake.all[id]["note"])
+            # (Nobody wants them any more: those that are gone it makes good with them, those in the bag come back.)
+            fake.chest["gt:plate@32"] += bag
+            fake.carried["Mine"]["gt:plate@32"] = 0
+            self.on(fake, s, 120)
+            self.assertIn("all there", fake.all[id]["note"])
+            self.assertEqual(4 + bag, fake.chest["gt:plate@32"])
+
+    def test_what_a_hold_only_keeps_is_used_by_no_goal(self):
+        fake, id, s = self.keeps({"gt:plate@32": 4}, {"gt:plate@32": 4})
+        goal = self.goal(fake, {"gt:plate@32": 4}, urgency=5, keep=True)
+        self.play(fake, s, lambda: "all there" in (fake.all[goal].get("note") or ""))
+        self.assertEqual(8, fake.chest["gt:plate@32"])
+        self.assertIn("all there", fake.all[id]["note"])
+
+    def test_a_hold_that_only_keeps_what_was_never_there(self):
+        fake, id, s = self.keeps({"gt:plate@32": 1}, {"gt:plate@32": 4, "minecraft:chest@0": 2})
+        self.on(fake, s, 600)
+        self.assertEqual("taken", fake.all[id]["status"])
+        self.assertIn("missing 3 of 4", fake.all[id]["note"])
+        self.assertIn("2 of 2", fake.all[id]["note"])
+        self.assertEqual([], fake.log)
+        self.assertLess(self.posts(fake, s, 600), 5)
+
+    def posts(self, fake, s, seconds):
+        was = fake.asked["job"]
+        self.on(fake, s, seconds)
+        return fake.asked["job"] - was
+
+    def test_things_seen_nowhere_for_a_moment_are_still_held(self):
+        fake, id, s = self.keeps({"gt:plate@32": 4}, {"gt:plate@32": 4})
+        self.on(fake, s, 30)
+        fake.chest["gt:plate@32"] = 0
+        self.on(fake, s, 20)
+        fake.chest["gt:plate@32"] = 4
+        goal = self.goal(fake, {"gt:plate@32": 4})
+        self.play(fake, s, lambda: fake.all[goal]["status"] == "done")
+        self.assertEqual(8, fake.chest["gt:plate@32"])
+
+    def test_the_command_hold(self):
+        fake = Fake(2, {"gt:plate@32": 4})
+        port = serve(fake).server_address[1]
+        old, mile = self.goal(fake, {"gt:plate@32": 4}, keep=True), self.goal(fake, {"gt:plate@32": 4}, keep=True, milestone="x")
+
+        def run(*args):
+            return subprocess.run([sys.executable, "-m", "scheduler", "--port", str(port), "--dir", self.tmp.name, *args], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        a = run("hold", "gt:plate@32", "4", "--team", "production")
+        self.assertEqual(0, a.returncode, a.stderr)
+        d = fake.all[a.stdout.strip()]["data"]
+        self.assertTrue(d["keep"] and d["only"] and d["needs"] == {"gt:plate@32": 4})
+        two = self.goal(fake, {"gt:plate@32": 1}, keep=True)
+        self.assertNotEqual(0, run("hold", old, mile).returncode)
+        self.assertFalse(any("only" in fake.all[i]["data"] for i in (old, mile)))
+        self.assertEqual(0, run("hold", old, two).returncode)
+        self.assertTrue(fake.all[old]["data"]["only"] and fake.all[two]["data"]["only"])
+        fake.all[old]["status"] = "taken"
+        self.assertEqual(0, run("begin", old, "rounds", "{}").returncode)
+        self.assertFalse({"keep", "only", "has"} & set(fake.all[old]["data"]))
+
+    def test_what_is_taken_leaves_a_hold_that_only_keeps(self):
+        only, quiet = {"only": True}, lambda *a: None
+        for by in "Body00", None:           # (fetched with it, or in the bag already)
+            for wait in 0, 90, 900:         # (built with at once, or carried about for a while)
+                # (7 there, 4 and 3 held: a part of one, all of one, all of one and a part of the other by `--from`, all there is.)
+                for n, holds, less in (2, "", {"b": 2}), (3, "", {"b": 3}), (4, "", {"b": 3, "a": 1}), (2, "a", {"a": 2}), (4, "a", {"a": 4}), (5, "ab", {"a": 4, "b": 1}), (7, "", {"b": 3, "a": 4}):
+                    what = by, wait, n, holds
+                    fake, s, ids = self.taking([({self.PLATE: 4}, 5, only), ({self.PLATE: 3}, 1, only)], {self.PLATE: 7, "minecraft:iron_ingot@0": 64, "gt:hammer@0": 1})
+                    id = dict(zip("ab", ids))
+                    if not by:
+                        fake.fetch("Body00", self.PLATE, n)
+                        self.on(fake, s, 90)
+                    self.assertEqual({id[k]: m for k, m in less.items()}, take(s, self.PLATE, n, by, [id[h] for h in holds], go=True, say=quiet), what)
+                    # (A goal for the same comes at that very moment, more urgent than both: it touches nothing that is still held.)
+                    self.goal(fake, {self.PLATE: 2}, urgency=9, keep=True)
+                    if not wait:
+                        fake.carried["Body00"].clear()
+                    self.on(fake, s, max(20, wait))
+                    left = {k: {"a": 4, "b": 3}[k] - less.get(k, 0) for k in "ab"}
+                    for k, m in left.items():
+                        j = fake.all[id[k]]
+                        self.assertEqual("taken" if m else "done", j["status"], what)
+                        if m:
+                            self.assertEqual({self.PLATE: m}, j["data"]["needs"], what)
+                            self.assertIn("all there", j["note"], what)
+                    fake.carried["Body00"].clear()
+                    self.on(fake, s, 900)
+                    self.assertTrue(all("all there" in fake.all[id[k]]["note"] for k, m in left.items() if m), what)
+                    self.assertEqual(sum(left.values()) + 2, fake.chest[self.PLATE], what)
+
     def test_goals_do_not_share_what_only_one_can_have(self):
         fake = Fake(6)
         a, b = self.goal(fake, {"gt:plate@32": 4}, keep=True), self.goal(fake, {"gt:plate@32": 4})

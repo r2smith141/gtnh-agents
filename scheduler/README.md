@@ -95,6 +95,7 @@ A job on the board with a `routine` is started as soon as someone is free. In it
 | `urgency`, `then` | goes before others; seconds of work that wait for it |
 | `lay` | a goal laid by for others, which may use it up: it is not counted twice |
 | `keep` | a goal's things are held for the planner until `release` |
+| `only` | with `keep`: only what lies there is held, before anybody else is served, and none is ever made or fetched for it. If some are missing its note says so (`hold KIND N`). `has` is the scheduler's own |
 | `ready`, `every` | not before that tick of the game; again so many seconds (20 ticks each) after it was done |
 | `machine_new` [{name, at}] | when it is done, those machines stand there and are used |
 

@@ -8,6 +8,8 @@
   route FILE [--post [--only ID ...] [--team T]]
                                       use a route file's recipes; with --post put its milestones on the board as goals
   want KIND N [KIND N ...]            a goal: so many in the chests (--keep: held till `release`)
+  hold KIND N [KIND N ...]            keeps what lies there, till `release`: none is ever made or fetched for it, it only says what is missing
+  hold ID ...                         makes holds that are there (`want --keep`) such that only keep
   task ROUTINE ARGS_JSON [--needs KIND N ...]    a job of your own, begun when what it needs is there
                                       (--not NAME ...: whom it is never given to; --in S: not before; --every S: again each time, so long after it was done;
                                       seconds of the game's time, 20 ticks each; --level N: only for one whose pickaxe has it; --idle: for hands that
@@ -34,7 +36,7 @@
   limits                              what all of it waits for, link by link, and which machines are the busiest
   run [--no-runner] [--once]
 """
-import argparse, json, os, sys, time
+import argparse, json, os, re, sys, time
 
 from .book import FILL, GATHER, HAND, Book, tidy
 from .dispatch import LATER, Scheduler, data, span
@@ -75,6 +77,7 @@ def arguments():
     stands = A("--machine", nargs=4, action="append", default=[], metavar=("NAME", "X", "Y", "Z"), help="done, it has put this machine there")
     cmd("route", A("file"), A("--post", action="store_true"), A("--only", nargs="+"), A("--team", choices=TEAMS))
     cmd("want", A("things", nargs="+"), A("--keep", action="store_true"), *goal)
+    cmd("hold", A("things", nargs="+"), *goal)
     cmd("task", A("routine"), A("args", type=json.loads), A("--needs", nargs="+", default=[]), stands,
         A("--in", type=float, dest="wait", default=0), A("--every", type=float), A("--idle", action="store_true"), A("--level", type=int),
         A("--upto", nargs=2, metavar=("KIND", "N")), *goal)
@@ -266,6 +269,8 @@ def take(sched, kind, n, by=None, holds=(), why="", go=False, say=print, seconds
             say("  %-7s %-60s holds %d%s" % (j["id"], j["goal"][:60], sum(data(j)["needs"][k] for k in wants(j)), ", a milestone: `release` it" if data(j).get("milestone") else ""))
         short = max(0, sum(data(j)["needs"][k] for j in mine + rest for k in wants(j)) - left)
         less, todo, named = {}, got, len(mine)
+        # (Which of the holds that only keep had it in the bag counts no more: what is left in the chests is all theirs.)
+        anew = lambda d: {**d, "has": {k: v for k, v in d["has"].items() if k != kind and not match(k, kind)}} if d.get("has") else d
         for i, j in enumerate(mine + rest):
             most = todo if i < named else min(todo, short - (got - todo))
             needs = dict(data(j)["needs"])
@@ -279,8 +284,11 @@ def take(sched, kind, n, by=None, holds=(), why="", go=False, say=print, seconds
                 continue
             needs = {k: m for k, m in needs.items() if m}
             say("%s%s: %d less%s" % ("" if go else "would: ", j["id"], less[j["id"]], "" if needs else ", nothing is left to hold, it is over"))
-            if go and not sched.post(id=j["id"], expect=j["status"], data={**data(j), "needs": needs}, **({} if needs else {"status": "done", "note": "taken: " + (why or "to build with")})):
+            if go and not sched.post(id=j["id"], expect=j["status"], data={**anew(data(j)), "needs": needs}, **({} if needs else {"status": "done", "note": "taken: " + (why or "to build with")})):
                 raise SystemExit("%s is no longer %s: look what has become of it, and lower it by hand" % (j["id"], j["status"]))
+        for j in held if go else ():
+            if j["id"] not in less and anew(data(j)) != data(j):
+                sched.post(id=j["id"], expect=j["status"], data=anew(data(j)))
         if not less:
             say("no hold has to be changed: %d are left, enough for all of them" % left if held else "nothing holds it")
         if go:
@@ -343,6 +351,23 @@ def main():
         j = sched.post(goal=a.goal or ", ".join("%d %s" % (n, k) for k, n in needs.items())[:200], team=a.team,
                        data={"needs": needs, "urgency": a.urgency, "after": a.after, **({"keep": True} if a.keep else {}), **({"not": known(sched, a.but)} if a.but else {})})
         print(j["id"])
+    elif c == "hold":
+        if all(re.fullmatch(r"j\d+", t) for t in a.things):
+            with world.lock():
+                # (One that cannot be is found before any is changed.)
+                js = [find(id) for id in dict.fromkeys(a.things)]
+                for j in js:
+                    if j["status"] not in ("open", "taken", "blocked") or j.get("routine") or not data(j).get("keep"):
+                        sys.exit("%s is no goal whose things are kept" % j["id"])
+                    if data(j).get("milestone"):
+                        sys.exit("%s is a milestone: what it needs is to be made" % j["id"])
+                for j in js:
+                    sched.post(id=j["id"], expect=j["status"], data={**{k: v for k, v in data(j).items() if k != "has"}, "only": True})
+                    print("%s only keeps what there is from now on" % j["id"])
+        else:
+            needs = pairs(a.things)
+            print(sched.post(goal=a.goal or ("Held: " + ", ".join("%d %s" % (n, k) for k, n in needs.items()))[:200], team=a.team,
+                             data={"needs": needs, "urgency": a.urgency, "after": a.after, "keep": True, "only": True})["id"])
     elif c == "task":
         d = {"needs": pairs(a.needs) if a.needs else {}, "urgency": a.urgency, "after": a.after}
         if a.but:
@@ -437,7 +462,7 @@ def main():
             j = find(a.id)
             if j["status"] != "taken" or j.get("routine") or not data(j).get("keep"):
                 sys.exit("%s is no goal whose things are kept" % a.id)
-            d = {k: v for k, v in data(j).items() if k != "keep"}
+            d = {k: v for k, v in data(j).items() if k not in ("keep", "only", "has")}
             sched.post(id=a.id, expect="taken", status="open", routine=a.routine, args=a.args, note="to be built", data={**d, **({"machine_new": new} if new else {})})
     elif c == "drop":
         with world.lock():

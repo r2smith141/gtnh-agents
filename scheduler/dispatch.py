@@ -50,6 +50,7 @@ LATER = -1000           # the urgency of what is not to begin yet: done only by 
 CHEST = "minecraft:chest@0"
 SMALL = 54              # slots of a store that is no more than a chest or two
 FIRST = {"minecraft:flint@0": 2, "ore:logWood": 7}      # what a new chest there takes, with its share of the first crafting table: 4 logs and 4 planks at 2 a log
+BLINK = 60              # seconds that held things may be gone unseen (from a chest, and in no bag yet) before they count as gone
 WHILE = 300             # seconds that others keep out of the way of whoever puts the first chests up
 ENOUGH, AFAR = 8, 600   # so many blocks in sight are a find worth a plan (or all that is needed, if less), and so many blocks from the base at most
 GROWS = re.compile(r"garden|crop|flower|sapling|bush|berr|reed|cactus|pumpkin|melon|mushroom|cotton|flax|web$", re.I)    # what stands singly: one of it is a find
@@ -176,6 +177,7 @@ class Scheduler:
         self.odd = set()            # {(a job that nothing could be made of, what was said of it)}
         self.crammed = -math.inf    # when it was last said that the board is full
         self.unlevelled = None      # since when nobody has had a pickaxe of level 1, though there was one
+        self.gone = {}              # {(a hold, a kind): since when some of it is neither in the chests nor in anybody's bag}
         self.waited = {}            # {(a job for the first chests, its try): since when others keep out of its way}
         self.mended = {}            # {who: when he was last sent to mend his tool}
         self.lone = set()           # those that stand low, but one or two by themselves
@@ -682,7 +684,10 @@ class Scheduler:
                 d = data(j)
                 # (What a body is busy with needs no more things; but others wait for what it will leave standing.)
                 needs = {} if j.get("routine") and j["status"] == "taken" else {tidy(k): n + 0 for k, n in (d.get("needs") or {}).items()}
-                wants.append(Want(j["id"], needs, d.get("urgency", 0) + (LATER if early else 0), d.get("then", 0) + 0, bool(d.get("lay")), tuple(waits), dict(d.get("gives") or {}), keep=bool(d.get("keep") and not j.get("routine")), back=tuple(self.inside(j))))
+                lies = {}
+                if self.only(j):
+                    lies, needs = {k: c for k, (c, _) in self.claims(s, j).items()}, {}
+                wants.append(Want(j["id"], needs, d.get("urgency", 0) + (LATER if early else 0), d.get("then", 0) + 0, bool(d.get("lay")), tuple(waits), dict(d.get("gives") or {}), keep=bool(d.get("keep") and not j.get("routine")), back=tuple(self.inside(j)), lies=lies))
                 s.wishes.append(wish)
         # (What cannot be counted would be gathered for ever. And nobody lays in what there is no room for.)
         s.cramped = s.room is not None and s.room < s.spare[0]
@@ -1010,6 +1015,7 @@ class Scheduler:
         for j in chests if s.first else ():
             for k, n in FIRST.items():
                 s.chest.take(k, n * (j["args"].get("count") or 1))
+        holds = self.hold_back(s)
         s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
         self.look_into(s)
         self.stow(s, plan)
@@ -1051,6 +1057,7 @@ class Scheduler:
                     self.assign(s, x)
                 else:
                     self.wish(s, plan, *x)
+        self.make_whole(s, plan, holds)
         s.shared = False
         for x in sorted(s.over, key=lambda x: self.later(s, x[0], x[3])):
             self.begin(s, *x)
@@ -1166,6 +1173,8 @@ class Scheduler:
 
     def wish(self, s, plan, j, waits, early):
         """A goal is met, or a team's own job can begin, when all it needs is there; till then what is there is kept for it."""
+        if self.only(j):
+            return      # (`hold_back` and `make_whole` see to it.)
         needs = {tidy(k): n for k, n in (data(j).get("needs") or {}).items()}
         for k in self.inside(j):
             # (Its mould may be one that is held.)
@@ -1215,6 +1224,79 @@ class Scheduler:
         if status != j["status"] or note != j.get("note") and s.now - self.noted.get(j["id"], 0) > 30:
             self.noted[j["id"]] = s.now
             self.post(id=j["id"], status=status, who=j.get("who") or "scheduler", note=note)
+
+    # A hold that only keeps (`only`): what lies there is its own before anybody else's, and nothing is ever made or fetched for it. (Somebody
+    # took 4 held bronze out for a moment: 4 more were ordered, and four boilers lit for them. The same with 64 blocks of charcoal.)
+    # Its `has` {kind: [how many it has, how many of them somebody has in his bag]} stands with the job. What is gone for good it gets
+    # back only from what nobody else wants, or whoever makes some for a goal would make them twice: ordered by the hold after all.
+
+    @staticmethod
+    def only(j):
+        d = data(j)
+        return bool(d.get("only") and d.get("keep") and not j.get("routine"))
+
+    def claims(self, s, j):
+        """{kind: (how many of the stock are the hold's, how many of its own are in somebody's bag, or lent to a machine)}"""
+        d, out = data(j), {}
+        for k, n in d["needs"].items():
+            k = tidy(k)
+            has, away = (d.get("has") or {}).get(k, (n, 0))
+            away = min(away, has, self.about(s, k))
+            # (`take` has lowered it by what is in the bag, perhaps: what lies in the chests is all of it then.)
+            claim = min(n, has - away)
+            out[k] = claim, min(away, n - claim)
+        return out
+
+    def about(self, s, kind):
+        """How many of a kind are in the bags, of the reserved too, and as moulds in machines."""
+        return (sum(p.have(kind) for of in (s.carried, s.tools) for p in of.values())
+                + sum(self.book.kinds.match(kind, m) or m == kind for j in s.jobs if j["status"] == "taken" for m in self.inside(j)))
+
+    def hold_back(self, s):
+        """Takes out of the chests what such holds have, before anybody else is served. [(job, {kind: (got, in bags, whether all is there that was)})]"""
+        out = []
+        for j, *_ in s.wishes:
+            with self.by_itself(j):
+                if not self.only(j):
+                    continue
+                now = {}
+                for k, (claim, away) in self.claims(s, j).items():
+                    before, got = Counter(s.chest), 0
+                    s.chest.take(k, claim)
+                    for item, n in before.items():
+                        if n > s.chest[item]:
+                            got += n - s.chest[item]
+                            s.loan[item] += n - s.chest[item]
+                    more = min(claim - got, max(0, self.about(s, k) - away))
+                    lost = claim - got - more
+                    since = self.gone.setdefault((j["id"], k), s.now) if lost else self.gone.pop((j["id"], k), None)
+                    # (The bags are looked into before the chests: what was taken out in between is seen in neither.)
+                    now[k] = got, away + more, lost if lost and s.now - since < BLINK else 0
+                out.append((j, now))
+        return out
+
+    def make_whole(self, s, plan, holds):
+        """What nobody wanted makes such holds whole again. They say what they lack, and that is all."""
+        for j, now in holds:
+            with self.by_itself(j):
+                d, has, lacks = data(j), {}, {}
+                for k, n in d["needs"].items():
+                    k = tidy(k)
+                    got, away, blink = now[k]
+                    # (While not all goals are planned nobody knows what is left over.)
+                    if not blink and (self.patience is None or self.deep is None) and not plan.reading and (more := min(n - got - away, s.planner._have(k), s.chest.have(k))) > 0:
+                        s.planner._take(k, more)
+                        s.chest.take(k, more)
+                        got += more
+                    has[k] = [got + away + blink, away]
+                    if got < n:
+                        lacks[k] = n - got, n, away
+                note = "all there, and kept for you: release it when it is used" if not lacks else (
+                    "only kept, none is made: missing " + ", ".join("%d of %d %s%s" % (m, n, self.name(k), " (%d in somebody's bag)" % away if away else "") for k, (m, n, away) in lacks.items()))[:300]
+                was = {k: list(v) for k, v in (d.get("has") or {}).items()}
+                if j["status"] != "taken" or has != was or note != j.get("note") and s.now - self.noted.get(j["id"], 0) > 30:
+                    self.noted[j["id"]] = s.now
+                    self.post(id=j["id"], status="taken", who=j.get("who") or "scheduler", note=note, data={**d, "has": has})
 
     def spares(self, step, at):
         """Whether a step for the stock may be taken while there is a goal: one that takes nothing, or that loads a machine no goal
