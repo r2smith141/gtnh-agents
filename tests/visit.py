@@ -2,7 +2,7 @@
 """Going to a chest that is hard to come to: on foot or not at all, and no block broken on the way to it.
 
 For a test server only: it builds in the air, hands out things, and asks for blocks by the server's console.
-  CONSOLE=<file the console reads> LOG=<the server's log> PORT=25620 python tests/visit.py
+  CONSOLE=<file the console reads> LOG=<the server's logs/latest.log> PORT=25620 python tests/visit.py
 """
 import json, os, re, sys, threading, time, urllib.error, urllib.request
 
@@ -28,7 +28,7 @@ def con(*lines, wait=.8):
 
 
 def check(what, ok, *more):
-    print('ok  ' if ok else 'BAD ', what, *(more if not ok else ()), flush=True)
+    print('ok  ' if ok else 'BAD ', what, *(more if not ok or os.environ.get('ALL') else ()), flush=True)
     if not ok: bad.append(what)
 
 
@@ -62,18 +62,31 @@ def fetch(chest, wait=200):
 def stocked(chest):
     """A bar of gold in the chest, put there by an agent, so that all of them know of it."""
     x, y, z = chest
-    con(f'clear {N}', f'give {N} {GOLD} 8')
     at(N, x, y, z + 2)
-    r = q('stow', name=N, what=GOLD, near=list(chest), radius=1, wait=60)
-    check('  (the chest is stocked)', r.get('ok'), r)
+    for _ in range(6):      # (what is given lies on the ground first, and he picks it up)
+        con(f'clear {N}', f'give {N} {GOLD} 8', wait=1.5)
+        if has(N, GOLD) == 8: break
+    else: sys.exit('the gold does not come to hand')
+    for _ in range(6):      # (a chest just put there has to be seen first)
+        q('look', name=N, at=[x + .5, y + .5, z + .5])
+        r = q('stow', name=N, what=GOLD, near=list(chest), radius=1, wait=60)
+        if r.get('ok') or 'no chest' not in str(r.get('error')): break
+        time.sleep(1)
+    check('  (the chest is stocked)', r.get('ok') and r.get('put'), r)
     con(f'clear {N}', f'give {N} minecraft:iron_pickaxe 1', f'give {N} minecraft:dirt 32')
 
 
 for name in (N, M):
     if not any(a['name'] == name for a in q('agents')['agents']): q('spawn', name=name)
 con('gamerule doMobSpawning false', 'difficulty 0', 'time set 1000')
-for _ in range(2):
-    for name in (N, M): con(f'tp {name} {X}.5 {Y + 1} {Z}.5', f'setblock {X} {Y - 1} {Z} minecraft:stone')
+for name in (N, M):
+    for _ in range(8):      # (the ground is made under one who hangs in the air there: whoever falls first comes back)
+        if q('state', name=name)['health'] <= 0: q('respawn', name=name)
+        con(f'tp {name} {X}.5 {Y + 20} {Z}.5', wait=.3)
+        con(f'setblock {X} {Y - 1} {Z} minecraft:stone', f'tp {name} {X}.5 {Y} {Z}.5', wait=1.5)
+        s = q('state', name=name)
+        if s['health'] > 0 and abs(s['pos'][1] - Y) < 1: break
+    else: sys.exit(f'{name} does not come to stand there')
 time.sleep(3)
 floor = {(X + dx, Y - 1, Z + dz): 'stone' for dx in range(-6, 46) for dz in range(-6, 9)}
 build(floor)
@@ -106,11 +119,30 @@ check('one place taken: from another place in the passage, or a no that says who
 check(f'  within three minutes ({took:.0f} s)', took < 180)
 check('  and every block as it was', not changed(walls), changed(walls))
 
-# ---- one who stands in the passage's mouth moves on after a while
-con(f'clear {N}', f'give {N} minecraft:iron_pickaxe 1')
-at(N, X + 14, Y, Z + 8)
-at(M, X + 14, Y, Z + 3)
-t = threading.Timer(4, lambda: con(f'tp {M} {X + 20}.5 {Y} {Z + 5}.5'))
+# ---- every place in the passage taken: he pushes them closer together till he reaches the chest, or a no with the names;
+# and once they move on, he comes to it
+crowd = (M, K, 'Lou', 'Max', 'Ned')      # (the fifth place is still within reach of the chest)
+for n in crowd:
+    if not any(a['name'] == n for a in q('agents')['agents']): q('spawn', name=n)
+
+
+def fill():
+    con(f'clear {N}', f'give {N} minecraft:iron_pickaxe 1')
+    at(N, X + 14, Y, Z + 8)
+    for i, n in enumerate(crowd):
+        if q('state', name=n)['health'] <= 0: q('respawn', name=n)
+        at(n, X + 14, Y, Z + 1 + i)
+
+
+fill()
+began = time.time()
+r = fetch(end)
+took = time.time() - began
+check('all five places taken: come to it by pushing in, or a no that names one of them', r.get('ok') or any(n in str(r.get('error')) for n in crowd), r)
+check(f'  after some waiting, and within three minutes ({took:.0f} s)', 3 < took < 180)
+check('  and every block as it was', not changed(walls), changed(walls))
+fill()
+t = threading.Timer(4, lambda: con(*(f'tp {n} {X + 18 + 2 * i}.5 {Y} {Z + 6}.5' for i, n in enumerate(crowd))))
 t.start()
 r = fetch(end)
 t.join()

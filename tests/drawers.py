@@ -42,6 +42,9 @@ def floor(name, dx, dz=0):
 
 def fresh(name, *give):
     con(f'clear {name}', *(f'give {name} {g}' for g in give), wait=1)
+    for _ in range(20):      # (what is given lies on the ground first, and is picked up a moment later)
+        if all(has(name, g.split()[0]) for g in give): break
+        time.sleep(.2)
 
 
 def put_down(at, block, meta):
@@ -61,8 +64,13 @@ for name in (N, M):
     if not any(a['name'] == name for a in q('agents')['agents']): q('spawn', name=name)
 con('gamerule doMobSpawning false', 'difficulty 0')
 for name in (N, M):
-    con(f'tp {name} {X}.5 {Y + 1} {Z}.5', f'setblock {X} {Y - 1} {Z} minecraft:stone')
-    con(f'tp {name} {X}.5 {Y + 1} {Z}.5', f'setblock {X} {Y - 1} {Z} minecraft:stone')
+    for _ in range(8):      # (the ground is made under one who hangs in the air there: whoever falls first comes back)
+        if q('state', name=name)['health'] <= 0: q('respawn', name=name)
+        con(f'tp {name} {X}.5 {Y + 20} {Z}.5', wait=.3)
+        con(f'setblock {X} {Y - 1} {Z} minecraft:stone', f'tp {name} {X}.5 {Y} {Z}.5', wait=1.5)
+        s = q('state', name=name)
+        if s['health'] > 0 and abs(s['pos'][1] - Y) < 1: break
+    else: sys.exit(f'{name} does not come to stand there')
 time.sleep(3)
 con(*(f'setblock {X + dx} {Y + dy} {Z + dz} minecraft:{"stone" if dy < 0 else "air"}' for dy in (-1, 0, 1, 2) for dx in range(-3, 28) for dz in range(-3, 6)), wait=3)
 floor(N, 0, 2)
