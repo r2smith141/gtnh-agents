@@ -179,8 +179,9 @@ check("the next bucket: straight to where there is some", a["ok"] and went == [B
 a, went = fill(l, 12, kept)
 check("all used up: said, with what was got", not a["ok"] and a["times"] == 10 and "NO WATER IS LEFT" in a["error"] and a["kind"] == "unseen" and went == [B, C], (a, went))
 l.left[tuple(A)] = 3
+kept["dry"] = {k: t - 3700 for k, t in kept["dry"].items()}
 a, went = fill(l, 1, kept)
-check("  and then all are asked anew", a["ok"] and went == [A], (a, went))
+check("  and after an hour all are asked anew", a["ok"] and went == [A], (a, went))
 l, kept = Shores([(A, 5), (B, 4), (C, 0)], shut=[A]), {}
 a, went = fill(l, 1, kept)
 check("no way to the first: the next, and the first is not taken for a dry one", a["ok"] and went == [A, B] and not kept["dry"], (a, went, kept))
@@ -239,6 +240,41 @@ for pos, left, to, ok in ([203, 65, 502], 3, [HALL], True), ([203, 65, 502], 0, 
     l.order = order
     a, went = fill(l, 1, {})
     check(f"who is at {pos}: taken at {to}", a["ok"] == ok and went == to, (a, went))
+
+# All places used up: nobody walks to them again for an hour, but a fresh one counts at once.
+class Dry(Lake):
+    async def order(self, o, name=None, **a):
+        self.asked.append((o, a))
+        if o == "use" and self.asked[-2][1].get("to") != [9, 63, 9]:
+            return {"ok": False, "error": "no more minecraft:water within 14 blocks"}
+        return {"ok": True, "times": a.get("times", 1)}
+
+
+def thirsty(l, keep):
+    b = Body(l, "Bram", types.SimpleNamespace(memory=keep, result={}, note=None))
+
+    async def sleep(*_): pass
+    b.sleep = sleep
+    return asyncio.run(b.attempt("use", on="minecraft:water", with_=CLAY, times=2))
+
+
+file.write_text(json.dumps({**WELL, "more": [[126, 63, 401]]}))
+keep, l = {}, Dry()
+a = thirsty(l, keep)
+check("both places are found used up, and that is said", "NO WATER IS LEFT" in a["error"] and len(keep["dry"]) == 2, (a, keep))
+l = Dry()
+a = thirsty(l, keep)
+check("  the next one does not walk there at all", "no water known at [150, 63, 370], [126, 63, 401]" in a["error"] and not l.asked, (a, l.asked))
+file.write_text(json.dumps({**WELL, "more": [[126, 63, 401], [9, 63, 9]]}))
+l = Dry()
+a = thirsty(l, keep)
+check("  a fresh place told is gone to at once, and to no other", a["ok"] and [q["to"] for o, q in l.asked if o == "goto"] == [[9, 63, 9]], (a, l.asked))
+file.write_text(json.dumps({**WELL, "more": [[126, 63, 401]]}))
+for k in keep["dry"]:
+    keep["dry"][k] -= 3700
+l = Dry()
+thirsty(l, keep)
+check("  after an hour they are tried again", sum(o == "goto" for o, _ in l.asked) == 2, l.asked)
 
 # Nobody breaks a way through a field.
 (gtnh.body.WORLDS / "127.0.0.1-25999" / "water.json").write_text(json.dumps({**WELL, "fields": [{"box": [170, 385, 193, 398], "out": [175, 63, 385]}]}))

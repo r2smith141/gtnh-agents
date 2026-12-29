@@ -105,11 +105,12 @@ class Runner:
                 return {k: (at, (a.get("many") or {}).get(k)) for k, at in (a.get("found") or {}).items()}
         return {}
 
-    def done_in(self, body, job):
-        """Seconds till a machine has done all of a load, as whoever loaded it saw when he left; None if his run does not say."""
+    def done_in(self, body, job, key="done_in"):
+        """Seconds till a machine has done all of a load, as whoever loaded it saw when he left; None if his run does not say. `again_in`: till
+        a job that comes back is wanted again."""
         for r in self.order("runs", body=body, state="done").get("runs", ()):
             if r.get("job") == job:
-                return (r.get("result") or {}).get("done_in")
+                return (r.get("result") or {}).get(key)
 
 
 class World:

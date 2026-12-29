@@ -40,11 +40,15 @@ class Boiler:
     def got(self, **k): self.result.update(k)
     async def sleep(self, *_): pass
     async def reach(self, at): pass
+    tank, holds, clogged = None, 0, False
+    def well(self): return {"at": [1, 63, 1], **({"tank": self.tank} if self.tank else {})}
     async def count(self, k): return self.has.get(k, 0)
     async def counts(self, ks): return {k: self.has.get(k, 0) for k in ks}
     async def stock(self, store, *ks): return await self.counts(ks), {k: self.chest.get(k, 0) for k in ks}, {}
 
     async def block(self, at, machine=None):
+        if self.tank and list(at) == self.tank["at"]:
+            return {"tanks": [{"fluid": "water", "amount": self.holds, "capacity": 432000}] if self.holds is not None else []}
         if self.passing and list(at) == AT:
             self.passing -= 1
             return {"id": "gregtech:gt.blockmachines", "inSight": False, "note": "not in sight"}
@@ -63,6 +67,14 @@ class Boiler:
 
     async def order(self, order, **a):
         self.log.append((order, a))
+        if order == "use" and self.tank and a.get("at") == self.tank["at"]:
+            if self.clogged:
+                raise Failed("no way there", "unreachable")
+            full = {FIRED: WET, BUCKET: PAIL}[a["with_"]]
+            self.has[a["with_"]] -= a["times"]
+            self.has[full] = self.has.get(full, 0) + a["times"]
+            self.holds -= 1000 * a["times"]
+            return {}
         if order == "use" and a.get("on") == boiler.WATER:
             full = {FIRED: WET, BUCKET: PAIL}[a["with_"]]
             self.has[a["with_"]] -= a["times"]
@@ -104,7 +116,10 @@ class Boiler:
             for k in a["what"]:
                 self.move(self.has, self.chest, k, self.has.get(k, 0))
             return {"ok": True}
-        return await self.order(order, **a)
+        try:
+            return await self.order(order, **a)
+        except Failed as e:
+            return {"ok": False, "error": str(e)}
 
     def pour(self):
         self.boom |= self.heat > 100 and not self.water
@@ -185,6 +200,19 @@ async def main():
     b = Boiler(water=0, heat=60, blind=True)
     a, clean = await visit(b)
     check("one that cannot be read is left alone", clean and a["kind"] == "unreachable" and not b.log, a)
+    RAIN = {"at": [143, 70, 322], "keep": 200000, "box": [130, 310, 170, 340]}
+    shore = lambda b: sum(q["times"] for o, q in b.log if o == "use" and q.get("on"))
+    for what, holds, clogged, tank, drawn, dipped in (("water from the rain tank, none from the shore", 399000, False, RAIN, 4, 0), ("  down to its limit, the rest from the shore", 202500, False, RAIN, 2, 2), ("  nothing at the limit", 200999, False, RAIN, 0, 4),
+            ("  nor below it", 5000, False, RAIN, 0, 4), ("  nor when it cannot be read", None, False, RAIN, 0, 4), ("  no way to it: the shore", 399000, True, RAIN, 0, 4), ("  a boiler elsewhere is not filled there", 399000, False, {**RAIN, "box": [190, 490, 210, 520]}, 0, 4)):
+        b = Boiler(water=5500, heat=500)
+        b.tank, b.holds, b.clogged = tank, holds, clogged
+        a, clean = await visit(b)
+        check(what, clean and b.water == 9500 and b.chest[FIRED] == 4 and b.holds == (holds and holds - 1000 * drawn) and shore(b) == dipped, (a, b.water, b.holds, b.log))
+    for what, q, rest in (("cold, unlit, wet, nobody wants steam: come again in an hour", {}, True), ("  not while it is warm", {"heat": 90}, False), ("  nor with a fire in it", {"burning": 50}, False), ("  nor with fuel in it", {"fuel": 1}, False),
+            ("  nor at 6,000 mB", {"water": 6000}, False), ("  nor when a machine wants steam", {"user": (5000, False)}, False)):
+        b = Boiler(**{"heat": 20, "burning": 0, "user": (30000, False), "water": 7000, **q})
+        a, clean = await visit(b)
+        check(what, clean and (a.get("again_in") == 3600) == rest and ("again_in" in a) == rest, a)
     b = Boiler(chest={FIRED: 1})
     a, clean = await visit(b)
     check("no charcoal: it says how long it goes on", clean and a["kind"] == "missing" and "minutes more" in a["failed"], a)

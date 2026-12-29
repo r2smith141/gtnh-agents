@@ -3334,6 +3334,27 @@ class Playing(unittest.TestCase):
         times = [l[0] for l in fake.log]
         self.assertGreaterEqual(min(b - a for a, b in zip(times, times[1:])), 600)
 
+    def test_who_says_so_is_sent_later_and_at_once_for_a_load(self):
+        fake = Fake(2)
+        s, says = self.sched(fake, self.world(levels={})), {}
+        s.runner.done_in = lambda body, job, key="done_in": says.get(key)
+        args = {"at": [144, 69, 323], "machines": [[144, 69, 325], [145, 69, 325]]}
+        fake("job", goal="boiler", routine="rounds", args=args, data={"every": 300})
+        self.play(fake, s, lambda: len(fake.log) == 2)
+        self.assertLess(fake.log[1][0] - fake.log[0][0], 600)
+        says["again_in"] = 3600
+        self.play(fake, s, lambda: len(fake.log) == 4)
+        self.assertGreaterEqual(fake.log[3][0] - fake.log[2][0], 3600)
+        until, n = fake.now + 600, len(fake.log)
+        self.play(fake, s, lambda: fake.now > until)
+        self.assertEqual(n, len(fake.log))
+        # (One of another machine changes nothing; one of its own brings him at once.)
+        for at, more in ([1, 2, 3], 0), ([145, 69, 325], 1):
+            fake("job", goal="load", args={"at": at, "put": [{"what": "x", "count": 1}]}, status="taken", who="somebody")
+            until = fake.now + 200
+            self.play(fake, s, lambda: fake.now > until)
+            self.assertEqual(n + more, sum(l[2] == "rounds" for l in fake.log))
+
     def test_no_way_is_told_and_mended(self):
         fake, world = Fake(4), self.world(gather=[])
         id, s = self.goal(fake, {"minecraft:iron_ingot@0": 1}), self.sched(fake, world)

@@ -771,6 +771,12 @@ class Scheduler:
         for js in ends.values():
             last = max(js, key=lambda j: j.get("created", 0))
             stale |= {j["id"] for j in js if data(j)["of"] != data(last)["of"] and j["status"] != "taken" and not data(j).get("claim")}
+        # (A boiler that rests is wanted again as soon as one of its machines is to be loaded, though no sooner than ever.)
+        loads = [j["args"].get("at") for j in jobs if j["status"] in ("open", "taken") and (j.get("args") or {}).get("put")]
+        for j in jobs:
+            d = data(j)
+            if j["status"] == "open" and d.get("every") and d.get("ready", 0) > tick + 20 * d["every"] and now - j["created"] / 1000 > d["every"] and any(m in loads for m in (j.get("args") or {}).get("machines") or ()):
+                self.post(id=j["id"], expect="open", data={**d, "ready": tick})
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
         for j in sorted(jobs, key=lambda j: j.get("routine") != "scout"):
             with self.by_itself(j):
@@ -838,7 +844,7 @@ class Scheduler:
                     self.post(id=j["id"], data=d)
                 elif j["status"] == "done" and d.get("every") and not d.get("next"):
                     # (What grows again: come back when it has.)
-                    new = follows.get(j["id"]) or self.add(**{k: j[k] for k in ("goal", "done", "routine", "args", "team", "at", "area") if k in j}, data={**d, "of": j["id"], "ready": round(ended + 20 * d["every"]), "tries": 0})
+                    new = follows.get(j["id"]) or self.add(**{k: j[k] for k in ("goal", "done", "routine", "args", "team", "at", "area") if k in j}, data={**d, "of": j["id"], "ready": round(ended + 20 * max(d["every"], self.rests(j))), "tries": 0})
                     if new:
                         self.post(id=j["id"], data={**d, "next": new["id"]})
                 elif j["status"] == "done" and d.get("phase") == "load" and not d.get("next"):
@@ -850,6 +856,13 @@ class Scheduler:
                                     data={k: v for k, v in {**d, "of": j["id"], "phase": "collect", "step": "collect " + d["step"], "ready": late, "takes": {}, "tools": [], "tries": 0}.items() if k != "wait"})
                     if new:
                         self.post(id=j["id"], data={**d, "next": new["id"]})
+
+    def rests(self, j):
+        """Seconds that whoever did it said it need not be done again, 0 if he said nothing: a cold boiler that nobody wants steam of."""
+        try:
+            return self.runner and j.get("who") and self.runner.done_in(j["who"], j["id"], "again_in") or 0
+        except Down:
+            return 0
 
     def left_to_do(self, j):
         """Seconds that a machine is still at a load after whoever loaded it has left."""

@@ -15,6 +15,7 @@ BOILS, UNIT, PIECE = 100, 46 / 20, 160
 DRY = 100           # mB: with less it may run dry before the water is in (it boils off 3 in 4 s; he may wait twice for a clear view, and for who is at its window)
 COOL = 60           # degrees: dry and with a fire in it, it gets water only up to here, as it gains a degree in 12 ticks and is not to boil before the water is in
 LOW, FULL = 6000, 15000
+REST = 3600         # seconds till a boiler is looked at again that is cold, unlit and wet while nobody wants its steam (the scheduler sends somebody at once when one of its machines is to be loaded)
 ENOUGH = 0.9        # of a machine's tank: it wants no more steam
 
 
@@ -61,6 +62,20 @@ async def sated(body, machines):
     return bool(machines)
 
 
+async def spare(body, at):
+    """(The tank that this boiler fills from, how many buckets may be drawn there now): "tank" in water.json, {"at": [x, y, z], "keep": mB that stay
+    in it, "box": [x0, z0, x1, z1] of the boilers it is for}. One that cannot be read gives nothing."""
+    tank = (body.well() or {}).get("tank")
+    if not tank or not (tank["box"][0] <= at[0] <= tank["box"][2] and tank["box"][1] <= at[2] <= tank["box"][3]):
+        return None, 0
+    try:
+        await body.reach(tank["at"])
+        a = await body.block(tank["at"], machine=True)
+    except Failed:
+        return tank["at"], 0
+    return tank["at"], max(0, (sum(t["amount"] for t in a.get("tanks") or () if t.get("fluid") == "water") - tank["keep"]) // 1000)
+
+
 async def water(body, at, store, want, fuel):
     """Bucket after bucket, as many at a time as there are, till there is enough. The buckets go back."""
     kinds = [*CLAY, *IRON]
@@ -76,7 +91,13 @@ async def water(body, at, store, want, fuel):
                 lent.update(await body.fetch(store, {k: more}))
         have = await body.counts([full, empty])
         if (dip := min(have[empty], n - have[full])) > 0:
-            await body.order("use", on=WATER, with_=empty, times=dip, radius=64)
+            tank, there = await spare(body, at)
+            if there:
+                await body.attempt("use", at=tank, with_=empty, times=min(dip, there))
+                have = await body.counts([full, empty])
+                dip = min(have[empty], n - have[full])
+            if dip > 0:     # (The shore gives what the tank does not.)
+                await body.order("use", on=WATER, with_=empty, times=dip, radius=64)
         for _ in range(min(n, (await body.counts([full]))[full])):
             # (Looked at before each: on the way it may have boiled dry.)
             b = await read(body, at, fuel)
@@ -140,4 +161,5 @@ async def run(body, at, store, machines=(), fuel="minecraft:coal@1", most=4, min
     finally:
         if brought and await body.count(fuel):
             await body.attempt("stow", what=[fuel], near=list(store), radius=16)
-    return {**b, "put": put, "steams_for": round(lasts(b)), **({"rests": True} if rests else {})}
+    return {**b, "put": put, "steams_for": round(lasts(b)), **({"rests": True} if rests else {}),
+            **({"again_in": REST} if rests and b["heat"] < COOL and not b["burning"] and not b["fuel"] and b["water"] > LOW else {})}

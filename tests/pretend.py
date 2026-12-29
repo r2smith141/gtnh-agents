@@ -162,7 +162,7 @@ class Fake:
         with self.lock:
             return {n for n in self.names if n not in self.runs}
 
-    def done_in(self, body, job):
+    def done_in(self, body, job, key="done_in"):
         return self.left.get(job)
 
     def found(self, job):

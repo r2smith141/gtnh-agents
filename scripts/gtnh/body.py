@@ -114,6 +114,9 @@ class Body:
         # (By its name in words: what the routines know together is written to a file as JSON, where no key may be a list.)
         dry, places = self.memory("dry") if self.run is not None else {}, {" ".join(map(str, p)): p for p in (well["at"], *well.get("more", ()))}
         if all(k in dry for k in places):
+            # (None flows back: nobody walks to all of them again for an hour. A place newly told is no dry one, and counts at once.)
+            if time.time() - max(dry[k] for k in places) < 3600:
+                return {"ok": False, "kind": "unseen", "error": f"no water known at {', '.join(str(list(p)) for p in places.values())}: each was found used up, so nobody walks there; a fresh shore is to be named in water.json"}
             for k in places:
                 dry.pop(k)
         want, done, end = args.get("times", 1), {"times": 0, "at": [], "gained": {}, "lost": {}}, None
